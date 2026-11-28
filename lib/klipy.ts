@@ -1,10 +1,11 @@
 import type { MessageGif } from '@workspace/api-client-react';
+import { fetch as expoFetch } from 'expo/fetch';
 
 // Public, client-side application key by provider design. Never log request URLs or this value.
-const key = process.env.EXPO_PUBLIC_KLIPY_APP_KEY;
+const key = (process.env.EXPO_PUBLIC_KLIPY_APP_KEY ?? '').trim();
 const mediaHosts = ['static.klipy.com', 'static1.klipy.com', 'static2.klipy.com'];
 function endpoint(path: string) {
-  if (!key) throw new Error('KLIPY uygulama anahtarı bu derlemeye eklenmemiş.');
+  if (!key) throw new Error('GIF hizmeti bu uygulama sürümünde yapılandırılmamış. Uygulamayı güncelle veya Afilli desteğine ulaş.');
   return `https://api.klipy.com/api/v1/${encodeURIComponent(key)}/gifs/${path}`;
 }
 function mapGif(item: any): MessageGif {
@@ -24,8 +25,11 @@ function mapGif(item: any): MessageGif {
 export async function searchGifs(query: string, page: number, signal: AbortSignal, customerId: string): Promise<{ items: MessageGif[]; hasMore: boolean }> {
   const params = new URLSearchParams({ page: String(page), per_page: '18', customer_id: customerId, locale: 'tr', format_filter: 'gif', content_filter: 'high' });
   if (query.trim()) params.set('q', query.trim());
+  // Resolve configuration before the network catch so a missing build-time key
+  // cannot be mistaken for an internet connection problem.
+  const url = endpoint(query.trim() ? 'search' : 'trending') + '?' + params;
   let response: Response;
-  try { response = await fetch(endpoint(query.trim() ? 'search' : 'trending') + '?' + params, { signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' }); }
+  try { response = await expoFetch(url, { signal, credentials: 'omit' }); }
   catch (e) { if (signal.aborted) throw e; throw new Error('KLIPY’ye bağlanılamadı. İnternetini kontrol edip tekrar dene.'); }
   if (!response.ok) throw new Error(response.status === 429 ? 'KLIPY deneme kotası doldu. Daha sonra dene veya üretim erişimini etkinleştir.' : 'KLIPY isteği kabul etmedi. Anahtarı ve erişim izinlerini kontrol et.');
   const payload = await response.json();
@@ -34,8 +38,9 @@ export async function searchGifs(query: string, page: number, signal: AbortSigna
 }
 export async function notifyGifShared(gif: MessageGif, query: string, customerId: string, signal?: AbortSignal): Promise<void> {
   if (gif.provider !== 'klipy') return;
+  const url = endpoint('share/' + encodeURIComponent(gif.id));
   let response: Response;
-  try { response = await fetch(endpoint('share/' + encodeURIComponent(gif.id)), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer_id: customerId, q: query }), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal }); }
+  try { response = await expoFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer_id: customerId, q: query }), credentials: 'omit', signal }); }
   catch { throw new Error('KLIPY paylaşım kaydı iletilemedi.'); }
   if (!response.ok || !(await response.json()).result) throw new Error('KLIPY paylaşım kaydı iletilemedi.');
 }

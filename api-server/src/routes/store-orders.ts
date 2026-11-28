@@ -3,11 +3,12 @@ import { GetStoreCatalogResponse, GetMyStoreCartResponse, AddStoreCartItemBody,
   AddStoreCartItemResponse, UpdateStoreCartItemBody, UpdateStoreCartItemResponse,
   RemoveStoreCartItemResponse, GetMyStoreOrdersResponse, CreateStoreOrderResponse,
   GetAdminStoreOrdersResponse, DecideAdminStoreOrderBody, DecideAdminStoreOrderResponse,
-  GetAdminStoreSettingsResponse, UpdateAdminStoreSettingsBody, UpdateAdminStoreSettingsResponse } from '@workspace/api-zod';
+  GetAdminStoreSettingsResponse, UpdateAdminStoreSettingsBody, UpdateAdminStoreSettingsResponse,
+  UpdateAdminStoreSalesSettingsBody, UpdateAdminStoreSalesSettingsResponse } from '@workspace/api-zod';
 import { route, requirePerson, parse, uuid, fail } from '../lib/community';
 import { adminActor, adminPage, adminWrite, audit, reasonText } from '../lib/admin';
 import { addCartItem, adminOrders, adminStoreSettings, cartFor, catalog, createOrder, decideOrder,
-  myOrders, removeCartItem, setStoreActive, updateCartItem } from '../lib/store-orders';
+  myOrders, removeCartItem, setStoreActive, setStoreSalesEnabled, updateCartItem } from '../lib/store-orders';
 
 const router: IRouter = Router();
 
@@ -61,13 +62,24 @@ router.get('/admin/store-settings', route(async (req, res) => {
 router.put('/admin/store-settings', route(async (req, res) => {
   const input = parse(UpdateAdminStoreSettingsBody, req.body), reason = reasonText(input.reason);
   const result = await adminWrite(req, false, async (db, actor) => {
-    const before = await adminStoreSettings();
+    const before = await adminStoreSettings(db);
     const after = await setStoreActive(db, actor.id, input.active);
     await audit(db, actor.id, 'store.settings.update', 'store_settings', 'singleton', reason,
       { before: before.active, after: after.active });
     return after;
   });
   res.json(UpdateAdminStoreSettingsResponse.parse(result));
+}));
+router.put('/admin/store-settings/sales', route(async (req, res) => {
+  const input = parse(UpdateAdminStoreSalesSettingsBody, req.body), reason = reasonText(input.reason);
+  const result = await adminWrite(req, false, async (db, actor) => {
+    const before = await adminStoreSettings(db);
+    const after = await setStoreSalesEnabled(db, actor.id, input.salesEnabled);
+    await audit(db, actor.id, 'store.sales.update', 'store_settings', 'sales', reason,
+      { before: before.salesEnabled, after: after.salesEnabled });
+    return after;
+  });
+  res.json(UpdateAdminStoreSalesSettingsResponse.parse(result));
 }));
 
 export default router;

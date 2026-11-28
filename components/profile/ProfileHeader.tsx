@@ -10,6 +10,7 @@ import { GoldAvatar, StatCard, StatusLine } from './kit';
 import { OfficialInstagramIcon } from './SocialRow';
 import { ConnectionsSheet } from './ConnectionsSheet';
 import { compactCount } from './hooks';
+import { StyledNickname } from './StyledNickname';
 
 const WRITER_BADGE_NAMES = {
   successful: 'Afilli Başarılı Yazar',
@@ -32,7 +33,7 @@ export function ProfileHeader({ profile, actions, onBooks }: { profile: ReaderPr
   const st = useStStyles();
   const [list, setList] = useState<null | 'followers' | 'following'>(null);
   const crown = profile.premium ? 'premium' : profile.popular ? 'popular' : null;
-  const preferences = profile.premium ? profile.premiumPreferences : null;
+  const preferences = profile.premiumPreferences;
   const frameColor = PREMIUM_FRAME_COLORS[preferences?.profileFrame ?? 'classic'];
   const background = PREMIUM_BACKGROUND_COLORS[preferences?.profileBackground ?? 'classic'];
   const presence = { online: profile.online, typing: profile.typing, lastSeen: profile.lastSeen };
@@ -64,7 +65,8 @@ export function ProfileHeader({ profile, actions, onBooks }: { profile: ReaderPr
         {badgeNames.length ? <View testID="profile-writer-badges" style={st.writerBadges}>
           {badgeNames.map((name) => <View key={name} style={st.writerBadge}><Text style={st.writerBadgeText}>{name}</Text></View>)}
         </View> : null}
-        <Text style={st.name} accessibilityRole="header" testID="profile-name">{profile.nickname}</Text>
+        <StyledNickname style={st.name} accessibilityRole="header" testID="profile-name"
+          color={profile.premiumNameColor} effect={profile.premiumNameEffect}>{profile.nickname}</StyledNickname>
         <Text style={st.handle}>@{profile.handle}</Text>
         <OfficialInstagramIcon />
         <StatusLine presence={presence} />
@@ -72,7 +74,7 @@ export function ProfileHeader({ profile, actions, onBooks }: { profile: ReaderPr
         {profile.quote ? <Text style={st.quote}>"{profile.quote}"</Text> : null}
         {profile.isAdmin ? <Text style={st.role}>Afilli ekibi</Text> : null}
         <Pressable testID="profile-premium-link" accessibilityRole="link" onPress={() => router.push('/premium')} style={st.premiumLink}>
-          <Text style={st.premiumLinkText}>{profile.isMe && profile.premium ? 'Premium görünüm tercihlerini düzenle' : profile.isMe ? 'Afilli Premium başvurusu' : 'Afilli Premium ve yazar rozetleri'}</Text>
+          <Text style={st.premiumLinkText}>{profile.isMe && profile.premium ? 'Özel görünüm tercihlerini düzenle' : 'Özel görünüm ve yazar rozetleri'}</Text>
         </Pressable>
       </View>
       <View style={st.stats}>

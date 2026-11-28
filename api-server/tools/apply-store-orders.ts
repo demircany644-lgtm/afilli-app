@@ -12,7 +12,7 @@ try {
     to_regclass('store_settings') IS NOT NULL AND to_regclass('store_cart_items') IS NOT NULL
     AND to_regclass('store_orders') IS NOT NULL AND to_regclass('store_order_items') IS NOT NULL
     AND to_regclass('store_products') IS NOT NULL AND to_regclass('store_product_uploads') IS NOT NULL
-    AND (SELECT active=false FROM store_settings WHERE id=true) AS ok`);
+    AND (SELECT sales_enabled=false FROM store_settings WHERE id=true) AS ok`);
   if (!result.rows[0]?.ok) throw new Error('Additive store schema verification failed.');
   console.log('Development store tables verified; existing account and content data were not changed.');
 } finally {

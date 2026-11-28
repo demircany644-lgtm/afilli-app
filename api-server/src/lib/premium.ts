@@ -1,10 +1,15 @@
 import { pool, type PoolClient } from '@workspace/db';
 import type { PremiumAccount, PremiumApplication, PremiumPreferences } from '@workspace/api-zod';
 import { transaction } from './community';
-import { revenueCatConfig, verifyActiveRevenueCatEntitlement } from './revenuecat-premium';
+import {
+  revenueCatConfig, revenueCatWebhookAccessChange, verifyActiveRevenueCatEntitlement,
+  type RevenueCatWebhookEvent,
+} from './revenuecat-premium';
+import { billingEnabled } from './billing';
 
 export const DEFAULT_PREMIUM_PREFERENCES: PremiumPreferences = {
   profileFrame: 'classic', profileBackground: 'classic', chatEffect: 'none', storeDesign: 'classic',
+  usernameColor: 'default', usernameEffect: 'none',
   updatedAt: new Date(0),
 };
 
@@ -13,12 +18,17 @@ type ApplicationRow = {
   id: string; packageIdentifier: string; productIdentifier: string; planName: string; status: PremiumApplication['status']; createdAt: Date;
 };
 
+export const PREMIUM_EXPIRY_REMINDER_DAYS = 3;
+
 export async function assertPremiumSchema() {
   const result = await pool.query(`SELECT
     (SELECT count(*) FROM information_schema.tables WHERE table_schema=current_schema()
       AND table_name IN ('premium_applications','premium_memberships','premium_style_preferences'))=3
     AND (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
-      AND table_name='social_notifications' AND column_name IN ('application_id','notification_body'))=2 AS ready`);
+      AND table_name='social_notifications' AND column_name IN ('application_id','notification_body'))=2
+    AND (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
+      AND table_name='premium_memberships' AND column_name IN ('store_transaction_id',
+        'store_original_transaction_id','last_store_event_at','last_store_event_id'))=4 AS ready`);
   if (!result.rows[0]?.ready) {
     throw new Error('Premium release blocked: apply the additive premium schema before serving production traffic.');
   }
@@ -39,12 +49,41 @@ export async function notifyPremiumStatus(
         ? 'Afilli Premium üyeliğin yenilendi.'
         : status === 'expired'
           ? 'Afilli Premium süren sona erdi. Premium görünüm ayrıcalıkları kapatıldı.'
+      : status === 'refunded'
+        ? 'Mağaza iadesi nedeniyle Afilli Premium erişimin kaldırıldı. Kaydedilmiş görünüm tercihlerin korundu.'
+      : status === 'revoked'
+        ? 'Mağaza tarafından Afilli Premium erişimin kaldırıldı. Kaydedilmiş görünüm tercihlerin korundu.'
       : status === 'rejected'
         ? 'Afilli Premium başvurun reddedildi.'
         : 'Afilli Premium başvurun ücretsiz olarak onaylandı.';
   await db.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,application_id,notification_body)
     VALUES($1,$2,'premium_status',$3,$4,$5) ON CONFLICT(recipient_id,event_key) DO NOTHING`,
   [userId, actorId, `premium:${applicationId}:${eventKey}`, applicationId, body]);
+}
+
+/**
+ * Inserts one inbox reminder for each currently active paid membership that
+ * expires within the next three days. The event key includes the verified
+ * expiry so repeated sweeps are idempotent and a renewal gets a new schedule.
+ */
+export async function schedulePremiumExpiryReminders(db: Db = pool) {
+  const result = await db.query<{ recipientId: string }>(`INSERT INTO social_notifications
+    (recipient_id,actor_id,kind,event_key,application_id,notification_body)
+    SELECT m.user_id,m.user_id,'premium_status',
+      'premium:'||m.application_id::text||':expiry-reminder:'||
+        to_char(m.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+      m.application_id,
+      'Afilli Premium üyeliğin '||
+        to_char(m.expires_at AT TIME ZONE 'Europe/Istanbul','DD.MM.YYYY')||
+        ' tarihinde sona erecek. Üyelik durumunu Abonelikler sayfasından kontrol edebilirsin.'
+    FROM premium_memberships m
+    JOIN premium_applications a ON a.id=m.application_id AND a.user_id=m.user_id
+    WHERE m.source='paid' AND m.status='active' AND m.revoked_at IS NULL
+      AND a.status='active' AND m.expires_at>now()
+      AND m.expires_at<=now()+($1::int*interval '1 day')
+    ON CONFLICT(recipient_id,event_key) DO NOTHING
+    RETURNING recipient_id AS "recipientId"`, [PREMIUM_EXPIRY_REMINDER_DAYS]);
+  return result.rows.length;
 }
 
 export async function grantFreePremium(
@@ -54,8 +93,106 @@ export async function grantFreePremium(
     VALUES($1,$2,'free','active',$3,clock_timestamp())
     ON CONFLICT(user_id) DO UPDATE SET application_id=excluded.application_id,source='free',status='active',
       product_id=NULL,product_identifier=NULL,started_at=clock_timestamp(),expires_at=NULL,
-      verified_at=NULL,granted_by=excluded.granted_by,revoked_at=NULL`,
+    verified_at=NULL,store_transaction_id=NULL,store_original_transaction_id=NULL,
+    last_store_event_at=NULL,last_store_event_id=NULL,granted_by=excluded.granted_by,revoked_at=NULL`,
   [userId, applicationId, adminId]);
+}
+
+type PremiumEventTransaction = <T>(fn: (db: PoolClient) => Promise<T>) => Promise<T>;
+export async function processRevenueCatPremiumEvent(
+  event: RevenueCatWebhookEvent,
+  runTransaction: PremiumEventTransaction = transaction,
+) {
+  const accessChange = revenueCatWebhookAccessChange(event);
+  return runTransaction(async (db) => {
+    const membership = (await db.query<{
+      applicationId: string;
+      userId: string;
+      applicationStatus: string;
+      decidedBy: string | null;
+      status: string;
+      expiresAt: Date | null;
+      productId: string | null;
+      productIdentifier: string | null;
+      storeTransactionId: string | null;
+      storeOriginalTransactionId: string | null;
+      lastStoreEventAt: Date | null;
+      lastStoreEventId: string | null;
+    }>(`SELECT m.application_id AS "applicationId",m.user_id AS "userId",
+        a.status AS "applicationStatus",a.decided_by AS "decidedBy",m.status,
+        m.expires_at AS "expiresAt",m.product_id AS "productId",
+        m.product_identifier AS "productIdentifier",
+        m.store_transaction_id AS "storeTransactionId",
+        m.store_original_transaction_id AS "storeOriginalTransactionId",
+        m.last_store_event_at AS "lastStoreEventAt",m.last_store_event_id AS "lastStoreEventId"
+      FROM premium_memberships m
+      JOIN premium_applications a ON a.id=m.application_id AND a.user_id=m.user_id
+      WHERE m.user_id=$1 AND m.source='paid'
+        AND (m.product_identifier=$2 OR m.product_id=$2)
+      LIMIT 1 FOR UPDATE OF m,a`, [event.appUserId, event.productId])).rows[0];
+    if (!membership) return { processed: false, reason: 'unmatched' };
+
+    const eventAt = event.eventTimestamp.getTime();
+    const lastEventAt = membership.lastStoreEventAt ? new Date(membership.lastStoreEventAt).getTime() : 0;
+    if (eventAt < lastEventAt || (eventAt === lastEventAt && event.id === membership.lastStoreEventId)) {
+      return { processed: false, reason: 'out_of_order_or_duplicate' };
+    }
+
+    const expirationIsOlder = !!event.expirationAt && !!membership.expiresAt
+      && event.expirationAt.getTime() + 1_000 < new Date(membership.expiresAt).getTime();
+    const transactionMatches = !event.transactionId || !membership.storeTransactionId
+      || event.transactionId === membership.storeTransactionId;
+    const originalTransactionMatches = !event.originalTransactionId || !membership.storeOriginalTransactionId
+      || event.originalTransactionId === membership.storeOriginalTransactionId;
+    const isForwardPurchaseEvent = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE']
+      .includes(event.type);
+    const eventMatchesCurrentPurchase = transactionMatches && originalTransactionMatches;
+    const canAdvancePurchase = isForwardPurchaseEvent && !expirationIsOlder
+      && eventAt >= lastEventAt;
+    const canRevoke = !!accessChange && !expirationIsOlder
+      && (eventMatchesCurrentPurchase || canAdvancePurchase);
+
+    if (event.transactionId && !transactionMatches && !canAdvancePurchase && !canRevoke) {
+      return { processed: false, reason: 'transaction_mismatch' };
+    }
+    if (event.originalTransactionId && !originalTransactionMatches && !canAdvancePurchase) {
+      return { processed: false, reason: 'original_transaction_mismatch' };
+    }
+
+    if (canRevoke) {
+      const newStatus = accessChange === 'revoked' ? 'revoked' : 'expired';
+      const previousStatus = membership.status;
+      await db.query(`UPDATE premium_memberships SET status=$2,
+          revoked_at=coalesce(revoked_at,clock_timestamp()),
+          last_store_event_at=$3,last_store_event_id=$4
+        WHERE user_id=$1 AND source='paid'`,
+      [event.appUserId, newStatus, event.eventTimestamp, event.id]);
+      await db.query(`UPDATE premium_applications SET status='expired'
+        WHERE id=$1 AND user_id=$2 AND status IN ('active','expired')`,
+      [membership.applicationId, event.appUserId]);
+      if (previousStatus === 'active') {
+        const notice = event.type === 'REFUND' ? 'refunded' : newStatus;
+        await notifyPremiumStatus(
+          db, event.appUserId, membership.decidedBy ?? event.appUserId,
+          membership.applicationId, notice, `store-event:${event.id}`,
+        );
+      }
+      return { processed: true, reason: newStatus };
+    }
+
+    const shouldRecordTransaction = canAdvancePurchase && !expirationIsOlder
+      && (!event.transactionId || eventMatchesCurrentPurchase
+        || !membership.expiresAt || !event.expirationAt
+        || event.expirationAt.getTime() >= new Date(membership.expiresAt).getTime() - 1_000);
+    await db.query(`UPDATE premium_memberships SET
+        last_store_event_at=$2,last_store_event_id=$3,
+        store_transaction_id=CASE WHEN $4 THEN coalesce($5,store_transaction_id) ELSE store_transaction_id END,
+        store_original_transaction_id=CASE WHEN $4 THEN coalesce($6,store_original_transaction_id) ELSE store_original_transaction_id END
+      WHERE user_id=$1 AND source='paid'`,
+    [event.appUserId, event.eventTimestamp, event.id, shouldRecordTransaction,
+      event.transactionId, event.originalTransactionId]);
+    return { processed: true, reason: 'recorded' };
+  });
 }
 
 type ActiveEntitlementResolver = (owner: string, productId: string, productIdentifier: string) => Promise<Date | null>;
@@ -69,6 +206,7 @@ export async function refreshPremiumEntitlement(
     return verifyActiveRevenueCatEntitlement(owner, productId, productIdentifier, config.projectId);
   },
 ) {
+  if (!billingEnabled()) return;
   const result = await pool.query<{
     applicationId: string;
     applicationStatus: string;
@@ -128,7 +266,7 @@ export async function refreshPremiumEntitlement(
 }
 
 export async function premiumAccount(userId: string): Promise<PremiumAccount> {
-  await transaction(async (db) => {
+  if (billingEnabled()) await transaction(async (db) => {
     const expired = await db.query<{ application_id: string }>(`UPDATE premium_memberships
       SET status='expired',revoked_at=coalesce(revoked_at,now())
       WHERE user_id=$1 AND source='paid' AND status='active' AND expires_at<=now()
@@ -149,15 +287,16 @@ export async function premiumAccount(userId: string): Promise<PremiumAccount> {
       FROM premium_memberships WHERE user_id=$1 AND status='active'
         AND (source='free' OR expires_at>now())`, [userId]),
     pool.query<PremiumPreferences>(`SELECT profile_frame AS "profileFrame",profile_background AS "profileBackground",
-      chat_effect AS "chatEffect",store_design AS "storeDesign",updated_at AS "updatedAt"
+      chat_effect AS "chatEffect",store_design AS "storeDesign",username_color AS "usernameColor",
+      username_effect AS "usernameEffect",updated_at AS "updatedAt"
       FROM premium_style_preferences WHERE user_id=$1`, [userId]),
   ]);
   const active = membership.rows[0] ?? null;
   const prefs = preferences.rows[0];
   return {
-    active: !!active,
-    source: active?.source ?? null,
-    expiresAt: active?.expiresAt ? new Date(active.expiresAt) : null,
+    active: !billingEnabled() || !!active,
+    source: billingEnabled() ? active?.source ?? null : 'free',
+    expiresAt: billingEnabled() && active?.expiresAt ? new Date(active.expiresAt) : null,
     application: application.rows[0] ? applicationRecord(application.rows[0]) : null,
     preferences: prefs ? { ...prefs, updatedAt: new Date(prefs.updatedAt) } : DEFAULT_PREMIUM_PREFERENCES,
   };

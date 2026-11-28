@@ -32,6 +32,12 @@ const [headers, body] = mime.split('\r\n\r\n');
 assert.match(headers, /Content-Type: text\/plain; charset=UTF-8/);
 assert.equal(Buffer.from(headers.match(/Subject: =\?UTF-8\?B\?(.+)\?=/)[1], 'base64').toString(), 'Afilli şifre belirleme kodun');
 assert.match(Buffer.from(body, 'base64').toString(), /123456[\s\S]*10 dakika[\s\S]*yalnızca bir kez/);
+await mailer.sendEmailVerificationCode('recipient@example.com', '654321', env);
+assert.equal(reservations, 2);
+const verificationMime = Buffer.from(calls.at(-1).options.body.raw, 'base64url').toString();
+const [verificationHeaders, verificationBody] = verificationMime.split('\r\n\r\n');
+assert.equal(Buffer.from(verificationHeaders.match(/Subject: =\?UTF-8\?B\?(.+)\?=/)[1], 'base64').toString(), 'Afilli e-posta doğrulama kodun');
+assert.match(Buffer.from(verificationBody, 'base64').toString(), /e-posta doğrulama kodun: 654321[\s\S]*10 dakika/);
 await assert.rejects(() => mailer.send('recipient@example.com\r\nBcc: other@example.com', '123456', env), /Invalid/);
 await assert.rejects(() => mailer.send('recipient@example.com', 'bad-code', env), /Invalid/);
 
@@ -60,4 +66,9 @@ await mailer.send('recipient@example.com', '123456', {
 assert.equal(calls.length, 1);
 assert.equal(calls[0].connector, 'resend');
 assert.deepEqual(calls[0].options.body.to, ['recipient@example.com']);
-console.log('PASS authentication mail: config, Gmail identity, UTF-8 MIME, input validation, quota rejection, no retries, receipts and Resend compatibility. No real email sent.');
+calls = [];
+await mailer.sendEmailVerificationCode('recipient@example.com', '654321', {
+  ...env, AFILLI_AUTH_EMAIL_PROVIDER: 'resend', AFILLI_AUTH_EMAIL_FROM: 'sender@example.com',
+});
+assert.equal(calls[0].options.body.subject, 'Afilli e-posta doğrulama kodun');
+console.log('PASS authentication mail: config, Gmail identity, UTF-8 MIME, password and verification messages, validation, quotas, no retries, receipts and Resend compatibility. No real email sent.');

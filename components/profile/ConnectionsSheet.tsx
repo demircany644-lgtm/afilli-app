@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 import { useGetProfileConnections, getGetProfileConnectionsQueryKey, type CommunityPerson } from '@workspace/api-client-react';
 import { Avatar, Sheet } from '@/components/bulletins/common';
+import { StyledNickname } from './StyledNickname';
 import { F, tap } from '@/components/ui';
 import { useCommunity } from '@/context/CommunityContext';
 import { FoilButton, Skeleton, StateCard } from './kit';
@@ -28,7 +29,8 @@ function Page({ id, kind, cursor, onNext, isLast }: { id: string; kind: Kind; cu
           onPress={() => { tap(); go('/people/' + p.id); }}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 18, backgroundColor: pressed ? P.input : 'transparent' })}>
           <Avatar person={p} size={38} />
-          <Text style={{ flex: 1, fontFamily: F.semi, fontSize: 15, color: P.text }} numberOfLines={1}>{p.nickname}</Text>
+          <StyledNickname style={{ flex: 1, fontFamily: F.semi, fontSize: 15, color: P.text }}
+            numberOfLines={1} color={p.premiumNameColor} effect={p.premiumNameEffect}>{p.nickname}</StyledNickname>
         </Pressable>
       ))}
       {isLast && q.data.nextCursor ? <View style={{ padding: 14 }}><FoilButton variant="outline" label="Daha fazla göster" testID="connections-more" onPress={() => onNext(q.data!.nextCursor!)} style={{ flex: 0 }} /></View> : null}

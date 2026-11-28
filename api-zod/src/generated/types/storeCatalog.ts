@@ -10,5 +10,7 @@ import type { StoreProduct } from './storeProduct';
 export interface StoreCatalog {
   /** Whether order requests are currently accepted; not a payment or checkout state. */
   active: boolean;
+  /** Whether a configured, verified checkout is available to users. */
+  salesEnabled: boolean;
   products: StoreProduct[];
 }

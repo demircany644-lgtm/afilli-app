@@ -12,6 +12,7 @@ import {
 import { F, tap } from '@/components/ui';
 import { useCommunity } from '@/context/CommunityContext';
 import { Avatar, BookCover, Sheet, SheetRow, ConfirmDelete, apiError, mediaUrl, timeAgo, goSignIn } from '@/components/bulletins/common';
+import { StyledNickname } from '@/components/profile/StyledNickname';
 import { ReactionPicker, ReactionBuckets, ReactionPeopleSheet, LikesSheet } from '@/components/bulletins/Reactions';
 import { Composer } from '@/components/bulletins/Composer';
 
@@ -147,7 +148,7 @@ export function BulletinCard({ post, onChange, onRemoved, detail }: { post: Bull
           style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Avatar person={post.author} size={42} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={st.name} numberOfLines={1}>{post.author.nickname}</Text>
+          <StyledNickname style={st.name} numberOfLines={1} color={post.author.premiumNameColor} effect={post.author.premiumNameEffect}>{post.author.nickname}</StyledNickname>
           <Text style={st.muted}>{timeAgo(post.createdAt)}{post.updatedAt !== post.createdAt ? ' · düzenlendi' : ''}</Text>
         </View>
         </Pressable>
@@ -168,7 +169,8 @@ export function BulletinCard({ post, onChange, onRemoved, detail }: { post: Bull
           <View style={{ flex: 1, gap: 3 }}>
             <Text style={st.kicker}>KENDİ KİTABI</Text>
             <Text style={st.bookTitle} numberOfLines={2}>{post.book.title}</Text>
-            <Text style={st.muted} numberOfLines={1}>{post.book.author.nickname}</Text>
+            <StyledNickname style={st.muted} numberOfLines={1} color={post.book.author.premiumNameColor}
+              effect={post.book.author.premiumNameEffect}>{post.book.author.nickname}</StyledNickname>
             <Text style={st.bookExcerpt} numberOfLines={2}>{post.book.body}</Text>
           </View>
           <Feather name="chevron-right" size={20} color={b.gold} />

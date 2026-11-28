@@ -9,7 +9,6 @@ export const socialSettings = pgTable('social_settings', {
   // Historical column name retained to preserve existing rows. Only the
   // centrally configured, canonical Instagram URL is written here now.
   instagramHandle: text('instagram_handle'),
-  facebookUrl: text('facebook_url'), xUrl: text('x_url'),
   popularDays: integer('popular_days').notNull().default(30),
   popularLimit: integer('popular_limit').notNull().default(10),
 }, (t) => [check('social_settings_singleton', sql`${t.id} = true`)]);

@@ -8,6 +8,7 @@
 import type { PremiumPackage } from './premiumPackage';
 
 export interface PremiumConfig {
+  billingEnabled: boolean;
   configured: boolean;
   /** @nullable */
   message: string | null;

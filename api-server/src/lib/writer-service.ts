@@ -5,6 +5,7 @@ import { fail, type Transaction } from './community';
 import { publicBook } from './book-access';
 import { commentTree, publicCommentCount } from './book-comment-query';
 import { writerBadgesSql } from './writer-achievements';
+import { premiumNameAvailabilitySql } from './premium-features';
 import { coverUrl, deltaMediaIds, legacyDocument, mediaIds, normalizeDocument, plain, validatePublication, writerBook, type WriterRow } from './writer-document';
 import { writerObject } from './bulletin-storage';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from './prohibited-images';
@@ -220,7 +221,11 @@ export async function authoredCards(owner: string | null): Promise<AuthoredBook[
   const rows = await pool.query<AuthoredBook>(`SELECT b.id,
     b.title AS title,
     '' AS body,json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
-      'writerBadges',${writerBadgesSql('u.id')}) AS author,
+      'writerBadges',${writerBadgesSql('u.id')},
+      'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
+        AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
+      'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
+        AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1)) AS author,
     b.cover AS "coverUrl",(${publicBook()}) AS published,
     coalesce((CASE WHEN ${publicBook()} THEN b.published_data ELSE b.writer_data END)->>'cover',b.cover) AS cover,
     coalesce((CASE WHEN ${publicBook()} THEN b.published_data ELSE b.writer_data END)->>'description','') AS description,

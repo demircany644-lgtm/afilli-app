@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CommunityPersonPremiumChatEffect } from './communityPersonPremiumChatEffect';
+import type { CommunityPersonPremiumNameColor } from './communityPersonPremiumNameColor';
+import type { CommunityPersonPremiumNameEffect } from './communityPersonPremiumNameEffect';
 import type { WriterAchievement } from './writerAchievement';
 
 export interface CommunityPerson {
@@ -16,4 +18,8 @@ export interface CommunityPerson {
   writerBadges?: WriterAchievement[];
   /** @nullable */
   premiumChatEffect?: CommunityPersonPremiumChatEffect;
+  /** @nullable */
+  premiumNameColor?: CommunityPersonPremiumNameColor;
+  /** @nullable */
+  premiumNameEffect?: CommunityPersonPremiumNameEffect;
 }

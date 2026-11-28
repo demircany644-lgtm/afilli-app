@@ -55,6 +55,8 @@ import type {
   AdminPremiumApplication,
   AdminPremiumApplicationPage,
   AdminPremiumDecisionInput,
+  AdminPremiumFeatureRequest,
+  AdminPremiumFeatureRequestPage,
   AdminProhibitedImageAttemptPage,
   AdminProhibitedImageCollection,
   AdminStoreOrderDecisionInput,
@@ -64,6 +66,7 @@ import type {
   AdminStoreProductUpload,
   AdminStoreProductUploadComplete,
   AdminStoreProductUploadInput,
+  AdminStoreSalesSettingsInput,
   AdminStoreSettingsInput,
   AuthoredBook,
   AuthoredBookInput,
@@ -93,6 +96,9 @@ import type {
   DirectPhotoUpload,
   DiscoveryBookCard,
   DiscoveryBookPage,
+  EmailVerificationChallenge,
+  EmailVerificationInput,
+  EmailVerificationResendInput,
   FollowInput,
   GetActiveVisualCollectionParams,
   GetAdminAccountAppealsParams,
@@ -101,6 +107,7 @@ import type {
   GetAdminContentParams,
   GetAdminHistoryParams,
   GetAdminPremiumApplicationsParams,
+  GetAdminPremiumFeatureRequestsParams,
   GetAdminProhibitedImageAttemptsParams,
   GetAdminStoreOrdersParams,
   GetBookCardsParams,
@@ -137,6 +144,13 @@ import type {
   PremiumApplication,
   PremiumApplicationInput,
   PremiumConfig,
+  PremiumFeatureAccount,
+  PremiumFeatureCatalog,
+  PremiumFeatureEntitlement,
+  PremiumFeatureEntitlementInput,
+  PremiumFeatureId,
+  PremiumFeatureRequest,
+  PremiumFeatureRequestInput,
   PremiumPreferences,
   PremiumPreferencesInput,
   PresenceInput,
@@ -194,6 +208,7 @@ import type {
   WriterDeltaInput,
   WriterImage,
   WriterLikeInput,
+  WriterPopularityHistoryResponse,
   WriterPreset,
   WriterPublicationInput,
   WriterRevisionInput,
@@ -1351,6 +1366,361 @@ export function useGetPremiumConfig<TData = Awaited<ReturnType<typeof getPremium
 
 
 
+export const getGetPremiumFeaturesUrl = () => {
+
+
+
+
+  return `/api/premium/features`
+}
+
+export const getPremiumFeatures = async ( options?: Parameters<typeof customFetch>[1]): Promise<PremiumFeatureCatalog> => {
+
+  return customFetch<PremiumFeatureCatalog>(getGetPremiumFeaturesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPremiumFeaturesQueryKey = () => {
+    return [
+    `/api/premium/features`
+    ] as const;
+    }
+
+
+export const getGetPremiumFeaturesQueryOptions = <TData = Awaited<ReturnType<typeof getPremiumFeatures>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPremiumFeatures>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPremiumFeaturesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPremiumFeatures>>> = ({ signal }) => getPremiumFeatures({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPremiumFeatures>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPremiumFeaturesQueryResult = NonNullable<Awaited<ReturnType<typeof getPremiumFeatures>>>
+export type GetPremiumFeaturesQueryError = ErrorType<unknown>
+
+
+export function useGetPremiumFeatures<TData = Awaited<ReturnType<typeof getPremiumFeatures>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPremiumFeatures>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPremiumFeatures>>,
+          TError,
+          Awaited<ReturnType<typeof getPremiumFeatures>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPremiumFeatures<TData = Awaited<ReturnType<typeof getPremiumFeatures>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPremiumFeatures>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPremiumFeatures>>,
+          TError,
+          Awaited<ReturnType<typeof getPremiumFeatures>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPremiumFeatures<TData = Awaited<ReturnType<typeof getPremiumFeatures>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPremiumFeatures>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPremiumFeatures<TData = Awaited<ReturnType<typeof getPremiumFeatures>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPremiumFeatures>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPremiumFeaturesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetMyPremiumFeatureRequestsUrl = () => {
+
+
+
+
+  return `/api/premium/feature-requests/me`
+}
+
+export const getMyPremiumFeatureRequests = async ( options?: Parameters<typeof customFetch>[1]): Promise<PremiumFeatureAccount> => {
+
+  return customFetch<PremiumFeatureAccount>(getGetMyPremiumFeatureRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyPremiumFeatureRequestsQueryKey = () => {
+    return [
+    `/api/premium/feature-requests/me`
+    ] as const;
+    }
+
+
+export const getGetMyPremiumFeatureRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyPremiumFeatureRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>> = ({ signal }) => getMyPremiumFeatureRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyPremiumFeatureRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>>
+export type GetMyPremiumFeatureRequestsQueryError = ErrorType<unknown>
+
+
+export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyPremiumFeatureRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreatePremiumFeatureRequestUrl = () => {
+
+
+
+
+  return `/api/premium/feature-requests`
+}
+
+export const createPremiumFeatureRequest = async (premiumFeatureRequestInput: PremiumFeatureRequestInput, options?: Parameters<typeof customFetch>[1]): Promise<PremiumFeatureRequest> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PremiumFeatureRequest>(getCreatePremiumFeatureRequestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(premiumFeatureRequestInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePremiumFeatureRequestMutationKey = () => ['createPremiumFeatureRequest'] as const;
+
+export const getCreatePremiumFeatureRequestMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPremiumFeatureRequest>>, TError,CreatePremiumFeatureRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPremiumFeatureRequest>>, TError,CreatePremiumFeatureRequestMutationVariables, TContext> => {
+
+const mutationKey = getCreatePremiumFeatureRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPremiumFeatureRequest>>, CreatePremiumFeatureRequestMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPremiumFeatureRequest(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePremiumFeatureRequestMutationResult = NonNullable<Awaited<ReturnType<typeof createPremiumFeatureRequest>>>
+    export type CreatePremiumFeatureRequestMutationBody = BodyType<PremiumFeatureRequestInput>
+    export type CreatePremiumFeatureRequestMutationError = ErrorType<void>
+    export type CreatePremiumFeatureRequestMutationVariables = {data: BodyType<PremiumFeatureRequestInput>}
+
+    export const useCreatePremiumFeatureRequest = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPremiumFeatureRequest>>, TError,CreatePremiumFeatureRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPremiumFeatureRequest>>,
+        TError,
+        CreatePremiumFeatureRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePremiumFeatureRequestMutationOptions(options), queryClient);
+    }
+
+export const getUpdatePremiumFeatureEntitlementUrl = (featureId: PremiumFeatureId,) => {
+
+
+
+
+  return `/api/premium/feature-entitlements/${featureId}`
+}
+
+export const updatePremiumFeatureEntitlement = async (featureId: PremiumFeatureId,
+    premiumFeatureEntitlementInput: PremiumFeatureEntitlementInput, options?: Parameters<typeof customFetch>[1]): Promise<PremiumFeatureEntitlement> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PremiumFeatureEntitlement>(getUpdatePremiumFeatureEntitlementUrl(featureId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(premiumFeatureEntitlementInput)
+  }
+);}
+
+
+
+
+
+export const getUpdatePremiumFeatureEntitlementMutationKey = () => ['updatePremiumFeatureEntitlement'] as const;
+
+export const getUpdatePremiumFeatureEntitlementMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePremiumFeatureEntitlement>>, TError,UpdatePremiumFeatureEntitlementMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePremiumFeatureEntitlement>>, TError,UpdatePremiumFeatureEntitlementMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePremiumFeatureEntitlementMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePremiumFeatureEntitlement>>, UpdatePremiumFeatureEntitlementMutationVariables> = (props) => {
+          const {featureId,data} = props ?? {};
+
+          return  updatePremiumFeatureEntitlement(featureId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePremiumFeatureEntitlementMutationResult = NonNullable<Awaited<ReturnType<typeof updatePremiumFeatureEntitlement>>>
+    export type UpdatePremiumFeatureEntitlementMutationBody = BodyType<PremiumFeatureEntitlementInput>
+    export type UpdatePremiumFeatureEntitlementMutationError = ErrorType<void>
+    export type UpdatePremiumFeatureEntitlementMutationVariables = {featureId: PremiumFeatureId;data: BodyType<PremiumFeatureEntitlementInput>}
+
+    export const useUpdatePremiumFeatureEntitlement = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePremiumFeatureEntitlement>>, TError,UpdatePremiumFeatureEntitlementMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updatePremiumFeatureEntitlement>>,
+        TError,
+        UpdatePremiumFeatureEntitlementMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePremiumFeatureEntitlementMutationOptions(options), queryClient);
+    }
+
 export const getGetAccountAppealConfigUrl = () => {
 
 
@@ -1540,6 +1910,74 @@ export function useGetMyAccountAppeal<TData = Awaited<ReturnType<typeof getMyAcc
 
 
 
+
+export const getSubmitFreeAccountAppealUrl = () => {
+
+
+
+
+  return `/api/account-appeals/free`
+}
+
+export const submitFreeAccountAppeal = async ( options?: Parameters<typeof customFetch>[1]): Promise<AccountAppeal> => {
+
+  return customFetch<AccountAppeal>(getSubmitFreeAccountAppealUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSubmitFreeAccountAppealMutationKey = () => ['submitFreeAccountAppeal'] as const;
+
+export const getSubmitFreeAccountAppealMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitFreeAccountAppeal>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitFreeAccountAppeal>>, TError,void, TContext> => {
+
+const mutationKey = getSubmitFreeAccountAppealMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitFreeAccountAppeal>>, void> = () => {
+
+
+          return  submitFreeAccountAppeal(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitFreeAccountAppealMutationResult = NonNullable<Awaited<ReturnType<typeof submitFreeAccountAppeal>>>
+
+    export type SubmitFreeAccountAppealMutationError = ErrorType<void>
+
+
+    export const useSubmitFreeAccountAppeal = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitFreeAccountAppeal>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof submitFreeAccountAppeal>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getSubmitFreeAccountAppealMutationOptions(options), queryClient);
+    }
 
 export const getGetProhibitedImageContactMeUrl = () => {
 
@@ -3141,6 +3579,88 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateAdminStoreSettingsMutationOptions(options), queryClient);
+    }
+
+export const getUpdateAdminStoreSalesSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/store-settings/sales`
+}
+
+export const updateAdminStoreSalesSettings = async (adminStoreSalesSettingsInput: AdminStoreSalesSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<StoreSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<StoreSettings>(getUpdateAdminStoreSalesSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminStoreSalesSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminStoreSalesSettingsMutationKey = () => ['updateAdminStoreSalesSettings'] as const;
+
+export const getUpdateAdminStoreSalesSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminStoreSalesSettings>>, TError,UpdateAdminStoreSalesSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminStoreSalesSettings>>, TError,UpdateAdminStoreSalesSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminStoreSalesSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminStoreSalesSettings>>, UpdateAdminStoreSalesSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminStoreSalesSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminStoreSalesSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminStoreSalesSettings>>>
+    export type UpdateAdminStoreSalesSettingsMutationBody = BodyType<AdminStoreSalesSettingsInput>
+    export type UpdateAdminStoreSalesSettingsMutationError = ErrorType<void>
+    export type UpdateAdminStoreSalesSettingsMutationVariables = {data: BodyType<AdminStoreSalesSettingsInput>}
+
+    export const useUpdateAdminStoreSalesSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminStoreSalesSettings>>, TError,UpdateAdminStoreSalesSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminStoreSalesSettings>>,
+        TError,
+        UpdateAdminStoreSalesSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminStoreSalesSettingsMutationOptions(options), queryClient);
     }
 
 export const getGetAdminStoreProductsUrl = () => {
@@ -4790,6 +5310,191 @@ export function useGetAdminPremiumApplications<TData = Awaited<ReturnType<typeof
 
 
 
+
+export const getGetAdminPremiumFeatureRequestsUrl = (params?: GetAdminPremiumFeatureRequestsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/premium-feature-requests?${stringifiedParams}` : `/api/admin/premium-feature-requests`
+}
+
+export const getAdminPremiumFeatureRequests = async (params?: GetAdminPremiumFeatureRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminPremiumFeatureRequestPage> => {
+
+  return customFetch<AdminPremiumFeatureRequestPage>(getGetAdminPremiumFeatureRequestsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPremiumFeatureRequestsQueryKey = (params?: GetAdminPremiumFeatureRequestsParams,) => {
+    return [
+    `/api/admin/premium-feature-requests`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminPremiumFeatureRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError = ErrorType<unknown>>(params?: GetAdminPremiumFeatureRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPremiumFeatureRequestsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>> = ({ signal }) => getAdminPremiumFeatureRequests(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminPremiumFeatureRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>>
+export type GetAdminPremiumFeatureRequestsQueryError = ErrorType<unknown>
+
+
+export function useGetAdminPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetAdminPremiumFeatureRequestsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
+ params?: GetAdminPremiumFeatureRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
+ params?: GetAdminPremiumFeatureRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
+ params?: GetAdminPremiumFeatureRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminPremiumFeatureRequestsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDecideAdminPremiumFeatureRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/premium-feature-requests/${id}/decision`
+}
+
+export const decideAdminPremiumFeatureRequest = async (id: string,
+    adminPremiumDecisionInput: AdminPremiumDecisionInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminPremiumFeatureRequest> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminPremiumFeatureRequest>(getDecideAdminPremiumFeatureRequestUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminPremiumDecisionInput)
+  }
+);}
+
+
+
+
+
+export const getDecideAdminPremiumFeatureRequestMutationKey = () => ['decideAdminPremiumFeatureRequest'] as const;
+
+export const getDecideAdminPremiumFeatureRequestMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideAdminPremiumFeatureRequest>>, TError,DecideAdminPremiumFeatureRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof decideAdminPremiumFeatureRequest>>, TError,DecideAdminPremiumFeatureRequestMutationVariables, TContext> => {
+
+const mutationKey = getDecideAdminPremiumFeatureRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decideAdminPremiumFeatureRequest>>, DecideAdminPremiumFeatureRequestMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decideAdminPremiumFeatureRequest(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecideAdminPremiumFeatureRequestMutationResult = NonNullable<Awaited<ReturnType<typeof decideAdminPremiumFeatureRequest>>>
+    export type DecideAdminPremiumFeatureRequestMutationBody = BodyType<AdminPremiumDecisionInput>
+    export type DecideAdminPremiumFeatureRequestMutationError = ErrorType<unknown>
+    export type DecideAdminPremiumFeatureRequestMutationVariables = {id: string;data: BodyType<AdminPremiumDecisionInput>}
+
+    export const useDecideAdminPremiumFeatureRequest = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideAdminPremiumFeatureRequest>>, TError,DecideAdminPremiumFeatureRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decideAdminPremiumFeatureRequest>>,
+        TError,
+        DecideAdminPremiumFeatureRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecideAdminPremiumFeatureRequestMutationOptions(options), queryClient);
+    }
 
 export const getDecideAdminPremiumApplicationUrl = (id: string,) => {
 
@@ -6653,7 +7358,7 @@ export const getRegisterAccountUrl = () => {
   return `/api/auth/register`
 }
 
-export const registerAccount = async (accountRegistration: AccountRegistration, options?: Parameters<typeof customFetch>[1]): Promise<AccountSession> => {
+export const registerAccount = async (accountRegistration: AccountRegistration, options?: Parameters<typeof customFetch>[1]): Promise<EmailVerificationChallenge> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -6669,7 +7374,7 @@ export const registerAccount = async (accountRegistration: AccountRegistration, 
     }
     return headers;
   };
-return customFetch<AccountSession>(getRegisterAccountUrl(),
+return customFetch<EmailVerificationChallenge>(getRegisterAccountUrl(),
   {
     ...options,
     method: 'POST',
@@ -6735,7 +7440,7 @@ export const getLoginAccountUrl = () => {
   return `/api/auth/login`
 }
 
-export const loginAccount = async (accountLogin: AccountLogin, options?: Parameters<typeof customFetch>[1]): Promise<AccountSession> => {
+export const loginAccount = async (accountLogin: AccountLogin, options?: Parameters<typeof customFetch>[1]): Promise<AccountSession | EmailVerificationChallenge> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -6751,7 +7456,7 @@ export const loginAccount = async (accountLogin: AccountLogin, options?: Paramet
     }
     return headers;
   };
-return customFetch<AccountSession>(getLoginAccountUrl(),
+return customFetch<AccountSession | EmailVerificationChallenge>(getLoginAccountUrl(),
   {
     ...options,
     method: 'POST',
@@ -6807,6 +7512,170 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getLoginAccountMutationOptions(options), queryClient);
+    }
+
+export const getVerifyAccountEmailUrl = () => {
+
+
+
+
+  return `/api/auth/email-verification/verify`
+}
+
+export const verifyAccountEmail = async (emailVerificationInput: EmailVerificationInput, options?: Parameters<typeof customFetch>[1]): Promise<AccountSession> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AccountSession>(getVerifyAccountEmailUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailVerificationInput)
+  }
+);}
+
+
+
+
+
+export const getVerifyAccountEmailMutationKey = () => ['verifyAccountEmail'] as const;
+
+export const getVerifyAccountEmailMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyAccountEmail>>, TError,VerifyAccountEmailMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyAccountEmail>>, TError,VerifyAccountEmailMutationVariables, TContext> => {
+
+const mutationKey = getVerifyAccountEmailMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyAccountEmail>>, VerifyAccountEmailMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyAccountEmail(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyAccountEmailMutationResult = NonNullable<Awaited<ReturnType<typeof verifyAccountEmail>>>
+    export type VerifyAccountEmailMutationBody = BodyType<EmailVerificationInput>
+    export type VerifyAccountEmailMutationError = ErrorType<unknown>
+    export type VerifyAccountEmailMutationVariables = {data: BodyType<EmailVerificationInput>}
+
+    export const useVerifyAccountEmail = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyAccountEmail>>, TError,VerifyAccountEmailMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof verifyAccountEmail>>,
+        TError,
+        VerifyAccountEmailMutationVariables,
+        TContext
+      > => {
+      return useMutation(getVerifyAccountEmailMutationOptions(options), queryClient);
+    }
+
+export const getResendAccountEmailVerificationUrl = () => {
+
+
+
+
+  return `/api/auth/email-verification/resend`
+}
+
+export const resendAccountEmailVerification = async (emailVerificationResendInput: EmailVerificationResendInput, options?: Parameters<typeof customFetch>[1]): Promise<EmailVerificationChallenge> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmailVerificationChallenge>(getResendAccountEmailVerificationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailVerificationResendInput)
+  }
+);}
+
+
+
+
+
+export const getResendAccountEmailVerificationMutationKey = () => ['resendAccountEmailVerification'] as const;
+
+export const getResendAccountEmailVerificationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendAccountEmailVerification>>, TError,ResendAccountEmailVerificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resendAccountEmailVerification>>, TError,ResendAccountEmailVerificationMutationVariables, TContext> => {
+
+const mutationKey = getResendAccountEmailVerificationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resendAccountEmailVerification>>, ResendAccountEmailVerificationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  resendAccountEmailVerification(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResendAccountEmailVerificationMutationResult = NonNullable<Awaited<ReturnType<typeof resendAccountEmailVerification>>>
+    export type ResendAccountEmailVerificationMutationBody = BodyType<EmailVerificationResendInput>
+    export type ResendAccountEmailVerificationMutationError = ErrorType<unknown>
+    export type ResendAccountEmailVerificationMutationVariables = {data: BodyType<EmailVerificationResendInput>}
+
+    export const useResendAccountEmailVerification = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendAccountEmailVerification>>, TError,ResendAccountEmailVerificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resendAccountEmailVerification>>,
+        TError,
+        ResendAccountEmailVerificationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResendAccountEmailVerificationMutationOptions(options), queryClient);
     }
 
 export const getLogoutAccountUrl = () => {
@@ -11922,6 +12791,104 @@ export function useGetWriterLibrary<TData = Awaited<ReturnType<typeof getWriterL
 
 
 
+export const getGetMyWriterPopularityHistoryUrl = () => {
+
+
+
+
+  return `/api/writer-popularity-history`
+}
+
+/**
+ * Daily top-100 snapshots for the authenticated author. Historical rank is only returned for days when the author was in the top ten.
+ */
+export const getMyWriterPopularityHistory = async ( options?: Parameters<typeof customFetch>[1]): Promise<WriterPopularityHistoryResponse> => {
+
+  return customFetch<WriterPopularityHistoryResponse>(getGetMyWriterPopularityHistoryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyWriterPopularityHistoryQueryKey = () => {
+    return [
+    `/api/writer-popularity-history`
+    ] as const;
+    }
+
+
+export const getGetMyWriterPopularityHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyWriterPopularityHistoryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyWriterPopularityHistory>>> = ({ signal }) => getMyWriterPopularityHistory({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyWriterPopularityHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getMyWriterPopularityHistory>>>
+export type GetMyWriterPopularityHistoryQueryError = ErrorType<unknown>
+
+
+export function useGetMyWriterPopularityHistory<TData = Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyWriterPopularityHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getMyWriterPopularityHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyWriterPopularityHistory<TData = Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyWriterPopularityHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getMyWriterPopularityHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyWriterPopularityHistory<TData = Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMyWriterPopularityHistory<TData = Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWriterPopularityHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyWriterPopularityHistoryQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetWriterBookUrl = (id: string,) => {
 
 
@@ -12100,6 +13067,175 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getSaveWriterBookMutationOptions(options), queryClient);
     }
 
+export const getDeleteWriterBookUrl = (id: string,) => {
+
+
+
+
+  return `/api/writer-books/${id}`
+}
+
+export const deleteWriterBook = async (id: string,
+    writerRevisionInput: WriterRevisionInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getDeleteWriterBookUrl(id),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(writerRevisionInput)
+  }
+);}
+
+
+
+
+
+export const getDeleteWriterBookMutationKey = () => ['deleteWriterBook'] as const;
+
+export const getDeleteWriterBookMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteWriterBook>>, TError,DeleteWriterBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteWriterBook>>, TError,DeleteWriterBookMutationVariables, TContext> => {
+
+const mutationKey = getDeleteWriterBookMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteWriterBook>>, DeleteWriterBookMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  deleteWriterBook(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteWriterBookMutationResult = NonNullable<Awaited<ReturnType<typeof deleteWriterBook>>>
+    export type DeleteWriterBookMutationBody = BodyType<WriterRevisionInput>
+    export type DeleteWriterBookMutationError = ErrorType<unknown>
+    export type DeleteWriterBookMutationVariables = {id: string;data: BodyType<WriterRevisionInput>}
+
+    export const useDeleteWriterBook = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteWriterBook>>, TError,DeleteWriterBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteWriterBook>>,
+        TError,
+        DeleteWriterBookMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteWriterBookMutationOptions(options), queryClient);
+    }
+
+export const getPatchWriterBookUrl = (id: string,) => {
+
+
+
+
+  return `/api/writer-books/${id}`
+}
+
+/**
+ * Chapter delta against an exact revision. Retry the identical saveId and payload after an uncertain response. Does not publish.
+ */
+export const patchWriterBook = async (id: string,
+    writerDeltaInput: WriterDeltaInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterSaveAck> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WriterSaveAck>(getPatchWriterBookUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(writerDeltaInput)
+  }
+);}
+
+
+
+
+
+export const getPatchWriterBookMutationKey = () => ['patchWriterBook'] as const;
+
+export const getPatchWriterBookMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchWriterBook>>, TError,PatchWriterBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof patchWriterBook>>, TError,PatchWriterBookMutationVariables, TContext> => {
+
+const mutationKey = getPatchWriterBookMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof patchWriterBook>>, PatchWriterBookMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  patchWriterBook(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PatchWriterBookMutationResult = NonNullable<Awaited<ReturnType<typeof patchWriterBook>>>
+    export type PatchWriterBookMutationBody = BodyType<WriterDeltaInput>
+    export type PatchWriterBookMutationError = ErrorType<void>
+    export type PatchWriterBookMutationVariables = {id: string;data: BodyType<WriterDeltaInput>}
+
+    export const usePatchWriterBook = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchWriterBook>>, TError,PatchWriterBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof patchWriterBook>>,
+        TError,
+        PatchWriterBookMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPatchWriterBookMutationOptions(options), queryClient);
+    }
+
 export const getCopyWriterBookUrl = (id: string,) => {
 
 
@@ -12184,175 +13320,6 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCopyWriterBookMutationOptions(options), queryClient);
-    }
-
-export const getDeleteWriterBookUrl = (id: string,) => {
-
-
-
-
-  return `/api/writer-books/${id}/copy`
-}
-
-export const deleteWriterBook = async (id: string,
-    writerRevisionInput: WriterRevisionInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<void>(getDeleteWriterBookUrl(id),
-  {
-    ...options,
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(writerRevisionInput)
-  }
-);}
-
-
-
-
-
-export const getDeleteWriterBookMutationKey = () => ['deleteWriterBook'] as const;
-
-export const getDeleteWriterBookMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteWriterBook>>, TError,DeleteWriterBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof deleteWriterBook>>, TError,DeleteWriterBookMutationVariables, TContext> => {
-
-const mutationKey = getDeleteWriterBookMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteWriterBook>>, DeleteWriterBookMutationVariables> = (props) => {
-          const {id,data} = props ?? {};
-
-          return  deleteWriterBook(id,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DeleteWriterBookMutationResult = NonNullable<Awaited<ReturnType<typeof deleteWriterBook>>>
-    export type DeleteWriterBookMutationBody = BodyType<WriterRevisionInput>
-    export type DeleteWriterBookMutationError = ErrorType<unknown>
-    export type DeleteWriterBookMutationVariables = {id: string;data: BodyType<WriterRevisionInput>}
-
-    export const useDeleteWriterBook = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteWriterBook>>, TError,DeleteWriterBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof deleteWriterBook>>,
-        TError,
-        DeleteWriterBookMutationVariables,
-        TContext
-      > => {
-      return useMutation(getDeleteWriterBookMutationOptions(options), queryClient);
-    }
-
-export const getPatchWriterBookUrl = (id: string,) => {
-
-
-
-
-  return `/api/writer-books/${id}/copy`
-}
-
-/**
- * Chapter delta against an exact revision. Retry the identical saveId and payload after an uncertain response. Does not publish.
- */
-export const patchWriterBook = async (id: string,
-    writerDeltaInput: WriterDeltaInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterSaveAck> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<WriterSaveAck>(getPatchWriterBookUrl(id),
-  {
-    ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(writerDeltaInput)
-  }
-);}
-
-
-
-
-
-export const getPatchWriterBookMutationKey = () => ['patchWriterBook'] as const;
-
-export const getPatchWriterBookMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchWriterBook>>, TError,PatchWriterBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof patchWriterBook>>, TError,PatchWriterBookMutationVariables, TContext> => {
-
-const mutationKey = getPatchWriterBookMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof patchWriterBook>>, PatchWriterBookMutationVariables> = (props) => {
-          const {id,data} = props ?? {};
-
-          return  patchWriterBook(id,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type PatchWriterBookMutationResult = NonNullable<Awaited<ReturnType<typeof patchWriterBook>>>
-    export type PatchWriterBookMutationBody = BodyType<WriterDeltaInput>
-    export type PatchWriterBookMutationError = ErrorType<void>
-    export type PatchWriterBookMutationVariables = {id: string;data: BodyType<WriterDeltaInput>}
-
-    export const usePatchWriterBook = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchWriterBook>>, TError,PatchWriterBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof patchWriterBook>>,
-        TError,
-        PatchWriterBookMutationVariables,
-        TContext
-      > => {
-      return useMutation(getPatchWriterBookMutationOptions(options), queryClient);
     }
 
 export const getChangeWriterPublicationUrl = (id: string,) => {

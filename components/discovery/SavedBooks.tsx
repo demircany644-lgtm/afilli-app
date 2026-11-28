@@ -12,6 +12,7 @@ import { useWriterPalette, writerPalette } from '@/components/writer/parts';
 import { DiscoveryCover, openBook, isUuid } from '@/components/discovery/parts';
 import { getBook } from '@/data/catalog';
 import { isRealBookId, useSavedBookSetter } from '@/lib/book-subscriptions';
+import { StyledNickname } from '@/components/profile/StyledNickname';
 
 const CHUNK = 30;
 type ShelfMode = 'saved' | 'read';
@@ -148,7 +149,8 @@ function ShelfChunk({ ids, books, mode, cardWidth, cardHeight, confirmId, setCon
                 )}
               </View>
               <Text style={st.bookTitle} numberOfLines={2}>{label}</Text>
-              {card ? <Text style={st.author} numberOfLines={1}>{card.author.nickname}</Text> : null}
+              {card ? <StyledNickname style={st.author} numberOfLines={1}
+                color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}>{card.author.nickname}</StyledNickname> : null}
             </Pressable>
             {detail}
           </View>

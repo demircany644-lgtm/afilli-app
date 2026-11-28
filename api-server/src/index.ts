@@ -7,9 +7,10 @@ import { cleanDeletedAccountMedia } from './lib/admin-account-delete';
 import { assertBookCommunitySchema } from './lib/book-community-schema';
 import { assertDirectMessageSchema } from './lib/direct-messages';
 import { assertGifLibrarySchema } from './lib/gif-library';
-import { assertPremiumSchema } from './lib/premium';
+import { assertPremiumSchema, schedulePremiumExpiryReminders } from './lib/premium';
 import { assertAccountAppealsSchema } from './lib/account-appeals';
 import { purgeDirectPhotoQueue, sweepExpiredDirectMedia } from './lib/direct-media';
+import { recordWriterPopularitySnapshot, syncWriterPopularityBadgeNotifications } from './lib/writer-achievements';
 
 // Do not accept production traffic with an incomplete legacy-account transition.
 await assertAuthReleaseReady();
@@ -65,6 +66,42 @@ app.listen(port, (err) => {
   };
   void cleanDirectMessageMedia();
   setInterval(() => { void cleanDirectMessageMedia(); }, 60_000).unref();
+  let recordingWriterPopularity = false;
+  const recordDailyWriterPopularity = async () => {
+    if (recordingWriterPopularity) return;
+    recordingWriterPopularity = true;
+    try {
+      const count = await recordWriterPopularitySnapshot();
+      if (count) logger.info({ count }, 'Günlük yazar sıralama geçmişi kaydedildi');
+    } catch {
+      logger.warn({ warning: 'writer_popularity_history_unavailable' }, 'Yazar sıralama geçmişi kaydedilemedi; daha sonra yeniden denenecek');
+    }
+    try {
+      const count = await syncWriterPopularityBadgeNotifications();
+      if (count) logger.info({ count }, 'Popüler Yazar rozet değişikliği bildirimleri gönderildi');
+    } catch {
+      logger.warn({ warning: 'writer_popularity_badge_notifications_unavailable' }, 'Popüler Yazar rozet bildirimleri gönderilemedi; daha sonra yeniden denenecek');
+    } finally { recordingWriterPopularity = false; }
+  };
+  void recordDailyWriterPopularity();
+  setInterval(() => { void recordDailyWriterPopularity(); }, 60 * 60_000).unref();
+  let schedulingPremiumReminders = false;
+  const schedulePremiumReminders = async () => {
+    if (schedulingPremiumReminders) return;
+    schedulingPremiumReminders = true;
+    try {
+      const count = await schedulePremiumExpiryReminders();
+      if (count) logger.info({ count }, 'Premium bitiş hatırlatmaları gönderildi');
+    } catch {
+      logger.warn({ warning: 'premium_expiry_reminder_unavailable' }, 'Premium bitiş hatırlatmaları yeniden denenecek');
+    } finally {
+      schedulingPremiumReminders = false;
+    }
+  };
+  if (process.env.AFILLI_BILLING_ENABLED === 'true') {
+    void schedulePremiumReminders();
+    setInterval(() => { void schedulePremiumReminders(); }, 15 * 60_000).unref();
+  }
   // Read-only warning, not a cleanup job or a scheduler.
   void getWriterCleanupHealth().then(async health => {
     try {

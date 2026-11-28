@@ -21,6 +21,8 @@ async function api(path, token = null, method = 'GET', data, expected = 200, ext
   assert.equal(r.status, expected, `${method} ${path}: ${await r.clone().text()}`); checks++;
   return r.status === 204 ? null : r.json();
 }
+const storedReadCount = async bookId =>
+  (await pool.query('SELECT count(*)::int AS count FROM book_reads WHERE book_id=$1', [bookId])).rows[0].count;
 const login = i => api('/auth/login', null, 'POST', { email: `discover-${tag}-${i}@example.com`, password });
 const discovery = (sort = 'new', cursor, category) => '/discovery/books?' + new URLSearchParams({
   sort, search: tag, ...(cursor ? { cursor } : {}), ...(category ? { category } : {}),
@@ -116,6 +118,10 @@ try {
   // Released content, not newer private metadata, is reader truth.
   const publicDetail = await api(`/authored-books/${books[0]}`, r.token);
   assert.equal(publicDetail.chapters.length, 2); assert.ok(!JSON.stringify(publicDetail).includes('SECRET'));
+  assert.equal(publicDetail.readCount, 1);
+  assert.equal(await storedReadCount(books[0]), 1);
+  await api(`/authored-books/${books[0]}`, r.token);
+  assert.equal(await storedReadCount(books[0]), 1, 'opening the same book again today does not add another read');
   await api(`/authored-books/${hidden}`, r.token, 'GET', undefined, 404);
   await api(`/authored-books/${draft}`, r.token, 'GET', undefined, 404);
   const path = `/authored-books/${books[0]}/reading-position`;
@@ -124,6 +130,10 @@ try {
   await api(path, r.token, 'PUT', { chapterId: privateChapter }, 404);
   await api(path, r.token, 'PUT', { chapterId: chapters[1] }, 401, { 'X-Afilli-Actor': other });
   await api(path, r.token, 'PUT', { chapterId: chapters[1] });
+  assert.equal(await storedReadCount(books[0]), 1, 'saving reading position repeatedly today does not add a second book read');
+  await pool.query('UPDATE book_reads SET day=CURRENT_DATE-1 WHERE book_id=$1 AND reader_id=$2', [books[0], reader]);
+  await api(path, r.token, 'PUT', { chapterId: chapters[1] });
+  assert.equal(await storedReadCount(books[0]), 2, 'a read on a new day adds one daily record');
   const again = await login(1);
   assert.deepEqual(await api(path, again.token), { chapterId: chapters[1], resumed: true, chapterMissing: false });
   assert.deepEqual(await api(path, o.token), { chapterId: chapters[0], resumed: false, chapterMissing: false });
@@ -136,6 +146,7 @@ try {
   assert.deepEqual(await api(path, r.token), { chapterId: chapters[0], resumed: false, chapterMissing: true });
   await api(path, r.token, 'PUT', { chapterId: chapters[1] }, 404);
   await api(path, r.token, 'PUT', { chapterId: chapters[0] });
+  assert.equal(await storedReadCount(books[0]), 3, 'same-day position updates do not inflate the book read total');
   assert.equal((await api(path, r.token)).chapterMissing, false);
   for (const genres of [['Roman', 'Hikaye'], ['Polisiye', 'Macera', 'Eğitim'], ['Distopya', 'Mafya', 'Hayat Hikâyeleri']]) {
     const input = SaveWriterBookBody.parse({ document: { ...document, genres }, expectedRevision: 0, saveId: randomUUID(), localId: 'synthetic' });

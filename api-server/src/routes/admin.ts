@@ -15,6 +15,11 @@ import { adminActor, adminWrite, adminPage, reasonText, accountColumns, adminAcc
 import { grantFreePremium, notifyPremiumStatus } from '../lib/premium';
 import { adminAccountAppeals, decideAccountAppeal } from '../lib/account-appeals';
 import { GetAdminAccountAppealsResponse, DecideAdminAccountAppealBody, DecideAdminAccountAppealResponse } from '@workspace/api-zod';
+import { GetAdminPremiumFeatureRequestsResponse, DecideAdminPremiumFeatureRequestBody,
+  DecideAdminPremiumFeatureRequestResponse, type PremiumFeatureId } from '@workspace/api-zod';
+import { revenueCatConfig } from '../lib/revenuecat-premium';
+import { grantPremiumFeatures, notifyPremiumFeatureRequest } from '../lib/premium-features';
+import { billingEnabled } from '../lib/billing';
 
 const router: IRouter = Router();
 router.get('/admin/overview', route(async (req, res) => {
@@ -38,16 +43,104 @@ router.get('/admin/premium-applications', route(async (req, res) => {
       p.plan_name AS "planName",p.status,p.created_at AS "createdAt"
     FROM premium_applications p JOIN community_users u ON u.id=p.user_id
     LEFT JOIN afilli_auth_accounts a ON a.user_id=p.user_id
+    WHERE NOT EXISTS(SELECT 1 FROM premium_feature_requests fr WHERE fr.premium_application_id=p.id)
     ORDER BY p.created_at DESC,p.id DESC LIMIT 25 OFFSET $1`, [offset]);
-  const total = (await pool.query('SELECT count(*)::int AS n FROM premium_applications')).rows[0].n as number;
+  const total = (await pool.query(`SELECT count(*)::int AS n FROM premium_applications p
+    WHERE NOT EXISTS(SELECT 1 FROM premium_feature_requests fr WHERE fr.premium_application_id=p.id)`)).rows[0].n as number;
   res.json(GetAdminPremiumApplicationsResponse.parse({
     items: result.rows,
     total, nextOffset: offset + 25 < total ? offset + 25 : null,
   }));
 }));
 
+router.get('/admin/premium-feature-requests', route(async (req, res) => {
+  await adminActor(req);
+  const { offset } = adminPage(req.query);
+  const result = await pool.query(`SELECT r.id,r.user_id AS "userId",u.nickname,coalesce(a.email,'') AS email,
+      r.feature_ids AS "featureIds",r.plan_name AS "planName",r.status,
+      r.created_at AS "createdAt",r.premium_application_id AS "premiumApplicationId"
+    FROM premium_feature_requests r JOIN community_users u ON u.id=r.user_id
+    LEFT JOIN afilli_auth_accounts a ON a.user_id=r.user_id
+    ORDER BY CASE WHEN r.status='pending' THEN 0 WHEN r.status='payment_pending' THEN 1 ELSE 2 END,
+      r.created_at DESC,r.id DESC LIMIT 25 OFFSET $1`, [offset]);
+  const total = (await pool.query('SELECT count(*)::int AS n FROM premium_feature_requests')).rows[0].n as number;
+  res.json(GetAdminPremiumFeatureRequestsResponse.parse({
+    items: result.rows.map((row) => ({ ...row, createdAt: new Date(row.createdAt).toISOString() })),
+    total, nextOffset: offset + 25 < total ? offset + 25 : null,
+  }));
+}));
+
+router.post('/admin/premium-feature-requests/:id/decision', route(async (req, res) => {
+  const id = uuid(req.params.id), input = parse(DecideAdminPremiumFeatureRequestBody, req.body);
+  if (input.decision === 'paid' && !billingEnabled()) return fail(503, 'Ödeme işlemleri geçici olarak kapalı; bu talep ücretsiz onaylanabilir veya reddedilebilir.');
+  const reason = reasonText(input.reason);
+  const result = await adminWrite(req, false, async (db, actor) => {
+    const request = (await db.query<{
+      id: string; userId: string; featureIds: PremiumFeatureId[]; packageId: string | null;
+      packageIdentifier: string | null; productId: string | null; productIdentifier: string | null;
+      planName: string | null; status: string;
+    }>(`SELECT id,user_id AS "userId",feature_ids AS "featureIds",package_id AS "packageId",
+        package_identifier AS "packageIdentifier",product_id AS "productId",
+        product_identifier AS "productIdentifier",plan_name AS "planName",status
+      FROM premium_feature_requests WHERE id=$1 FOR UPDATE`, [id])).rows[0];
+    if (!request) return fail(404, 'Özellik talebi bulunamadı.');
+    if (request.status !== 'pending') return fail(409, 'Bu talep artık beklemede değil. Listeyi yenile.');
+
+    let status: string;
+    let applicationId: string | null = null;
+    if (input.decision === 'reject') {
+      status = 'rejected';
+    } else if (input.decision === 'free') {
+      await grantPremiumFeatures(db, request.userId, id, request.featureIds, 'free', actor.id);
+      status = 'approved';
+    } else {
+      const activePaid = await db.query(`SELECT 1 FROM premium_memberships WHERE user_id=$1
+        AND source='paid' AND status='active' AND expires_at>now() FOR UPDATE`, [request.userId]);
+      if (activePaid.rowCount) {
+        await grantPremiumFeatures(db, request.userId, id, request.featureIds, 'paid', actor.id);
+        status = 'approved';
+      } else {
+        if (!request.packageId || !request.packageIdentifier || !request.productId || !request.productIdentifier || !request.planName) {
+          return fail(409, 'Talepte ödeme için güncel bir Premium planı bulunmuyor.');
+        }
+        const config = await revenueCatConfig();
+        const packageStillAvailable = config.packages.some((item) =>
+          item.packageId === request.packageId && item.packageIdentifier === request.packageIdentifier
+          && item.productId === request.productId && item.productIdentifier === request.productIdentifier);
+        if (!packageStillAvailable) return fail(409, 'Seçilen Premium planı artık mağazada yok. Kullanıcı yeni talep göndermeli.');
+        const openApplication = await db.query(`SELECT 1 FROM premium_applications WHERE user_id=$1
+          AND status IN ('pending','paid_approved') FOR UPDATE`, [request.userId]);
+        if (openApplication.rowCount) return fail(409, 'Kullanıcının başka bir Premium ödeme başvurusu açık.');
+        const application = (await db.query<{ id: string }>(`INSERT INTO premium_applications
+          (user_id,package_id,package_identifier,product_id,product_identifier,plan_name,status,decided_at,decided_by,decision)
+          VALUES($1,$2,$3,$4,$5,$6,'paid_approved',clock_timestamp(),$7,'paid') RETURNING id`,
+        [request.userId, request.packageId, request.packageIdentifier, request.productId, request.productIdentifier,
+          request.planName, actor.id])).rows[0];
+        applicationId = application.id;
+        status = 'payment_pending';
+      }
+    }
+
+    await db.query(`UPDATE premium_feature_requests SET status=$2,decision=$3,
+        decided_at=clock_timestamp(),decided_by=$4,premium_application_id=coalesce($5,premium_application_id)
+      WHERE id=$1`, [id, status, input.decision, actor.id, applicationId]);
+    const saved = (await db.query(`SELECT r.id,r.user_id AS "userId",u.nickname,
+        coalesce(a.email,'') AS email,r.feature_ids AS "featureIds",r.plan_name AS "planName",
+        r.status,r.created_at AS "createdAt",r.premium_application_id AS "premiumApplicationId"
+      FROM premium_feature_requests r JOIN community_users u ON u.id=r.user_id
+      LEFT JOIN afilli_auth_accounts a ON a.user_id=r.user_id WHERE r.id=$1`, [id])).rows[0];
+    await notifyPremiumFeatureRequest(db, request.userId, actor.id, id,
+      status as 'payment_pending' | 'approved' | 'rejected', applicationId);
+    await audit(db, actor.id, `premium.feature_request.${input.decision}`, 'premium_feature_request', id, reason,
+      { userId: request.userId, featureIds: request.featureIds, packageIdentifier: request.packageIdentifier });
+    return { ...saved, createdAt: new Date(saved.createdAt).toISOString() };
+  });
+  res.json(DecideAdminPremiumFeatureRequestResponse.parse(result));
+}));
+
 router.post('/admin/premium-applications/:id/decision', route(async (req, res) => {
   const id = uuid(req.params.id), input = parse(DecideAdminPremiumApplicationBody, req.body);
+  if (input.decision === 'paid' && !billingEnabled()) return fail(503, 'Ödeme işlemleri geçici olarak kapalı; başvuru ücretsiz onaylanabilir veya reddedilebilir.');
   const reason = reasonText(input.reason);
   const result = await adminWrite(req, false, async (db, actor) => {
     const application = (await db.query<{

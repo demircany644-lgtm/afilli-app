@@ -136,10 +136,17 @@ export function ConfirmDelete({ visible, onCancel, onConfirm, busy, text }: { vi
 
 export function PersonRow({ person, trailing }: { person: CommunityPerson; trailing?: string }) {
   const s = useSStyles();
+  const { light: L, social: S } = useTheme();
+  const nameColors: Record<string, string> = { gold: L.gold, wine: S.foilDeep, rose: S.igPink, violet: S.igPurple };
+  const nameEffects: Record<string, string> = { gold: S.foilMid, rose: S.igPink, violet: S.igPurple };
+  const effectColor = person.premiumNameEffect && person.premiumNameEffect !== 'none' ? nameEffects[person.premiumNameEffect] : null;
   return (
     <View style={s.personRow} accessible accessibilityLabel={person.nickname + (trailing ? ', ' + trailing : '')}>
       <Avatar person={person} size={36} />
-      <Text style={[s.rowText, { flex: 1 }]} numberOfLines={1}>{person.nickname}</Text>
+      <Text style={[s.rowText, { flex: 1 }, person.premiumNameColor && nameColors[person.premiumNameColor]
+        ? { color: nameColors[person.premiumNameColor] } : null,
+      effectColor ? { textShadowColor: effectColor, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : null]}
+        numberOfLines={1}>{person.nickname}</Text>
       {trailing ? <Text style={{ fontSize: 20 }}>{trailing}</Text> : null}
     </View>
   );

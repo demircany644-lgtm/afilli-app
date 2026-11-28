@@ -9,10 +9,14 @@ import type { PremiumPreferencesInputChatEffect } from './premiumPreferencesInpu
 import type { PremiumPreferencesInputProfileBackground } from './premiumPreferencesInputProfileBackground';
 import type { PremiumPreferencesInputProfileFrame } from './premiumPreferencesInputProfileFrame';
 import type { PremiumPreferencesInputStoreDesign } from './premiumPreferencesInputStoreDesign';
+import type { PremiumPreferencesInputUsernameColor } from './premiumPreferencesInputUsernameColor';
+import type { PremiumPreferencesInputUsernameEffect } from './premiumPreferencesInputUsernameEffect';
 
 export interface PremiumPreferencesInput {
   profileFrame: PremiumPreferencesInputProfileFrame;
   profileBackground: PremiumPreferencesInputProfileBackground;
   chatEffect: PremiumPreferencesInputChatEffect;
   storeDesign: PremiumPreferencesInputStoreDesign;
+  usernameColor: PremiumPreferencesInputUsernameColor;
+  usernameEffect: PremiumPreferencesInputUsernameEffect;
 }

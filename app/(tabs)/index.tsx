@@ -18,12 +18,13 @@ import { LavaBackdrop, CoverGlow } from '@/components/theme/LavaBackdrop';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { homeCategoryCarouselLayout, homeCoverLayout } from '@/lib/home-cover-layout';
 import { HOME_BOOK_CATEGORIES, RECOMMENDATION_RANKS, type DiscoveryCategoryId, type DiscoveryShelf, type HomeBookCategory } from '@/lib/discovery-shelves';
+import { StyledNickname } from '@/components/profile/StyledNickname';
 
 const LV = colors.lava;
 
 const PILLS = [
   { key: 'store', label: 'Mağazam', href: '/store' },
-  { key: 'premium', label: 'Abonelik Yap', href: '/premium' },
+  { key: 'premium', label: 'Abonelikler', href: '/premium' },
   { key: 'dergi', label: 'Dergi', href: '/dergi' },
   { key: 'bulten', label: 'Bültenler', href: '/bultenler' },
   { key: 'ozel', label: 'Özel', href: '/ozel' },
@@ -120,7 +121,8 @@ function Shelf({ sec, w, h, pad, lava, ink, link }: { sec: HomeShelf; w: number;
           <DiscoveryCover card={book} w={52} h={74} />
           <View style={{ flex: 1, gap: 4 }}>
             <Text numberOfLines={2} style={[st.promotedTitle, { color: ink }]}>{book.title}</Text>
-            <Text numberOfLines={1} style={[st.promotedAuthor, { color: muted }]}>{book.author.nickname}</Text>
+            <StyledNickname numberOfLines={1} style={[st.promotedAuthor, { color: muted }]}
+              color={book.author.premiumNameColor} effect={book.author.premiumNameEffect}>{book.author.nickname}</StyledNickname>
           </View>
           <Feather name="chevron-right" size={17} color={link} />
         </Pressable>)}
@@ -194,7 +196,7 @@ function CategoryBookSection({ category, pad, ink, link, coverWidth, coverHeight
         <Text accessibilityRole="header" style={[st.sec, st.categoryHeading, { color: ink }]}>{category.title}</Text>
         <Pressable testID={'home-category-all-' + category.id} accessibilityRole="link"
           accessibilityLabel={category.title + ', tüm kitapları gör'} hitSlop={8}
-          onPress={() => { tap(); router.push({ pathname: '/search', params: { category: category.id, sort: category.sort } }); }}
+          onPress={() => { tap(); router.push({ pathname: '/search', params: { homeCategory: category.id, sort: category.sort } }); }}
           style={({ pressed }) => [st.all, pressed && { opacity: 0.6 }]}>
           <Text style={[st.allText, { color: link }]}>Tümünü Gör</Text>
           <Feather name="chevron-right" size={17} color={link} />

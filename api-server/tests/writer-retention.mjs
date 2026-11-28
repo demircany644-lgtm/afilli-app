@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
+import express from 'express';
+import sharp from 'sharp';
 import { pool } from '@workspace/db';
 import { transaction } from '../src/lib/community.ts';
 import { setMediaReservation, previewWriterCleanup, applyWriterCleanup } from '../src/lib/writer-retention.ts';
@@ -11,6 +13,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 // Real PostgreSQL locks/transactions; isolated tables, no customer data or paid calls.
+if (process.env.NODE_ENV === 'production') throw new Error('Development retention tests only');
+const storageTestEnabled = process.env.WRITER_RETENTION_STORAGE === 'true';
+console.log(`REAL_STORAGE_INTEGRATION=${storageTestEnabled}`);
 const schema = `retention_test_${randomUUID().replaceAll('-', '')}`;
 pool.options.options = `-c search_path=${schema}`;
 const admin = await pool.connect();
@@ -21,6 +26,12 @@ const owner = 'retention-owner', foreign = 'retention-other';
 const deleted = [];
 const remove = async path => { deleted.push(path); };
 const ids = new Set();
+const storageKeys = [];
+let testApiServer;
+async function safeStorage(operation, label) {
+  try { return await operation(); }
+  catch { throw new Error(`Synthetic storage ${label} failed.`); }
+}
 async function image(fields = '') {
   const id = randomUUID(); ids.add(id);
   await pool.query(`INSERT INTO writer_uploads(id,owner_id,ready,created_at,released_at,orphaned_at)
@@ -33,13 +44,187 @@ const document = id => ({ cover: `/api/writer-media/${id}`, chapters: [] });
 async function expectStatus(promise, status) {
   await assert.rejects(promise, error => error.status === status);
 }
+async function copiedBookMediaRetention() {
+  const [{ default: writerRouter }, { default: writerMediaRouter }] = await Promise.all([
+    import('../src/routes/writer.ts'),
+    import('../src/routes/writer-media.ts'),
+  ]);
+  const app = express();
+  app.use(express.json({ limit: '32mb' }));
+  // Keep the real writer routes and service, while granting this in-process
+  // test app access only to the synthetic owner in its isolated schema.
+  app.use((req, _res, next) => {
+    req.afilliUserId = owner;
+    req.log = { error: () => {} };
+    next();
+  });
+  app.use(writerMediaRouter);
+  app.use(writerRouter);
+  testApiServer = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => testApiServer.once('listening', resolve));
+  const address = testApiServer.address();
+  assert.ok(address && typeof address === 'object');
+  const api = async (path, method = 'GET', body, expected = 200) => {
+    const response = await fetch(`http://127.0.0.1:${address.port}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const value = response.status === 204 ? null : await response.json();
+    assert.equal(response.status, expected, `${method} ${path}: ${value?.error ?? response.status}`);
+    return value;
+  };
+
+  await pool.query('INSERT INTO community_users(id,nickname,avatar) VALUES($1,$2,NULL),($3,$4,NULL)',
+    [owner, 'Retansiyon test yazarı', foreign, 'Retansiyon test okuru']);
+  const baselineMedia = new Set((await previewWriterCleanup(100))
+    .filter(item => item.kind === 'media').map(item => item.id));
+  const uploadImage = async () => {
+    const bytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#9a2740' } }).jpeg().toBuffer();
+    const upload = await api('/writer-uploads', 'POST', { contentType: 'image/jpeg', size: bytes.length });
+    storageKeys.push(`${upload.id}/source`, `${upload.id}/image`);
+    let put;
+    try {
+      put = await fetch(upload.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'image/jpeg' },
+        body: bytes,
+      });
+    } catch {
+      throw new Error('Synthetic writer image upload failed.');
+    }
+    assert.equal(put.status, 200, 'synthetic writer image upload failed');
+    await api(`/writer-uploads/${upload.id}/complete`, 'POST', {});
+    await pool.query(`UPDATE writer_uploads SET created_at=now()-interval '120 days',
+      released_at=now()-interval '90 days',orphaned_at=now()-interval '31 days' WHERE id=$1`, [upload.id]);
+    return upload.id;
+  };
+  const sourceId = randomUUID(), coverId = await uploadImage(), chapterImageId = await uploadImage();
+  const chapterId = randomUUID(), commentId = randomUUID();
+  const mediaIds = [coverId, chapterImageId];
+
+  const originalDocument = {
+    title: 'Kopyalanan test kitabı',
+    description: 'Kapak ve bölüm görseli koruma kontrolü',
+    genres: ['Roman'],
+    ageRating: 'all',
+    language: 'Türkçe',
+    completion: 'ongoing',
+    cover: `/api/writer-media/${coverId}`,
+    chapters: [{
+      id: chapterId,
+      title: 'Görselli bölüm',
+      html: `<p>Metin<img src="/api/writer-media/${chapterImageId}" alt="Bölüm görseli"></p>`,
+      status: 'draft',
+    }],
+  };
+  const source = await api(`/writer-books/${sourceId}`, 'PUT', {
+    document: originalDocument, expectedRevision: 0, saveId: randomUUID(), localId: sourceId,
+  });
+  await pool.query('INSERT INTO writer_likes(book_id,user_id) VALUES($1,$2)', [sourceId, foreign]);
+  await pool.query('INSERT INTO writer_comments(id,book_id,body) VALUES($1,$2,$3)',
+    [commentId, sourceId, 'Kaynak kitaptaki özgün yorum']);
+  const originalBeforeCopy = await api(`/writer-books/${sourceId}`);
+  const interactionsBeforeCopy = (await pool.query(`SELECT 'like' AS kind,user_id AS value FROM writer_likes WHERE book_id=$1
+    UNION ALL SELECT 'comment',body FROM writer_comments WHERE book_id=$1 ORDER BY kind,value`, [sourceId])).rows;
+  const baselineBook = (await pool.query('SELECT id,title,writer_data,writer_revision,cover FROM authored_books WHERE id=$1', [sourceId])).rows[0];
+  const copy = await api(`/writer-books/${sourceId}/copy`, 'POST', { clientRequestId: randomUUID() });
+  assert.notEqual(copy.id, sourceId);
+  assert.equal(copy.document.cover, originalDocument.cover);
+  assert.equal(copy.document.chapters[0].html, originalBeforeCopy.document.chapters[0].html);
+  assert.notEqual(copy.document.chapters[0].id, chapterId);
+  assert.ok(copy.document.chapters.every(chapter => chapter.status === 'draft'));
+  assert.deepEqual(await api(`/writer-books/${sourceId}`), originalBeforeCopy,
+    'copy API leaves the original manuscript and revision unchanged');
+  const originalAfterCopy = (await pool.query('SELECT id,title,writer_data,writer_revision,cover FROM authored_books WHERE id=$1', [sourceId])).rows[0];
+  assert.deepEqual(originalAfterCopy, baselineBook);
+  const interactionsAfterCopy = (await pool.query(`SELECT 'like' AS kind,user_id AS value FROM writer_likes WHERE book_id=$1
+    UNION ALL SELECT 'comment',body FROM writer_comments WHERE book_id=$1 ORDER BY kind,value`, [sourceId])).rows;
+  assert.deepEqual(interactionsAfterCopy, interactionsBeforeCopy);
+  assert.equal((await pool.query('SELECT count(*)::int AS count FROM writer_likes WHERE book_id=$1', [copy.id])).rows[0].count, 0);
+  assert.equal((await pool.query('SELECT count(*)::int AS count FROM writer_comments WHERE book_id=$1', [copy.id])).rows[0].count, 0);
+  const bothBookRefs = await pool.query(`SELECT media_id,book_id FROM writer_media_refs
+    WHERE media_id=ANY($1::uuid[]) ORDER BY media_id,book_id`, [mediaIds]);
+  assert.equal(bothBookRefs.rowCount, 4, 'cover and chapter images are referenced by source and copy');
+  assert.deepEqual((await previewWriterCleanup(100)).filter(item => mediaIds.includes(item.id)), []);
+  const deletionStart = deleted.length;
+  await applyWriterCleanup(100, remove);
+  assert.deepEqual(deleted.slice(deletionStart), [], 'cleanup does not claim images still used by either book');
+  for (const id of mediaIds) {
+    assert.ok(await has(id));
+    assert.equal((await safeStorage(() => writerObject(`${id}/image`).exists(), 'availability check'))[0], true);
+  }
+
+  const withoutImages = document => ({
+    ...document,
+    cover: null,
+    chapters: document.chapters.map(chapter => ({ ...chapter, html: '<p>Görsel kaldırıldı.</p>' })),
+  });
+  await api(`/writer-books/${sourceId}`, 'PUT', {
+    document: withoutImages(originalDocument), expectedRevision: source.revision, saveId: randomUUID(), localId: sourceId,
+  });
+  const afterSourceRelease = (await previewWriterCleanup(100)).filter(item => mediaIds.includes(item.id));
+  assert.deepEqual(afterSourceRelease, [], 'the copy alone still protects both images');
+  const sourceOnlyRefs = await pool.query(`SELECT count(*)::int AS count FROM writer_media_refs
+    WHERE media_id=ANY($1::uuid[]) AND book_id=$2`, [mediaIds, sourceId]);
+  assert.equal(sourceOnlyRefs.rows[0].count, 0);
+  const copyRefs = await pool.query(`SELECT count(*)::int AS count FROM writer_media_refs
+    WHERE media_id=ANY($1::uuid[]) AND book_id=$2`, [mediaIds, copy.id]);
+  assert.equal(copyRefs.rows[0].count, 2);
+  const afterSourceDeleteStart = deleted.length;
+  await applyWriterCleanup(100, remove);
+  assert.deepEqual(deleted.slice(afterSourceDeleteStart), []);
+  for (const id of mediaIds) assert.ok(await has(id));
+
+  await api(`/writer-books/${copy.id}`, 'PUT', {
+    document: withoutImages(copy.document), expectedRevision: copy.revision, saveId: randomUUID(), localId: copy.id,
+  });
+  const afterBothRelease = await previewWriterCleanup(100);
+  const newlyEligible = afterBothRelease.filter(item => item.kind === 'media' && !baselineMedia.has(item.id));
+  assert.deepEqual(new Set(newlyEligible.map(item => item.id)), new Set(mediaIds),
+    'only the two newly unreferenced synthetic files enter cleanup');
+  assert.ok(newlyEligible.every(item => item.action === 'observe'));
+  const observed = await applyWriterCleanup(100, remove);
+  assert.deepEqual(new Set(observed.filter(item => mediaIds.includes(item.id)).map(item => item.outcome)),
+    new Set(['observed']));
+  for (const id of mediaIds) assert.ok(await has(id), 'the orphan grace period begins before physical deletion');
+
+  await pool.query(`UPDATE writer_uploads SET orphaned_at=now()-interval '31 days' WHERE id=ANY($1::uuid[])`, [mediaIds]);
+  const readyToDelete = (await previewWriterCleanup(100)).filter(item => mediaIds.includes(item.id));
+  assert.equal(readyToDelete.length, 2);
+  assert.ok(readyToDelete.every(item => item.action === 'delete'));
+  const deletionStartAfterGrace = deleted.length;
+  const finalOutcomes = await applyWriterCleanup(100, remove);
+  assert.deepEqual(new Set(finalOutcomes.filter(item => mediaIds.includes(item.id)).map(item => item.outcome)),
+    new Set(['deleted']));
+  assert.deepEqual(new Set(deleted.slice(deletionStartAfterGrace)),
+    new Set(mediaIds.flatMap(id => [`${id}/source`, `${id}/image`])));
+  for (const id of mediaIds) assert.equal(await has(id), false);
+  assert.deepEqual((await pool.query(`SELECT 'like' AS kind,user_id AS value FROM writer_likes WHERE book_id=$1
+    UNION ALL SELECT 'comment',body FROM writer_comments WHERE book_id=$1 ORDER BY kind,value`, [sourceId])).rows,
+  interactionsBeforeCopy, 'releasing media from both manuscripts does not alter the original interactions');
+  console.log('PASS real copy API retains uploaded cover/chapter images across both manuscripts and cleans only the unreferenced test files after grace');
+}
 try {
   await pool.query(`CREATE TABLE writer_uploads (
-    id uuid PRIMARY KEY, owner_id text NOT NULL, ready boolean NOT NULL DEFAULT false,
+    id uuid PRIMARY KEY, owner_id text NOT NULL, content_type text NOT NULL DEFAULT 'image/jpeg',
+    size int NOT NULL DEFAULT 1, ready boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(), released_at timestamptz,
     orphaned_at timestamptz, deleting_at timestamptz);
     CREATE TABLE authored_books (
-      id uuid PRIMARY KEY, writer_data jsonb, published_data jsonb, cover text, body text);
+      id uuid PRIMARY KEY, author_id text, local_id text, title text NOT NULL DEFAULT '',
+      body text NOT NULL DEFAULT '', cover text, genre text, writer_data jsonb, published_data jsonb,
+      writer_revision int NOT NULL DEFAULT 0, publication text NOT NULL DEFAULT 'draft',
+      created_at timestamptz NOT NULL DEFAULT now(), published_at timestamptz,
+      writer_updated_at timestamptz, last_save_id uuid, last_save_hash text,
+      moderation_hidden boolean NOT NULL DEFAULT false);
+    CREATE TABLE community_users (id text PRIMARY KEY,nickname text NOT NULL,avatar text);
+    CREATE TABLE bulletins (id uuid PRIMARY KEY,book_id uuid,moderation_hidden boolean NOT NULL DEFAULT false);
+    CREATE TABLE writer_book_deletions (book_id uuid PRIMARY KEY,owner_id text NOT NULL);
+    CREATE TABLE writer_book_copies (
+      owner_id text NOT NULL,source_book_id uuid NOT NULL,client_request_id uuid NOT NULL,
+      copy_book_id uuid,created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY(owner_id,source_book_id,client_request_id));
     CREATE TABLE writer_media_refs (
       media_id uuid REFERENCES writer_uploads(id) ON DELETE CASCADE,
       book_id uuid REFERENCES authored_books(id) ON DELETE CASCADE, version text,
@@ -47,6 +232,11 @@ try {
     CREATE TABLE writer_media_reservations (
       media_id uuid REFERENCES writer_uploads(id) ON DELETE CASCADE,
       reservation_id uuid, released_at timestamptz, PRIMARY KEY(media_id,reservation_id));
+    CREATE TABLE writer_likes (book_id uuid NOT NULL,user_id text NOT NULL,PRIMARY KEY(book_id,user_id));
+    CREATE TABLE writer_comments (id uuid PRIMARY KEY,book_id uuid NOT NULL,body text NOT NULL);
+    CREATE TABLE prohibited_image_references (
+      id uuid PRIMARY KEY,hashes text[] NOT NULL DEFAULT '{}',ready boolean NOT NULL DEFAULT false,
+      created_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE writer_voice_requests (
       id uuid PRIMARY KEY,owner_id text,audio_hash text,status text,text text,seconds int,
       created_at timestamptz DEFAULT now(),result_expires_at timestamptz);
@@ -116,7 +306,10 @@ try {
   assert.ok(!deleted.some(path => path.startsWith(racing)));
   const saved = await image(), savedBook = randomUUID();
   await pool.query('INSERT INTO authored_books(id) VALUES($1)', [savedBook]);
-  await transaction(db => syncMediaRefs(db, savedBook, owner, 'draft', document(saved)));
+  // Seed the already-attached reference directly: this cleanup test has no
+  // object-store file for its synthetic id and does not test upload validation.
+  await pool.query("INSERT INTO writer_media_refs(media_id,book_id,version) VALUES($1,$2,'draft')", [saved, savedBook]);
+  await pool.query('UPDATE writer_uploads SET orphaned_at=NULL WHERE id=$1', [saved]);
   await applyWriterCleanup(100, remove);
   assert.ok(await has(saved));
   assert.equal((await pool.query('SELECT orphaned_at FROM writer_uploads WHERE id=$1', [saved])).rows[0].orphaned_at, null);
@@ -245,21 +438,27 @@ try {
   assert.ok((await getWriterCleanupHealth()).warnings.includes('run_incomplete'));
   await applyWriterCleanup(100, remove);
   console.log('PASS private DB error suppression, persisted failure status, incomplete-run alert and healthy CLI status');
-  if (process.argv.includes('--storage')) {
+  if (storageTestEnabled) {
     const real = await image();
     try {
-      for (const suffix of ['source', 'image']) await writerObject(`${real}/${suffix}`).save(
-        Buffer.from('retention test fixture'), { resumable: false, contentType: 'application/octet-stream' });
+      for (const suffix of ['source', 'image']) await safeStorage(() => writerObject(`${real}/${suffix}`).save(
+        Buffer.from('retention test fixture'), { resumable: false, contentType: 'application/octet-stream' }), 'upload');
       const result = await applyWriterCleanup(100);
       assert.equal(result.find(row => row.id === real).outcome, 'deleted');
-      for (const suffix of ['source', 'image']) assert.equal((await writerObject(`${real}/${suffix}`).exists())[0], false);
+      for (const suffix of ['source', 'image']) assert.equal((await safeStorage(() => writerObject(`${real}/${suffix}`).exists(), 'availability check'))[0], false);
       assert.equal(await has(real), false);
       console.log('PASS real App Storage exact-key deletion of isolated test objects');
     } finally {
-      for (const suffix of ['source', 'image']) await writerObject(`${real}/${suffix}`).delete({ ignoreNotFound: true });
+      for (const suffix of ['source', 'image']) await safeStorage(() => writerObject(`${real}/${suffix}`).delete({ ignoreNotFound: true }), 'cleanup').catch(() => {});
     }
+    await copiedBookMediaRetention();
   }
 } finally {
+  if (testApiServer) {
+    testApiServer.closeAllConnections();
+    await new Promise(resolve => testApiServer.close(resolve));
+  }
+  for (const key of storageKeys) await safeStorage(() => writerObject(key).delete({ ignoreNotFound: true }), 'cleanup').catch(() => {});
   await pool.query(`DROP SCHEMA ${schema} CASCADE`);
   await pool.end();
 }

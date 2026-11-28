@@ -12,7 +12,9 @@ try {
     to_regclass('account_appeals') IS NOT NULL
     AND EXISTS(SELECT 1 FROM information_schema.columns
       WHERE table_schema=current_schema() AND table_name='afilli_auth_sessions' AND column_name='access_mode')
-    AND to_regclass('account_appeals_one_pending_per_user') IS NOT NULL AS ok`);
+    AND to_regclass('account_appeals_one_pending_per_user') IS NOT NULL
+    AND EXISTS(SELECT 1 FROM pg_constraint WHERE conname='account_appeals_payment_status'
+      AND pg_get_constraintdef(oid) LIKE '%not_required%') AS ok`);
   if (!result.rows[0]?.ok) throw new Error('Additive account appeal schema verification failed.');
   console.log('Development account-appeal schema verified; existing accounts, sessions, and content were retained.');
 } finally {

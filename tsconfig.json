@@ -31,6 +31,7 @@
     "db",
     "integrations-openai-ai-server",
     "reader-core",
-    "generated-artifacts"
+    "generated-artifacts",
+    "afilli"
   ]
 }

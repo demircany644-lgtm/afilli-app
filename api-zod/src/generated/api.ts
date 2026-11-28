@@ -344,6 +344,7 @@ export const CompleteLibraryGifUploadResponse = zod.object({
 
 
 export const GetPremiumConfigResponse = zod.object({
+  "billingEnabled": zod.boolean(),
   "configured": zod.boolean(),
   "message": zod.string().nullable(),
   "iosPublicKey": zod.string().nullable(),
@@ -357,7 +358,81 @@ export const GetPremiumConfigResponse = zod.object({
 })
 
 
+export const GetPremiumFeaturesResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.enum(['profile_frame', 'profile_background', 'chat_effect', 'store_design', 'username_color', 'username_effect']),
+  "title": zod.string(),
+  "description": zod.string(),
+  "options": zod.array(zod.object({
+  "value": zod.string(),
+  "label": zod.string(),
+  "previewToken": zod.enum(['default', 'gold', 'wine', 'rose', 'violet', 'linen', 'starlight', 'none', 'night', 'midnight', 'classic'])
+}))
+}))
+})
+
+
+export const GetMyPremiumFeatureRequestsResponse = zod.object({
+  "requests": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "featureIds": zod.array(zod.enum(['profile_frame', 'profile_background', 'chat_effect', 'store_design', 'username_color', 'username_effect'])),
+  "planName": zod.string().nullable(),
+  "status": zod.enum(['pending', 'payment_pending', 'approved', 'rejected']),
+  "createdAt": zod.coerce.date(),
+  "premiumApplicationId": zod.string().uuid().nullable()
+})),
+  "entitlements": zod.array(zod.object({
+  "featureId": zod.enum(['profile_frame', 'profile_background', 'chat_effect', 'store_design', 'username_color', 'username_effect']),
+  "source": zod.enum(['free', 'paid']),
+  "enabled": zod.boolean(),
+  "grantedAt": zod.coerce.date()
+}))
+})
+
+
+export const createPremiumFeatureRequestBodyFeatureIdsMax = 6;
+
+export const createPremiumFeatureRequestBodyPackageIdentifierMax = 200;
+
+export const createPremiumFeatureRequestBodyProductIdentifierMax = 255;
+
+
+
+export const CreatePremiumFeatureRequestBody = zod.object({
+  "featureIds": zod.array(zod.enum(['profile_frame', 'profile_background', 'chat_effect', 'store_design', 'username_color', 'username_effect'])).min(1).max(createPremiumFeatureRequestBodyFeatureIdsMax),
+  "packageIdentifier": zod.string().min(1).max(createPremiumFeatureRequestBodyPackageIdentifierMax).nullish(),
+  "productIdentifier": zod.string().min(1).max(createPremiumFeatureRequestBodyProductIdentifierMax).nullish(),
+  "platform": zod.union([zod.literal('ios'),zod.literal('android'),zod.literal(null)]).nullish()
+})
+
+export const CreatePremiumFeatureRequestResponse = zod.object({
+  "id": zod.string().uuid(),
+  "featureIds": zod.array(zod.enum(['profile_frame', 'profile_background', 'chat_effect', 'store_design', 'username_color', 'username_effect'])),
+  "planName": zod.string().nullable(),
+  "status": zod.enum(['pending', 'payment_pending', 'approved', 'rejected']),
+  "createdAt": zod.coerce.date(),
+  "premiumApplicationId": zod.string().uuid().nullable()
+})
+
+
+export const UpdatePremiumFeatureEntitlementParams = zod.object({
+  "featureId": zod.enum(['profile_frame', 'profile_background', 'chat_effect', 'store_design', 'username_color', 'username_effect'])
+})
+
+export const UpdatePremiumFeatureEntitlementBody = zod.object({
+  "enabled": zod.boolean()
+})
+
+export const UpdatePremiumFeatureEntitlementResponse = zod.object({
+  "featureId": zod.enum(['profile_frame', 'profile_background', 'chat_effect', 'store_design', 'username_color', 'username_effect']),
+  "source": zod.enum(['free', 'paid']),
+  "enabled": zod.boolean(),
+  "grantedAt": zod.coerce.date()
+})
+
+
 export const GetAccountAppealConfigResponse = zod.object({
+  "billingEnabled": zod.boolean(),
   "configured": zod.boolean(),
   "message": zod.string().nullable(),
   "iosPublicKey": zod.string().nullable(),
@@ -378,18 +453,33 @@ export const GetMyAccountAppealResponse = zod.object({
   "appeal": zod.union([zod.object({
   "id": zod.string().uuid(),
   "status": zod.enum(['pending', 'approved', 'rejected']),
-  "productIdentifier": zod.string(),
-  "packageIdentifier": zod.string(),
-  "platform": zod.enum(['ios', 'android']),
+  "productIdentifier": zod.string().nullable(),
+  "packageIdentifier": zod.string().nullable(),
+  "platform": zod.union([zod.literal('ios'),zod.literal('android'),zod.literal(null)]).nullable(),
   "transactionId": zod.string().nullish(),
-  "paymentStatus": zod.enum(['verified']),
-  "paymentVerifiedAt": zod.coerce.date(),
+  "paymentStatus": zod.enum(['verified', 'not_required']),
+  "paymentVerifiedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "decidedAt": zod.coerce.date().nullish(),
   "decisionReason": zod.string().nullish()
 }),zod.null()]),
   "blockReason": zod.string().nullable(),
   "blockedAt": zod.coerce.date().nullable()
+})
+
+
+export const SubmitFreeAccountAppealResponse = zod.object({
+  "id": zod.string().uuid(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "productIdentifier": zod.string().nullable(),
+  "packageIdentifier": zod.string().nullable(),
+  "platform": zod.union([zod.literal('ios'),zod.literal('android'),zod.literal(null)]).nullable(),
+  "transactionId": zod.string().nullish(),
+  "paymentStatus": zod.enum(['verified', 'not_required']),
+  "paymentVerifiedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "decidedAt": zod.coerce.date().nullish(),
+  "decisionReason": zod.string().nullish()
 })
 
 
@@ -438,12 +528,12 @@ export const VerifyAccountAppealPurchaseBody = zod.object({
 export const VerifyAccountAppealPurchaseResponse = zod.object({
   "id": zod.string().uuid(),
   "status": zod.enum(['pending', 'approved', 'rejected']),
-  "productIdentifier": zod.string(),
-  "packageIdentifier": zod.string(),
-  "platform": zod.enum(['ios', 'android']),
+  "productIdentifier": zod.string().nullable(),
+  "packageIdentifier": zod.string().nullable(),
+  "platform": zod.union([zod.literal('ios'),zod.literal('android'),zod.literal(null)]).nullable(),
   "transactionId": zod.string().nullish(),
-  "paymentStatus": zod.enum(['verified']),
-  "paymentVerifiedAt": zod.coerce.date(),
+  "paymentStatus": zod.enum(['verified', 'not_required']),
+  "paymentVerifiedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "decidedAt": zod.coerce.date().nullish(),
   "decisionReason": zod.string().nullish()
@@ -467,6 +557,8 @@ export const GetMyPremiumResponse = zod.object({
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
   "chatEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night']),
+  "usernameColor": zod.enum(['default', 'gold', 'wine', 'rose', 'violet']),
+  "usernameEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "updatedAt": zod.coerce.date()
 })
 })
@@ -515,6 +607,8 @@ export const VerifyPremiumPurchaseResponse = zod.object({
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
   "chatEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night']),
+  "usernameColor": zod.enum(['default', 'gold', 'wine', 'rose', 'violet']),
+  "usernameEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "updatedAt": zod.coerce.date()
 })
 })
@@ -537,6 +631,8 @@ export const RestorePremiumPurchaseResponse = zod.object({
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
   "chatEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night']),
+  "usernameColor": zod.enum(['default', 'gold', 'wine', 'rose', 'violet']),
+  "usernameEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "updatedAt": zod.coerce.date()
 })
 })
@@ -546,7 +642,9 @@ export const UpdatePremiumPreferencesBody = zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
   "chatEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
-  "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night'])
+  "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night']),
+  "usernameColor": zod.enum(['default', 'gold', 'wine', 'rose', 'violet']),
+  "usernameEffect": zod.enum(['none', 'gold', 'rose', 'violet'])
 })
 
 export const UpdatePremiumPreferencesResponse = zod.object({
@@ -554,6 +652,8 @@ export const UpdatePremiumPreferencesResponse = zod.object({
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
   "chatEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night']),
+  "usernameColor": zod.enum(['default', 'gold', 'wine', 'rose', 'violet']),
+  "usernameEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "updatedAt": zod.coerce.date()
 })
 
@@ -564,6 +664,7 @@ export const getStoreCatalogResponseProductsItemPriceKurusMin = 0;
 
 export const GetStoreCatalogResponse = zod.object({
   "active": zod.boolean().describe('Whether order requests are currently accepted; not a payment or checkout state.'),
+  "salesEnabled": zod.boolean().describe('Whether a configured, verified checkout is available to users.'),
   "products": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -849,6 +950,8 @@ export const DecideAdminStoreOrderResponse = zod.object({
 
 export const GetAdminStoreSettingsResponse = zod.object({
   "active": zod.boolean(),
+  "salesEnabled": zod.boolean(),
+  "salesReady": zod.boolean().describe('Whether an actual store checkout provider is configured and verified.'),
   "updatedAt": zod.string().nullable()
 })
 
@@ -865,6 +968,26 @@ export const UpdateAdminStoreSettingsBody = zod.object({
 
 export const UpdateAdminStoreSettingsResponse = zod.object({
   "active": zod.boolean(),
+  "salesEnabled": zod.boolean(),
+  "salesReady": zod.boolean().describe('Whether an actual store checkout provider is configured and verified.'),
+  "updatedAt": zod.string().nullable()
+})
+
+
+export const updateAdminStoreSalesSettingsBodyReasonMin = 3;
+export const updateAdminStoreSalesSettingsBodyReasonMax = 300;
+
+
+
+export const UpdateAdminStoreSalesSettingsBody = zod.object({
+  "salesEnabled": zod.boolean(),
+  "reason": zod.string().min(updateAdminStoreSalesSettingsBodyReasonMin).max(updateAdminStoreSalesSettingsBodyReasonMax)
+})
+
+export const UpdateAdminStoreSalesSettingsResponse = zod.object({
+  "active": zod.boolean(),
+  "salesEnabled": zod.boolean(),
+  "salesReady": zod.boolean().describe('Whether an actual store checkout provider is configured and verified.'),
   "updatedAt": zod.string().nullable()
 })
 
@@ -1078,7 +1201,9 @@ export const GetDiscoveryBooksResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "genres": zod.array(zod.string()),
@@ -1100,7 +1225,9 @@ export const GetPromotedBooksResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "genres": zod.array(zod.string()),
@@ -1121,7 +1248,9 @@ export const GetReaderReadBooksResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "genres": zod.array(zod.string()),
@@ -1150,7 +1279,9 @@ export const GetBookCardsResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "genres": zod.array(zod.string()),
@@ -1225,6 +1356,59 @@ export const GetAdminPremiumApplicationsResponse = zod.object({
 })
 
 
+export const getAdminPremiumFeatureRequestsQueryOffsetDefault = 0;
+export const getAdminPremiumFeatureRequestsQueryOffsetMin = 0;
+
+
+
+export const GetAdminPremiumFeatureRequestsQueryParams = zod.object({
+  "offset": zod.coerce.number().int().min(getAdminPremiumFeatureRequestsQueryOffsetMin).default(getAdminPremiumFeatureRequestsQueryOffsetDefault)
+})
+
+export const GetAdminPremiumFeatureRequestsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string(),
+  "nickname": zod.string(),
+  "email": zod.string(),
+  "featureIds": zod.array(zod.enum(['profile_frame', 'profile_background', 'chat_effect', 'store_design', 'username_color', 'username_effect'])),
+  "planName": zod.string().nullable(),
+  "status": zod.enum(['pending', 'payment_pending', 'approved', 'rejected']),
+  "createdAt": zod.coerce.date(),
+  "premiumApplicationId": zod.string().uuid().nullish()
+})),
+  "total": zod.number().int(),
+  "nextOffset": zod.number().int().nullable()
+})
+
+
+export const DecideAdminPremiumFeatureRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const decideAdminPremiumFeatureRequestBodyReasonMin = 3;
+export const decideAdminPremiumFeatureRequestBodyReasonMax = 300;
+
+
+
+export const DecideAdminPremiumFeatureRequestBody = zod.object({
+  "decision": zod.enum(['paid', 'free', 'reject']),
+  "reason": zod.string().min(decideAdminPremiumFeatureRequestBodyReasonMin).max(decideAdminPremiumFeatureRequestBodyReasonMax)
+})
+
+export const DecideAdminPremiumFeatureRequestResponse = zod.object({
+  "id": zod.string().uuid(),
+  "userId": zod.string(),
+  "nickname": zod.string(),
+  "email": zod.string(),
+  "featureIds": zod.array(zod.enum(['profile_frame', 'profile_background', 'chat_effect', 'store_design', 'username_color', 'username_effect'])),
+  "planName": zod.string().nullable(),
+  "status": zod.enum(['pending', 'payment_pending', 'approved', 'rejected']),
+  "createdAt": zod.coerce.date(),
+  "premiumApplicationId": zod.string().uuid().nullish()
+})
+
+
 export const DecideAdminPremiumApplicationParams = zod.object({
   "id": zod.coerce.string()
 })
@@ -1265,12 +1449,12 @@ export const GetAdminAccountAppealsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string().uuid(),
   "status": zod.enum(['pending', 'approved', 'rejected']),
-  "productIdentifier": zod.string(),
-  "packageIdentifier": zod.string(),
-  "platform": zod.enum(['ios', 'android']),
+  "productIdentifier": zod.string().nullable(),
+  "packageIdentifier": zod.string().nullable(),
+  "platform": zod.union([zod.literal('ios'),zod.literal('android'),zod.literal(null)]).nullable(),
   "transactionId": zod.string().nullish(),
-  "paymentStatus": zod.enum(['verified']),
-  "paymentVerifiedAt": zod.coerce.date(),
+  "paymentStatus": zod.enum(['verified', 'not_required']),
+  "paymentVerifiedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "decidedAt": zod.coerce.date().nullish(),
   "decisionReason": zod.string().nullish()
@@ -1305,12 +1489,12 @@ export const DecideAdminAccountAppealBody = zod.object({
 export const DecideAdminAccountAppealResponse = zod.object({
   "id": zod.string().uuid(),
   "status": zod.enum(['pending', 'approved', 'rejected']),
-  "productIdentifier": zod.string(),
-  "packageIdentifier": zod.string(),
-  "platform": zod.enum(['ios', 'android']),
+  "productIdentifier": zod.string().nullable(),
+  "packageIdentifier": zod.string().nullable(),
+  "platform": zod.union([zod.literal('ios'),zod.literal('android'),zod.literal(null)]).nullable(),
   "transactionId": zod.string().nullish(),
-  "paymentStatus": zod.enum(['verified']),
-  "paymentVerifiedAt": zod.coerce.date(),
+  "paymentStatus": zod.enum(['verified', 'not_required']),
+  "paymentVerifiedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date(),
   "decidedAt": zod.coerce.date().nullish(),
   "decisionReason": zod.string().nullish()
@@ -1686,14 +1870,9 @@ export const RegisterAccountBody = zod.object({
 })
 
 export const RegisterAccountResponse = zod.object({
-  "user": zod.union([zod.object({
-  "id": zod.string(),
-  "nickname": zod.string(),
-  "email": zod.string().email(),
-  "role": zod.enum(['user', 'admin', 'superadmin']).optional(),
-  "accessMode": zod.enum(['normal', 'appeal', 'contact'])
-}),zod.null()]),
-  "token": zod.string().optional()
+  "challengeId": zod.string().uuid(),
+  "message": zod.string(),
+  "emailSent": zod.boolean()
 })
 
 
@@ -1717,6 +1896,37 @@ export const LoginAccountResponse = zod.object({
   "accessMode": zod.enum(['normal', 'appeal', 'contact'])
 }),zod.null()]),
   "token": zod.string().optional()
+})
+
+
+export const verifyAccountEmailBodyCodeRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const VerifyAccountEmailBody = zod.object({
+  "challengeId": zod.string().uuid(),
+  "code": zod.string().regex(verifyAccountEmailBodyCodeRegExp)
+})
+
+export const VerifyAccountEmailResponse = zod.object({
+  "user": zod.union([zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "email": zod.string().email(),
+  "role": zod.enum(['user', 'admin', 'superadmin']).optional(),
+  "accessMode": zod.enum(['normal', 'appeal', 'contact'])
+}),zod.null()]),
+  "token": zod.string().optional()
+})
+
+
+export const ResendAccountEmailVerificationBody = zod.object({
+  "challengeId": zod.string().uuid()
+})
+
+export const ResendAccountEmailVerificationResponse = zod.object({
+  "challengeId": zod.string().uuid(),
+  "message": zod.string(),
+  "emailSent": zod.boolean()
 })
 
 
@@ -1829,13 +2039,21 @@ export const GetMyProfileResponse = zod.object({
   "popular": zod.boolean(),
   "premium": zod.boolean(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])),
+  "popularReadCount": zod.number().int().nullable().describe('Own count of eligible reads in the last 30 days; null for other viewers'),
+  "popularReadRank": zod.number().int().nullable().describe('Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers'),
+  "publishedBookCount": zod.number().int().nullable().describe('Own count of published'),
+  "lifetimeReadCount": zod.number().int().nullable().describe('Own lifetime eligible reads across published'),
   "premiumPreferences": zod.union([zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
   "chatEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night']),
+  "usernameColor": zod.enum(['default', 'gold', 'wine', 'rose', 'violet']),
+  "usernameEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "updatedAt": zod.coerce.date()
-}),zod.null()])
+}),zod.null()]),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullable(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullable()
 })
 
 
@@ -1880,13 +2098,21 @@ export const UpdateMyProfileResponse = zod.object({
   "popular": zod.boolean(),
   "premium": zod.boolean(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])),
+  "popularReadCount": zod.number().int().nullable().describe('Own count of eligible reads in the last 30 days; null for other viewers'),
+  "popularReadRank": zod.number().int().nullable().describe('Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers'),
+  "publishedBookCount": zod.number().int().nullable().describe('Own count of published'),
+  "lifetimeReadCount": zod.number().int().nullable().describe('Own lifetime eligible reads across published'),
   "premiumPreferences": zod.union([zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
   "chatEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night']),
+  "usernameColor": zod.enum(['default', 'gold', 'wine', 'rose', 'violet']),
+  "usernameEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "updatedAt": zod.coerce.date()
-}),zod.null()])
+}),zod.null()]),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullable(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullable()
 })
 
 
@@ -1915,13 +2141,21 @@ export const UpdateMyVisibilityResponse = zod.object({
   "popular": zod.boolean(),
   "premium": zod.boolean(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])),
+  "popularReadCount": zod.number().int().nullable().describe('Own count of eligible reads in the last 30 days; null for other viewers'),
+  "popularReadRank": zod.number().int().nullable().describe('Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers'),
+  "publishedBookCount": zod.number().int().nullable().describe('Own count of published'),
+  "lifetimeReadCount": zod.number().int().nullable().describe('Own lifetime eligible reads across published'),
   "premiumPreferences": zod.union([zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
   "chatEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night']),
+  "usernameColor": zod.enum(['default', 'gold', 'wine', 'rose', 'violet']),
+  "usernameEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "updatedAt": zod.coerce.date()
-}),zod.null()])
+}),zod.null()]),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullable(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullable()
 })
 
 
@@ -1936,7 +2170,9 @@ export const GetPeopleResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 })),
   "nextCursor": zod.string().nullable()
 })
@@ -1967,13 +2203,21 @@ export const GetReaderProfileResponse = zod.object({
   "popular": zod.boolean(),
   "premium": zod.boolean(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])),
+  "popularReadCount": zod.number().int().nullable().describe('Own count of eligible reads in the last 30 days; null for other viewers'),
+  "popularReadRank": zod.number().int().nullable().describe('Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers'),
+  "publishedBookCount": zod.number().int().nullable().describe('Own count of published'),
+  "lifetimeReadCount": zod.number().int().nullable().describe('Own lifetime eligible reads across published'),
   "premiumPreferences": zod.union([zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
   "chatEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night']),
+  "usernameColor": zod.enum(['default', 'gold', 'wine', 'rose', 'violet']),
+  "usernameEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "updatedAt": zod.coerce.date()
-}),zod.null()])
+}),zod.null()]),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullable(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullable()
 })
 
 
@@ -2006,13 +2250,21 @@ export const SetProfileFollowResponse = zod.object({
   "popular": zod.boolean(),
   "premium": zod.boolean(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])),
+  "popularReadCount": zod.number().int().nullable().describe('Own count of eligible reads in the last 30 days; null for other viewers'),
+  "popularReadRank": zod.number().int().nullable().describe('Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers'),
+  "publishedBookCount": zod.number().int().nullable().describe('Own count of published'),
+  "lifetimeReadCount": zod.number().int().nullable().describe('Own lifetime eligible reads across published'),
   "premiumPreferences": zod.union([zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
   "chatEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "storeDesign": zod.enum(['classic', 'gold', 'wine', 'night']),
+  "usernameColor": zod.enum(['default', 'gold', 'wine', 'rose', 'violet']),
+  "usernameEffect": zod.enum(['none', 'gold', 'rose', 'violet']),
   "updatedAt": zod.coerce.date()
-}),zod.null()])
+}),zod.null()]),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullable(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullable()
 })
 
 
@@ -2031,7 +2283,9 @@ export const GetProfileConnectionsResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 })),
   "nextCursor": zod.string().nullable()
 })
@@ -2061,7 +2315,9 @@ export const GetProfileContentResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "cover": zod.string().nullable(),
   "genre": zod.string().nullable(),
@@ -2076,7 +2332,9 @@ export const GetProfileContentResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "photos": zod.array(zod.object({
@@ -2092,7 +2350,9 @@ export const GetProfileContentResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -2168,7 +2428,9 @@ export const GetConversationsResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "lastMessage": zod.string().nullable(),
   "updatedAt": zod.string(),
@@ -2191,7 +2453,9 @@ export const StartConversationResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "lastMessage": zod.string().nullable(),
   "updatedAt": zod.string(),
@@ -2213,7 +2477,9 @@ export const GetConversationResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "lastMessage": zod.string().nullable(),
   "updatedAt": zod.string(),
@@ -2275,7 +2541,9 @@ export const GetConversationMessagesResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "createdAt": zod.string(),
@@ -2290,7 +2558,9 @@ export const GetConversationMessagesResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),zod.null()]),
   "body": zod.string().nullable(),
   "gif": zod.union([zod.object({
@@ -2421,7 +2691,9 @@ export const SendConversationMessageResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "createdAt": zod.string(),
@@ -2436,7 +2708,9 @@ export const SendConversationMessageResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),zod.null()]),
   "body": zod.string().nullable(),
   "gif": zod.union([zod.object({
@@ -2534,7 +2808,9 @@ export const SyncConversationMessagesResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "createdAt": zod.string(),
@@ -2549,7 +2825,9 @@ export const SyncConversationMessagesResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),zod.null()]),
   "body": zod.string().nullable(),
   "gif": zod.union([zod.object({
@@ -2650,7 +2928,9 @@ export const GetConversationChangesResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "createdAt": zod.string(),
@@ -2665,7 +2945,9 @@ export const GetConversationChangesResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),zod.null()]),
   "body": zod.string().nullable(),
   "gif": zod.union([zod.object({
@@ -2759,7 +3041,9 @@ export const DeleteConversationMessageResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "createdAt": zod.string(),
@@ -2774,7 +3058,9 @@ export const DeleteConversationMessageResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),zod.null()]),
   "body": zod.string().nullable(),
   "gif": zod.union([zod.object({
@@ -2894,7 +3180,7 @@ export const SetConversationTypingResponse = zod.void()
 
 
 export const GetSocialNotificationsResponseItem = zod.object({
-  "kind": zod.enum(['chapter', 'book_like', 'book_comment', 'comment_reply', 'premium_status', 'store_order', 'account_appeal']),
+  "kind": zod.enum(['chapter', 'book_like', 'book_comment', 'comment_reply', 'premium_status', 'store_order', 'account_appeal', 'writer_badge']),
   "commentId": zod.string().nullable(),
   "chapterId": zod.string().nullable(),
   "applicationId": zod.string().nullable(),
@@ -2929,7 +3215,9 @@ export const SaveCommunityProfileResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 })
 
 
@@ -2951,7 +3239,9 @@ export const GetBulletinsResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "photos": zod.array(zod.object({
@@ -2967,7 +3257,9 @@ export const GetBulletinsResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -3032,7 +3324,9 @@ export const CreateBulletinResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "photos": zod.array(zod.object({
@@ -3048,7 +3342,9 @@ export const CreateBulletinResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -3102,7 +3398,9 @@ export const GetBulletinResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "photos": zod.array(zod.object({
@@ -3118,7 +3416,9 @@ export const GetBulletinResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -3185,7 +3485,9 @@ export const UpdateBulletinResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "photos": zod.array(zod.object({
@@ -3201,7 +3503,9 @@ export const UpdateBulletinResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -3266,7 +3570,9 @@ export const SetBulletinLikeResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "photos": zod.array(zod.object({
@@ -3282,7 +3588,9 @@ export const SetBulletinLikeResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -3328,7 +3636,9 @@ export const GetBulletinLikesResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 })
 export const GetBulletinLikesResponse = zod.array(GetBulletinLikesResponseItem)
 
@@ -3349,7 +3659,9 @@ export const GetBulletinCommentsResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "parentId": zod.string().nullable(),
   "depth": zod.number().int().min(1).max(getBulletinCommentsResponseDepthMax),
@@ -3392,7 +3704,9 @@ export const CreateBulletinCommentResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "parentId": zod.string().nullable(),
   "depth": zod.number().int().min(1).max(createBulletinCommentResponseDepthMax),
@@ -3434,7 +3748,9 @@ export const UpdateBulletinCommentResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "parentId": zod.string().nullable(),
   "depth": zod.number().int().min(1).max(updateBulletinCommentResponseDepthMax),
@@ -3469,7 +3785,9 @@ export const GetBulletinReactionPeopleResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "emoji": zod.string()
 })
@@ -3505,7 +3823,9 @@ export const GetAuthoredBooksResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -3558,7 +3878,9 @@ export const SaveAuthoredBookResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -3602,7 +3924,9 @@ export const GetAuthoredBookResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -3735,6 +4059,26 @@ export const GetWriterLibraryResponseItem = zod.object({
 export const GetWriterLibraryResponse = zod.array(GetWriterLibraryResponseItem)
 
 
+/**
+ * Daily top-100 snapshots for the authenticated author. Historical rank is only returned for days when the author was in the top ten.
+ */
+export const getMyWriterPopularityHistoryResponseItemsItemRankMax = 10;
+
+export const getMyWriterPopularityHistoryResponseItemsItemRecentReadCountMin = 0;
+
+export const getMyWriterPopularityHistoryResponseItemsMax = 90;
+
+
+
+export const GetMyWriterPopularityHistoryResponse = zod.object({
+  "items": zod.array(zod.object({
+  "date": zod.coerce.date(),
+  "rank": zod.number().int().min(1).max(getMyWriterPopularityHistoryResponseItemsItemRankMax).nullable().describe('Exact rank is shown only for days within the top ten; null means outside the top ten.'),
+  "recentReadCount": zod.number().int().min(getMyWriterPopularityHistoryResponseItemsItemRecentReadCountMin)
+})).max(getMyWriterPopularityHistoryResponseItemsMax)
+})
+
+
 export const GetWriterBookParams = zod.object({
   "id": zod.coerce.string()
 })
@@ -3863,57 +4207,6 @@ export const SaveWriterBookResponse = zod.object({
 })
 
 
-/**
- * Copy an author's own current manuscript into an independent, unpublished draft with fresh chapter IDs. The clientRequestId makes retries idempotent.
- */
-export const CopyWriterBookParams = zod.object({
-  "id": zod.coerce.string()
-})
-
-export const CopyWriterBookBody = zod.object({
-  "clientRequestId": zod.string().uuid()
-})
-
-export const copyWriterBookResponseDocumentTitleMax = 100;
-
-export const copyWriterBookResponseDocumentDescriptionMax = 500;
-
-export const copyWriterBookResponseDocumentGenresMax = 3;
-
-export const copyWriterBookResponseDocumentLanguageMin = 2;
-export const copyWriterBookResponseDocumentLanguageMax = 40;
-
-export const copyWriterBookResponseDocumentChaptersItemTitleMax = 150;
-
-export const copyWriterBookResponseDocumentChaptersItemHtmlMax = 600000;
-
-
-
-export const CopyWriterBookResponse = zod.object({
-  "id": zod.string(),
-  "localId": zod.string(),
-  "document": zod.object({
-  "title": zod.string().max(copyWriterBookResponseDocumentTitleMax),
-  "description": zod.string().max(copyWriterBookResponseDocumentDescriptionMax),
-  "genres": zod.array(zod.enum(['Roman', 'Hikaye', 'Şiir', 'Fantastik', 'Bilim Kurgu', 'Korku', 'Aşk', 'Tarihi', 'Kişisel Gelişim', 'Polisiye', 'Gerilim', 'Gizem', 'Macera', 'Mizah', 'Dram', 'Romantik', 'Mafya', 'Yeraltı Dünyası', 'Distopya', 'Hayat Hikâyeleri', 'Gençlik', 'Çocuk', 'Masal', 'Deneme', 'Anı', 'Biyografi', 'Gezi', 'Felsefe', 'Psikoloji', 'Bilim', 'Sanat', 'Eğitim'])).max(copyWriterBookResponseDocumentGenresMax),
-  "ageRating": zod.enum(['all', '13', '18']),
-  "language": zod.string().min(copyWriterBookResponseDocumentLanguageMin).max(copyWriterBookResponseDocumentLanguageMax),
-  "completion": zod.enum(['ongoing', 'completed']),
-  "cover": zod.string().nullable(),
-  "chapters": zod.array(zod.object({
-  "id": zod.string().uuid(),
-  "title": zod.string().max(copyWriterBookResponseDocumentChaptersItemTitleMax),
-  "html": zod.string().max(copyWriterBookResponseDocumentChaptersItemHtmlMax),
-  "status": zod.enum(['draft', 'published'])
-}))
-}),
-  "revision": zod.number().int(),
-  "publication": zod.enum(['draft', 'published']),
-  "publishedAt": zod.string().nullable(),
-  "updatedAt": zod.string().nullable()
-})
-
-
 export const DeleteWriterBookParams = zod.object({
   "id": zod.coerce.string()
 })
@@ -3981,6 +4274,57 @@ export const PatchWriterBookResponse = zod.object({
   "id": zod.string(),
   "saveId": zod.string().uuid(),
   "revision": zod.number().int().min(1),
+  "updatedAt": zod.string().nullable()
+})
+
+
+/**
+ * Copy an author's own current manuscript into an independent, unpublished draft with fresh chapter IDs. The clientRequestId makes retries idempotent.
+ */
+export const CopyWriterBookParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const CopyWriterBookBody = zod.object({
+  "clientRequestId": zod.string().uuid()
+})
+
+export const copyWriterBookResponseDocumentTitleMax = 100;
+
+export const copyWriterBookResponseDocumentDescriptionMax = 500;
+
+export const copyWriterBookResponseDocumentGenresMax = 3;
+
+export const copyWriterBookResponseDocumentLanguageMin = 2;
+export const copyWriterBookResponseDocumentLanguageMax = 40;
+
+export const copyWriterBookResponseDocumentChaptersItemTitleMax = 150;
+
+export const copyWriterBookResponseDocumentChaptersItemHtmlMax = 600000;
+
+
+
+export const CopyWriterBookResponse = zod.object({
+  "id": zod.string(),
+  "localId": zod.string(),
+  "document": zod.object({
+  "title": zod.string().max(copyWriterBookResponseDocumentTitleMax),
+  "description": zod.string().max(copyWriterBookResponseDocumentDescriptionMax),
+  "genres": zod.array(zod.enum(['Roman', 'Hikaye', 'Şiir', 'Fantastik', 'Bilim Kurgu', 'Korku', 'Aşk', 'Tarihi', 'Kişisel Gelişim', 'Polisiye', 'Gerilim', 'Gizem', 'Macera', 'Mizah', 'Dram', 'Romantik', 'Mafya', 'Yeraltı Dünyası', 'Distopya', 'Hayat Hikâyeleri', 'Gençlik', 'Çocuk', 'Masal', 'Deneme', 'Anı', 'Biyografi', 'Gezi', 'Felsefe', 'Psikoloji', 'Bilim', 'Sanat', 'Eğitim'])).max(copyWriterBookResponseDocumentGenresMax),
+  "ageRating": zod.enum(['all', '13', '18']),
+  "language": zod.string().min(copyWriterBookResponseDocumentLanguageMin).max(copyWriterBookResponseDocumentLanguageMax),
+  "completion": zod.enum(['ongoing', 'completed']),
+  "cover": zod.string().nullable(),
+  "chapters": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "title": zod.string().max(copyWriterBookResponseDocumentChaptersItemTitleMax),
+  "html": zod.string().max(copyWriterBookResponseDocumentChaptersItemHtmlMax),
+  "status": zod.enum(['draft', 'published'])
+}))
+}),
+  "revision": zod.number().int(),
+  "publication": zod.enum(['draft', 'published']),
+  "publishedAt": zod.string().nullable(),
   "updatedAt": zod.string().nullable()
 })
 
@@ -4054,7 +4398,9 @@ export const GetPublishedBooksResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -4212,7 +4558,9 @@ export const SetAuthoredBookLikeResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "coverUrl": zod.string().nullish(),
   "cover": zod.string().nullish(),
@@ -4243,7 +4591,7 @@ export const GetBookNotificationsQueryParams = zod.object({
 
 export const GetBookNotificationsResponse = zod.object({
   "items": zod.array(zod.object({
-  "kind": zod.enum(['chapter', 'book_like', 'book_comment', 'comment_reply', 'premium_status', 'store_order', 'account_appeal']),
+  "kind": zod.enum(['chapter', 'book_like', 'book_comment', 'comment_reply', 'premium_status', 'store_order', 'account_appeal', 'writer_badge']),
   "commentId": zod.string().nullable(),
   "chapterId": zod.string().nullable(),
   "applicationId": zod.string().nullable(),
@@ -4321,7 +4669,9 @@ export const GetBookCommentThreadsResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "chapterId": zod.string().nullable(),
@@ -4360,7 +4710,9 @@ export const EditWriterCommentResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "chapterId": zod.string().nullable(),
@@ -4389,7 +4741,9 @@ export const DeleteWriterCommentResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "chapterId": zod.string().nullable(),
@@ -4418,7 +4772,9 @@ export const GetWriterCommentPathResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "chapterId": zod.string().nullable(),
@@ -4453,7 +4809,9 @@ export const GetWriterCommentRepliesResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "chapterId": zod.string().nullable(),
@@ -4488,7 +4846,9 @@ export const SetWriterCommentReactionResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "chapterId": zod.string().nullable(),
@@ -4633,14 +4993,18 @@ export const ReportWriterCommentResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "reporter": zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "reason": zod.enum(['spam', 'abuse', 'other']),
@@ -4667,14 +5031,18 @@ export const GetReaderReportsResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "reporter": zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "reason": zod.enum(['spam', 'abuse', 'other']),
@@ -4705,14 +5073,18 @@ export const ResolveReaderReportResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "reporter": zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "reason": zod.enum(['spam', 'abuse', 'other']),
@@ -4743,7 +5115,9 @@ export const GetAuthoredBookCommentsResponseItem = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "chapterId": zod.string().nullable(),
@@ -4785,7 +5159,9 @@ export const AddAuthoredBookCommentResponse = zod.object({
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
   "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
   "body": zod.string(),
   "chapterId": zod.string().nullable(),

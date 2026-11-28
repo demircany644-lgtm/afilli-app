@@ -7,6 +7,7 @@ import { commentTree } from './book-comment-query';
 import { socialNotify } from './social';
 import { readerContext, assertReaderParagraph } from './reader-interactions';
 import { readerAction } from './reader-spam';
+import { premiumNameAvailabilitySql } from './premium-features';
 
 type Db = Transaction | typeof pool;
 type Scope = { id: string; chapters: string[]; author: string };
@@ -32,7 +33,11 @@ async function nodes(scope: Scope, who: string | null, where: string, extra: unk
     to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorDate",
      c.id IS NULL AS deleted,coalesce(c.body,'') AS body,
      CASE WHEN c.id IS NULL THEN json_build_object('id','deleted','nickname','','avatar',NULL)
-      ELSE json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar) END AS author,
+      ELSE json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+        'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
+          AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
+        'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
+          AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1)) END AS author,
     (SELECT count(*)::int FROM visible_comment_nodes child JOIN live_comment_nodes l ON l.id=child.id WHERE child.parent_id=n.id) AS "replyCount",
     (SELECT json_build_array(
       json_build_object('reaction','like','count',count(*) FILTER(WHERE reaction='like'),

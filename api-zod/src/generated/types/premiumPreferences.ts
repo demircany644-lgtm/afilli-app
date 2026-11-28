@@ -9,11 +9,15 @@ import type { PremiumPreferencesChatEffect } from './premiumPreferencesChatEffec
 import type { PremiumPreferencesProfileBackground } from './premiumPreferencesProfileBackground';
 import type { PremiumPreferencesProfileFrame } from './premiumPreferencesProfileFrame';
 import type { PremiumPreferencesStoreDesign } from './premiumPreferencesStoreDesign';
+import type { PremiumPreferencesUsernameColor } from './premiumPreferencesUsernameColor';
+import type { PremiumPreferencesUsernameEffect } from './premiumPreferencesUsernameEffect';
 
 export interface PremiumPreferences {
   profileFrame: PremiumPreferencesProfileFrame;
   profileBackground: PremiumPreferencesProfileBackground;
   chatEffect: PremiumPreferencesChatEffect;
   storeDesign: PremiumPreferencesStoreDesign;
+  usernameColor: PremiumPreferencesUsernameColor;
+  usernameEffect: PremiumPreferencesUsernameEffect;
   updatedAt: Date;
 }

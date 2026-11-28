@@ -33,3 +33,4 @@ export * from './store-orders';
 export * from './book-promotions';
 export * from './prohibited-images';
 export * from './visual-collections';
+export * from './writer-popularity-history';

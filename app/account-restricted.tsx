@@ -23,7 +23,7 @@ export default function AccountRestricted() {
         <Text style={[s.copy, { color: P.muted }]}>
           {contentOnly
             ? 'Bir fotoğraf yasaklı görsel denetiminde eşleşti. Yükleme engellendi ve hesabın yönetici incelemesine kadar yalnızca İletişim bölümüne açık.'
-            : 'Bu oturumda yalnızca Afilli Kuralları, bildirimler ve ücretli engel kaldırma başvurusu kullanılabilir.'}
+            : 'Bu oturumda yalnızca Afilli Kuralları, bildirimler ve ücretsiz engel kaldırma başvurusu kullanılabilir.'}
         </Text>
         <FoilButton label={contentOnly ? 'İletişim' : 'Afilli Kuralları ve İletişim'} icon={contentOnly ? 'message-circle' : 'book-open'} testID="restricted-rules"
           onPress={() => router.push(contentOnly ? '/prohibited-image-contact' : '/afilli-rules')} style={{ flex: 0 }} />

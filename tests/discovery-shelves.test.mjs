@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { HOME_BOOK_CATEGORIES, RECOMMENDATION_CATEGORIES, RECOMMENDATION_RANKS, SHELVES, SORTS, resolveDiscoveryShelf } from '../lib/discovery-shelves.ts';
+import { HOME_BOOK_CATEGORIES, RECOMMENDATION_CATEGORIES, RECOMMENDATION_RANKS, SHELVES, SORTS, discoveryCategoryTitle, resolveDiscoveryShelf, resolveSearchCategoryRoute } from '../lib/discovery-shelves.ts';
 import { homeCategoryCarouselLayout } from '../lib/home-cover-layout.ts';
 
 test('discovery retains its established shelf identifiers and ranking rules', () => {
@@ -33,6 +33,23 @@ test('home categories follow the requested order and only fantasy/science fictio
     ['Psikolojik İlişkiler', 'new'],
     ['Dram / Hayat Hikâyeleri', 'new'],
   ]);
+});
+
+test('home category routes preserve each selected category and distinguish them from general browsing', () => {
+  for (const category of HOME_BOOK_CATEGORIES) {
+    const expected = { category: category.id, homeCategory: category.id };
+    assert.deepEqual(resolveSearchCategoryRoute(category.id, undefined), expected);
+    assert.deepEqual(resolveSearchCategoryRoute([category.id], undefined), expected);
+    assert.equal(discoveryCategoryTitle(expected.category), category.title);
+  }
+  assert.deepEqual(resolveSearchCategoryRoute(undefined, 'romantik'), {
+    category: 'romantik',
+    homeCategory: null,
+  });
+  assert.deepEqual(resolveSearchCategoryRoute(undefined, 'unknown'), {
+    category: null,
+    homeCategory: null,
+  });
 });
 
 test('every Tümü link resolves to its own heading and existing server sort', () => {
@@ -83,7 +100,7 @@ test('each sort change uses its canonical heading instead of an old section titl
 
 test('search remounts by section identity, so newest cannot keep recommendation state', () => {
   const source = readFileSync(new URL('../app/search.tsx', import.meta.url), 'utf8');
-  assert.match(source, /key=\{initialTab \+ ':' \+ shelf\.id \+ ':' \+ \(initialCategory \?\? 'all'\)\}/);
+  assert.match(source, /key=\{initialTab \+ ':' \+ shelf\.id \+ ':' \+ \(categoryRoute\.category \?\? 'all'\) \+ ':' \+ \(categoryRoute\.homeCategory \? 'home' : 'browse'\)\}/);
   assert.match(source, /useState<DiscoveryShelf>\(initialShelf\)/);
   assert.match(source, /const sort = shelf\.sort/);
   assert.match(source, /const shelfTitle = shelf\.title/);
@@ -134,10 +151,14 @@ test('category covers show two complete books and about half of a third on phone
 
 test('home category see-all links retain their custom category filters in search', () => {
   const source = readFileSync(new URL('../app/search.tsx', import.meta.url), 'utf8');
-  assert.match(source, /\[\.\.\.RECOMMENDATION_CATEGORIES, \.\.\.HOME_BOOK_CATEGORIES\]\.find\(\(category\) => category\.id === p\.category\)/);
+  assert.match(source, /resolveSearchCategoryRoute\(p\.homeCategory,\s*p\.category\)/);
   assert.match(source, /discoveryCategoryTitle\(category\)/);
+  assert.match(source, /homeCategoryOnly=\{categoryRoute\.homeCategory !== null\}/);
+  assert.match(source, /\{!homeCategoryOnly \? \(/);
+  assert.match(source, /category \? \{ category \} : \{\}/);
+  assert.match(source, /category \? 'Bu kategoride kitap yok'/);
   const home = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
-  assert.match(home, /params: \{ category: category\.id, sort: category\.sort \}/);
+  assert.match(home, /params: \{ homeCategory: category\.id, sort: category\.sort \}/);
 });
 
 test('central discovery exposes every category and filters before opening book pages', () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, mkdtemp, mkdir, rm } from 'node:fs/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -247,7 +247,9 @@ assert.ok(![...memory.entries()].some(([k, v]) => k.startsWith(key(deletedOwner,
 console.log(`PASS chapter deltas: ${fullBytes} → ${deltaBytes} request bytes (${(100 * (1 - deltaBytes / fullBytes)).toFixed(1)}% less), durable replay, structural edits, account switch, storage failure, delete race, v1 migration and deleted owner cleanup`);
 
 // Exercise the native adapter against real files, including File.move's URI mutation.
-const tempRoot = await mkdtemp(fileURLToPath(new URL('../../generated-artifacts/writer-storage-', import.meta.url)));
+const generatedRoot = fileURLToPath(new URL('../../generated-artifacts/', import.meta.url));
+await mkdir(generatedRoot, { recursive: true });
+const tempRoot = await mkdtemp(path.join(generatedRoot, 'writer-storage-'));
 let failMove = false;
 class Entry {
   constructor(...parts) { this.uri = path.join(...parts.map(part => typeof part === 'string' ? part : part.uri)); }

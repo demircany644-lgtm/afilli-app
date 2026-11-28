@@ -60,43 +60,47 @@ export function createAuthMailer(proxy: MailProxy, reserve: () => Promise<void>)
       throw new Error('Connected Gmail account does not match the configured sender');
     }
   }
+  async function sendCode(email: string, code: string, subject: string, text: string, env: MailEnvironment) {
+    const config = authMailConfig(env);
+    if (!config) throw new Error('Auth sender is not configured');
+    // Strict, single-recipient headers prevent CRLF/header injection.
+    if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)
+      || !/^\d{6}$/.test(code)) throw new Error('Invalid authentication email input');
+    let response: MailResponse;
+    if (config.provider === 'gmail') {
+      await verifySender(config);
+      await reserve();
+      const raw = [
+        `From: Afilli <${config.from}>`, `To: ${email}`,
+        `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`,
+        'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: base64', '',
+        Buffer.from(text).toString('base64').match(/.{1,76}/g)!.join('\r\n'),
+      ].join('\r\n');
+      response = await proxy('google-mail', '/gmail/v1/users/me/messages/send', {
+        method: 'POST', body: { raw: Buffer.from(raw).toString('base64url') },
+      });
+    } else {
+      response = await proxy('resend', '/emails', {
+        method: 'POST', body: { from: `Afilli <${config.from}>`, to: [email], subject, text },
+      });
+    }
+    if (!response.ok) throw new Error('Authentication email delivery failed');
+    const receipt = await response.json() as { id?: unknown };
+    if (typeof receipt?.id !== 'string' || !receipt.id) throw new Error('Authentication email receipt is missing');
+  }
   return {
     async verify(env: MailEnvironment = process.env) {
       const config = authMailConfig(env);
       if (!config) throw new Error('Auth sender is not configured');
       await verifySender(config);
     },
-    async send(email: string, code: string, env: MailEnvironment = process.env) {
-      const config = authMailConfig(env);
-      if (!config) throw new Error('Auth sender is not configured');
-      // Strict, single-recipient headers prevent CRLF/header injection.
-      if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)
-        || !/^\d{6}$/.test(code)) throw new Error('Invalid password email input');
-      const subject = 'Afilli şifre belirleme kodun';
-      const text = `Afilli şifre belirleme kodun: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu işlemi sen başlatmadıysan kodu kimseyle paylaşma ve bu e-postayı dikkate alma.`;
-      let response: MailResponse;
-      if (config.provider === 'gmail') {
-        await verifySender(config);
-        await reserve();
-        const raw = [
-          `From: Afilli <${config.from}>`, `To: ${email}`,
-          `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`,
-          'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
-          'Content-Transfer-Encoding: base64', '',
-          Buffer.from(text).toString('base64').match(/.{1,76}/g)!.join('\r\n'),
-        ].join('\r\n');
-        response = await proxy('google-mail', '/gmail/v1/users/me/messages/send', {
-          method: 'POST', body: { raw: Buffer.from(raw).toString('base64url') },
-        });
-      } else {
-        response = await proxy('resend', '/emails', {
-          method: 'POST', body: { from: `Afilli <${config.from}>`, to: [email], subject, text },
-        });
-      }
-      if (!response.ok) throw new Error('Password email delivery failed');
-      const receipt = await response.json() as { id?: unknown };
-      if (typeof receipt?.id !== 'string' || !receipt.id) throw new Error('Password email receipt is missing');
-    },
+    send: (email: string, code: string, env: MailEnvironment = process.env) =>
+      sendCode(email, code, 'Afilli şifre belirleme kodun',
+        `Afilli şifre belirleme kodun: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu işlemi sen başlatmadıysan kodu kimseyle paylaşma ve bu e-postayı dikkate alma.`, env),
+    sendEmailVerificationCode: (email: string, code: string, env: MailEnvironment = process.env) =>
+      sendCode(email, code, 'Afilli e-posta doğrulama kodun',
+        `Afilli e-posta doğrulama kodun: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu isteği sen başlatmadıysan kodu kimseyle paylaşma ve bu e-postayı dikkate alma.`, env),
   };
 }
 
@@ -106,3 +110,4 @@ const mailer = createAuthMailer(
 );
 export const verifyAuthMailSender = () => mailer.verify();
 export const sendPasswordCode = (email: string, code: string) => mailer.send(email, code);
+export const sendEmailVerificationCode = (email: string, code: string) => mailer.sendEmailVerificationCode(email, code);

@@ -23,6 +23,7 @@ const KIND: Record<SocialNotification['kind'], { icon: keyof typeof Feather.glyp
   premium_status: { icon: 'award', label: 'Premium durumu' },
   store_order: { icon: 'shopping-bag', label: 'Mağaza siparişi' },
   account_appeal: { icon: 'shield', label: 'Engel kaldırma başvurusu' },
+  writer_badge: { icon: 'award', label: 'Popüler Yazar rozeti' },
 };
 
 export default function Notifications() {
@@ -79,6 +80,14 @@ export default function Notifications() {
       if (alive()) router.push('/account-appeal');
       return;
     }
+    if (n.kind === 'writer_badge') {
+      if (!n.read && userId) {
+        try { await readBookNotification(n.id, actorRequest(userId)); if (alive()) refresh(); }
+        catch (e) { if (alive()) setOpenErr(apiError(e, 'Bildirim okundu olarak işaretlenemedi.')); }
+      }
+      if (alive()) router.push('/profile');
+      return;
+    }
     if (!n.bookId) return;
     const params: Record<string, string> = { id: n.bookId };
     if (n.commentId) params.focusComment = n.commentId;
@@ -95,10 +104,10 @@ export default function Notifications() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 30 }}>
-        <TabTitle title="Bildirimler" sub={unread > 0 ? unread + (appealOnly ? ' okunmamış başvuru bildirimi' : ' okunmamış kitap bildirimi') : appealOnly ? 'Başvurunun durumu ve yönetici kararları' : 'Kitapların ve yorumlarınla ilgili haberler'} />
+        <TabTitle title="Bildirimler" sub={unread > 0 ? unread + (appealOnly ? ' okunmamış başvuru bildirimi' : ' okunmamış bildirim') : appealOnly ? 'Başvurunun durumu ve yönetici kararları' : 'Kitapların, yorumların ve yazar rozetinle ilgili haberler'} />
         {openErr ? <Text style={[styles.err, { color: c.destructive }]}>{openErr}</Text> : null}
         {!ready ? null : !userId ? (
-          <Empty icon="bell" title="Bildirimler hesabına bağlı" text="Kitaplarına gelen beğeni ve yorumlar, yorumlarına gelen yanıtlar ve kaydettiğin kitapların yeni bölümleri burada görünür.">
+          <Empty icon="bell" title="Bildirimler hesabına bağlı" text="Kitaplarına gelen beğeni ve yorumlar, yorumlarına gelen yanıtlar, yazar rozetin ve kaydettiğin kitapların yeni bölümleri burada görünür.">
             <GoldButton label="Giriş yap" testID="notifications-signin" onPress={goSignIn} style={{ marginTop: 8 }} />
           </Empty>
         ) : q.isLoading ? (
@@ -108,7 +117,7 @@ export default function Notifications() {
             <GoldButton label="Tekrar dene" testID="notifications-retry" onPress={() => void q.refetch()} style={{ marginTop: 8 }} />
           </Empty>
         ) : items.length === 0 ? (
-          <Empty icon="bell" title="Henüz bildirimin yok" text={appealOnly ? 'Başvuru kararın ve hesabının durumu burada gösterilir.' : 'Kitaplarına beğeni veya yorum geldiğinde, yorumuna yanıt yazıldığında ya da kaydettiğin kitaba yeni bölüm eklendiğinde haber vereceğiz.'}>
+          <Empty icon="bell" title="Henüz bildirimin yok" text={appealOnly ? 'Başvuru kararın ve hesabının durumu burada gösterilir.' : 'Kitaplarına beğeni veya yorum geldiğinde, yorumuna yanıt yazıldığında, Popüler Yazar rozetin değiştiğinde ya da kaydettiğin kitaba yeni bölüm eklendiğinde haber vereceğiz.'}>
             <GoldButton label={appealOnly ? 'Başvuru durumuna dön' : 'Ana sayfaya dön'} testID="notifications-home" onPress={() => router.navigate(appealOnly ? '/account-appeal' : '/')} style={{ marginTop: 8 }} />
           </Empty>
         ) : <>

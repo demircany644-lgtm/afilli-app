@@ -3,13 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { pool } from '@workspace/db';
 import { UpdateMyProfileBody, SetProfileFollowBody, UpdateSocialSettingsBody, UpdatePresenceBody, RequestProfileUploadBody, type ProfileBook } from '@workspace/api-zod';
 import { route, parse, fail, viewer, requirePerson, transaction, uuid, postData } from '../lib/community';
-import { PERSON, personId, profileData, getSettings, socialNotify, pageCursor } from '../lib/social';
+import { PERSON, PERSON_WITH_WRITER_BADGES, personId, profileData, getSettings, socialNotify, pageCursor } from '../lib/social';
 import { profileCanonicalObject, profileObject, profileSourceObject, profileUploadUrl, prepareProfileObject } from '../lib/bulletin-storage';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
 import { publicBook } from '../lib/book-access';
 import { adminWrite, saveAdminSettings } from '../lib/admin';
 import { UpdateMyVisibilityBody } from '@workspace/api-zod';
 import { discoveryNeedle, searchExpression } from '../lib/discovery';
+import { writerBadgesSql } from '../lib/writer-achievements';
 
 const router: IRouter = Router();
 router.get('/social-settings', route(async (_req, res) => { res.json(await getSettings()); }));
@@ -79,7 +80,7 @@ router.patch('/my-profile', route(async (req, res) => {
 router.get('/profiles', route(async (req, res) => {
   const search = discoveryNeedle(req.query.search).replace(/[%_\\]/g, '\\$&');
   const cursor = req.query.cursor ? personId(req.query.cursor) : null;
-  const rows = (await pool.query(`SELECT u.id,u.nickname,u.avatar FROM community_users u
+  const rows = (await pool.query(`SELECT u.id,u.nickname,u.avatar,${writerBadgesSql('u.id')} AS "writerBadges" FROM community_users u
     WHERE (${searchExpression('u.nickname')} LIKE $1 OR ${searchExpression("coalesce(u.handle,'')")} LIKE $1)
     AND ($2::text IS NULL OR u.id<$2) ORDER BY u.id DESC LIMIT 31`, ['%' + search + '%', cursor])).rows;
   const items = rows.slice(0, 30);
@@ -113,7 +114,7 @@ router.get('/profiles/:id/content', route(async (req, res) => {
   const id = personId(req.params.id), uid = viewer(req), tab = req.query.tab;
   if (tab === 'books') {
     const cursor = req.query.cursor ? uuid(req.query.cursor) : null;
-    const rows = (await pool.query<ProfileBook>(`SELECT b.id,b.title,${PERSON} AS author,b.cover,b.genre,extract(year from b.created_at)::int AS year,
+    const rows = (await pool.query<ProfileBook>(`SELECT b.id,b.title,${PERSON_WITH_WRITER_BADGES} AS author,b.cover,b.genre,extract(year from b.created_at)::int AS year,
       (SELECT count(*)::int FROM book_reads WHERE book_id=b.id) AS "readCount",
       ${publicBook()} AS "isPublic"
       FROM authored_books b JOIN community_users u ON u.id=b.author_id WHERE b.author_id=$1 AND

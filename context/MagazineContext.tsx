@@ -5,6 +5,9 @@ import {
   validateMagazinePublication, type MagazineComment, type MagazineDraft,
   type MagazinePost, type MagazineResult,
 } from '@/data/magazine';
+import { useCommunity } from '@/context/CommunityContext';
+import { useAuth } from '@/context/AuthContext';
+import { useGetPremiumConfig } from '@workspace/api-client-react';
 
 type MagazineState = {
   draft: MagazineDraft;
@@ -15,17 +18,13 @@ type MagazineState = {
 };
 const INITIAL: MagazineState = { draft: EMPTY_MAGAZINE_DRAFT, posts: [], likedIds: [], reads: {}, comments: {} };
 const STORAGE_KEY = 'afilli:magazine:v1';
-// No local-storage flag can grant paid membership. Replace this adapter with
-// a verified billing entitlement only when the user connects a payment provider.
-const membership: { status: 'unavailable' | 'active' | 'inactive'; isSubscriber: boolean } = {
-  status: 'unavailable', isSubscriber: false,
-};
+type MagazineSubscriptionStatus = 'unavailable' | 'active' | 'inactive';
 
 type MagazineContextValue = MagazineState & {
   ready: boolean;
   storageError: string | null;
   isSubscriber: boolean;
-  subscriptionStatus: typeof membership.status;
+  subscriptionStatus: MagazineSubscriptionStatus;
   updateDraft: (patch: Partial<MagazineDraft>) => void;
   publish: (author: string) => MagazineResult;
   getPost: (id: string) => MagazinePost | undefined;
@@ -38,6 +37,16 @@ const MagazineContext = createContext<MagazineContextValue | null>(null);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 
 export function MagazineProvider({ children }: { children: React.ReactNode }) {
+  const { ready: communityReady, userId } = useCommunity();
+  const { accessMode } = useAuth();
+  const billing = useGetPremiumConfig({ query: {
+    enabled: communityReady && !!userId && accessMode === 'normal',
+    staleTime: 60_000,
+  } });
+  const isSubscriber = billing.data?.billingEnabled !== true;
+  const subscriptionStatus: MagazineSubscriptionStatus = billing.data
+    ? billing.data.billingEnabled ? 'inactive' : 'active'
+    : 'unavailable';
   const [state, setState] = useState<MagazineState>(INITIAL);
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -82,7 +91,7 @@ export function MagazineProvider({ children }: { children: React.ReactNode }) {
 
   const publish = useCallback((author: string): MagazineResult => {
     if (!ready) return { ok: false, error: 'Dergi kayıtlarının yüklenmesini bekleyin.' };
-    const result = validateMagazinePublication(state.draft.text, membership.isSubscriber);
+    const result = validateMagazinePublication(state.draft.text, isSubscriber);
     if (!result.ok) return result;
     const post: MagazinePost = {
       id: uid(), title: state.draft.text.trim().split(/\n/u)[0].slice(0, 100),
@@ -92,7 +101,7 @@ export function MagazineProvider({ children }: { children: React.ReactNode }) {
     };
     setState((s) => ({ ...s, posts: [post, ...s.posts], draft: { ...EMPTY_MAGAZINE_DRAFT } }));
     return { ok: true, id: post.id };
-  }, [ready, state.draft]);
+  }, [ready, state.draft, isSubscriber]);
 
   const toggleLike = useCallback((id: string) => {
     if (!ready || !getPost(id)?.likesEnabled) return;
@@ -121,9 +130,9 @@ export function MagazineProvider({ children }: { children: React.ReactNode }) {
   }), [state.likedIds, state.comments, state.reads]);
 
   const value = useMemo<MagazineContextValue>(() => ({
-    ...state, ready, storageError, isSubscriber: membership.isSubscriber, subscriptionStatus: membership.status,
+    ...state, ready, storageError, isSubscriber, subscriptionStatus,
     updateDraft, publish, getPost, toggleLike, recordRead, addComment, getStats,
-  }), [state, ready, storageError, updateDraft, publish, getPost, toggleLike, recordRead, addComment, getStats]);
+  }), [state, ready, storageError, isSubscriber, subscriptionStatus, updateDraft, publish, getPost, toggleLike, recordRead, addComment, getStats]);
   return <MagazineContext.Provider value={value}>{children}</MagazineContext.Provider>;
 }
 

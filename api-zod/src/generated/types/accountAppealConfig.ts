@@ -10,6 +10,7 @@ import type { AccountAppealConfigPriceAmount } from './accountAppealConfigPriceA
 import type { PremiumPackage } from './premiumPackage';
 
 export interface AccountAppealConfig {
+  billingEnabled: boolean;
   configured: boolean;
   /** @nullable */
   message: string | null;

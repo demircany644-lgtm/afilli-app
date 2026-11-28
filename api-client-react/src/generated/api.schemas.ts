@@ -120,6 +120,33 @@ export const CommunityPersonPremiumChatEffect = {
   violet: 'violet',
 } as const;
 
+/**
+ * @nullable
+ */
+export type CommunityPersonPremiumNameColor = typeof CommunityPersonPremiumNameColor[keyof typeof CommunityPersonPremiumNameColor] | null;
+
+
+export const CommunityPersonPremiumNameColor = {
+  default: 'default',
+  gold: 'gold',
+  wine: 'wine',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CommunityPersonPremiumNameEffect = typeof CommunityPersonPremiumNameEffect[keyof typeof CommunityPersonPremiumNameEffect] | null;
+
+
+export const CommunityPersonPremiumNameEffect = {
+  none: 'none',
+  gold: 'gold',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
 export interface CommunityPerson {
   id: string;
   nickname: string;
@@ -128,6 +155,10 @@ export interface CommunityPerson {
   writerBadges?: WriterAchievement[];
   /** @nullable */
   premiumChatEffect?: CommunityPersonPremiumChatEffect;
+  /** @nullable */
+  premiumNameColor?: CommunityPersonPremiumNameColor;
+  /** @nullable */
+  premiumNameEffect?: CommunityPersonPremiumNameEffect;
 }
 
 export interface DiscoveryBookCard {
@@ -340,6 +371,7 @@ export interface PremiumPackage {
 }
 
 export interface PremiumConfig {
+  billingEnabled: boolean;
   configured: boolean;
   /** @nullable */
   message: string | null;
@@ -410,11 +442,34 @@ export const PremiumPreferencesStoreDesign = {
   night: 'night',
 } as const;
 
+export type PremiumPreferencesUsernameColor = typeof PremiumPreferencesUsernameColor[keyof typeof PremiumPreferencesUsernameColor];
+
+
+export const PremiumPreferencesUsernameColor = {
+  default: 'default',
+  gold: 'gold',
+  wine: 'wine',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
+export type PremiumPreferencesUsernameEffect = typeof PremiumPreferencesUsernameEffect[keyof typeof PremiumPreferencesUsernameEffect];
+
+
+export const PremiumPreferencesUsernameEffect = {
+  none: 'none',
+  gold: 'gold',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
 export interface PremiumPreferences {
   profileFrame: PremiumPreferencesProfileFrame;
   profileBackground: PremiumPreferencesProfileBackground;
   chatEffect: PremiumPreferencesChatEffect;
   storeDesign: PremiumPreferencesStoreDesign;
+  usernameColor: PremiumPreferencesUsernameColor;
+  usernameEffect: PremiumPreferencesUsernameEffect;
   updatedAt: string;
 }
 
@@ -501,11 +556,179 @@ export const PremiumPreferencesInputStoreDesign = {
   night: 'night',
 } as const;
 
+export type PremiumPreferencesInputUsernameColor = typeof PremiumPreferencesInputUsernameColor[keyof typeof PremiumPreferencesInputUsernameColor];
+
+
+export const PremiumPreferencesInputUsernameColor = {
+  default: 'default',
+  gold: 'gold',
+  wine: 'wine',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
+export type PremiumPreferencesInputUsernameEffect = typeof PremiumPreferencesInputUsernameEffect[keyof typeof PremiumPreferencesInputUsernameEffect];
+
+
+export const PremiumPreferencesInputUsernameEffect = {
+  none: 'none',
+  gold: 'gold',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
 export interface PremiumPreferencesInput {
   profileFrame: PremiumPreferencesInputProfileFrame;
   profileBackground: PremiumPreferencesInputProfileBackground;
   chatEffect: PremiumPreferencesInputChatEffect;
   storeDesign: PremiumPreferencesInputStoreDesign;
+  usernameColor: PremiumPreferencesInputUsernameColor;
+  usernameEffect: PremiumPreferencesInputUsernameEffect;
+}
+
+export type PremiumFeatureId = typeof PremiumFeatureId[keyof typeof PremiumFeatureId];
+
+
+export const PremiumFeatureId = {
+  profile_frame: 'profile_frame',
+  profile_background: 'profile_background',
+  chat_effect: 'chat_effect',
+  store_design: 'store_design',
+  username_color: 'username_color',
+  username_effect: 'username_effect',
+} as const;
+
+export type PremiumFeatureOptionPreviewToken = typeof PremiumFeatureOptionPreviewToken[keyof typeof PremiumFeatureOptionPreviewToken];
+
+
+export const PremiumFeatureOptionPreviewToken = {
+  default: 'default',
+  gold: 'gold',
+  wine: 'wine',
+  rose: 'rose',
+  violet: 'violet',
+  linen: 'linen',
+  starlight: 'starlight',
+  none: 'none',
+  night: 'night',
+  midnight: 'midnight',
+  classic: 'classic',
+} as const;
+
+export interface PremiumFeatureOption {
+  value: string;
+  label: string;
+  previewToken: PremiumFeatureOptionPreviewToken;
+}
+
+export interface PremiumFeature {
+  id: PremiumFeatureId;
+  title: string;
+  description: string;
+  options: PremiumFeatureOption[];
+}
+
+export interface PremiumFeatureCatalog {
+  items: PremiumFeature[];
+}
+
+export type PremiumFeatureRequestStatus = typeof PremiumFeatureRequestStatus[keyof typeof PremiumFeatureRequestStatus];
+
+
+export const PremiumFeatureRequestStatus = {
+  pending: 'pending',
+  payment_pending: 'payment_pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface PremiumFeatureRequest {
+  id: string;
+  featureIds: PremiumFeatureId[];
+  /** @nullable */
+  planName: string | null;
+  status: PremiumFeatureRequestStatus;
+  createdAt: string;
+  /** @nullable */
+  premiumApplicationId: string | null;
+}
+
+/**
+ * @nullable
+ */
+export type PremiumFeatureRequestInputPlatform = typeof PremiumFeatureRequestInputPlatform[keyof typeof PremiumFeatureRequestInputPlatform] | null;
+
+
+export const PremiumFeatureRequestInputPlatform = {
+  ios: 'ios',
+  android: 'android',
+} as const;
+
+export interface PremiumFeatureRequestInput {
+  /**
+     * @minItems 1
+     * @maxItems 6
+     */
+  featureIds: PremiumFeatureId[];
+  /**
+     * @minLength 1
+     * @maxLength 200
+     * @nullable
+     */
+  packageIdentifier?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     * @nullable
+     */
+  productIdentifier?: string | null;
+  /** @nullable */
+  platform?: PremiumFeatureRequestInputPlatform;
+}
+
+export type PremiumFeatureEntitlementSource = typeof PremiumFeatureEntitlementSource[keyof typeof PremiumFeatureEntitlementSource];
+
+
+export const PremiumFeatureEntitlementSource = {
+  free: 'free',
+  paid: 'paid',
+} as const;
+
+export interface PremiumFeatureEntitlement {
+  featureId: PremiumFeatureId;
+  source: PremiumFeatureEntitlementSource;
+  enabled: boolean;
+  grantedAt: string;
+}
+
+export interface PremiumFeatureAccount {
+  requests: PremiumFeatureRequest[];
+  entitlements: PremiumFeatureEntitlement[];
+}
+
+export interface PremiumFeatureEntitlementInput {
+  enabled: boolean;
+}
+
+export interface AdminPremiumFeatureRequest {
+  id: string;
+  userId: string;
+  nickname: string;
+  email: string;
+  featureIds: PremiumFeatureId[];
+  /** @nullable */
+  planName: string | null;
+  status: PremiumFeatureRequestStatus;
+  createdAt: string;
+  /** @nullable */
+  premiumApplicationId?: string | null;
+}
+
+export interface AdminPremiumFeatureRequestPage {
+  items: AdminPremiumFeatureRequest[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
 }
 
 export type StoreProductCategory = typeof StoreProductCategory[keyof typeof StoreProductCategory];
@@ -541,6 +764,8 @@ export interface StoreProduct {
 export interface StoreCatalog {
   /** Whether order requests are currently accepted; not a payment or checkout state. */
   active: boolean;
+  /** Whether a configured, verified checkout is available to users. */
+  salesEnabled: boolean;
   products: StoreProduct[];
 }
 
@@ -611,6 +836,9 @@ export interface AdminStoreProductUploadComplete {
 
 export interface StoreSettings {
   active: boolean;
+  salesEnabled: boolean;
+  /** Whether an actual store checkout provider is configured and verified. */
+  salesReady: boolean;
   /** @nullable */
   updatedAt: string | null;
 }
@@ -739,6 +967,15 @@ export interface AdminStoreSettingsInput {
   reason: string;
 }
 
+export interface AdminStoreSalesSettingsInput {
+  salesEnabled: boolean;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+}
+
 export interface OfficialInstagramInput {
   /**
      * @maxLength 120
@@ -746,6 +983,33 @@ export interface OfficialInstagramInput {
      */
   instagramUrl: string | null;
 }
+
+/**
+ * @nullable
+ */
+export type ReaderProfilePremiumNameColor = typeof ReaderProfilePremiumNameColor[keyof typeof ReaderProfilePremiumNameColor] | null;
+
+
+export const ReaderProfilePremiumNameColor = {
+  default: 'default',
+  gold: 'gold',
+  wine: 'wine',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
+/**
+ * @nullable
+ */
+export type ReaderProfilePremiumNameEffect = typeof ReaderProfilePremiumNameEffect[keyof typeof ReaderProfilePremiumNameEffect] | null;
+
+
+export const ReaderProfilePremiumNameEffect = {
+  none: 'none',
+  gold: 'gold',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
 
 export interface ReaderProfile {
   id: string;
@@ -775,7 +1039,31 @@ export interface ReaderProfile {
   popular: boolean;
   premium: boolean;
   writerBadges: WriterAchievement[];
+  /**
+     * Own count of eligible reads in the last 30 days; null for other viewers
+     * @nullable
+     */
+  popularReadCount: number | null;
+  /**
+     * Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers
+     * @nullable
+     */
+  popularReadRank: number | null;
+  /**
+     * Own count of published
+     * @nullable
+     */
+  publishedBookCount: number | null;
+  /**
+     * Own lifetime eligible reads across published
+     * @nullable
+     */
+  lifetimeReadCount: number | null;
   premiumPreferences: PremiumPreferences | null;
+  /** @nullable */
+  premiumNameColor: ReaderProfilePremiumNameColor;
+  /** @nullable */
+  premiumNameEffect: ReaderProfilePremiumNameEffect;
 }
 
 export interface ProfileEditInput {
@@ -1148,6 +1436,7 @@ export const SocialNotificationKind = {
   premium_status: 'premium_status',
   store_order: 'store_order',
   account_appeal: 'account_appeal',
+  writer_badge: 'writer_badge',
 } as const;
 
 export interface SocialNotification {
@@ -1342,6 +1631,24 @@ export interface WriterSummary {
   revision: number;
   /** @nullable */
   updatedAt: string | null;
+}
+
+export interface WriterPopularityHistoryItem {
+  date: string;
+  /**
+     * Exact rank is shown only for days within the top ten; null means outside the top ten.
+     * @minimum 1
+     * @maximum 10
+     * @nullable
+     */
+  rank: number | null;
+  /** @minimum 0 */
+  recentReadCount: number;
+}
+
+export interface WriterPopularityHistoryResponse {
+  /** @maxItems 90 */
+  items: WriterPopularityHistoryItem[];
 }
 
 export interface WriterSaveInput {
@@ -2015,7 +2322,10 @@ export const AccountAppealStatus = {
   rejected: 'rejected',
 } as const;
 
-export type AccountAppealPlatform = typeof AccountAppealPlatform[keyof typeof AccountAppealPlatform];
+/**
+ * @nullable
+ */
+export type AccountAppealPlatform = typeof AccountAppealPlatform[keyof typeof AccountAppealPlatform] | null;
 
 
 export const AccountAppealPlatform = {
@@ -2028,18 +2338,23 @@ export type AccountAppealPaymentStatus = typeof AccountAppealPaymentStatus[keyof
 
 export const AccountAppealPaymentStatus = {
   verified: 'verified',
+  not_required: 'not_required',
 } as const;
 
 export interface AccountAppeal {
   id: string;
   status: AccountAppealStatus;
-  productIdentifier: string;
-  packageIdentifier: string;
+  /** @nullable */
+  productIdentifier: string | null;
+  /** @nullable */
+  packageIdentifier: string | null;
+  /** @nullable */
   platform: AccountAppealPlatform;
   /** @nullable */
   transactionId?: string | null;
   paymentStatus: AccountAppealPaymentStatus;
-  paymentVerifiedAt: string;
+  /** @nullable */
+  paymentVerifiedAt: string | null;
   createdAt: string;
   /** @nullable */
   decidedAt?: string | null;
@@ -2062,6 +2377,7 @@ export const AccountAppealConfigCurrency = {
 } as const;
 
 export interface AccountAppealConfig {
+  billingEnabled: boolean;
   configured: boolean;
   /** @nullable */
   message: string | null;
@@ -2249,6 +2565,22 @@ export interface PasswordCodeInput {
   email: string;
 }
 
+export interface EmailVerificationChallenge {
+  challengeId: string;
+  message: string;
+  emailSent: boolean;
+}
+
+export interface EmailVerificationInput {
+  challengeId: string;
+  /** @pattern ^[0-9]{6}$ */
+  code: string;
+}
+
+export interface EmailVerificationResendInput {
+  challengeId: string;
+}
+
 export interface PasswordResetInput {
   challengeId: string;
   /** @pattern ^[0-9]{6}$ */
@@ -2383,6 +2715,13 @@ ids: string;
 };
 
 export type GetAdminPremiumApplicationsParams = {
+/**
+ * @minimum 0
+ */
+offset?: number;
+};
+
+export type GetAdminPremiumFeatureRequestsParams = {
 /**
  * @minimum 0
  */

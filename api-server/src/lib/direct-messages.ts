@@ -1,13 +1,16 @@
 import { pool } from '@workspace/db';
 import type { Conversation, DirectMessage, MessageGif } from '@workspace/api-zod';
 import { fail, type Transaction } from './community';
-import { PERSON } from './social';
+import { PERSON, PERSON_WITH_WRITER_BADGES } from './social';
+import { premiumFeatureAvailabilitySql } from './premium-features';
 
 const CHAT_PERSON = `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
   'premiumChatEffect',(SELECT p.chat_effect FROM premium_style_preferences p
-    JOIN premium_memberships m ON m.user_id=p.user_id
-    WHERE p.user_id=u.id AND m.status='active'
-      AND (m.source='free' OR m.expires_at>now()) LIMIT 1))`;
+    WHERE p.user_id=u.id AND ${premiumFeatureAvailabilitySql('u.id', 'chat_effect')} LIMIT 1),
+  'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
+    AND ${premiumFeatureAvailabilitySql('u.id', 'username_color')} LIMIT 1),
+  'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
+    AND ${premiumFeatureAvailabilitySql('u.id', 'username_effect')} LIMIT 1))`;
 
 export async function assertDirectMessageSchema() {
   const { rows } = await pool.query(`SELECT
@@ -24,7 +27,11 @@ export async function member(thread: string, actor: string, client: Transaction 
 }
 
 export async function threads(actor: string, id: string | null = null): Promise<Conversation[]> {
-  const result = await pool.query<Conversation>(`SELECT c.id,${PERSON} AS peer,
+  // The inbox list does not render badges; avoid re-running achievement
+  // aggregation for every row. A conversation detail supplies the same badges
+  // used by the profile and book screens.
+  const peerSql = id ? PERSON_WITH_WRITER_BADGES : PERSON;
+  const result = await pool.query<Conversation>(`SELECT c.id,${peerSql} AS peer,
     (SELECT CASE WHEN deleted_at IS NOT NULL THEN 'Bu mesaj silindi' WHEN body<>'' THEN body
       WHEN media_expired_at IS NOT NULL OR created_at<=now()-interval '7 days' AND (gif IS NOT NULL OR photo_id IS NOT NULL) THEN 'Bu medya süresi dolduğu için silindi'
       WHEN photo_id IS NOT NULL THEN 'Fotoğraf' WHEN gif IS NOT NULL THEN 'GIF' ELSE body END

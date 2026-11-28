@@ -128,7 +128,7 @@ export default function Dergi() {
             {mag.isSubscriber ? (
               <View style={st.subRow}>
                 <MaterialCommunityIcons name="crown" size={50} color={m.gold} />
-                <Text style={st.subTitle}>Abonesin - Dergi Yazarısın</Text>
+                <Text style={st.subTitle}>Dergi yazarlığı ücretsiz açık</Text>
               </View>
             ) : (
               <>

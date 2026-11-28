@@ -9,16 +9,20 @@ import {
   useDeleteAdminAccount, useGetAdminAccountDeletion, getGetAdminAccountDeletionQueryKey,
   useGetAdminHistory, getGetAdminHistoryQueryKey, useGetReaderReports, getGetReaderReportsQueryKey, resolveReaderReport,
   useGetAdminPremiumApplications, getGetAdminPremiumApplicationsQueryKey, useDecideAdminPremiumApplication,
+  useGetAdminPremiumFeatureRequests, getGetAdminPremiumFeatureRequestsQueryKey, useDecideAdminPremiumFeatureRequest,
+  useGetPremiumConfig, getGetPremiumConfigQueryKey,
   useGetAdminAccountAppeals, getGetAdminAccountAppealsQueryKey, useDecideAdminAccountAppeal,
   useGetAdminStoreOrders, getGetAdminStoreOrdersQueryKey, useDecideAdminStoreOrder,
   useGetAdminStoreSettings, getGetAdminStoreSettingsQueryKey, useUpdateAdminStoreSettings,
+  getGetStoreCatalogQueryKey, useUpdateAdminStoreSalesSettings,
   type ReaderReport, type GetReaderReportsStatus,
   type AdminAccount, type AdminContent, type AdminContentKind, type AdminRole, type AdminStoreOrder, type AdminAccountAppeal,
+  type PremiumFeatureId,
 } from '@workspace/api-client-react';
 import { useCommunity } from '@/context/CommunityContext';
 import { F, tap } from '@/components/ui';
 import { apiError, timeAgo } from '@/components/bulletins/common';
-import { FoilButton, MarbleBackground, Notice, PillTabs, Skeleton, StateCard, TopBar , useKitStyles } from '@/components/profile/kit';
+import { FoilButton, MarbleBackground, Notice, PillTabs, SectionLabel, Skeleton, StateCard, TopBar , useKitStyles } from '@/components/profile/kit';
 import { AdminGifLibrary } from '@/components/profile/AdminGifLibrary';
 import { AdminStoreProducts } from '@/components/profile/AdminStoreProducts';
 import { AdminProhibitedImages } from '@/components/profile/AdminProhibitedImages';
@@ -28,7 +32,7 @@ import { mediaUrl } from '@/components/bulletins/common';
 import { actorRequest, go, scoped, useFocusedForeground, useOwnerGuard, withIdentity } from '@/components/profile/hooks';
 
 const PAGE = 25;
-type Tab = 'overview' | 'accounts' | 'content' | 'reports' | 'history' | 'gifs' | 'premium' | 'store' | 'promotions' | 'appeals' | 'prohibited';
+type Tab = 'overview' | 'accounts' | 'content' | 'reports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited';
 const ROLE_LABEL: Record<AdminRole, string> = { user: 'Okur', admin: 'Yönetici', superadmin: 'Süper yönetici' };
 const KINDS: { key: AdminContentKind; label: string }[] = [
   { key: 'book', label: 'Kitaplar' }, { key: 'bulletin', label: 'Bültenler' },
@@ -124,7 +128,7 @@ function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledU
         {o.role === 'superadmin' ? <NavRow icon="shield" label="Engel Kaldırma Talepleri" sub="Ücretli itirazları incele, hesabı aç veya reddet" testID="admin-go-account-appeals" onPress={() => onTab('appeals')} /> : null}
         {o.role === 'superadmin' ? <NavRow icon="film" label="GIF kitaplığı" sub="Sohbetlerde kullanılacak GIF'leri yükle" testID="admin-go-gifs" onPress={() => onTab('gifs')} /> : null}
         <NavRow icon="shield" label="İçerik denetimi" sub="Kitap, bülten ve yorumları gizle ya da geri getir" testID="admin-go-content" onPress={() => onTab('content')} />
-        <NavRow icon="award" label="Premium başvuruları" sub="Başvuruları incele ve kararını kaydet" testID="admin-go-premium" onPress={() => onTab('premium')} />
+        <NavRow icon="award" label="Abonelik Talepleri" sub="Plan ve özellik taleplerini incele" testID="admin-go-premium" onPress={() => onTab('premiumRequests')} />
         <NavRow icon="book-open" label="Kitap tanıtım talepleri" sub="Ücretsiz tanıtım süresi ve yayın onayı" testID="admin-go-promotions" onPress={() => onTab('promotions')} />
         <NavRow icon="shopping-bag" label="Mağaza ve ürün kataloğu" sub="Ürün ekle, talepleri ve mağaza durumunu yönet" testID="admin-go-store" onPress={() => onTab('store')} />
         <NavRow icon="flag" label="Yorum şikâyetleri" sub="Şikâyet edilen yorumları incele, kapat ya da gizle" testID="admin-go-reports" onPress={() => onTab('reports')} />
@@ -376,6 +380,8 @@ function PremiumApplications({ userId, live }: { userId: string; live: boolean }
   const qc = useQueryClient();
   const [offset, setOffset] = useState(0);
   const params = { offset };
+  const billing = useGetPremiumConfig({ request: actorRequest(userId), query: { ...useQ(userId, live), queryKey: scoped(getGetPremiumConfigQueryKey(), userId) } });
+  const billingActive = billing.data?.billingEnabled === true;
   const list = useGetAdminPremiumApplications(params, { request: actorRequest(userId), query: { ...useQ(userId, live), queryKey: scoped(getGetAdminPremiumApplicationsQueryKey(params), userId) } });
   const decision = useDecideAdminPremiumApplication({ request: actorRequest(userId) });
   const [reason, setReason] = useState('');
@@ -408,13 +414,111 @@ function PremiumApplications({ userId, live }: { userId: string; live: boolean }
         <Text style={st.rowSub}>Plan: {app.planName} · {app.packageIdentifier}</Text>
         <Text style={st.meta}>Başvuru: {new Date(app.createdAt).toLocaleString('tr-TR')}</Text>
         {app.status === 'pending' ? <View style={st.actions}>
-          <SmallBtn icon="credit-card" label={busyId === app.id ? 'Kaydediliyor…' : 'Ücretli onayla'} disabled={!!busyId} testID={'admin-premium-paid-' + app.id} onPress={() => void decide(app.id, 'paid')} />
+          {billingActive ? <SmallBtn icon="credit-card" label={busyId === app.id ? 'Kaydediliyor…' : 'Ücretli onayla'} disabled={!!busyId} testID={'admin-premium-paid-' + app.id} onPress={() => void decide(app.id, 'paid')} /> : null}
           <SmallBtn icon="check" label="Ücretsiz onayla" disabled={!!busyId} testID={'admin-premium-free-' + app.id} onPress={() => void decide(app.id, 'free')} />
           <SmallBtn icon="x" label="Reddet" danger disabled={!!busyId} testID={'admin-premium-reject-' + app.id} onPress={() => void decide(app.id, 'reject')} />
-        </View> : app.status === 'paid_approved' ? <Text style={st.rowSub}>Onaylandı; satın alma için kullanıcı bekleniyor.</Text> : null}
+        </View> : app.status === 'paid_approved' ? <Text style={st.rowSub}>{billingActive ? 'Onaylandı; satın alma için kullanıcı bekleniyor.' : 'Ödeme geçici olarak kapalı; kullanıcılar özelliklere ücretsiz erişebilir.'}</Text> : null}
       </View>)}
     </View>
     <Pager id="admin-premium" offset={offset} total={list.data.total} next={list.data.nextOffset} onChange={setOffset} loading={list.isFetching} />
+  </View>;
+}
+
+const FEATURE_TITLE: Record<PremiumFeatureId, string> = {
+  profile_frame: 'Profil çerçeveleri',
+  profile_background: 'Profil arka planları',
+  chat_effect: 'Sohbet efektleri',
+  store_design: 'Mağaza görünümleri',
+  username_color: 'Kullanıcı adı renkleri',
+  username_effect: 'Kullanıcı adı efektleri',
+};
+
+function PremiumFeatureRequests({ userId, live }: { userId: string; live: boolean }) {
+  const { magazine: P } = useTheme();
+  const st = useStStyles();
+  const k = useKitStyles();
+  const qc = useQueryClient();
+  const [offset, setOffset] = useState(0);
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const params = { offset };
+  const billing = useGetPremiumConfig({ request: actorRequest(userId), query: { ...useQ(userId, live), queryKey: scoped(getGetPremiumConfigQueryKey(), userId) } });
+  const billingActive = billing.data?.billingEnabled === true;
+  const list = useGetAdminPremiumFeatureRequests(params, {
+    request: actorRequest(userId),
+    query: { ...useQ(userId, live), queryKey: scoped(getGetAdminPremiumFeatureRequestsQueryKey(params), userId) },
+  });
+  const decision = useDecideAdminPremiumFeatureRequest({ request: actorRequest(userId) });
+  const decide = async (id: string, choice: 'paid' | 'free' | 'reject') => {
+    const reason = (reasons[id] ?? '').trim();
+    if (reason.length < 3 || busyId) {
+      setError('Her talep için gerekçe en az 3 karakter olmalı.');
+      return;
+    }
+    setBusyId(id); setError(''); setNotice('');
+    try {
+      const result = await decision.mutateAsync({ id, data: { decision: choice, reason } });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: scoped(getGetAdminPremiumFeatureRequestsQueryKey(params), userId) }),
+        qc.invalidateQueries({ queryKey: scoped(getGetAdminPremiumApplicationsQueryKey({ offset: 0 }), userId) }),
+      ]);
+      setNotice(result.status === 'payment_pending'
+        ? 'Ücretli onay kaydedildi; kullanıcıdan RevenueCat üzerinden ödeme bekleniyor.'
+        : choice === 'free' ? 'Ücretsiz özellikler kullanıcı hesabına tanımlandı.' : 'Talep reddedildi.');
+      setReasons((current) => { const next = { ...current }; delete next[id]; return next; });
+    } catch (e) { setError(apiError(e, 'Karar kaydedilemedi. Yeniden dene.')); }
+    finally { setBusyId(null); }
+  };
+  if (list.isLoading && !list.data) return <ListSkeleton />;
+  if (list.isError && !list.data) return <StateCard icon="wifi-off" title="Abonelik talepleri yüklenemedi"
+    text={apiError(list.error, 'Bağlantı yok, tekrar dene.')}
+    action={{ label: 'Tekrar dene', testID: 'admin-premium-feature-retry', onPress: () => void list.refetch() }} />;
+  if (!list.data) return null;
+  if (!list.data.items.length) return <StateCard icon="award" title="Abonelik talebi yok"
+    text="Kullanıcıların gönderdiği özellik talepleri burada görünür." testID="admin-premium-feature-empty" />;
+  return <View style={{ gap: 10, paddingHorizontal: 18 }}>
+    {error ? <Notice tone="error" text={error} /> : null}
+    {notice ? <Notice text={notice} /> : null}
+    <View style={k.card}>
+      {list.data.items.map((request) => {
+        const titles = request.featureIds.map((id) => FEATURE_TITLE[id] ?? id);
+        const label = request.status === 'pending' ? 'Beklemede'
+          : request.status === 'payment_pending' ? 'Ödeme bekleniyor'
+            : request.status === 'approved' ? 'Onaylandı' : 'Reddedildi';
+        return <View key={request.id} testID={'admin-premium-feature-' + request.id} style={st.item}>
+          <View style={st.itemHead}>
+            <Text style={[st.rowTitle, { flex: 1 }]}>{request.nickname}</Text>
+            <Chip text={label} tone={request.status === 'pending' ? 'gold' : 'plain'} />
+          </View>
+          <Text style={st.rowSub}>{request.email || 'E-posta bilgisi yok'} · Hesap: {request.userId}</Text>
+          <Text style={st.rowSub}>Talep edilen: {titles.join(' · ')}</Text>
+          {request.planName ? <Text style={st.rowSub}>Premium planı: {request.planName}</Text> : null}
+          <Text style={st.meta}>Başvuru: {new Date(request.createdAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</Text>
+          {request.status === 'pending' ? <>
+            <TextInput testID={'admin-premium-feature-reason-' + request.id}
+              value={reasons[request.id] ?? ''} onChangeText={(value) => setReasons((current) => ({ ...current, [request.id]: value }))}
+              maxLength={300} multiline placeholder="Karar gerekçesi (en az 3 karakter)"
+              placeholderTextColor={P.muted}
+              style={[st.searchInput, { minHeight: 64, textAlignVertical: 'top', borderWidth: 1, borderColor: P.border, borderRadius: 12, padding: 10, backgroundColor: P.card }]} />
+            <View style={st.actions}>
+              {billingActive ? <SmallBtn icon="credit-card" label={busyId === request.id ? 'Kaydediliyor…' : 'Ücretli onayla'}
+                disabled={!!busyId} testID={'admin-premium-feature-paid-' + request.id} onPress={() => void decide(request.id, 'paid')} />
+                : null}
+              <SmallBtn icon="check" label="Ücretsiz onayla" disabled={!!busyId}
+                testID={'admin-premium-feature-free-' + request.id} onPress={() => void decide(request.id, 'free')} />
+              <SmallBtn icon="x" label="Reddet" danger disabled={!!busyId}
+                testID={'admin-premium-feature-reject-' + request.id} onPress={() => void decide(request.id, 'reject')} />
+            </View>
+          </> : request.status === 'payment_pending'
+            ? <Text style={st.rowSub}>{billingActive ? 'Ödeme tamamlanana kadar özellikler etkinleştirilmez.' : 'Ödeme geçici olarak kapalı; kullanıcılar özelliklere ücretsiz erişebilir.'}</Text>
+            : null}
+        </View>;
+      })}
+    </View>
+    <Pager id="admin-premium-feature" offset={offset} total={list.data.total} next={list.data.nextOffset}
+      onChange={setOffset} loading={list.isFetching} />
   </View>;
 }
 
@@ -455,7 +559,7 @@ function AccountAppeals({ userId, live }: { userId: string; live: boolean }) {
   if (list.isLoading && !list.data) return <ListSkeleton />;
   if (list.isError && !list.data) return <StateCard icon="wifi-off" title="Engel kaldırma talepleri yüklenemedi" text={apiError(list.error, 'Bağlantı yok, tekrar dene.')} action={{ label: 'Tekrar dene', testID: 'admin-appeals-retry', onPress: () => void list.refetch() }} />;
   if (!list.data) return null;
-  if (!list.data.items.length) return <StateCard icon="shield" title="Henüz talep yok" text="RevenueCat ödemesi doğrulanan engel kaldırma talepleri burada görünür." testID="admin-appeals-empty" />;
+  if (!list.data.items.length) return <StateCard icon="shield" title="Henüz talep yok" text="Ücretsiz veya doğrulanmış ücretli engel kaldırma talepleri burada görünür." testID="admin-appeals-empty" />;
 
   return (
     <View style={{ gap: 10, paddingHorizontal: 18 }}>
@@ -477,10 +581,10 @@ function AccountAppeals({ userId, live }: { userId: string; live: boolean }) {
                 </View>
                 <Chip text={APPEAL_STATUS[appeal.status]} tone={appeal.status === 'pending' ? 'gold' : appeal.status === 'rejected' ? 'danger' : 'plain'} />
               </View>
-              <Text style={st.meta}>Talep: {new Date(appeal.createdAt).toLocaleString('tr-TR')} · Ödeme: {new Date(appeal.paymentVerifiedAt).toLocaleString('tr-TR')}</Text>
+              <Text style={st.meta}>Talep: {new Date(appeal.createdAt).toLocaleString('tr-TR')} · {appeal.paymentStatus === 'not_required' ? 'Ücretsiz başvuru' : appeal.paymentVerifiedAt ? `Ödeme: ${new Date(appeal.paymentVerifiedAt).toLocaleString('tr-TR')}` : 'Ödeme bilgisi yok'}</Text>
               <Text style={st.meta}>Engel: {new Date(appeal.blockedAt).toLocaleString('tr-TR')}</Text>
               <Text style={st.body}>Gerekçe: {appeal.blockReason}</Text>
-              <Text style={st.meta}>Ödeme doğrulandı · {appeal.platform === 'ios' ? 'iOS' : 'Android'} · {appeal.productIdentifier}</Text>
+              {appeal.paymentStatus === 'verified' ? <Text style={st.meta}>Ödeme doğrulandı · {appeal.platform === 'ios' ? 'iOS' : 'Android'} · {appeal.productIdentifier}</Text> : null}
               {appeal.transactionId ? <Text style={st.meta}>İşlem: {appeal.transactionId}</Text> : null}
               {appeal.decisionReason ? <Text style={st.meta}>Yönetici notu: {appeal.decisionReason}</Text> : null}
               {pending ? <>
@@ -569,6 +673,7 @@ function StoreOrders({ userId, live }: { userId: string; live: boolean }) {
   const list = useGetAdminStoreOrders(params, { request: actorRequest(userId), query: { ...useQ(userId, live), queryKey: scoped(getGetAdminStoreOrdersQueryKey(params), userId) } });
   const settings = useGetAdminStoreSettings({ request: actorRequest(userId), query: { ...useQ(userId, live), queryKey: scoped(getGetAdminStoreSettingsQueryKey(), userId) } });
   const updateSettings = useUpdateAdminStoreSettings({ request: actorRequest(userId) });
+  const updateSalesSettings = useUpdateAdminStoreSalesSettings({ request: actorRequest(userId) });
   const decideMutation = useDecideAdminStoreOrder({ request: actorRequest(userId) });
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -582,6 +687,26 @@ function StoreOrders({ userId, live }: { userId: string; live: boolean }) {
       await qc.invalidateQueries({ queryKey: scoped(getGetAdminStoreSettingsQueryKey(), userId) });
       setReason(''); setNotice(settings.data.active ? 'Mağaza talepleri kapatıldı.' : 'Mağaza talepleri açıldı. Ödeme sistemi hâlâ bağlı değil.');
     } catch (e) { setError(apiError(e, 'Mağaza durumu güncellenemedi.')); }
+    finally { setSaving(false); }
+  };
+  const toggleSales = async () => {
+    if (!settings.data || saving) return;
+    const salesEnabled = !settings.data.salesEnabled;
+    if (salesEnabled && !settings.data.salesReady) {
+      setError('Mağaza satışları açılamıyor; gerçek ödeme altyapısı henüz yapılandırılmadı.');
+      return;
+    }
+    if (reason.trim().length < 3) { setError('İşlem gerekçesi en az 3 karakter olmalı.'); return; }
+    setSaving(true); setError(''); setNotice('');
+    try {
+      await updateSalesSettings.mutateAsync({ data: { salesEnabled, reason: reason.trim() } });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: scoped(getGetAdminStoreSettingsQueryKey(), userId) }),
+        qc.invalidateQueries({ queryKey: scoped(getGetStoreCatalogQueryKey(), userId) }),
+      ]);
+      setReason('');
+      setNotice(salesEnabled ? 'Mağaza satışları açıldı.' : 'Mağaza satışları kapatıldı.');
+    } catch (e) { setError(apiError(e, 'Mağaza satış durumu güncellenemedi.')); }
     finally { setSaving(false); }
   };
   const decide = async (id: string, decision: 'paid' | 'free' | 'reject' | 'pending') => {
@@ -599,10 +724,25 @@ function StoreOrders({ userId, live }: { userId: string; live: boolean }) {
       {notice ? <Notice text={notice} /> : null}
       <View style={k.card}>
         <View style={st.item}>
-          <View style={st.itemHead}><Feather name="shopping-bag" size={18} color={P.gold} /><Text style={[st.rowTitle, { flex: 1 }]}>Sipariş taleplerini kabul et</Text><Chip text={settings.data?.active ? 'Açık' : 'Kapalı'} tone={settings.data?.active ? 'gold' : 'plain'} /></View>
-          <Text style={st.rowSub}>Mağaza kapalıyken ürün inceleme ve talep oluşturma ödeme içermez. Açmak yalnızca talep alınmasını sağlar.</Text>
+          <View style={st.itemHead}>
+            <Feather name="shopping-bag" size={18} color={P.gold} />
+            <Text style={[st.rowTitle, { flex: 1 }]}>Mağaza Satışları</Text>
+            <Chip text={settings.data?.salesEnabled ? 'Açık' : 'Kapalı'} tone={settings.data?.salesEnabled ? 'gold' : 'plain'} />
+          </View>
+          <Text style={st.rowSub}>Ürünler ve fiyatlar görünür kalır. Satışları açmak, ancak gerçek mağaza ödeme altyapısı hazır olduğunda mümkündür.</Text>
+          {!settings.data?.salesReady ? <Text testID="admin-store-sales-unconfigured" style={st.rowSub}>Şu anda ürün satın alma altyapısı bağlı değil. Mağaza satın alımları henüz aktif değil.</Text> : null}
+          <TextInput testID="admin-store-reason" value={reason} onChangeText={(value) => { setReason(value); setError(''); }} placeholder="Karar veya ayar değişikliği gerekçesi" placeholderTextColor={P.muted} style={[st.searchInput, { borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: P.card }]} />
+          <SmallBtn icon={settings.data?.salesEnabled ? 'pause-circle' : 'play-circle'}
+            label={settings.data?.salesEnabled ? 'Satışları kapat' : settings.data?.salesReady ? 'Satışları aç' : 'Ödeme altyapısı hazır değil'}
+            disabled={saving || !settings.data || (!settings.data.salesEnabled && !settings.data.salesReady) || reason.trim().length < 3}
+            testID="admin-store-sales-toggle" onPress={() => void toggleSales()} />
+        </View>
+      </View>
+      <View style={k.card}>
+        <View style={st.item}>
+          <View style={st.itemHead}><Feather name="clipboard" size={18} color={P.gold} /><Text style={[st.rowTitle, { flex: 1 }]}>Sipariş talebi kabulü</Text><Chip text={settings.data?.active ? 'Açık' : 'Kapalı'} tone={settings.data?.active ? 'gold' : 'plain'} /></View>
+          <Text style={st.rowSub}>Bu ayar yalnızca sipariş taleplerini yönetir; mağaza satışını veya ödemeyi açmaz.</Text>
           <Text style={st.rowSub}>Şu anda gerçek ödeme sağlayıcısı bağlı değil; ücretli onay, ödeme alındığı anlamına gelmez.</Text>
-          <TextInput testID="admin-store-reason" value={reason} onChangeText={(value) => { setReason(value); setError(''); }} placeholder="Karar veya mağaza durumu gerekçesi" placeholderTextColor={P.muted} style={[st.searchInput, { borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: P.card }]} />
           <SmallBtn icon={settings.data?.active ? 'pause-circle' : 'play-circle'} label={saving ? 'Kaydediliyor…' : settings.data?.active ? 'Mağazayı kapat' : 'Mağaza taleplerini aç'} disabled={saving || !settings.data || reason.trim().length < 3} testID="admin-store-toggle" onPress={() => void toggle()} />
         </View>
       </View>
@@ -728,7 +868,7 @@ function AdminPanel() {
   else if (!o) body = <StateCard testID="admin-error" icon="wifi-off" title="Panel yüklenemedi" text={apiError(ov.error, 'Bağlantı yok, tekrar dene.')} action={{ label: 'Tekrar dene', testID: 'admin-retry', onPress: () => ov.refetch() }} />;
   else if (o.role === 'user') body = <StateCard testID="admin-forbidden" icon="lock" title="Bu sayfa yöneticilere özel" text="Hesabının yönetim yetkisi yok." action={{ label: 'Profile dön', testID: 'admin-back', onPress: () => go('/profile') }} />;
   else {
-     const tabs: { key: Tab; label: string }[] = [{ key: 'overview', label: 'Genel' }, { key: 'premium', label: 'Premium' }, { key: 'promotions', label: 'Kitap tanıtımı' }, { key: 'store', label: 'Mağaza' }, ...(superadmin ? [{ key: 'accounts' as Tab, label: 'Hesaplar' }, { key: 'appeals' as Tab, label: 'Engel itirazları' }, { key: 'prohibited' as Tab, label: 'Yasaklı Paylaşımlar' }] : []), { key: 'content', label: 'İçerik' }, { key: 'reports', label: 'Şikâyetler' }, { key: 'history', label: 'Geçmiş' }];
+      const tabs: { key: Tab; label: string }[] = [{ key: 'overview', label: 'Genel' }, { key: 'premiumRequests', label: 'Abonelik Talepleri' }, { key: 'promotions', label: 'Kitap tanıtımı' }, { key: 'store', label: 'Mağaza' }, ...(superadmin ? [{ key: 'accounts' as Tab, label: 'Hesaplar' }, { key: 'appeals' as Tab, label: 'Engel itirazları' }, { key: 'prohibited' as Tab, label: 'Yasaklı Paylaşımlar' }] : []), { key: 'content', label: 'İçerik' }, { key: 'reports', label: 'Şikâyetler' }, { key: 'history', label: 'Geçmiş' }];
      const t = (tab === 'accounts' || tab === 'gifs' || tab === 'appeals' || tab === 'prohibited') && !superadmin ? 'overview' : tab;
     body = (
       <View style={{ gap: 14 }}>
@@ -744,7 +884,12 @@ function AdminPanel() {
         {t === 'overview' ? <View style={{ paddingHorizontal: 18 }}><Overview o={o} onTab={setTab} /></View>
           : t === 'accounts' ? <Accounts userId={userId} live={live} onAct={act} />
           : t === 'gifs' ? <AdminGifLibrary userId={userId} />
-          : t === 'premium' ? <PremiumApplications userId={userId} live={live} />
+          : t === 'premiumRequests' ? <View style={{ gap: 14 }}>
+            <SectionLabel>Premium plan başvuruları</SectionLabel>
+            <PremiumApplications userId={userId} live={live} />
+            <SectionLabel>Abonelik özellik talepleri</SectionLabel>
+            <PremiumFeatureRequests userId={userId} live={live} />
+          </View>
           : t === 'appeals' ? <AccountAppeals userId={userId} live={live} />
           : t === 'promotions' ? <AdminBookPromotions userId={userId} live={live} />
           : t === 'store' ? <StoreOrders userId={userId} live={live} />

@@ -1,11 +1,13 @@
 import { pool, type PoolClient } from '@workspace/db';
 import type { VisualAsset, VisualCollectionAccount, VisualSelection, MessageGif } from '@workspace/api-zod';
 import { fail } from './community';
+import { billingEnabled } from './billing';
 
 export const visualColumns = `a.id,a.category,a.name,a.description,a.month,a.content_type AS "contentType",
   a.width,a.height,a.published,a.ready,
   (SELECT count(*)::int FROM visual_collection_items ci WHERE ci.asset_id=a.id) AS "savedCount"`;
 export async function visualPremium(userId: string, db: PoolClient | typeof pool = pool) {
+  if (!billingEnabled()) return true;
   return !!(await db.query(`SELECT 1 FROM premium_memberships WHERE user_id=$1 AND status='active'
     AND (source='free' OR expires_at>now())`, [userId])).rowCount;
 }
@@ -16,8 +18,8 @@ export async function selectedVisuals(userId: string, targetId: string, publicOn
   const result = await pool.query<VisualAsset & { targetId: string; caption: string }>(`SELECT ${visualColumns},
     s.target_id AS "targetId",s.caption FROM visual_selections s JOIN visual_assets a ON a.id=s.asset_id
     WHERE s.user_id=$1 AND s.target_id=$2 AND a.ready
-      ${publicOnly ? `AND a.published AND EXISTS(SELECT 1 FROM premium_memberships m
-        WHERE m.user_id=s.user_id AND m.status='active' AND (m.source='free' OR m.expires_at>now()))` : ''}
+      ${publicOnly ? `AND a.published${billingEnabled() ? ` AND EXISTS(SELECT 1 FROM premium_memberships m
+        WHERE m.user_id=s.user_id AND m.status='active' AND (m.source='free' OR m.expires_at>now()))` : ''}` : ''}
     ORDER BY a.category`, [userId, targetId]);
   return result.rows.map(({ targetId: target, caption, ...asset }) => ({ category: asset.category, targetId: target, asset, caption }));
 }

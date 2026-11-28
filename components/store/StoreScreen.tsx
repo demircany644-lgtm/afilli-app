@@ -42,9 +42,10 @@ export function StoreScreen() {
   const add = useAddStoreCartItem({ request: actor });
   const products = useMemo(() => (catalog.data?.products ?? []).filter((p) => p.category === category), [catalog.data?.products, category]);
   const cardWidth = Math.max(140, Math.floor((Math.min(width, 620) - 44) / 2));
+  const salesOpen = catalog.data?.salesEnabled === true;
 
   const addProduct = async (productId: string) => {
-    if (!userId || busyProduct) return;
+    if (!userId || busyProduct || !salesOpen) return;
     setBusyProduct(productId); setMessage('');
     try {
       await add.mutateAsync({ data: { productId } });
@@ -65,15 +66,15 @@ export function StoreScreen() {
       } />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 44 }} showsVerticalScrollIndicator={false}>
         <View testID="store-status-banner" style={[s.notice, { borderColor: P.gold, backgroundColor: P.card }]}>
-          <View style={[s.noticeIcon, { borderColor: P.gold }]}><Feather name={catalog.data?.active ? 'info' : 'alert-circle'} size={25} color={P.gold} /></View>
+          <View style={[s.noticeIcon, { borderColor: P.gold }]}><Feather name={salesOpen ? 'info' : 'alert-circle'} size={25} color={P.gold} /></View>
           <View style={{ flex: 1, gap: 3 }}>
-            <Text style={[s.noticeTitle, { color: P.goldLight }]}>{catalog.data?.active ? 'Mağaza talepleri açık' : 'Bu menü şu anda aktif değil!'}</Text>
-            <Text style={[s.noticeText, { color: P.text }]}>{catalog.data?.active
-              ? 'Sipariş talepleri yönetici tarafından incelenir.'
-              : 'En kısa sürede hizmete açılacaktır.'}</Text>
+            <Text style={[s.noticeTitle, { color: P.goldLight }]}>{salesOpen ? 'Mağaza satışları açık' : 'Mağaza satın alımları henüz aktif değil.'}</Text>
+            <Text style={[s.noticeText, { color: P.text }]}>{salesOpen
+              ? 'Satın alma işlemleri yapılandırılmış ödeme altyapısıyla yürütülür.'
+              : 'Ürünleri ve fiyatları inceleyebilirsin. Satın alma özelliği ödeme altyapısı hazır olduğunda açılacak.'}</Text>
           </View>
         </View>
-        <Text style={[s.disclaimer, { color: P.muted }]}>Şu anda ödeme alınmaz. Sepete ürün ekleyebilir ve yöneticiye ödeme gerektirmeyen bir sipariş talebi gönderebilirsin.</Text>
+        <Text style={[s.disclaimer, { color: P.muted }]}>Ürünler ve fiyatlar görüntülenebilir; satışlar kapalıyken sepet ve sipariş işlemleri başlatılamaz.</Text>
         {ready && !userId ? <Pressable testID="store-sign-in" onPress={() => { tap(); router.push('/sign-in'); }} style={[s.signIn, { borderColor: P.border }]}>
           <Text style={[s.signInText, { color: P.goldLight }]}>Sepet için giriş yap</Text><Feather name="chevron-right" size={16} color={P.goldLight} />
         </Pressable> : null}
@@ -106,10 +107,11 @@ export function StoreScreen() {
                       <View style={s.productBottom}>
                     <Text style={[s.price, { color: P.goldLight }]}>{storeMoney(product.priceKurus)}</Text>
                         <Pressable testID={`store-add-${product.id}`} accessibilityRole="button" accessibilityLabel={`${product.name}, ${storeMoney(product.priceKurus)}, sepete ekle`}
-                          disabled={busyProduct === product.id || !ready || !userId} onPress={() => void addProduct(product.id)}
-                          style={({ pressed }) => [s.addButton, { borderColor: P.gold, opacity: busyProduct === product.id ? 0.65 : pressed ? 0.78 : 1 }]}>
-                          {busyProduct === product.id ? <ActivityIndicator size="small" color={P.goldLight} /> : <Feather name="shopping-cart" size={14} color={P.goldLight} />}
-                          <Text style={[s.addText, { color: P.goldLight }]}>{busyProduct === product.id ? 'Ekleniyor' : 'Sepete Ekle'}</Text>
+                          accessibilityState={{ disabled: !salesOpen || busyProduct === product.id || !ready || !userId }}
+                          disabled={!salesOpen || busyProduct === product.id || !ready || !userId} onPress={() => void addProduct(product.id)}
+                          style={({ pressed }) => [s.addButton, { borderColor: P.gold, opacity: !salesOpen ? 0.48 : busyProduct === product.id ? 0.65 : pressed ? 0.78 : 1 }]}>
+                          {busyProduct === product.id ? <ActivityIndicator size="small" color={P.goldLight} /> : <Feather name={salesOpen ? 'shopping-cart' : 'lock'} size={14} color={P.goldLight} />}
+                          <Text style={[s.addText, { color: P.goldLight }]}>{busyProduct === product.id ? 'Ekleniyor' : salesOpen ? 'Sepete Ekle' : 'Satışlar kapalı'}</Text>
                         </Pressable>
                       </View>
                     </View>

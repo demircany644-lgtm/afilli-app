@@ -5,9 +5,11 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { F, tap } from '@/components/ui';
 import { MagazineHeader } from '@/components/MagazineUI';
+import { useMagazine } from '@/context/MagazineContext';
 
 export default function Subscription() {
   const { magazine: m } = useTheme();
+  const mag = useMagazine();
   const st = useStStyles();
   return (
     <View style={st.screen}>
@@ -15,17 +17,13 @@ export default function Subscription() {
       <ScrollView contentContainerStyle={st.content}>
         <View style={st.card}>
           <MaterialCommunityIcons name="crown" size={56} color={m.gold} style={{ alignSelf: 'center' }} />
-          <Text style={st.title}>Dergi Yazarı Aboneliği</Text>
-          <View style={st.pill}><Text style={st.pillText}>Aylık Abonelik Ücretli</Text></View>
+          <Text style={st.title}>{mag.isSubscriber ? 'Dergi Yazarlığı' : 'Dergi Yazarı Aboneliği'}</Text>
+          <View style={st.pill}><Text style={st.pillText}>{mag.isSubscriber ? 'Ücretsiz erişim açık' : 'Abonelik geçici olarak kapalı'}</Text></View>
           <Text style={st.body}>
-            Ödeme sistemi henüz bağlı değil. Bu nedenle şu an hiçbir ücret alınamaz ve abonelik başlatılamaz. Fiyat bilgisi, ödeme altyapısı bağlandığında burada gösterilecek.
+            {mag.isSubscriber
+              ? 'Dergi yazısı oluşturma ve yayımlama şu anda ücretsiz kullanılabilir. Abonelik ve satın alma işlemleri geçici olarak devre dışı.'
+              : 'Ödeme sistemi geçici olarak kapalı. Abonelik başlatılamaz; dergi yazarlığı tekrar açıldığında bu sayfadan bilgi alabilirsin.'}
           </Text>
-          <Text style={st.body}>
-            Abonelik olmadan dergi yazısı yayınlanamaz. Dergi yazılarını okumaya, beğenmeye ve yorum yapmaya devam edebilirsiniz.
-          </Text>
-          <Pressable disabled testID="subscription-purchase-disabled" accessibilityRole="button" accessibilityLabel="Abone Ol, ödeme bağlı olmadığı için kullanılamıyor" accessibilityState={{ disabled: true }} aria-disabled style={st.disabledBtn}>
-            <Text style={st.disabledText}>Abone Ol (kullanılamıyor)</Text>
-          </Pressable>
           <Pressable
             testID="subscription-back" accessibilityRole="button" accessibilityLabel="Dergiye dön"
             onPress={() => { tap(); router.navigate('/dergi'); }}

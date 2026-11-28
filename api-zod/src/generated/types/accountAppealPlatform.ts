@@ -6,7 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type AccountAppealPlatform = typeof AccountAppealPlatform[keyof typeof AccountAppealPlatform];
+/**
+ * @nullable
+ */
+export type AccountAppealPlatform = typeof AccountAppealPlatform[keyof typeof AccountAppealPlatform] | null;
 
 
 export const AccountAppealPlatform = {

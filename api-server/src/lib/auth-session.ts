@@ -9,12 +9,20 @@ export const authenticatedAccessMode = (req: Request) => (req as AuthRequest).af
 const cookieName = 'afilli_session';
 export function isAppealRouteAllowed(method: string, path: string) {
   if (method === 'GET' && ['/api/auth/session', '/api/account-appeals/config', '/api/account-appeals/me', '/api/book-notifications'].includes(path)) return true;
-  if (method === 'POST' && ['/api/auth/logout', '/api/account-appeals/verify'].includes(path)) return true;
+  if (method === 'POST' && ['/api/auth/logout', '/api/account-appeals/verify', '/api/account-appeals/free'].includes(path)) return true;
   return method === 'PATCH' && /^\/api\/book-notifications\/[0-9a-f-]{36}$/i.test(path);
 }
 export function isContactRouteAllowed(method: string, path: string) {
   if (method === 'GET' && ['/api/auth/session', '/api/prohibited-image-contact/me'].includes(path)) return true;
   return method === 'POST' && ['/api/auth/logout', '/api/prohibited-image-contact/messages'].includes(path);
+}
+export function isEmailVerificationRouteAllowed(method: string, path: string) {
+  if (method === 'GET' && path === '/api/auth/session') return true;
+  return method === 'POST' && [
+    '/api/auth/register', '/api/auth/login', '/api/auth/logout',
+    '/api/auth/email-verification/verify', '/api/auth/email-verification/resend',
+    '/api/auth/password-code', '/api/auth/reset-password',
+  ].includes(path);
 }
 export function allowedOrigin(origin: string) {
   const names = [process.env.REPLIT_DEV_DOMAIN, process.env.REPLIT_EXPO_DEV_DOMAIN,
@@ -41,7 +49,7 @@ export const authMiddleware: RequestHandler = async (req, res, next) => {
   const token = requestToken(req);
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) { next(); return; }
   try {
-    const found = await pool.query<{ user_id: string; access_mode: AccessMode; disabled: boolean }>(`SELECT s.user_id,s.access_mode,a.disabled FROM afilli_auth_sessions s
+    const found = await pool.query<{ user_id: string; access_mode: AccessMode; disabled: boolean; email_verified: boolean }>(`SELECT s.user_id,s.access_mode,a.disabled,a.email_verified FROM afilli_auth_sessions s
       JOIN afilli_auth_accounts a ON a.user_id=s.user_id
       WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
         AND (NOT a.disabled OR s.access_mode IN ('appeal','contact'))`, [digest(token)]);
@@ -55,6 +63,19 @@ export const authMiddleware: RequestHandler = async (req, res, next) => {
         error: 'Bu hesap şu anda yalnızca İletişim bölümünü kullanabilir.',
         code: 'session_access_changed',
       });
+      return;
+    }
+    if (session && session.access_mode === 'normal' && !session.email_verified) {
+      if (!isEmailVerificationRouteAllowed(req.method, req.path)) {
+        res.status(403).json({
+          error: 'E-posta adresini doğrulamadan bu işlemi yapamazsın.',
+          code: 'email_verification_required',
+        });
+        return;
+      }
+      // Existing unverified sessions are not presented as signed in. The owner
+      // can still verify by email or use the existing password recovery path.
+      next();
       return;
     }
     (req as AuthRequest).afilliUserId = session?.user_id ?? null;
