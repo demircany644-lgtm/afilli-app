@@ -1,0 +1,16 @@
+node_modules/
+.env*
+.expo/
+.replit*
+.agents/
+dist/
+build/
+coverage/
+generated-artifacts/
+*.tsbuildinfo
+.tsbuildinfo
+*.log
+*.jks
+*.keystore
+*.pem
+*.p12
