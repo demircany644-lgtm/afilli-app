@@ -9,8 +9,12 @@ Bu belge yayın veya üretim verisi değişikliği yapmaz. Android AAB değildir
    İkinci komut gerçek e-posta göndermez.
 2. Geliştirme şemasıyla yayın şeması farkını incele. Beklenen değişiklikler
    yönetim işlem geçmişi tablosu, içerik denetimi sütunları, isteğe bağlı
-   Instagram bağlantısı ve `superadmin` rolüdür. Oturum indeksi ve mevcut
-   hesap ilişkileri korunmalıdır.
+   Instagram bağlantısı ve `superadmin` rolüne ek olarak e-posta doğrulaması için
+   `afilli_auth_codes.purpose` alanını içerir: `text NOT NULL`, varsayılan
+   `password_reset`, izin verilen amaçlar `password_reset` ve `email_verification`.
+   Bu liste tüm projenin şema farkına verilmiş onay değildir. Oturum indeksi ve
+   mevcut hesap ilişkileri korunmalıdır. Eksik veya uyumsuz amaç alanı varsa
+   üretim açılış kontrolü trafik kabul etmeden durur; şemayı kendisi değiştirmez.
 3. Üretimde profil/hesap eşleşmelerini ve geçiş kaydını salt okunur kontrol et.
    Tamamlanmış aktarımı yeniden çalıştırma; hesapları veya cihaz verilerini silme.
 4. Bağlı Gmail göndereninin üretimden erişilebilir olduğunu doğrula. Sunucu
@@ -20,6 +24,9 @@ Bu belge yayın veya üretim verisi değişikliği yapmaz. Android AAB değildir
 5. İlk üst düzey yönetici hesabı ayrı bir adımdır: sadece e-posta yazılması
    yetki kazandırmaz. İstenen hesap mevcut değilse önce normal kayıt ve
    doğrulanmış sahiplik, ardından yetkili rol atama işlemi gerekir.
+6. [E-posta girişi için durdurma ve geri dönüş planını](EMAIL-AUTH-GERI-DONUS.md)
+   gözden geçir. Yerel test başarısı üretimde e-posta teslimatının, eski Android
+   istemcisiyle uyumun veya geri dönüşün gerçek ortamda doğrulandığı anlamına gelmez.
 
 ## Kullanıcının yayın adımı
 

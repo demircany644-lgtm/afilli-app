@@ -6,19 +6,21 @@ import type {
 import { fail, transaction } from './community';
 import { accountAppealRevenueCatConfig, verifyRevenueCatOneTimePurchase } from './revenuecat-premium';
 import { audit, reasonText } from './admin';
+import { billingEnabled } from './billing';
 
 type Db = PoolClient | typeof pool;
 type AppealRow = {
-  id: string; status: AccountAppeal['status']; productIdentifier: string; packageIdentifier: string;
-  platform: AccountAppeal['platform']; transactionId: string | null; paymentStatus: 'verified';
-  paymentVerifiedAt: Date; createdAt: Date; decidedAt: Date | null; decisionReason: string | null;
+  id: string; status: AccountAppeal['status']; productIdentifier: string | null; packageIdentifier: string | null;
+  platform: AccountAppeal['platform'] | null; transactionId: string | null;
+  paymentStatus: AccountAppeal['paymentStatus']; paymentVerifiedAt: Date | null;
+  createdAt: Date; decidedAt: Date | null; decisionReason: string | null;
 };
 type BlockRow = { disabled: boolean; blockReason: string | null; blockedAt: Date | null };
 
 function accountAppealRecord(row: AppealRow): AccountAppeal {
   return {
     ...row,
-    paymentVerifiedAt: new Date(row.paymentVerifiedAt),
+    paymentVerifiedAt: row.paymentVerifiedAt ? new Date(row.paymentVerifiedAt) : null,
     createdAt: new Date(row.createdAt),
     decidedAt: row.decidedAt ? new Date(row.decidedAt) : null,
   };
@@ -44,15 +46,24 @@ export async function assertAccountAppealsSchema() {
     to_regclass('account_appeals') IS NOT NULL
     AND EXISTS(SELECT 1 FROM information_schema.columns
       WHERE table_schema=current_schema() AND table_name='afilli_auth_sessions' AND column_name='access_mode')
-    AND to_regclass('account_appeals_one_pending_per_user') IS NOT NULL AS ready`);
+    AND to_regclass('account_appeals_one_pending_per_user') IS NOT NULL
+    AND EXISTS(SELECT 1 FROM pg_constraint WHERE conname='account_appeals_payment_status'
+      AND pg_get_constraintdef(oid) LIKE '%not_required%') AS ready`);
   if (!result.rows[0]?.ready) {
     throw new Error('Account appeal release blocked: apply the additive account-appeal schema before serving traffic.');
   }
 }
 
 export async function accountAppealConfig(): Promise<AccountAppealConfig> {
+  if (!billingEnabled()) {
+    return {
+      billingEnabled: false, configured: false, message: 'Ödemeler geçici olarak kapalı. Engel itirazları ücretsiz gönderilebilir.',
+      iosPublicKey: null, androidPublicKey: null, packages: [], priceAmount: 200, currency: 'TRY',
+    };
+  }
   const config = await accountAppealRevenueCatConfig();
   return {
+    billingEnabled: true,
     configured: config.configured,
     message: config.message,
     iosPublicKey: config.iosPublicKey,
@@ -89,6 +100,7 @@ export async function verifyAndCreateAccountAppeal(
   userId: string,
   input: { productIdentifier: string; packageIdentifier: string; platform: 'ios' | 'android'; transactionId: string },
 ): Promise<{ appeal: AccountAppeal; created: boolean }> {
+  if (!billingEnabled()) return fail(503, 'Ücretli itiraz ödemeleri geçici olarak kapalı. Ücretsiz başvuru gönderebilirsin.');
   const config = await accountAppealRevenueCatConfig();
   if (!config.configured || !config.projectId) return fail(503, config.message ?? 'Tek seferlik ödeme şu anda yapılandırılmamış.');
   const product = config.packages.find(item =>
@@ -152,8 +164,36 @@ export async function verifyAndCreateAccountAppeal(
   }
 }
 
+export async function createFreeAccountAppeal(userId: string): Promise<{ appeal: AccountAppeal; created: boolean }> {
+  if (billingEnabled()) return fail(503, 'Ücretsiz itiraz başvurusu şu anda kapalı.');
+  const initialBlock = await blockSnapshot(pool, userId);
+  if (!initialBlock.disabled) return fail(409, 'Bu hesap şu anda engelli değil.');
+  if (!initialBlock.blockedAt) return fail(409, 'Engel tarihi doğrulanamadı. Yöneticiyle iletişime geç.');
+  return transaction(async db => {
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`account-appeal:${userId}`]);
+    const lockedAccount = await db.query<{ disabled: boolean }>(
+      'SELECT disabled FROM afilli_auth_accounts WHERE user_id=$1 FOR UPDATE', [userId]);
+    if (!lockedAccount.rows[0]?.disabled) return fail(409, 'Hesap başvuru sırasında yönetici tarafından açıldı.');
+    const currentBlock = await blockSnapshot(db, userId);
+    if (!currentBlock.disabled || !currentBlock.blockedAt) return fail(409, 'Hesap başvuru sırasında yönetici tarafından açıldı.');
+    const pending = await db.query('SELECT 1 FROM account_appeals WHERE user_id=$1 AND status=$2 LIMIT 1', [userId, 'pending']);
+    if (pending.rowCount) return fail(409, 'Zaten incelemede olan bir engel kaldırma talebin var.');
+    const inserted = await db.query<AppealRow>(`INSERT INTO account_appeals(
+        user_id,product_identifier,package_identifier,platform,transaction_id,payment_status,
+        payment_verified_at,status,block_reason,blocked_at)
+      VALUES($1,NULL,NULL,NULL,NULL,'not_required',NULL,'pending',$2,$3)
+      RETURNING id,status,product_identifier AS "productIdentifier",package_identifier AS "packageIdentifier",
+        platform,transaction_id AS "transactionId",payment_status AS "paymentStatus",
+        payment_verified_at AS "paymentVerifiedAt",created_at AS "createdAt",
+        decided_at AS "decidedAt",decision_reason AS "decisionReason"`, [
+      userId, currentBlock.blockReason ?? 'Yönetici tarafından erişim kısıtlandı.', currentBlock.blockedAt,
+    ]);
+    return { appeal: accountAppealRecord(inserted.rows[0]), created: true };
+  });
+}
+
 export async function adminAccountAppeals(offset: number): Promise<AdminAccountAppealPage> {
-  const result = await pool.query<AdminAccountAppeal & { createdAt: Date; paymentVerifiedAt: Date; decidedAt: Date | null; blockedAt: Date }>(
+  const result = await pool.query<AdminAccountAppeal & { createdAt: Date; paymentVerifiedAt: Date | null; decidedAt: Date | null; blockedAt: Date }>(
     `SELECT p.id,p.user_id AS "userId",u.nickname,coalesce(a.email,'') AS email,u.avatar,u.cover,
       p.status,p.product_identifier AS "productIdentifier",p.package_identifier AS "packageIdentifier",
       p.platform,p.transaction_id AS "transactionId",p.payment_status AS "paymentStatus",
@@ -168,7 +208,7 @@ export async function adminAccountAppeals(offset: number): Promise<AdminAccountA
   const total = Number((await pool.query('SELECT count(*)::int AS n FROM account_appeals')).rows[0]?.n ?? 0);
   const items = result.rows.map(row => ({
     ...row,
-    paymentVerifiedAt: new Date(row.paymentVerifiedAt),
+    paymentVerifiedAt: row.paymentVerifiedAt ? new Date(row.paymentVerifiedAt) : null,
     createdAt: new Date(row.createdAt),
     blockedAt: new Date(row.blockedAt),
     decidedAt: row.decidedAt ? new Date(row.decidedAt) : null,
@@ -180,7 +220,7 @@ export async function decideAccountAppeal(
   db: PoolClient, actor: { id: string }, id: string, input: AdminAccountAppealDecisionInput,
 ) {
   const reason = reasonText(input.reason);
-  const row = (await db.query<AdminAccountAppeal & { createdAt: Date; paymentVerifiedAt: Date; decidedAt: Date | null; blockedAt: Date }>(
+  const row = (await db.query<AdminAccountAppeal & { createdAt: Date; paymentVerifiedAt: Date | null; decidedAt: Date | null; blockedAt: Date }>(
     `SELECT p.id,p.user_id AS "userId",u.nickname,coalesce(a.email,'') AS email,u.avatar,u.cover,
       p.status,p.product_identifier AS "productIdentifier",p.package_identifier AS "packageIdentifier",
       p.platform,p.transaction_id AS "transactionId",p.payment_status AS "paymentStatus",
@@ -192,7 +232,9 @@ export async function decideAccountAppeal(
     LEFT JOIN afilli_auth_accounts a ON a.user_id=p.user_id
     WHERE p.id=$1 FOR UPDATE OF p`, [id])).rows[0];
   if (!row) return fail(404, 'Engel kaldırma talebi bulunamadı.');
-  if (row.status !== 'pending' || row.paymentStatus !== 'verified') return fail(409, 'Bu talep beklemede değil veya doğrulanmış ödeme kaydı yok.');
+  if (row.status !== 'pending' || !['verified', 'not_required'].includes(row.paymentStatus)) {
+    return fail(409, 'Bu talep beklemede değil veya ödeme durumu geçersiz.');
+  }
 
   const nextStatus = input.decision === 'approve' ? 'approved' : 'rejected';
   if (input.decision === 'approve') {
@@ -216,7 +258,7 @@ export async function decideAccountAppeal(
   return {
     ...row,
     status: nextStatus,
-    paymentVerifiedAt: new Date(row.paymentVerifiedAt),
+    paymentVerifiedAt: row.paymentVerifiedAt ? new Date(row.paymentVerifiedAt) : null,
     createdAt: new Date(row.createdAt),
     blockedAt: new Date(row.blockedAt),
     decidedAt: new Date(),

@@ -106,7 +106,6 @@ try {
   assert.equal((await api(null, '/profiles/' + a.id)).popular, true);
   await pool.query("UPDATE book_reads SET created_at=now()-interval '31 days' WHERE book_id=$1", [book.id]);
   assert.equal((await api(null, '/profiles/' + a.id)).popular, false);
-  await api(a, '/social-settings', 'PUT', { ...originalSettings, facebookUrl: 'https://facebook.com.evil.example/steal' }, 400);
   await clerkClient.users.updateUserMetadata(a.id, { publicMetadata: { role: 'reader' } });
   await api(a, '/social-settings', 'PUT', originalSettings, 403);
   await clerkClient.users.updateUserMetadata(a.id, { publicMetadata: { role: 'admin' } });

@@ -11,4 +11,5 @@ export type AccountAppealPaymentStatus = typeof AccountAppealPaymentStatus[keyof
 
 export const AccountAppealPaymentStatus = {
   verified: 'verified',
+  not_required: 'not_required',
 } as const;

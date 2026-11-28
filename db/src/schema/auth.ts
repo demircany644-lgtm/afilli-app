@@ -30,11 +30,13 @@ export const authSessions = pgTable('afilli_auth_sessions', {
 ]);
 export const authCodes = pgTable('afilli_auth_codes', {
   id: uuid('id').primaryKey(), userId: text('user_id').notNull(),
+  purpose: text('purpose').notNull().default('password_reset'),
   codeHash: text('code_hash').notNull(), attempts: integer('attempts').notNull().default(0),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   usedAt: timestamp('used_at', { withTimezone: true }),
 }, t => [
   foreignKey({ name: 'afilli_auth_codes_user_id_fkey', columns: [t.userId], foreignColumns: [authAccounts.userId] }),
+  check('afilli_auth_codes_purpose_check', sql`${t.purpose} IN ('password_reset','email_verification')`),
 ]);
 export const authLimits = pgTable('afilli_auth_limits', {
   key: text('key').primaryKey(), count: integer('count').notNull(),

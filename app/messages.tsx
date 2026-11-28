@@ -11,6 +11,8 @@ import { Avatar, timeAgo } from '@/components/bulletins/common';
 import { MarbleBackground, RoundIcon, Skeleton, StateCard, TopBar, SectionLabel , useKitStyles } from '@/components/profile/kit';
 import { go, withIdentity } from '@/components/profile/hooks';
 import { SampleConversations } from '@/components/SampleConversations';
+import { StyledNickname } from '@/components/profile/StyledNickname';
+import { WRITER_CHAT_PRIVACY_SUMMARY } from '@/lib/writer-chat-privacy';
 
 function Row({ c }: { c: Conversation }) {
   const { magazine: P, social: S } = useTheme();
@@ -25,7 +27,8 @@ function Row({ c }: { c: Conversation }) {
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={[st.name, c.unreadCount > 0 && { fontFamily: F.serifBold }]} numberOfLines={1}>{c.peer.nickname}</Text>
+          <StyledNickname style={[st.name, c.unreadCount > 0 && { fontFamily: F.serifBold }]} numberOfLines={1}
+            color={c.peer.premiumNameColor} effect={c.peer.premiumNameEffect}>{c.peer.nickname}</StyledNickname>
           <Text style={st.time}>{timeAgo(c.updatedAt)}</Text>
         </View>
         <Text style={[st.last, c.peerTyping && { color: S.typing }, c.unreadCount > 0 && { color: P.text, fontFamily: F.semi }]} numberOfLines={1}>{status}</Text>
@@ -102,6 +105,12 @@ function Messages() {
         </Pressable>
         {userId ? <RoundIcon icon="edit" label="Yeni sohbet" testID="messages-new" onPress={() => go('/search?tab=people')} /> : null}
       </>} />
+      <Pressable testID="messages-writer-chat-info" accessibilityRole="link"
+        accessibilityLabel="Yazar sohbeti gizlilik bilgisi" onPress={() => go('/writer-chat-info')}
+        style={({ pressed }) => ({ paddingHorizontal: 18, paddingVertical: 10, opacity: pressed ? 0.7 : 1 })}>
+        <Text style={st.last}>{WRITER_CHAT_PRIVACY_SUMMARY}</Text>
+        <Text style={st.writerChatLabel}>Gizlilik bilgisini oku</Text>
+      </Pressable>
       {body}
     </View>
   );

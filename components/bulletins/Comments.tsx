@@ -10,6 +10,7 @@ import { F, tap } from '@/components/ui';
 import { useCommunity } from '@/context/CommunityContext';
 import { Avatar, Btn, ConfirmDelete, apiError, timeAgo, goSignIn, OFFLINE } from '@/components/bulletins/common';
 import { ReactionPicker, ReactionBuckets, ReactionPeopleSheet } from '@/components/bulletins/Reactions';
+import { StyledNickname } from '@/components/profile/StyledNickname';
 
 function useRefresh(postId: string) {
   const qc = useQueryClient();
@@ -92,10 +93,13 @@ function CommentNode({ c, byParent, byId, postId, focusId }: { c: BulletinCommen
         style={[st.comment, focusId === c.id && st.focus]} testID={'comment-' + c.id}>
         <Avatar person={c.deleted ? null : c.author} size={30} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={st.name} numberOfLines={1}>{c.author.nickname}<Text style={st.time}>  {timeAgo(c.createdAt)}</Text></Text>
+          <StyledNickname style={st.name} numberOfLines={1} color={c.author.premiumNameColor} effect={c.author.premiumNameEffect}>
+            {c.author.nickname}<Text style={st.time}>  {timeAgo(c.createdAt)}</Text>
+          </StyledNickname>
           {edit ? <CommentInput postId={postId} placeholder="Yorumunu düzenle..." initial={{ id: c.id, body: c.body }} onDone={() => setEdit(false)} autoFocus testID={'edit-' + c.id} /> : (
             <Text style={st.body} selectable>
-              {parent && !parent.deleted ? <Text style={st.mention}>@{parent.author.nickname} </Text> : null}
+              {parent && !parent.deleted ? <StyledNickname style={st.mention} color={parent.author.premiumNameColor}
+                effect={parent.author.premiumNameEffect}>@{parent.author.nickname} </StyledNickname> : null}
               {c.body}
             </Text>
           )}

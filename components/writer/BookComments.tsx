@@ -211,6 +211,11 @@ function CommentNode({ c, depth, bookId, onCount, highlight, expandable = true, 
     if (highlight && focusRef.current) onFocusTarget?.(focusRef.current);
   }, [highlight, onFocusTarget]);
   const selected = view.reactions.find((r) => r.selected)?.reaction ?? null;
+  const nameColors: Record<string, string | undefined> = { gold: W.gold, wine: W.deep, rose: W.danger, violet: W.border };
+  const nameEffects: Record<string, string | undefined> = { gold: W.gold, rose: W.danger, violet: W.border };
+  const nameColor = view.author.premiumNameColor ? nameColors[view.author.premiumNameColor] : undefined;
+  const effectColor = view.author.premiumNameEffect && view.author.premiumNameEffect !== 'none'
+    ? nameEffects[view.author.premiumNameEffect] : undefined;
   const count = (r: Reaction) => view.reactions.find((x) => x.reaction === r)?.count ?? 0;
 
   const sendReaction = async (next: Reaction | null) => {
@@ -240,7 +245,10 @@ function CommentNode({ c, depth, bookId, onCount, highlight, expandable = true, 
         <Avatar person={view.author} size={30} />
         <View style={{ flex: 1, gap: 3 }}>
           <>
-            <Text style={cm.name}>{view.author.nickname} <Text style={cm.meta}>· {when(view.createdAt)}</Text></Text>
+            <Text style={[cm.name, nameColor ? { color: nameColor } : null,
+              effectColor ? { textShadowColor: effectColor, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : null]}>
+              {view.author.nickname} <Text style={cm.meta}>· {when(view.createdAt)}</Text>
+            </Text>
             <Text style={cm.body} selectable>{view.body}</Text>
           </>
           <View style={cm.actions}>

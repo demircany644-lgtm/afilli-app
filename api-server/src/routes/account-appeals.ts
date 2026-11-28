@@ -7,7 +7,7 @@ import {
 } from '@workspace/api-zod';
 import { limitAuth } from '../lib/accounts';
 import { route, parse, requirePerson } from '../lib/community';
-import { accountAppealConfig, accountAppealSelf, verifyAndCreateAccountAppeal } from '../lib/account-appeals';
+import { accountAppealConfig, accountAppealSelf, createFreeAccountAppeal, verifyAndCreateAccountAppeal } from '../lib/account-appeals';
 
 const router: IRouter = Router();
 
@@ -27,6 +27,13 @@ router.post('/account-appeals/verify', route(async (req, res) => {
   await limitAuth(req, 'account-appeal-verify', actor.id, 8);
   const result = await verifyAndCreateAccountAppeal(actor.id, input);
   res.status(result.created ? 201 : 200).json(VerifyAccountAppealPurchaseResponse.parse(result.appeal));
+}));
+
+router.post('/account-appeals/free', route(async (req, res) => {
+  const actor = await requirePerson(req);
+  await limitAuth(req, 'account-appeal-submit', actor.id, 4);
+  const result = await createFreeAccountAppeal(actor.id);
+  res.status(201).json(VerifyAccountAppealPurchaseResponse.parse(result.appeal));
 }));
 
 export default router;

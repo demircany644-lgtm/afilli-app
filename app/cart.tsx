@@ -4,8 +4,8 @@ import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  getGetMyStoreCartQueryKey, getGetMyStoreOrdersQueryKey, useCreateStoreOrder,
-  useGetMyStoreCart, useGetMyStoreOrders, useRemoveStoreCartItem, useUpdateStoreCartItem,
+  getGetMyStoreCartQueryKey, getGetMyStoreOrdersQueryKey, getGetStoreCatalogQueryKey, useCreateStoreOrder,
+  useGetMyStoreCart, useGetMyStoreOrders, useGetStoreCatalog, useRemoveStoreCartItem, useUpdateStoreCartItem,
 } from '@workspace/api-client-react';
 import { useCommunity } from '@/context/CommunityContext';
 import colors from '@/constants/colors';
@@ -36,15 +36,19 @@ function CartScreen() {
   const request = actorRequest(userId);
   const cartKey = scoped(getGetMyStoreCartQueryKey(), userId);
   const ordersKey = scoped(getGetMyStoreOrdersQueryKey(), userId);
+  const catalog = useGetStoreCatalog({ request, query: {
+    enabled: ready, queryKey: scoped(getGetStoreCatalogQueryKey(), userId), staleTime: 0,
+  } });
   const cart = useGetMyStoreCart({ request, query: { enabled: ready && !!userId, queryKey: cartKey, staleTime: 0 } });
   const orders = useGetMyStoreOrders({ request, query: { enabled: ready && !!userId, queryKey: ordersKey, refetchInterval: 20_000 } });
   const update = useUpdateStoreCartItem({ request });
   const remove = useRemoveStoreCartItem({ request });
   const create = useCreateStoreOrder({ request });
+  const salesOpen = catalog.data?.salesEnabled === true;
 
   const refreshCart = async () => { if (userId) await qc.invalidateQueries({ queryKey: cartKey }); };
   const quantity = async (productId: string, amount: number) => {
-    if (!userId || busyProduct) return;
+    if (!userId || busyProduct || (!salesOpen && amount >= 0)) return;
     setBusyProduct(productId); setError('');
     try {
       const row = cart.data?.items.find((item) => item.product.id === productId);
@@ -55,7 +59,7 @@ function CartScreen() {
     finally { if (alive()) setBusyProduct(null); }
   };
   const submitOrder = async () => {
-    if (!userId || !cart.data?.items.length || submitting) return;
+    if (!userId || !cart.data?.items.length || submitting || !salesOpen) return;
     setSubmitting(true); setError(''); setNotice('');
     try {
       await create.mutateAsync();
@@ -73,6 +77,10 @@ function CartScreen() {
       <StoreHeader title="Sepetim" backFallback="/store" />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <Text style={[s.caption, { color: P.muted }]}>Sepetindeki ürünler ve yöneticinin yanıtladığı sipariş talepleri.</Text>
+        {!salesOpen ? <View testID="cart-store-sales-closed" style={[s.notice, { borderColor: P.gold }]}>
+          <Feather name="lock" color={P.gold} size={17} />
+          <Text style={[s.noticeText, { color: P.goldLight }]}>Mağaza satın alımları henüz aktif değil.</Text>
+        </View> : null}
         {notice ? <View style={[s.notice, { borderColor: P.gold }]}><Feather name="check-circle" color={P.gold} size={17} /><Text style={[s.noticeText, { color: P.goldLight }]}>{notice}</Text></View> : null}
         {error ? <Text accessibilityRole="alert" style={[s.error, { color: P.danger }]}>{error}</Text> : null}
 
@@ -94,9 +102,9 @@ function CartScreen() {
                       <Text style={[s.productName, { color: P.text }]} numberOfLines={2}>{item.product.name}</Text>
                       <Text style={[s.productMeta, { color: P.muted }]}>{storeMoney(item.product.priceKurus)} · {item.product.sizeLabel}</Text>
                       <View style={s.counter}>
-                        <Pressable testID={`cart-minus-${item.product.id}`} accessibilityLabel="Adedi azalt" disabled={busyProduct === item.product.id} onPress={() => void quantity(item.product.id, -1)} style={[s.countButton, { borderColor: P.border }]}><Feather name="minus" size={14} color={P.goldLight} /></Pressable>
+                        <Pressable testID={`cart-minus-${item.product.id}`} accessibilityLabel="Adedi azalt" accessibilityState={{ disabled: !salesOpen || busyProduct === item.product.id }} disabled={!salesOpen || busyProduct === item.product.id} onPress={() => void quantity(item.product.id, -1)} style={[s.countButton, { borderColor: P.border, opacity: salesOpen ? 1 : 0.45 }]}><Feather name="minus" size={14} color={P.goldLight} /></Pressable>
                         <Text style={[s.count, { color: P.text }]}>{item.quantity}</Text>
-                        <Pressable testID={`cart-plus-${item.product.id}`} accessibilityLabel="Adedi artır" disabled={busyProduct === item.product.id || item.quantity >= 99} onPress={() => void quantity(item.product.id, 1)} style={[s.countButton, { borderColor: P.border }]}><Feather name="plus" size={14} color={P.goldLight} /></Pressable>
+                        <Pressable testID={`cart-plus-${item.product.id}`} accessibilityLabel="Adedi artır" accessibilityState={{ disabled: !salesOpen || busyProduct === item.product.id || item.quantity >= 99 }} disabled={!salesOpen || busyProduct === item.product.id || item.quantity >= 99} onPress={() => void quantity(item.product.id, 1)} style={[s.countButton, { borderColor: P.border, opacity: salesOpen ? 1 : 0.45 }]}><Feather name="plus" size={14} color={P.goldLight} /></Pressable>
                         {busyProduct === item.product.id ? <ActivityIndicator size="small" color={P.gold} /> : null}
                       </View>
                     </View>
@@ -113,10 +121,10 @@ function CartScreen() {
                   <Text testID="cart-total" style={[s.total, { color: P.goldLight }]}>{storeMoney(cart.data.totalKurus)}</Text>
                 </View>
                 <Text style={[s.caption, { color: P.muted }]}>Sipariş talebi oluşturulur; bu aşamada ödeme veya satın alma yapılmaz.</Text>
-                <Pressable testID="cart-submit-order" accessibilityRole="button" accessibilityState={{ busy: submitting, disabled: submitting || !userId }}
-                  disabled={submitting || !userId} onPress={() => void submitOrder()} style={[s.submit, { backgroundColor: P.gold }]}>
+                <Pressable testID="cart-submit-order" accessibilityRole="button" accessibilityState={{ busy: submitting, disabled: submitting || !userId || !salesOpen }}
+                  disabled={submitting || !userId || !salesOpen} onPress={() => void submitOrder()} style={[s.submit, { backgroundColor: P.gold, opacity: salesOpen ? 1 : 0.5 }]}>
                   {submitting ? <ActivityIndicator color={P.bg} /> : <Feather name="send" size={16} color={P.bg} />}
-                  <Text style={[s.submitText, { color: P.bg }]}>{submitting ? 'Gönderiliyor…' : 'Sipariş talebi gönder'}</Text>
+                  <Text style={[s.submitText, { color: P.bg }]}>{submitting ? 'Gönderiliyor…' : salesOpen ? 'Sipariş talebi gönder' : 'Satın alma kapalı'}</Text>
                 </Pressable>
               </View>}
 

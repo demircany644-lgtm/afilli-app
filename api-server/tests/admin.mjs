@@ -110,12 +110,8 @@ try {
   await api(`/admin/content/bulletin/${post}`, root.token, { hidden: false, reason: 'Bülteni geri açma denetimi' });
   await api(`/bulletins/${post}`, null);
   const settings = await api('/social-settings', null);
-  assert.equal(Object.hasOwn(settings, 'facebookUrl'), false);
-  assert.equal(Object.hasOwn(settings, 'xUrl'), false);
   const publicProfile = await api(`/profiles/${reader.id}`, null);
   assert.equal(Object.hasOwn(publicProfile, 'instagram'), false);
-  assert.equal(Object.hasOwn(publicProfile, 'facebookUrl'), false);
-  assert.equal(Object.hasOwn(publicProfile, 'xUrl'), false);
   await api('/admin/settings', reader.token, { instagramUrl: 'https://www.instagram.com/afilli/' }, 401, 'PUT');
   await api('/admin/settings', root.token, { instagramUrl: 'https://evil.example/afilli/' }, 400, 'PUT');
   await api('/admin/settings', root.token, { instagramUrl: 'https://www.instagram.com/afilli/' }, 200, 'PUT');

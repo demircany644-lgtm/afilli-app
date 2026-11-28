@@ -17,6 +17,7 @@ import { listRecords, type WriterRecord } from '@/lib/writer-store';
 import { useWriterPalette, writerPalette, Segmented, Skeleton, Banner } from '@/components/writer/parts';
 import { ShelfRow } from '@/components/writer/WriterShelf';
 import { LibraryBookShelf } from '@/components/discovery/SavedBooks';
+import { StyledNickname } from '@/components/profile/StyledNickname';
 import { DiscoveryCover, openBook } from '@/components/discovery/parts';
 import { FEATURED_BOOK_INTERVAL_MS, featuredBookIndex } from '@/lib/library';
 
@@ -213,7 +214,8 @@ function FeaturedBookCard({ card, note, testID }: { card: DiscoveryBookCard; not
       </View>
       <View style={st.featureInfo}>
         <Text style={st.featureTitle} numberOfLines={3}>{card.title}</Text>
-        <Text style={st.featureAuthor} numberOfLines={1}>{card.author.nickname}</Text>
+        <StyledNickname style={st.featureAuthor} numberOfLines={1}
+          color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}>{card.author.nickname}</StyledNickname>
         <View style={st.featureNote}>
           <Feather name={testID === 'library-most-read-book' ? 'eye' : 'calendar'} size={13} color={W.gold} />
           <Text style={st.featureNoteText} numberOfLines={2}>{note}</Text>

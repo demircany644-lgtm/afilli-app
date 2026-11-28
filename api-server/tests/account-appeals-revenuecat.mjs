@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { accountAppealRevenueCatConfig, buildRevenueCatConfig, verifyRevenueCatOneTimePurchase } from '../src/lib/revenuecat-premium.ts';
+import { accountAppealConfig, verifyAndCreateAccountAppeal } from '../src/lib/account-appeals.ts';
 import { isAppealRouteAllowed } from '../src/lib/auth-session.ts';
 
 const packagePayload = {
@@ -76,6 +77,26 @@ test('RevenueCat account-appeal config requires the fixed 200 TRY product in its
   }
 });
 
+test('billing defaults off and returns a free appeal config without contacting RevenueCat', async () => {
+  const old = process.env.AFILLI_BILLING_ENABLED;
+  delete process.env.AFILLI_BILLING_ENABLED;
+  try {
+    const config = await accountAppealConfig();
+    assert.equal(config.billingEnabled, false);
+    assert.equal(config.configured, false);
+    assert.deepEqual(config.packages, []);
+    await assert.rejects(
+      verifyAndCreateAccountAppeal('blocked-user', {
+        productIdentifier: 'unused', packageIdentifier: 'unused', platform: 'android', transactionId: 'unused',
+      }),
+      error => error?.status === 503,
+    );
+  } finally {
+    if (old === undefined) delete process.env.AFILLI_BILLING_ENABLED;
+    else process.env.AFILLI_BILLING_ENABLED = old;
+  }
+});
+
 test('server accepts only the matching, non-refunded purchase after the block date', async () => {
   const proxy = async (_connector, path, options) => {
     assert.equal(options.method, 'GET');
@@ -104,6 +125,7 @@ test('appeal-only sessions cannot reach regular app APIs', () => {
     ['GET', '/api/account-appeals/config'],
     ['GET', '/api/account-appeals/me'],
     ['POST', '/api/account-appeals/verify'],
+    ['POST', '/api/account-appeals/free'],
     ['POST', '/api/auth/logout'],
     ['GET', '/api/book-notifications'],
     ['PATCH', '/api/book-notifications/123e4567-e89b-42d3-a456-426614174000'],
@@ -121,6 +143,8 @@ test('development database change is additive and contains no data deletion', as
   assert.match(sql, /ADD COLUMN IF NOT EXISTS access_mode/);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS account_appeals/);
   assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS account_appeals_transaction_unique/);
+  assert.match(sql, /payment_status IN \('verified','not_required'\)/);
+  assert.match(sql, /ALTER COLUMN transaction_id DROP NOT NULL/);
   assert.doesNotMatch(sql, /\bDROP\s+(?:TABLE|COLUMN|SCHEMA|INDEX)\b|\bDELETE\s+FROM\b|\bTRUNCATE\b|\bINSERT\s+INTO\b/i);
   const runner = await readFile(fileURLToPath(new URL('../tools/apply-account-appeals.ts', import.meta.url)), 'utf8');
   assert.match(runner, /REPLIT_DEPLOYMENT === '1'/);

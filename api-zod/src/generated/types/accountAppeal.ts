@@ -12,13 +12,17 @@ import type { AccountAppealStatus } from './accountAppealStatus';
 export interface AccountAppeal {
   id: string;
   status: AccountAppealStatus;
-  productIdentifier: string;
-  packageIdentifier: string;
+  /** @nullable */
+  productIdentifier: string | null;
+  /** @nullable */
+  packageIdentifier: string | null;
+  /** @nullable */
   platform: AccountAppealPlatform;
   /** @nullable */
   transactionId?: string | null;
   paymentStatus: AccountAppealPaymentStatus;
-  paymentVerifiedAt: Date;
+  /** @nullable */
+  paymentVerifiedAt: Date | null;
   createdAt: Date;
   /** @nullable */
   decidedAt?: Date | null;

@@ -2,8 +2,10 @@
 
 ## Durum ve sınırlar
 
-- Uygulama ve API çalışma zamanında Clerk ve Google girişi kaldırılmıştır.
-- Yeni kayıt e-posta, takma ad ve şifre ile yapılır; başarılı kayıt Ana Sayfayı açar.
+- Uygulama ve API çalışma zamanında Clerk ve Google ile giriş yoktur; Afilli'nin kendi e-posta sistemi kullanılır.
+- Yeni kayıt e-posta, takma ad ve şifre ile başlar. Altı haneli e-posta kodu doğrulanmadan oturum oluşturulmaz ve Ana Sayfa açılmaz.
+- E-posta doğrulanmamış hesaplar normal API işlemlerine erişemez. Doğrulama kodu 10 dakika geçerlidir; yeniden gönderme önceki kodu geçersiz kılar.
+- Parola sıfırlama kodları ve e-posta doğrulama kodları ayrı amaçlarla saklanır; biri diğerinin yerine kullanılamaz.
 - Şifreler sunucuda scrypt ile hashlenir. Parolalar cihazda saklanmaz.
 - Android oturum sırrı SecureStore’da; tarayıcı oturumu HttpOnly, Secure çerezde saklanır.
 - Oturum süresi 90 gündür; çıkış ve şifre yenileme sunucuda oturumu iptal eder.
@@ -14,8 +16,7 @@
   Kitapların, taslakların veya kullanıcıların kimlikleri yeniden yazılmamıştır.
 - Yeni AAB oluşturulmamıştır. Güncel kaynak GitHub'da ayrı inceleme dalındadır;
   bu durum canlı API'nin veya mağaza uygulamasının güncellendiği anlamına gelmez.
-- Gmail, düşük hacimli şifre e-postaları için seçilmiştir; Google ile kullanıcı
-  girişi değildir. Ortam ayarının mevcut olması, gerçek teslimatın doğrulandığı anlamına gelmez.
+- Gmail, düşük hacimli şifre sıfırlama ve e-posta doğrulama kodları için seçilmiştir; Google ile kullanıcı girişi değildir. Ortam ayarının mevcut olması, gerçek teslimatın doğrulandığı anlamına gelmez.
 - Son salt okunur üretim kontrolünde mevcut profilin hesap eşleşmesi ve geçiş
   tamamlanma kaydı mevcuttu. Kontrolü tekrarlamadan yeniden hesap aktarımı yapma.
 

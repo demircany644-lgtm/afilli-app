@@ -1,4 +1,5 @@
 import { ReplitConnectors } from '@replit/connectors-sdk';
+import { timingSafeEqual } from 'node:crypto';
 import { fail } from './community';
 
 const connectors = new ReplitConnectors();
@@ -34,6 +35,58 @@ const apiProxy: Proxy = (connector, path, options) => connectors.proxy(connector
 let defaultConfigCache: { expiresAt: number; value: RevenueCatConfig } | null = null;
 export const ACCOUNT_APPEAL_PRODUCT_IDENTIFIER = 'afilli_unban_appeal_200';
 
+export type RevenueCatWebhookEvent = {
+  id: string;
+  type: string;
+  appUserId: string;
+  productId: string;
+  eventTimestamp: Date;
+  expirationAt: Date | null;
+  transactionId: string | null;
+  originalTransactionId: string | null;
+  cancellationReason: string | null;
+};
+
+export function revenueCatWebhookAuthorizationMatches(received: string | undefined, expected: string | undefined) {
+  if (!received || !expected?.trim()) return false;
+  const receivedBytes = Buffer.from(received, 'utf8');
+  const expectedBytes = Buffer.from(expected.trim(), 'utf8');
+  return receivedBytes.length === expectedBytes.length && timingSafeEqual(receivedBytes, expectedBytes);
+}
+
+function webhookDate(value: unknown): Date | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+export function parseRevenueCatWebhookEvent(value: unknown): RevenueCatWebhookEvent | null {
+  const event = object(object(value).event);
+  const id = text(event.id);
+  const type = text(event.type)?.toUpperCase();
+  const appUserId = text(event.app_user_id);
+  const productId = text(event.product_id);
+  const eventTimestamp = webhookDate(event.event_timestamp_ms);
+  if (!id || !type || !appUserId || !productId || !eventTimestamp) return null;
+  return {
+    id, type, appUserId, productId, eventTimestamp,
+    expirationAt: webhookDate(event.expiration_at_ms),
+    transactionId: text(event.transaction_id),
+    originalTransactionId: text(event.original_transaction_id),
+    cancellationReason: text(event.cancel_reason, event.cancellation_reason)?.toUpperCase() ?? null,
+  };
+}
+
+export function revenueCatWebhookAccessChange(event: RevenueCatWebhookEvent): 'revoked' | 'expired' | null {
+  if (['REFUND', 'REVOKE', 'REVOKED'].includes(event.type)) return 'revoked';
+  if (event.type === 'EXPIRATION') return 'expired';
+  const supportRevocation = event.type === 'CANCELLATION'
+    && ['CUSTOMER_SUPPORT', 'DEVELOPER_INITIATED'].includes(event.cancellationReason ?? '')
+    && !!event.expirationAt
+    && event.expirationAt.getTime() <= event.eventTimestamp.getTime() + 60_000;
+  return supportRevocation ? 'revoked' : null;
+}
+
 async function get(proxy: Proxy, path: string) {
   const response = await proxy('revenuecat', path, { method: 'GET' });
   if (!response.ok) return null;
@@ -54,9 +107,10 @@ function currentOffering(value: unknown, identifier?: string | null) {
 
 function packageRows(offering: JsonObject): JsonObject[] {
   if (Array.isArray(offering.items)) {
-    return offering.items.map((item) => object(object(item).package)).filter((item) => Object.keys(item).length > 0);
+    const packages = offering.items.map((item) => object(object(item).package)).filter((item) => Object.keys(item).length > 0);
+    if (packages.length) return packages;
   }
-  return Array.isArray(offering.packages) ? offering.packages.map(object) : [];
+  return Array.isArray(offering.packages) ? offering.packages.map(object) : rows(offering.packages);
 }
 
 function productRows(pkg: JsonObject): JsonObject[] {
@@ -65,6 +119,11 @@ function productRows(pkg: JsonObject): JsonObject[] {
       const record = object(entry);
       return Object.keys(object(record.product)).length ? object(record.product) : record;
     });
+  }
+  const nestedProducts = rows(pkg.products);
+  if (nestedProducts.length) {
+    return nestedProducts.map((entry) =>
+      Object.keys(object(entry.product)).length ? object(entry.product) : entry);
   }
   return Object.keys(object(pkg.product)).length ? [object(pkg.product)] : [];
 }

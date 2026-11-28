@@ -96,16 +96,52 @@ paths:
       operationId: getPremiumConfig
       responses:
         "200": { description: Current RevenueCat offering and public mobile SDK keys; empty when not configured, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumConfig" } } } }
+  /premium/features:
+    get:
+      operationId: getPremiumFeatures
+      responses:
+        "200": { description: Supported appearance features and current selectable styles, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumFeatureCatalog" } } } }
+  /premium/feature-requests/me:
+    get:
+      operationId: getMyPremiumFeatureRequests
+      responses:
+        "200": { description: The signed-in user's feature requests and granted features, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumFeatureAccount" } } } }
+  /premium/feature-requests:
+    post:
+      operationId: createPremiumFeatureRequest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PremiumFeatureRequestInput" } } }
+      responses:
+        "201": { description: Submitted a request for current supported features, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumFeatureRequest" } } } }
+        "409": { description: A matching request is already open or the selected RevenueCat package is no longer current }
+  /premium/feature-entitlements/{featureId}:
+    parameters:
+      - { name: featureId, in: path, required: true, schema: { $ref: "#/components/schemas/PremiumFeatureId" } }
+    put:
+      operationId: updatePremiumFeatureEntitlement
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PremiumFeatureEntitlementInput" } } }
+      responses:
+        "200": { description: Saved the user's enabled or disabled feature preference, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumFeatureEntitlement" } } } }
+        "403": { description: Feature is not currently granted to this account }
   /account-appeals/config:
     get:
       operationId: getAccountAppealConfig
       responses:
-        "200": { description: Dedicated one-time RevenueCat appeal product configuration; empty until configured, content: { application/json: { schema: { $ref: "#/components/schemas/AccountAppealConfig" } } } }
+        "200": { description: Appeal payment configuration and whether billing is enabled, content: { application/json: { schema: { $ref: "#/components/schemas/AccountAppealConfig" } } } }
   /account-appeals/me:
     get:
       operationId: getMyAccountAppeal
       responses:
-        "200": { description: Own disabled-account appeal state and latest payment review, content: { application/json: { schema: { $ref: "#/components/schemas/AccountAppealSelf" } } } }
+        "200": { description: Own disabled-account appeal state and latest request, content: { application/json: { schema: { $ref: "#/components/schemas/AccountAppealSelf" } } } }
+  /account-appeals/free:
+    post:
+      operationId: submitFreeAccountAppeal
+      responses:
+        "201": { description: Created a free appeal request for administrator review without a store transaction, content: { application/json: { schema: { $ref: "#/components/schemas/AccountAppeal" } } } }
+        "409": { description: Account is not blocked or already has a pending appeal }
   /prohibited-image-contact/me:
     get:
       operationId: getProhibitedImageContactMe
@@ -221,7 +257,7 @@ paths:
     get:
       operationId: getAdminStoreSettings
       responses:
-        "200": { description: Current order-request availability, content: { application/json: { schema: { $ref: "#/components/schemas/StoreSettings" } } } }
+        "200": { description: Current order-request and store-sales availability, content: { application/json: { schema: { $ref: "#/components/schemas/StoreSettings" } } } }
     put:
       operationId: updateAdminStoreSettings
       requestBody:
@@ -229,6 +265,15 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/AdminStoreSettingsInput" } } }
       responses:
         "200": { description: Updated whether the store accepts new order requests, content: { application/json: { schema: { $ref: "#/components/schemas/StoreSettings" } } } }
+  /admin/store-settings/sales:
+    put:
+      operationId: updateAdminStoreSalesSettings
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminStoreSalesSettingsInput" } } }
+      responses:
+        "200": { description: Updated store sales availability when a verified checkout provider is ready, content: { application/json: { schema: { $ref: "#/components/schemas/StoreSettings" } } } }
+        "503": { description: Store checkout is not configured; sales remain closed }
   /admin/store-products:
     get:
       operationId: getAdminStoreProducts
@@ -348,6 +393,22 @@ paths:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         "200": { description: Membership applications for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminPremiumApplicationPage" } } } }
+  /admin/premium-feature-requests:
+    get:
+      operationId: getAdminPremiumFeatureRequests
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200": { description: Feature requests for administrator review, content: { application/json: { schema: { $ref: "#/components/schemas/AdminPremiumFeatureRequestPage" } } } }
+  /admin/premium-feature-requests/{id}/decision:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: decideAdminPremiumFeatureRequest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminPremiumDecisionInput" } } }
+      responses:
+        "200": { description: "Audited free grant, paid approval, or rejection", content: { application/json: { schema: { $ref: "#/components/schemas/AdminPremiumFeatureRequest" } } } }
   /admin/premium-applications/{id}/decision:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -516,7 +577,7 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AccountRegistration" } } }
       responses:
-        "201": { description: Registered account, content: { application/json: { schema: { $ref: "#/components/schemas/AccountSession" } } } }
+        "202": { description: Registration awaiting email verification, content: { application/json: { schema: { $ref: "#/components/schemas/EmailVerificationChallenge" } } } }
   /auth/login:
     post:
       operationId: loginAccount
@@ -525,6 +586,23 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/AccountLogin" } } }
       responses:
         "200": { description: Signed in, content: { application/json: { schema: { $ref: "#/components/schemas/AccountSession" } } } }
+        "202": { description: Email verification required before a session can be created, content: { application/json: { schema: { $ref: "#/components/schemas/EmailVerificationChallenge" } } } }
+  /auth/email-verification/verify:
+    post:
+      operationId: verifyAccountEmail
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/EmailVerificationInput" } } }
+      responses:
+        "200": { description: Verified email and created the account session, content: { application/json: { schema: { $ref: "#/components/schemas/AccountSession" } } } }
+  /auth/email-verification/resend:
+    post:
+      operationId: resendAccountEmailVerification
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/EmailVerificationResendInput" } } }
+      responses:
+        "202": { description: Verification code resent, content: { application/json: { schema: { $ref: "#/components/schemas/EmailVerificationChallenge" } } } }
   /auth/logout:
     post:
       operationId: logoutAccount
@@ -949,6 +1027,17 @@ paths:
       operationId: getWriterLibrary
       responses:
         "200": { description: Owner's writing library, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/WriterSummary" } } } } }
+  /writer-popularity-history:
+    get:
+      operationId: getMyWriterPopularityHistory
+      description: Daily top-100 snapshots for the authenticated author. Historical rank is only returned for days when the author was in the top ten.
+      responses:
+        "200":
+          description: The authenticated author's daily popularity history; empty before the first recorded day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WriterPopularityHistoryResponse"
   /writer-books/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -963,17 +1052,6 @@ paths:
       responses:
         "200": { description: Saved with revision, content: { application/json: { schema: { $ref: "#/components/schemas/WriterBook" } } } }
         "409": { description: Conflicting device revision; fetch current document before resolving }
-  /writer-books/{id}/copy:
-    parameters: [{ $ref: "#/components/parameters/Id" }]
-    post:
-      operationId: copyWriterBook
-      description: Copy an author's own current manuscript into an independent, unpublished draft with fresh chapter IDs. The clientRequestId makes retries idempotent.
-      requestBody:
-        required: true
-        content: { application/json: { schema: { $ref: "#/components/schemas/CopyWriterBookInput" } } }
-      responses:
-        "200": { description: Existing retry or newly copied draft, content: { application/json: { schema: { $ref: "#/components/schemas/WriterBook" } } } }
-        "404": { description: Source book is not owned by this user }
     delete:
       operationId: deleteWriterBook
       requestBody:
@@ -991,6 +1069,17 @@ paths:
         "200": { description: Compact durable acknowledgement without manuscript text, content: { application/json: { schema: { $ref: "#/components/schemas/WriterSaveAck" } } } }
         "409": { description: Revision conflict or saveId reused with different content }
         "410": { description: Book was deleted and cannot be recreated }
+  /writer-books/{id}/copy:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: copyWriterBook
+      description: Copy an author's own current manuscript into an independent, unpublished draft with fresh chapter IDs. The clientRequestId makes retries idempotent.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CopyWriterBookInput" } } }
+      responses:
+        "200": { description: Existing retry or newly copied draft, content: { application/json: { schema: { $ref: "#/components/schemas/WriterBook" } } } }
+        "404": { description: Source book is not owned by this user }
   /writer-books/{id}/publication:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -1078,7 +1167,7 @@ paths:
       operationId: getBookNotifications
       parameters: [{ name: cursor, in: query, schema: { type: string } }]
       responses:
-        "200": { description: "Saved-book chapters, authored-book likes and comments, and comment replies", content: { application/json: { schema: { $ref: "#/components/schemas/BookNotificationPage" } } } }
+        "200": { description: "Saved-book chapters, authored-book likes and comments, comment replies, and writer badge changes", content: { application/json: { schema: { $ref: "#/components/schemas/BookNotificationPage" } } } }
   /book-notifications/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     patch:
@@ -1389,8 +1478,9 @@ components:
         popularLimit: { type: integer, minimum: 1, maximum: 100 }
     PremiumConfig:
       type: object
-      required: [configured, message, iosPublicKey, androidPublicKey, packages]
+      required: [billingEnabled, configured, message, iosPublicKey, androidPublicKey, packages]
       properties:
+        billingEnabled: { type: boolean }
         configured: { type: boolean }
         message: { type: string, nullable: true }
         iosPublicKey: { type: string, nullable: true }
@@ -1419,12 +1509,14 @@ components:
         createdAt: { type: string, format: date-time }
     PremiumPreferences:
       type: object
-      required: [profileFrame, profileBackground, chatEffect, storeDesign, updatedAt]
+      required: [profileFrame, profileBackground, chatEffect, storeDesign, usernameColor, usernameEffect, updatedAt]
       properties:
         profileFrame: { type: string, enum: [classic, gold, rose, midnight] }
         profileBackground: { type: string, enum: [classic, linen, wine, starlight] }
         chatEffect: { type: string, enum: [none, gold, rose, violet] }
         storeDesign: { type: string, enum: [classic, gold, wine, night] }
+        usernameColor: { type: string, enum: [default, gold, wine, rose, violet] }
+        usernameEffect: { type: string, enum: [none, gold, rose, violet] }
         updatedAt: { type: string, format: date-time }
     PremiumAccount:
       type: object
@@ -1444,12 +1536,97 @@ components:
         platform: { type: string, enum: [ios, android] }
     PremiumPreferencesInput:
       type: object
-      required: [profileFrame, profileBackground, chatEffect, storeDesign]
+      required: [profileFrame, profileBackground, chatEffect, storeDesign, usernameColor, usernameEffect]
       properties:
         profileFrame: { type: string, enum: [classic, gold, rose, midnight] }
         profileBackground: { type: string, enum: [classic, linen, wine, starlight] }
         chatEffect: { type: string, enum: [none, gold, rose, violet] }
         storeDesign: { type: string, enum: [classic, gold, wine, night] }
+        usernameColor: { type: string, enum: [default, gold, wine, rose, violet] }
+        usernameEffect: { type: string, enum: [none, gold, rose, violet] }
+    PremiumFeatureId:
+      type: string
+      enum: [profile_frame, profile_background, chat_effect, store_design, username_color, username_effect]
+    PremiumFeatureOption:
+      type: object
+      required: [value, label, previewToken]
+      properties:
+        value: { type: string }
+        label: { type: string }
+        previewToken: { type: string, enum: [default, gold, wine, rose, violet, linen, starlight, none, night, midnight, classic] }
+    PremiumFeature:
+      type: object
+      required: [id, title, description, options]
+      properties:
+        id: { $ref: "#/components/schemas/PremiumFeatureId" }
+        title: { type: string }
+        description: { type: string }
+        options: { type: array, items: { $ref: "#/components/schemas/PremiumFeatureOption" } }
+    PremiumFeatureCatalog:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PremiumFeature" } }
+    PremiumFeatureRequestStatus:
+      type: string
+      enum: [pending, payment_pending, approved, rejected]
+    PremiumFeatureRequest:
+      type: object
+      required: [id, featureIds, planName, status, createdAt, premiumApplicationId]
+      properties:
+        id: { type: string, format: uuid }
+        featureIds: { type: array, items: { $ref: "#/components/schemas/PremiumFeatureId" } }
+        planName: { type: string, nullable: true }
+        status: { $ref: "#/components/schemas/PremiumFeatureRequestStatus" }
+        createdAt: { type: string, format: date-time }
+        premiumApplicationId: { type: string, format: uuid, nullable: true }
+    PremiumFeatureRequestInput:
+      type: object
+      required: [featureIds]
+      properties:
+        featureIds: { type: array, minItems: 1, maxItems: 6, uniqueItems: true, items: { $ref: "#/components/schemas/PremiumFeatureId" } }
+        packageIdentifier: { type: string, minLength: 1, maxLength: 200, nullable: true }
+        productIdentifier: { type: string, minLength: 1, maxLength: 255, nullable: true }
+        platform: { type: string, enum: [ios, android], nullable: true }
+    PremiumFeatureEntitlement:
+      type: object
+      required: [featureId, source, enabled, grantedAt]
+      properties:
+        featureId: { $ref: "#/components/schemas/PremiumFeatureId" }
+        source: { type: string, enum: [free, paid] }
+        enabled: { type: boolean }
+        grantedAt: { type: string, format: date-time }
+    PremiumFeatureAccount:
+      type: object
+      required: [requests, entitlements]
+      properties:
+        requests: { type: array, items: { $ref: "#/components/schemas/PremiumFeatureRequest" } }
+        entitlements: { type: array, items: { $ref: "#/components/schemas/PremiumFeatureEntitlement" } }
+    PremiumFeatureEntitlementInput:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    AdminPremiumFeatureRequest:
+      type: object
+      required: [id, userId, nickname, email, featureIds, planName, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string }
+        nickname: { type: string }
+        email: { type: string }
+        featureIds: { type: array, items: { $ref: "#/components/schemas/PremiumFeatureId" } }
+        planName: { type: string, nullable: true }
+        status: { $ref: "#/components/schemas/PremiumFeatureRequestStatus" }
+        createdAt: { type: string, format: date-time }
+        premiumApplicationId: { type: string, format: uuid, nullable: true }
+    AdminPremiumFeatureRequestPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminPremiumFeatureRequest" } }
+        total: { type: integer }
+        nextOffset: { type: integer, nullable: true }
     StoreProduct:
       type: object
       required: [id, name, category, categoryLabel, productType, sizeLabel, priceKurus, currency, imageKey]
@@ -1465,9 +1642,10 @@ components:
         imageKey: { type: string }
     StoreCatalog:
       type: object
-      required: [active, products]
+      required: [active, salesEnabled, products]
       properties:
         active: { type: boolean, description: "Whether order requests are currently accepted; not a payment or checkout state." }
+        salesEnabled: { type: boolean, description: "Whether a configured, verified checkout is available to users." }
         products: { type: array, items: { $ref: "#/components/schemas/StoreProduct" } }
     AdminStoreProductCreateInput:
       type: object
@@ -1500,9 +1678,11 @@ components:
         imageKey: { type: string }
     StoreSettings:
       type: object
-      required: [active, updatedAt]
+      required: [active, salesEnabled, salesReady, updatedAt]
       properties:
         active: { type: boolean }
+        salesEnabled: { type: boolean }
+        salesReady: { type: boolean, description: "Whether an actual store checkout provider is configured and verified." }
         updatedAt: { type: string, nullable: true }
     StoreCartItem:
       type: object
@@ -1590,6 +1770,12 @@ components:
       properties:
         active: { type: boolean }
         reason: { type: string, minLength: 3, maxLength: 300 }
+    AdminStoreSalesSettingsInput:
+      type: object
+      required: [salesEnabled, reason]
+      properties:
+        salesEnabled: { type: boolean }
+        reason: { type: string, minLength: 3, maxLength: 300 }
     OfficialInstagramInput:
       type: object
       required: [instagramUrl]
@@ -1597,7 +1783,7 @@ components:
         instagramUrl: { type: string, nullable: true, maxLength: 120 }
     ReaderProfile:
       type: object
-      required: [id, nickname, handle, avatar, cover, bio, quote, bookCount, followersCount, followingCount, following, isMe, isAdmin, online, lastSeen, typing, popular, premium, writerBadges, premiumPreferences]
+      required: [id, nickname, handle, avatar, cover, bio, quote, bookCount, followersCount, followingCount, following, isMe, isAdmin, online, lastSeen, typing, popular, premium, writerBadges, popularReadCount, popularReadRank, publishedBookCount, lifetimeReadCount, premiumPreferences, premiumNameColor, premiumNameEffect]
       properties:
         id: { type: string }
         nickname: { type: string }
@@ -1619,7 +1805,13 @@ components:
         popular: { type: boolean }
         premium: { type: boolean }
         writerBadges: { type: array, items: { $ref: "#/components/schemas/WriterAchievement" } }
+        popularReadCount: { type: integer, nullable: true, description: Own count of eligible reads in the last 30 days; null for other viewers }
+        popularReadRank: { type: integer, nullable: true, description: Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers }
+        publishedBookCount: { type: integer, nullable: true, description: Own count of published, non-hidden books; null for other viewers }
+        lifetimeReadCount: { type: integer, nullable: true, description: Own lifetime eligible reads across published, non-hidden books, excluding the author's own reads; null for other viewers }
         premiumPreferences: { allOf: [{ $ref: "#/components/schemas/PremiumPreferences" }], nullable: true }
+        premiumNameColor: { type: string, enum: [default, gold, wine, rose, violet], nullable: true }
+        premiumNameEffect: { type: string, enum: [none, gold, rose, violet], nullable: true }
     ProfileEditInput:
       type: object
       required: [nickname, handle, bio, quote]
@@ -1835,7 +2027,7 @@ components:
       type: object
       required: [id, body, read, createdAt, actorId, threadId, bookId, kind, commentId, chapterId, applicationId]
       properties:
-        kind: { type: string, enum: [chapter, book_like, book_comment, comment_reply, premium_status, store_order, account_appeal] }
+        kind: { type: string, enum: [chapter, book_like, book_comment, comment_reply, premium_status, store_order, account_appeal, writer_badge] }
         commentId: { type: string, nullable: true }
         chapterId: { type: string, nullable: true }
         applicationId: { type: string, nullable: true }
@@ -1888,6 +2080,8 @@ components:
         avatar: { type: string, nullable: true }
         writerBadges: { type: array, items: { $ref: "#/components/schemas/WriterAchievement" } }
         premiumChatEffect: { type: string, enum: [none, gold, rose, violet], nullable: true }
+        premiumNameColor: { type: string, enum: [default, gold, wine, rose, violet], nullable: true }
+        premiumNameEffect: { type: string, enum: [none, gold, rose, violet], nullable: true }
     WriterAchievement:
       type: string
       enum: [successful, master, popular]
@@ -1961,6 +2155,21 @@ components:
         chapterCount: { type: integer }
         revision: { type: integer }
         updatedAt: { type: string, nullable: true }
+    WriterPopularityHistoryResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 90
+          items: { $ref: "#/components/schemas/WriterPopularityHistoryItem" }
+    WriterPopularityHistoryItem:
+      type: object
+      required: [date, rank, recentReadCount]
+      properties:
+        date: { type: string, format: date }
+        rank: { type: ["integer", "null"], minimum: 1, maximum: 10, description: Exact rank is shown only for days within the top ten; null means outside the top ten. }
+        recentReadCount: { type: integer, minimum: 0 }
     WriterSaveInput:
       type: object
       required: [document, expectedRevision, saveId]
@@ -2436,19 +2645,20 @@ components:
       properties:
         id: { type: string, format: uuid }
         status: { type: string, enum: [pending, approved, rejected] }
-        productIdentifier: { type: string }
-        packageIdentifier: { type: string }
-        platform: { type: string, enum: [ios, android] }
+        productIdentifier: { type: string, nullable: true }
+        packageIdentifier: { type: string, nullable: true }
+        platform: { type: string, enum: [ios, android], nullable: true }
         transactionId: { type: string, nullable: true }
-        paymentStatus: { type: string, enum: [verified] }
-        paymentVerifiedAt: { type: string, format: date-time }
+        paymentStatus: { type: string, enum: [verified, not_required] }
+        paymentVerifiedAt: { type: string, format: date-time, nullable: true }
         createdAt: { type: string, format: date-time }
         decidedAt: { type: string, format: date-time, nullable: true }
         decisionReason: { type: string, nullable: true }
     AccountAppealConfig:
       type: object
-      required: [configured, message, iosPublicKey, androidPublicKey, packages, priceAmount, currency]
+      required: [billingEnabled, configured, message, iosPublicKey, androidPublicKey, packages, priceAmount, currency]
       properties:
+        billingEnabled: { type: boolean }
         configured: { type: boolean }
         message: { type: string, nullable: true }
         iosPublicKey: { type: string, nullable: true }
@@ -2588,6 +2798,24 @@ components:
       required: [email]
       properties:
         email: { type: string, format: email, maxLength: 254 }
+    EmailVerificationChallenge:
+      type: object
+      required: [challengeId, message, emailSent]
+      properties:
+        challengeId: { type: string, format: uuid }
+        message: { type: string }
+        emailSent: { type: boolean }
+    EmailVerificationInput:
+      type: object
+      required: [challengeId, code]
+      properties:
+        challengeId: { type: string, format: uuid }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+    EmailVerificationResendInput:
+      type: object
+      required: [challengeId]
+      properties:
+        challengeId: { type: string, format: uuid }
     PasswordResetInput:
       type: object
       required: [challengeId, code, password]

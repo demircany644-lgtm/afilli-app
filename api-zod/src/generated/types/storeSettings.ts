@@ -8,6 +8,9 @@
 
 export interface StoreSettings {
   active: boolean;
+  salesEnabled: boolean;
+  /** Whether an actual store checkout provider is configured and verified. */
+  salesReady: boolean;
   /** @nullable */
   updatedAt: string | null;
 }

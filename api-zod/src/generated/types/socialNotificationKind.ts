@@ -17,4 +17,5 @@ export const SocialNotificationKind = {
   premium_status: 'premium_status',
   store_order: 'store_order',
   account_appeal: 'account_appeal',
+  writer_badge: 'writer_badge',
 } as const;

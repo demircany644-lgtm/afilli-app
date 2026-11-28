@@ -11,7 +11,7 @@ function eligible(appealOnly = false) {
     n.comment_id AS "commentId",n.chapter_id AS "chapterId",n.application_id AS "applicationId",
     n.kind,n.read,n.created_at AS "createdAt",
     to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorDate",
-    CASE WHEN n.kind IN ('premium_status','store_order','account_appeal') THEN coalesce(n.notification_body,'Afilli hesabının durumu güncellendi.')
+    CASE WHEN n.kind IN ('premium_status','store_order','account_appeal','writer_badge') THEN coalesce(n.notification_body,'Afilli hesabının durumu güncellendi.')
     ELSE u.nickname||CASE n.kind
       WHEN 'chapter' THEN ', “'||coalesce(b.published_data->>'title',b.title)||'” kitabına yeni bölüm ekledi.'
       WHEN 'book_like' THEN ', “'||coalesce(b.published_data->>'title',b.title)||'” kitabını beğendi.'
@@ -28,11 +28,14 @@ function eligible(appealOnly = false) {
       SELECT regexp_replace(trim(c.body),'[[:space:]]+',' ','g') AS body
       FROM writer_comments c WHERE c.id=n.comment_id
     ) preview ON true
-    WHERE n.recipient_id=$1 AND (n.actor_id<>n.recipient_id OR n.kind IN ('premium_status','store_order','account_appeal'))
+    WHERE n.recipient_id=$1 AND (n.actor_id<>n.recipient_id OR n.kind IN ('premium_status','store_order','account_appeal','writer_badge'))
       AND (${appealOnly ? "n.kind='account_appeal'" : 'true'}) AND (
-      (n.kind='premium_status' AND pa.id IS NOT NULL AND pa.user_id=n.recipient_id)
+      (n.kind='premium_status' AND (
+        (pa.id IS NOT NULL AND pa.user_id=n.recipient_id)
+        OR (n.event_key LIKE 'premium-feature:%' AND n.notification_body IS NOT NULL)))
       OR (n.kind='store_order' AND n.notification_body IS NOT NULL)
       OR (n.kind='account_appeal' AND n.notification_body IS NOT NULL)
+      OR (n.kind='writer_badge' AND n.notification_body IS NOT NULL)
       OR (b.id IS NOT NULL AND ${publicBook()} AND (
       (n.kind='chapter' AND n.chapter_id IS NOT NULL AND EXISTS(
         SELECT 1 FROM jsonb_array_elements(coalesce(b.published_data->'chapters','[]'::jsonb)) ch WHERE ch->>'id'=n.chapter_id::text))
@@ -44,8 +47,15 @@ function eligible(appealOnly = false) {
           SELECT id,parent_id,moderation_hidden FROM writer_comment_nodes WHERE id=n.comment_id UNION ALL
           SELECT p.id,p.parent_id,p.moderation_hidden FROM writer_comment_nodes p JOIN ancestors a ON p.id=a.parent_id
         ) SELECT 1 FROM ancestors WHERE moderation_hidden))
-      ))
-    )`;
+      )))
+      AND (n.kind<>'premium_status' OR coalesce(split_part(n.event_key,':',3),'')<>'expiry-reminder'
+        OR EXISTS(SELECT 1 FROM premium_memberships m
+          WHERE m.user_id=n.recipient_id AND m.application_id=n.application_id
+            AND m.source='paid' AND m.status='active' AND m.revoked_at IS NULL
+            AND m.expires_at>now()
+            AND n.event_key='premium:'||m.application_id::text||':expiry-reminder:'||
+              to_char(m.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
+    `;
 }
 export async function bookNotifications(owner: string, cursor?: unknown, appealOnly = false): Promise<BookNotificationPage> {
   const { date, id } = bookCursor(cursor);

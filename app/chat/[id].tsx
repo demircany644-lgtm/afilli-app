@@ -15,6 +15,7 @@ import { ChatComposer } from '@/components/profile/ChatComposer';
 import { GifMessage } from '@/components/profile/GifMessage';
 import { PhotoMessage, LocalPhotoPreview } from '@/components/profile/PhotoMessage';
 import { go, goBack, useIdentityKey } from '@/components/profile/hooks';
+import { StyledNickname } from '@/components/profile/StyledNickname';
 
 type Pending = ReturnType<typeof useDirectThread>['pending'][number];
 type Item = { kind: 'server'; m: DirectMessage } | { kind: 'pending'; p: Pending };
@@ -169,7 +170,8 @@ function Chat({ id }: { id: string }) {
             <Feather name="arrow-left" size={24} color={P.text} />
           </Pressable>
           <View style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
-            <Text testID="chat-peer-name" accessibilityRole="header" numberOfLines={1} style={st.headerTitle}>{ready && conv.data && peer ? peer.nickname : ''}</Text>
+            <StyledNickname testID="chat-peer-name" accessibilityRole="header" numberOfLines={1} style={st.headerTitle}
+              color={peer?.premiumNameColor} effect={peer?.premiumNameEffect}>{ready && conv.data && peer ? peer.nickname : ''}</StyledNickname>
             {peer && ((peer.writerBadges?.length ?? 0) > 0 || (peer.premiumChatEffect && peer.premiumChatEffect !== 'none')) ? (
               <Pressable testID="chat-peer-benefits" accessibilityRole="link" accessibilityLabel="Yazar başarıları ve Premium hakkında" onPress={() => go('/premium')} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 2 }}>
                 <Feather name="award" size={12} color={P.gold} />

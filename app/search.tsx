@@ -11,20 +11,31 @@ import { useCommunity } from '@/context/CommunityContext';
 import { actorRequest, scoped } from '@/components/profile/hooks';
 import { Skeleton, StateCard } from '@/components/profile/kit';
 import { BookResultRow, LoadMore, PersonRow, useDebouncedValue } from '@/components/discovery/parts';
-import { RECOMMENDATION_CATEGORIES, HOME_BOOK_CATEGORIES, discoveryCategoryTitle, resolveDiscoveryShelf, SORTS, SORT_LABEL, type DiscoveryCategoryId, type DiscoveryShelf, type Sort } from '@/lib/discovery-shelves';
+import { RECOMMENDATION_CATEGORIES, discoveryCategoryTitle, resolveDiscoveryShelf, resolveSearchCategoryRoute, SORTS, SORT_LABEL, type DiscoveryCategoryId, type DiscoveryShelf, type Sort } from '@/lib/discovery-shelves';
 
 type Tab = 'books' | 'people';
 type BookCategory = DiscoveryCategoryId;
 
 export default function Search() {
-  const p = useLocalSearchParams<{ section?: string; sort?: string; tab?: string; category?: string }>();
+  const p = useLocalSearchParams<{ section?: string | string[]; sort?: string | string[]; tab?: string | string[]; category?: string | string[]; homeCategory?: string | string[] }>();
   const shelf = resolveDiscoveryShelf(p.section, p.sort);
   const initialTab: Tab = p.tab === 'people' ? 'people' : 'books';
-  const initialCategory = [...RECOMMENDATION_CATEGORIES, ...HOME_BOOK_CATEGORIES].find((category) => category.id === p.category)?.id ?? null;
-  return <Discovery key={initialTab + ':' + shelf.id + ':' + (initialCategory ?? 'all')} initialShelf={shelf} initialTab={initialTab} initialCategory={initialCategory} />;
+  const categoryRoute = resolveSearchCategoryRoute(p.homeCategory, p.category);
+  return <Discovery
+    key={initialTab + ':' + shelf.id + ':' + (categoryRoute.category ?? 'all') + ':' + (categoryRoute.homeCategory ? 'home' : 'browse')}
+    initialShelf={shelf}
+    initialTab={initialTab}
+    initialCategory={categoryRoute.category}
+    homeCategoryOnly={categoryRoute.homeCategory !== null}
+  />;
 }
 
-function Discovery({ initialShelf, initialTab, initialCategory }: { initialShelf: DiscoveryShelf; initialTab: Tab; initialCategory: BookCategory | null }) {
+function Discovery({ initialShelf, initialTab, initialCategory, homeCategoryOnly }: {
+  initialShelf: DiscoveryShelf;
+  initialTab: Tab;
+  initialCategory: BookCategory | null;
+  homeCategoryOnly: boolean;
+}) {
   const { magazine: P } = useTheme();
   const st = useStyles();
   const ins = useSafeAreaInsets();
@@ -64,27 +75,31 @@ function Discovery({ initialShelf, initialTab, initialCategory }: { initialShelf
         <Text testID="discovery-title" accessibilityRole="header" style={st.heading}>{tab === 'people' ? 'Okurlar ve yazarlar' : search ? 'Arama sonuçları' : categoryTitle ?? shelfTitle}</Text>
         {tab === 'books' ? (
           <>
-            <View style={st.categoryHeading}>
-              <Text accessibilityRole="header" style={st.categoryTitle}>Kitap kategorileri</Text>
-              <Pressable testID="discovery-category-all" accessibilityRole="button" accessibilityState={{ selected: category === null }}
-                onPress={() => { tap(); setCategory(null); }}>
-                <Text style={[st.categoryAll, category === null && { fontFamily: F.semi }]}>Tüm kitaplar</Text>
-              </Pressable>
-            </View>
-            <View style={st.categoryList}>
-              {RECOMMENDATION_CATEGORIES.map((item) => {
-                const selected = category === item.id;
-                return (
-                  <Pressable key={item.id} testID={'discovery-category-' + item.id} accessibilityRole="button"
-                    accessibilityState={{ selected }} accessibilityLabel={item.title}
-                    onPress={() => { tap(); setCategory(item.id); }}
-                    style={[st.categoryCard, selected && st.categoryCardOn]}>
-                    <Text style={[st.categoryText, selected && st.categoryTextOn]}>{item.title}</Text>
-                    <Feather name={selected ? 'check-circle' : 'chevron-right'} size={18} color={selected ? P.card : P.muted} />
+            {!homeCategoryOnly ? (
+              <>
+                <View style={st.categoryHeading}>
+                  <Text accessibilityRole="header" style={st.categoryTitle}>Kitap kategorileri</Text>
+                  <Pressable testID="discovery-category-all" accessibilityRole="button" accessibilityState={{ selected: category === null }}
+                    onPress={() => { tap(); setCategory(null); }}>
+                    <Text style={[st.categoryAll, category === null && { fontFamily: F.semi }]}>Tüm kitaplar</Text>
                   </Pressable>
-                );
-              })}
-            </View>
+                </View>
+                <View style={st.categoryList}>
+                  {RECOMMENDATION_CATEGORIES.map((item) => {
+                    const selected = category === item.id;
+                    return (
+                      <Pressable key={item.id} testID={'discovery-category-' + item.id} accessibilityRole="button"
+                        accessibilityState={{ selected }} accessibilityLabel={item.title}
+                        onPress={() => { tap(); setCategory(item.id); }}
+                        style={[st.categoryCard, selected && st.categoryCardOn]}>
+                        <Text style={[st.categoryText, selected && st.categoryTextOn]}>{item.title}</Text>
+                        <Feather name={selected ? 'check-circle' : 'chevron-right'} size={18} color={selected ? P.card : P.muted} />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            ) : null}
             <View style={st.sorts}>
               {SORTS.map((s) => (
                 <Pressable key={s} testID={'discovery-sort-' + s} accessibilityRole="button" accessibilityState={{ selected: sort === s }} onPress={() => { tap(); setShelf(resolveDiscoveryShelf(undefined, s)); }}

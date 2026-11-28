@@ -185,6 +185,12 @@ function ProfileSettings() {
 
         <AppearanceSection />
 
+        <SectionLabel>Gizlilik ve bilgilendirme</SectionLabel>
+        <View style={k.card}>
+          <Row icon="info" label="Yazar sohbeti gizliliği" sub="Minnit, ayrı oturum ve veri işleme bilgisi"
+            testID="settings-writer-chat-info" onPress={() => go('/writer-chat-info')} />
+        </View>
+
         <SectionLabel>Bu cihazdaki veriler</SectionLabel>
         <View style={[k.card, { padding: 16, gap: 10 }]}>
           {storageError ? (<>

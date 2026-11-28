@@ -3,11 +3,23 @@ import { pool } from '@workspace/db';
 import type { ReaderProfile, SocialSettings } from '@workspace/api-zod';
 import { fail, type Transaction } from './community';
 import { publicBook } from './book-access';
-import { writerBadgesSql } from './writer-achievements';
+import {
+  writerBadgesSql, writerLifetimeReadCountSql, writerPublishedBookCountSql,
+  writerRecentReadCountSql, writerRecentReadRankSql,
+} from './writer-achievements';
+import { premiumNameAvailabilitySql } from './premium-features';
+import { billingEnabled } from './billing';
 
 // The only default official handle. All clients receive it from this configuration.
 export const DEFAULT_SOCIAL_SETTINGS: SocialSettings = { instagramUrl: null, popularDays: 30, popularLimit: 10 };
-export const PERSON = `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar)`;
+const personJson = (includeWriterBadges: boolean) => `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+  ${includeWriterBadges ? `'writerBadges',${writerBadgesSql('u.id')},` : ''}
+  'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
+    AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
+  'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
+    AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1))`;
+export const PERSON = personJson(false);
+export const PERSON_WITH_WRITER_BADGES = personJson(true);
 export { writerBadgesSql } from './writer-achievements';
 export function personId(value: unknown) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(value)) return fail(400, 'Geçersiz kullanıcı.');
@@ -70,6 +82,14 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
       ((c.user_low=u.id AND c.user_high=$2) OR (c.user_high=u.id AND c.user_low=$2))
       AND (CASE WHEN c.user_low=u.id THEN c.low_typing_until ELSE c.high_typing_until END)>now())) AS typing,
     ${writerBadgesSql('u.id')} AS "writerBadges",
+    CASE WHEN u.id=$2 THEN ${writerRecentReadCountSql('u.id')} ELSE NULL END AS "popularReadCount",
+    CASE WHEN u.id=$2 THEN ${writerRecentReadRankSql('u.id')} ELSE NULL END AS "popularReadRank",
+    CASE WHEN u.id=$2 THEN ${writerPublishedBookCountSql('u.id')} ELSE NULL END AS "publishedBookCount",
+    CASE WHEN u.id=$2 THEN ${writerLifetimeReadCountSql('u.id')} ELSE NULL END AS "lifetimeReadCount",
+    (SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
+      AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1) AS "premiumNameColor",
+    (SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
+      AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1) AS "premiumNameEffect",
     EXISTS(SELECT 1 FROM (SELECT b.author_id FROM book_reads r JOIN authored_books b ON b.id=r.book_id
       WHERE r.created_at>now()-make_interval(days=>$3) AND r.reader_id<>b.author_id
       GROUP BY b.author_id ORDER BY count(*) DESC,b.author_id LIMIT $4) ranking WHERE ranking.author_id=u.id) AS popular
@@ -82,17 +102,41 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
     FROM premium_memberships WHERE user_id=$1 AND status='active'
       AND (source='free' OR expires_at>now())`, [id]);
   const premium = !!premiumState.rows[0];
-  const styles = premium ? (await pool.query<{
+  const [styleRow, featureRows] = await Promise.all([pool.query<{
     profileFrame: import('@workspace/api-zod').PremiumPreferences['profileFrame'];
     profileBackground: import('@workspace/api-zod').PremiumPreferences['profileBackground'];
     chatEffect: import('@workspace/api-zod').PremiumPreferences['chatEffect'];
-    storeDesign: import('@workspace/api-zod').PremiumPreferences['storeDesign']; updatedAt: Date;
+    storeDesign: import('@workspace/api-zod').PremiumPreferences['storeDesign'];
+    usernameColor: import('@workspace/api-zod').PremiumPreferences['usernameColor'];
+    usernameEffect: import('@workspace/api-zod').PremiumPreferences['usernameEffect']; updatedAt: Date;
   }>(`SELECT profile_frame AS "profileFrame",profile_background AS "profileBackground",
-      chat_effect AS "chatEffect",store_design AS "storeDesign",updated_at AS "updatedAt"
-    FROM premium_style_preferences WHERE user_id=$1`, [id])).rows[0] : null;
+      chat_effect AS "chatEffect",store_design AS "storeDesign",username_color AS "usernameColor",
+      username_effect AS "usernameEffect",updated_at AS "updatedAt"
+    FROM premium_style_preferences WHERE user_id=$1`, [id]), pool.query<{
+      featureId: string; source: 'free' | 'paid'; enabled: boolean;
+    }>(`SELECT feature_id AS "featureId",source,enabled FROM premium_feature_entitlements WHERE user_id=$1`, [id])]);
+  const preferenceRow = styleRow.rows[0] ?? null;
+  const featureState = new Map(featureRows.rows.map((row) => [row.featureId, row]));
+  const hasFeature = (key: string) => {
+    if (!billingEnabled()) return true;
+    const entitlement = featureState.get(key);
+    return entitlement ? entitlement.source === 'free' && entitlement.enabled
+      || premium && entitlement.enabled
+      : premium;
+  };
+  const styles = preferenceRow && ['profile_frame', 'profile_background', 'chat_effect', 'store_design',
+    'username_color', 'username_effect'].some(hasFeature) ? {
+    profileFrame: hasFeature('profile_frame') ? preferenceRow.profileFrame : 'classic',
+    profileBackground: hasFeature('profile_background') ? preferenceRow.profileBackground : 'classic',
+    chatEffect: hasFeature('chat_effect') ? preferenceRow.chatEffect : 'none',
+    storeDesign: hasFeature('store_design') ? preferenceRow.storeDesign : 'classic',
+    usernameColor: hasFeature('username_color') ? preferenceRow.usernameColor : 'default',
+    usernameEffect: hasFeature('username_effect') ? preferenceRow.usernameEffect : 'none',
+    updatedAt: new Date(preferenceRow.updatedAt),
+  } : null;
   return { ...row, online: !!row.online, lastSeen: row.lastSeen ? new Date(row.lastSeen).toISOString() : null,
     premium, writerBadges: row.writerBadges ?? [],
-    premiumPreferences: styles ? { ...styles, updatedAt: new Date(styles.updatedAt) } : null,
+    premiumPreferences: styles,
     isAdmin, onlineVisible: preference };
 }
 export async function socialNotify(client: Transaction, recipient: string, actor: string, kind: string, event: string,

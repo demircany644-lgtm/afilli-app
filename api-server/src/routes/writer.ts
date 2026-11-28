@@ -9,9 +9,14 @@ import { legacyDocument, writerBook } from '../lib/writer-document';
 import { addComment, commentNode, commentScope } from '../lib/book-comments';
 import { commentTree } from '../lib/book-comment-query';
 import { socialNotify } from '../lib/social';
+import { writerPopularityHistory } from '../lib/writer-achievements';
 
 const router: IRouter = Router();
 router.get('/writer-books', route(async (req, res) => res.json(await librarySummaries((await requirePerson(req)).id))));
+router.get('/writer-popularity-history', route(async (req, res) => {
+  const owner = await requirePerson(req);
+  res.json({ items: await writerPopularityHistory(owner.id) });
+}));
 router.get('/writer-books/:id', route(async (req, res) => res.json(writerBook(await ownWriter(uuid(req.params.id), (await requirePerson(req)).id)))));
 router.put('/writer-books/:id', route(async (req, res) => {
   const owner = await requirePerson(req), id = uuid(req.params.id), input = parse(SaveWriterBookBody, req.body);

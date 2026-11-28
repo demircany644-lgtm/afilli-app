@@ -13,6 +13,7 @@ import {
 import { bulletinCanonicalObject, bulletinObject, bulletinSourceObject, bulletinUploadUrl, prepareBulletinObject } from '../lib/bulletin-storage';
 import { publicBook } from '../lib/book-access';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
+import { premiumNameAvailabilitySql } from '../lib/premium-features';
 
 const router: IRouter = Router();
 
@@ -185,7 +186,11 @@ router.delete('/bulletin-comments/:id', route(async (req, res) => {
 router.get('/bulletin-reactions', route(async (req, res) => {
   const id = uuid(req.query.targetId), type = req.query.targetType;
   if (type !== 'post' && type !== 'comment') return fail(400, 'Geçersiz tepki hedefi.');
-  const result = await pool.query(`SELECT json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar) AS person,r.emoji
+  const result = await pool.query(`SELECT json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+      'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
+        AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
+      'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
+        AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1)) AS person,r.emoji
     FROM bulletin_reactions r JOIN community_users u ON u.id=r.user_id WHERE r.target_type=$1 AND r.target_id=$2 ORDER BY u.nickname,u.id`, [type, id]);
   res.json(result.rows);
 }));

@@ -78,3 +78,30 @@ pnpm --filter @workspace/api-server exec tsx tests/writer-format.mjs
 
 Integration tests create only synthetic development accounts/books and remove
 them in `finally`. Optional browser fixtures must be explicitly cleaned afterward.
+
+## Physical-device paragraph discussion check
+
+Run this checklist in a development Expo build on a real Android or iOS phone.
+Use a disposable test author, reader, and published book; do not add test comments
+to a real user's book.
+
+1. Publish a chapter with at least three distinct paragraphs. Sign in as the
+   reader, open that chapter, and wait until paragraph discussions finish loading.
+2. Press and hold the middle paragraph without dragging. The “Paragraf yorumu”
+   sheet should show “Bu kısma yorum yap”. Dismiss it, then repeat on a different
+   paragraph and confirm the selection follows that paragraph.
+3. Choose “Bu kısma yorum yap”. The discussion controls and thread should appear
+   directly beneath the selected paragraph. Add a comment and confirm it appears
+   in that thread, not in the neighboring paragraphs; check existing author,
+   reply, and reaction controls.
+4. In the author account, change the selected passage and republish the chapter.
+   Back on the phone, reload the updated chapter after the stale-content notice.
+   Confirm the previous discussion is in the archived-paragraph section with its
+   original quotation, and the changed passage has no inherited comment or like.
+5. Repeat on each supported mobile platform and record device, app build, and
+   pass/fail result. Remove the disposable book and accounts when finished.
+
+The API integration test above verifies paragraph identity and archival after an
+edit. This checklist is the manual check for native long-press behavior and layout;
+it must be completed on a phone because the workspace has no physical-device
+gesture runner.

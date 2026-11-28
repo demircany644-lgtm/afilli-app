@@ -4,6 +4,7 @@ import { pool, type PoolClient } from '@workspace/db';
 import type { Bulletin, BulletinComment, CommunityPerson, AuthoredBook, BulletinReaction } from '@workspace/api-zod';
 import { publicBook } from './book-access';
 import { writerBadgesSql } from './writer-achievements';
+import { premiumNameAvailabilitySql } from './premium-features';
 
 export const EMOJIS = ['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍'];
 export class CommunityError extends Error {
@@ -55,10 +56,18 @@ export async function notify(_client: Transaction, _recipient: string, _actor: s
   // Compatibility for bulletin actions: the inbox now contains only book
   // chapter/comment/reply events, never general bulletin activity.
 }
-const PERSON_SQL = `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar)`;
+const PERSON_SQL = `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+  'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
+    AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
+  'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
+    AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1))`;
 const BOOK_SQL = `json_build_object('id',b.id,'title',b.title,'body','','coverUrl',b.cover,'cover',b.published_data->>'cover',
   'published',${publicBook()},'author',json_build_object('id',bu.id,'nickname',bu.nickname,'avatar',bu.avatar,
-    'writerBadges',${writerBadgesSql('bu.id')}))`;
+    'writerBadges',${writerBadgesSql('bu.id')},
+    'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=bu.id
+      AND ${premiumNameAvailabilitySql('bu.id', 'username_color')} LIMIT 1),
+    'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=bu.id
+      AND ${premiumNameAvailabilitySql('bu.id', 'username_effect')} LIMIT 1)))`;
 export async function bookData(id: string): Promise<AuthoredBook> {
   const result = await pool.query<{ value: AuthoredBook }>(
     `SELECT ${BOOK_SQL} AS value FROM authored_books b JOIN community_users bu ON bu.id=b.author_id WHERE b.id=$1`, [id],

@@ -6,16 +6,21 @@ const source=await readFile(new URL('../../lib/klipy.ts',import.meta.url),'utf8'
 const code=(await transform(source,{loader:'ts',format:'cjs',define:{'process.env.EXPO_PUBLIC_KLIPY_APP_KEY':'"test-only-app-key"'}})).code;
 const calls=[],item={type:'gif',slug:'hello',title:'Hello',file:{sm:{gif:{url:'https://static.klipy.com/content.gif?tracking=preserve',width:220,height:180}}}};
 let response={status:200,body:{result:true,data:{data:[item,{...item,slug:'second'}],has_next:true}}};
-const fetch=async(url,options)=>{calls.push({url,options});return {ok:response.status<400,status:response.status,json:async()=>structuredClone(response.body)};};
+const expoFetch=async(url,options)=>{calls.push({url,options});return {ok:response.status<400,status:response.status,json:async()=>structuredClone(response.body)};};
 const module={exports:{}};
-new Function('module','exports','fetch',code)(module,module.exports,fetch);
+new Function('module','exports','require',code)(module,module.exports,name=>{
+  assert.equal(name,'expo/fetch');
+  return {fetch:expoFetch};
+});
 const {searchGifs,notifyGifShared}=module.exports;
 const signal=new AbortController().signal;
 const page=await searchGifs('hello',1,signal,'opaque-customer');
 assert.deepEqual(page.items.map(g=>g.id),['hello','second']);assert.equal(page.hasMore,true);
 assert.equal(page.items[0].url,item.file.sm.gif.url);
 const url=new URL(calls[0].url);assert.equal(url.hostname,'api.klipy.com');assert.equal(url.searchParams.get('q'),'hello');
-assert.equal(url.searchParams.get('customer_id'),'opaque-customer');assert.equal(calls[0].options.credentials,'omit');assert.equal(calls[0].options.cache,'no-store');
+assert.equal(url.searchParams.get('customer_id'),'opaque-customer');assert.equal(calls[0].options.credentials,'omit');
+assert.equal(calls[0].options.cache,undefined);
+assert.equal(calls[0].options.referrerPolicy,undefined);
 assert.equal(calls[0].options.headers,undefined);assert.equal(calls[0].options.body,undefined);
 response.body={result:true};await notifyGifShared(page.items[0],'hello','opaque-customer',signal);
 assert.equal(calls.at(-1).options.method,'POST');
@@ -26,4 +31,12 @@ response.body={result:true,data:{data:[{...item,file:{sm:{gif:{...item.file.sm.g
 await assert.rejects(searchGifs('',1,signal,'opaque-customer'),/desteklenmiyor/);
 response.status=429;await assert.rejects(searchGifs('',1,signal,'opaque-customer'),/kotası/);
 response.status=403;await assert.rejects(searchGifs('',1,signal,'opaque-customer'),/Anahtarı/);
-console.log('PASS KLIPY client contract: direct delivery, unchanged URLs, provider order, anonymous request data, share metadata, explicit ad/host/quota/key errors; no real key or network used');
+const networkFailModule={exports:{}};
+const networkFailCode=(await transform(source,{loader:'ts',format:'cjs',define:{'process.env.EXPO_PUBLIC_KLIPY_APP_KEY':'"test-only-app-key"'}})).code;
+new Function('module','exports','require',networkFailCode)(networkFailModule,networkFailModule.exports,()=>({fetch:async()=>{throw new TypeError('network');}}));
+await assert.rejects(networkFailModule.exports.searchGifs('',1,signal,'opaque-customer'),/KLIPY’ye bağlanılamadı/);
+const missingKeyModule={exports:{}};
+const missingKeyCode=(await transform(source,{loader:'ts',format:'cjs',define:{'process.env.EXPO_PUBLIC_KLIPY_APP_KEY':'""'}})).code;
+new Function('module','exports','require',missingKeyCode)(missingKeyModule,missingKeyModule.exports,()=>({fetch:async()=>{throw new Error('should not be called');}}));
+await assert.rejects(missingKeyModule.exports.searchGifs('',1,signal,'opaque-customer'),/yapılandırılmamış/);
+console.log('PASS KLIPY client: Expo-compatible direct requests, unchanged media URLs/order, opt-out transport, network vs missing-key errors; no real key or network used');

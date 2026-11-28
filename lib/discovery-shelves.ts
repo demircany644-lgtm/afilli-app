@@ -26,6 +26,29 @@ export const HOME_BOOK_CATEGORIES = [
 
 export type HomeBookCategory = (typeof HOME_BOOK_CATEGORIES)[number];
 export type DiscoveryCategoryId = (typeof RECOMMENDATION_CATEGORIES)[number]['id'] | HomeBookCategory['id'];
+export type SearchCategoryRoute = {
+  category: DiscoveryCategoryId | null;
+  homeCategory: HomeBookCategory['id'] | null;
+};
+
+function firstRouteValue(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
+  return undefined;
+}
+
+/** Keep home-shelf routes distinct from the general category browser. */
+export function resolveSearchCategoryRoute(homeValue: unknown, categoryValue: unknown): SearchCategoryRoute {
+  const homeId = firstRouteValue(homeValue);
+  const homeCategory = HOME_BOOK_CATEGORIES.find((category) => category.id === homeId);
+  if (homeCategory) return { category: homeCategory.id, homeCategory: homeCategory.id };
+
+  const categoryId = firstRouteValue(categoryValue);
+  const category = [...HOME_BOOK_CATEGORIES, ...RECOMMENDATION_CATEGORIES]
+    .find((candidate) => candidate.id === categoryId);
+  return { category: category?.id ?? null, homeCategory: null };
+}
+
 export function discoveryCategoryTitle(id: DiscoveryCategoryId | null) {
   if (!id) return undefined;
   return [...HOME_BOOK_CATEGORIES, ...RECOMMENDATION_CATEGORIES].find((category) => category.id === id)?.title;

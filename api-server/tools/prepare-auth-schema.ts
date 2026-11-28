@@ -12,5 +12,8 @@ try {
     WHERE table_schema=current_schema() AND table_name=ANY($1::text[])`,
     [['afilli_auth_accounts', 'afilli_auth_sessions', 'afilli_auth_codes', 'afilli_auth_limits', 'afilli_auth_migration']]);
   if (result.rows[0]?.count !== 5) throw new Error('Authentication schema verification failed');
-  console.log('Five additive authentication tables verified; existing content was not deleted.');
+  const verificationPurpose = await pool.query(`SELECT 1 FROM information_schema.columns
+    WHERE table_schema=current_schema() AND table_name='afilli_auth_codes' AND column_name='purpose'`);
+  if (verificationPurpose.rowCount !== 1) throw new Error('Authentication code purpose column verification failed');
+  console.log('Five additive authentication tables and email-verification code purpose verified; existing content was not deleted.');
 } finally { await pool.end(); }

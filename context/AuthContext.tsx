@@ -12,7 +12,9 @@ import { randomUUID } from 'expo-crypto';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getAccountSession, loginAccount, registerAccount, logoutAccount, resetAccountPassword,
-  setAuthTokenGetter, setSessionRefreshHandler, getAccountDeletionStatus, type AccountSession, type AccountUser,
+  resendAccountEmailVerification, verifyAccountEmail,
+  setAuthTokenGetter, setSessionRefreshHandler, getAccountDeletionStatus,
+  type AccountSession, type AccountUser, type EmailVerificationChallenge,
 } from '@workspace/api-client-react';
 
 const native = Platform.OS !== 'web';
@@ -29,8 +31,10 @@ const transport = { credentials: 'include' as const, headers };
 export type Session = {
   isLoaded: boolean; userId: string | null; isSignedIn: boolean; offline: boolean; error: string | null;
   getToken: () => Promise<string | null>;
-  login: (email: string, password: string) => Promise<void>;
-  register: (email: string, nickname: string, password: string, acceptedRules: true) => Promise<void>;
+  login: (email: string, password: string) => Promise<EmailVerificationChallenge | null>;
+  register: (email: string, nickname: string, password: string, acceptedRules: true) => Promise<EmailVerificationChallenge>;
+  verifyEmail: (challengeId: string, code: string) => Promise<void>;
+  resendEmailVerification: (challengeId: string) => Promise<EmailVerificationChallenge>;
   resetPassword: (challengeId: string, code: string, password: string) => Promise<void>;
   signOut: () => Promise<void>; retry: () => Promise<void>;
   /** Highest role reported by the server for this account (never derived from email). */
@@ -180,6 +184,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     busy.current = true; revision.current++;
     try { await accept(await action()); } finally { busy.current = false; }
   }, [accept]);
+  const login = useCallback(async (email: string, password: string) => {
+    if (busy.current) throw new Error('Başka bir hesap işlemi sürüyor. Biraz bekleyip yeniden dene.');
+    busy.current = true; revision.current++;
+    try {
+      const result = await loginAccount({ email: email.trim().toLowerCase(), password }, transport);
+      if ('challengeId' in result) return result;
+      await accept(result);
+      return null;
+    } finally { busy.current = false; }
+  }, [accept]);
+  const register = useCallback(async (email: string, nickname: string, password: string, acceptedRules: true) => {
+    if (busy.current) throw new Error('Başka bir hesap işlemi sürüyor. Biraz bekleyip yeniden dene.');
+    busy.current = true; revision.current++;
+    try {
+      return await registerAccount({
+        email: email.trim().toLowerCase(), nickname: nickname.trim(), password, acceptedRules,
+      }, transport);
+    } finally { busy.current = false; }
+  }, []);
+  const verifyEmail = useCallback((challengeId: string, code: string) =>
+    mutate(() => verifyAccountEmail({ challengeId, code }, transport)), [mutate]);
+  const resendEmailVerification = useCallback((challengeId: string) =>
+    resendAccountEmailVerification({ challengeId }, transport), []);
   const signOut = useCallback(async () => {
     if (busy.current) return;
     busy.current = true; revision.current++;
@@ -229,8 +256,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return <C.Provider value={{
     role: user?.role ?? null, accessMode: user?.accessMode ?? null, finalizeDeletion, beginDeletion, abortDeletion, forgetError, retryForget,
     isLoaded, userId: user?.id ?? null, isSignedIn: !!user && !offline, offline, error, getToken, signOut, retry: restore,
-    login: (email, password) => mutate(() => loginAccount({ email: email.trim().toLowerCase(), password }, transport)),
-    register: (email, nickname, password, acceptedRules) => mutate(() => registerAccount({ email: email.trim().toLowerCase(), nickname: nickname.trim(), password, acceptedRules }, transport)),
+    login,
+    register,
+    verifyEmail,
+    resendEmailVerification,
     resetPassword: (challengeId, code, password) => mutate(() => resetAccountPassword({ challengeId, code, password }, transport)),
   }}>{children}</C.Provider>;
 }

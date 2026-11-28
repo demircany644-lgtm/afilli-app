@@ -5,9 +5,11 @@ SELECT pg_advisory_xact_lock(hashtext('afilli-store-orders-schema'));
 CREATE TABLE IF NOT EXISTS store_settings (
   id boolean PRIMARY KEY DEFAULT true CHECK (id=true),
   active boolean NOT NULL DEFAULT false,
+  sales_enabled boolean NOT NULL DEFAULT false,
   updated_at timestamptz,
   updated_by text REFERENCES community_users(id) ON DELETE SET NULL
 );
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS sales_enabled boolean NOT NULL DEFAULT false;
 INSERT INTO store_settings(id,active) VALUES(true,false) ON CONFLICT(id) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS store_cart_items (

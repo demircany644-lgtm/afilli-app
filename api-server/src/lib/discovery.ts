@@ -5,6 +5,7 @@ import { fail, uuid } from './community';
 import { coverUrl } from './writer-document';
 import { publicCommentCount } from './book-comment-query';
 import { writerBadgesSql } from './writer-achievements';
+import { premiumNameAvailabilitySql } from './premium-features';
 import { expireBookPromotions } from './book-promotions';
 
 type Sort = 'new' | 'read' | 'popular';
@@ -33,7 +34,11 @@ export const searchExpression = normalized;
 // Released snapshots only. No current manuscript/body is transferred in cards.
 const cards = `SELECT b.id,coalesce(b.published_data->>'title',b.title) AS title,
   coalesce(b.published_data->>'description','') AS description,
-  json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,'writerBadges',${writerBadgesSql('u.id')}) AS author,
+  json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,'writerBadges',${writerBadgesSql('u.id')},
+    'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
+      AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
+    'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
+      AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1)) AS author,
   CASE WHEN b.published_data IS NOT NULL THEN b.published_data->>'cover' ELSE b.cover END AS "coverUrl",
   coalesce(b.published_data->'genres','[]'::jsonb) AS genres,
   date_trunc('milliseconds',coalesce(b.published_at,b.created_at,'1970-01-01'::timestamptz)) AS "publishedAt",

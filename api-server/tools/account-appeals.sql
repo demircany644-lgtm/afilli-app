@@ -18,12 +18,12 @@ $$;
 CREATE TABLE IF NOT EXISTS account_appeals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id text NOT NULL,
-  product_identifier text NOT NULL,
-  package_identifier text NOT NULL,
-  platform text NOT NULL,
-  transaction_id text NOT NULL,
+  product_identifier text,
+  package_identifier text,
+  platform text,
+  transaction_id text,
   payment_status text NOT NULL DEFAULT 'verified',
-  payment_verified_at timestamptz NOT NULL DEFAULT now(),
+  payment_verified_at timestamptz,
   status text NOT NULL DEFAULT 'pending',
   block_reason text NOT NULL,
   blocked_at timestamptz NOT NULL,
@@ -35,10 +35,24 @@ CREATE TABLE IF NOT EXISTS account_appeals (
     FOREIGN KEY (user_id) REFERENCES afilli_auth_accounts(user_id) ON DELETE CASCADE,
   CONSTRAINT account_appeals_decided_by_community_users_id_fk
     FOREIGN KEY (decided_by) REFERENCES community_users(id) ON DELETE SET NULL,
-  CONSTRAINT account_appeals_platform CHECK (platform IN ('ios','android')),
-  CONSTRAINT account_appeals_payment_status CHECK (payment_status='verified'),
+  CONSTRAINT account_appeals_platform CHECK (platform IS NULL OR platform IN ('ios','android')),
+  CONSTRAINT account_appeals_payment_status CHECK (payment_status IN ('verified','not_required')),
   CONSTRAINT account_appeals_status CHECK (status IN ('pending','approved','rejected'))
 );
+
+-- Existing paid appeals remain intact; new free appeals have no store product or transaction.
+ALTER TABLE account_appeals
+  ALTER COLUMN product_identifier DROP NOT NULL,
+  ALTER COLUMN package_identifier DROP NOT NULL,
+  ALTER COLUMN platform DROP NOT NULL,
+  ALTER COLUMN transaction_id DROP NOT NULL,
+  ALTER COLUMN payment_verified_at DROP NOT NULL;
+ALTER TABLE account_appeals DROP CONSTRAINT IF EXISTS account_appeals_platform;
+ALTER TABLE account_appeals ADD CONSTRAINT account_appeals_platform
+  CHECK (platform IS NULL OR platform IN ('ios','android'));
+ALTER TABLE account_appeals DROP CONSTRAINT IF EXISTS account_appeals_payment_status;
+ALTER TABLE account_appeals ADD CONSTRAINT account_appeals_payment_status
+  CHECK (payment_status IN ('verified','not_required'));
 
 DO $$
 BEGIN

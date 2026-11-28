@@ -87,9 +87,6 @@ try {
   await go('/profile'); await wait(exists('profile-guest')); await wait(exists('instagram-official'));
   const fixed = await footer(); await scrollBottom(); assert.deepEqual(await footer(), fixed);
   if (!['media', 'chat', 'conversation'].includes(process.env.PROFILE_BROWSER_STAGE)) {
-  await click('social-facebook'); await wait(exists('social-missing-sheet'));
-  assert.ok(await evaluate(`document.body.innerText.includes('henüz')`));
-  await evaluate(`Array.from(document.querySelectorAll('[role=button]')).find(e=>e.getAttribute('aria-label')==='Kapat').click()`);
   await evaluate(`window.__openedSocial=null;window.open=(url)=>{window.__openedSocial=url;return {closed:false,close(){}};}`);
   await click('instagram-official');
   await wait(`typeof window.__openedSocial==='string'`);
@@ -98,7 +95,7 @@ try {
   await wait('navigator.onLine===false'); await click('instagram-official');
   await wait(`document.body.innerText.includes('İnternet bağlantısı yok, tekrar dene')`);
   await call('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  console.log('PASS guest profile, fixed footer, honest missing social links and Instagram/offline feedback');
+  console.log('PASS guest profile, fixed footer and Instagram/offline feedback');
 
   await login(a); await wait(exists('profile-name'));
   assert.equal(await evaluate(`document.querySelector('[data-testid=profile-name]').innerText`), 'Yazar Denetimi');

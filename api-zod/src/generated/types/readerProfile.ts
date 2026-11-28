@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PremiumPreferences } from './premiumPreferences';
+import type { ReaderProfilePremiumNameColor } from './readerProfilePremiumNameColor';
+import type { ReaderProfilePremiumNameEffect } from './readerProfilePremiumNameEffect';
 import type { WriterAchievement } from './writerAchievement';
 
 export interface ReaderProfile {
@@ -36,5 +38,29 @@ export interface ReaderProfile {
   popular: boolean;
   premium: boolean;
   writerBadges: WriterAchievement[];
+  /**
+     * Own count of eligible reads in the last 30 days; null for other viewers
+     * @nullable
+     */
+  popularReadCount: number | null;
+  /**
+     * Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers
+     * @nullable
+     */
+  popularReadRank: number | null;
+  /**
+     * Own count of published
+     * @nullable
+     */
+  publishedBookCount: number | null;
+  /**
+     * Own lifetime eligible reads across published
+     * @nullable
+     */
+  lifetimeReadCount: number | null;
   premiumPreferences: PremiumPreferences | null;
+  /** @nullable */
+  premiumNameColor: ReaderProfilePremiumNameColor;
+  /** @nullable */
+  premiumNameEffect: ReaderProfilePremiumNameEffect;
 }
