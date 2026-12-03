@@ -97,16 +97,16 @@ function Messages() {
     <View style={{ flex: 1, backgroundColor: P.background }}>
       <MarbleBackground />
       <TopBar back title="Mesajlar" right={<>
-        <Pressable testID="messages-writer-chat" accessibilityRole="button" accessibilityLabel="Yazar sohbeti"
-          accessibilityHint="Minnit ortak sohbet odasını tam ekran açar."
+        <Pressable testID="messages-writer-chat" accessibilityRole="button" accessibilityLabel="AFILLI sohbeti"
+          accessibilityHint="AFILLI ana sayfasını tam ekran açar."
           onPress={() => { tap(); go('/writer-chat'); }}
           style={({ pressed }) => [st.writerChat, { opacity: pressed ? 0.7 : 1 }]}>
-          <Text style={st.writerChatLabel}>Yazar sohbeti</Text>
+          <Text style={st.writerChatLabel}>AFILLI sohbeti</Text>
         </Pressable>
         {userId ? <RoundIcon icon="edit" label="Yeni sohbet" testID="messages-new" onPress={() => go('/search?tab=people')} /> : null}
       </>} />
       <Pressable testID="messages-writer-chat-info" accessibilityRole="link"
-        accessibilityLabel="Yazar sohbeti gizlilik bilgisi" onPress={() => go('/writer-chat-info')}
+        accessibilityLabel="AFILLI sohbeti hakkında" onPress={() => go('/writer-chat-info')}
         style={({ pressed }) => ({ paddingHorizontal: 18, paddingVertical: 10, opacity: pressed ? 0.7 : 1 })}>
         <Text style={st.last}>{WRITER_CHAT_PRIVACY_SUMMARY}</Text>
         <Text style={st.writerChatLabel}>Gizlilik bilgisini oku</Text>

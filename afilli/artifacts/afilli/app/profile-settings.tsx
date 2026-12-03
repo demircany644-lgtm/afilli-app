@@ -187,7 +187,7 @@ function ProfileSettings() {
 
         <SectionLabel>Gizlilik ve bilgilendirme</SectionLabel>
         <View style={k.card}>
-          <Row icon="info" label="Yazar sohbeti gizliliği" sub="Minnit, ayrı oturum ve veri işleme bilgisi"
+          <Row icon="info" label="AFILLI sohbeti bilgisi" sub="Misafir girişi, kayıt ve ayrı hesap bilgisi"
             testID="settings-writer-chat-info" onPress={() => go('/writer-chat-info')} />
         </View>
 

@@ -1,24 +1,16 @@
-// Official sources checked on 2026-11-28. Do not infer a retention deadline:
-// Minnit's policy distinguishes data types and includes legal exceptions.
-export const MINNIT_PRIVACY_URL = 'https://minnit.chat/privacy.html';
-export const MINNIT_COOKIE_INFO_URL = 'https://docs.minnit.chat/third-party-cookies';
 export const WRITER_CHAT_PRIVACY_SUMMARY =
-  'Yazar sohbetini Minnit sağlar. Minnit oturumu Afilli hesabından ayrıdır; buradaki mesajlar Minnit hizmetinde işlenir.';
+  'AFILLI sohbeti ayrı bir uygulama olarak açılır. Misafir girişi, kayıt ve mevcut AFILLI hesabıyla giriş ana sayfada sunulur; Kitabevi oturumu otomatik aktarılmaz.';
 export const WRITER_CHAT_PRIVACY_SECTIONS = [
   {
-    title: 'Ayrı hizmet, ayrı oturum',
-    text: 'Yazar Sohbeti, Minnit’in ortak sohbet odasıdır; Afilli’nin iki kişi arasındaki özel mesajlarıyla aynı hizmet değildir. Minnit’e ayrıca giriş yapman gerekebilir.',
+    title: 'Ayrı uygulama',
+    text: 'Mesajlar bölümündeki AFILLI sohbeti, Kitabevi içinde tam ekran açılır. AFILLI ana sayfasında misafir girişi, kayıt olma ve mevcut AFILLI hesabıyla giriş seçenekleri bulunur.',
   },
   {
-    title: 'Hangi bilgiler işlenir?',
-    text: 'Bu odada gönderdiğin mesajlar ve içerikler Minnit tarafından işlenir. Minnit, kendi politikasına göre IP adresi, cihaz/tarayıcı bilgileri ve erişim bilgileri de işleyebilir. Odaya gönderdiğin içerikler diğer katılımcılarca görülebilir ve paylaşılabilir.',
+    title: 'Hesaplar ayrı kalır',
+    text: 'Kitabevi hesabı AFILLI hesabına otomatik bağlanmaz. Mevcut AFILLI hesabınla giriş yapmak için AFILLI ana sayfasını kullan; AFILLI parolan Kitabevi uygulamasına aktarılmaz.',
   },
   {
-    title: 'Afilli hesabın otomatik bağlanmaz',
-    text: 'Bu entegrasyon Afilli şifreni, e-posta adresini, profilini veya oturum belirtecini Minnit’e otomatik aktarmaz. Afilli’den çıkış yapmak Minnit oturumunu kapattığın anlamına gelmez; Minnit oturumunu kendi menüsünden yönet.',
-  },
-  {
-    title: 'Oturum ve veri tercihleri',
-    text: 'Minnit, oturum ve tercihlerini korumak için çerezler veya yerel depolama kullanır. Verilerin saklanması, silinmesi ve bilgi talepleri Minnit’in politikasına tabidir. Afilli hesabını silmek Minnit hesabını otomatik silmez. Ayrıntılar ve güncel koşullar aşağıdaki resmî bağlantılardadır.',
+    title: 'Sohbet verileri',
+    text: 'Misafir oturumu, giriş ve sohbet işlemleri AFILLI uygulamasında yürütülür. AFILLI hesabı ve sohbet mesajları Kitabevi hesabıyla otomatik eşitlenmez.',
   },
 ] as const;
