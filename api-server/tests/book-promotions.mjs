@@ -39,7 +39,7 @@ try {
   const hash = await hashPassword(password);
   for (let i = 0; i < users.length; i++) {
     await pool.query('INSERT INTO community_users(id,nickname,avatar) VALUES($1,$2,NULL)', [users[i], `PromoYazar${i}-${marker}`]);
-    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role) VALUES($1,$2,$3,$4)',
+    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,email_verified) VALUES($1,$2,$3,$4,true)',
       [users[i], emails[i], hash, i === 2 ? 'admin' : 'user']);
   }
   await pool.query(`INSERT INTO authored_books(id,author_id,local_id,title,body,writer_data,published_data,publication,published_at,writer_revision)
@@ -49,7 +49,8 @@ try {
 
   await api('/admin/book-promotion-settings', other, 'GET', undefined, 403);
   const adminSettings = await api('/admin/book-promotion-settings', admin);
-  assert.deepEqual(adminSettings.allowedDurations, [3, 7, 15, 30]);
+  assert.equal(adminSettings.enabled, originalSettings.enabled);
+  assert.deepEqual(adminSettings.allowedDurations, originalSettings.allowed_durations);
   await api('/authored-books/not-a-uuid/promotion', author, 'GET', undefined, 400);
   await api(`/authored-books/${bookId}/promotion`, null, 'GET', undefined, 401);
   await api(`/authored-books/${bookId}/promotion`, other, 'GET', undefined, 404);
@@ -85,7 +86,9 @@ try {
   const feed = await api('/discovery/promoted-books');
   assert.equal(feed.length, 1); assert.equal(feed[0].id, bookId); assert.equal(feed[0].title, document.title);
   assert.equal((await api(`/authored-books/${bookId}/promotion`, author)).latestRequest.status, 'active');
-  await api(`/admin/book-promotion-requests/${pending.id}/decision`, admin, 'POST', { decision: 'reject' }, 409);
+  await api(`/admin/book-promotion-requests/${pending.id}/decision`, admin, 'POST', { decision: 'reject' });
+  assert.ok(!(await api('/discovery/promoted-books')).some(book => book.id === bookId));
+  await api(`/admin/book-promotion-requests/${pending.id}/decision`, admin, 'POST', { decision: 'approve_free' });
 
   await pool.query('UPDATE book_promotion_requests SET expires_at=clock_timestamp()-interval \'1 second\' WHERE id=$1', [pending.id]);
   assert.equal((await api('/discovery/promoted-books')).length, 0);
@@ -103,15 +106,26 @@ try {
   assert.ok(checks >= 25);
   console.log(`PASS ${checks} book-promotion API checks: ownership, free requests, admin settings, approval, feed visibility, expiry, and rejection.`);
 } finally {
-  if (promotionIds.length) await pool.query('DELETE FROM book_promotion_requests WHERE id=ANY($1::uuid[])', [promotionIds]);
-  await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[])', [users]);
-  await pool.query('DELETE FROM authored_books WHERE id=$1', [bookId]);
-  await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1::text[])', [users]);
-  await pool.query('DELETE FROM afilli_auth_accounts WHERE user_id=ANY($1::text[])', [users]);
-  await pool.query('DELETE FROM community_users WHERE id=ANY($1::text[])', [users]);
-  if (originalSettings) {
-    await pool.query('UPDATE book_promotion_settings SET enabled=$1,allowed_durations=$2,updated_by=$3,updated_at=$4 WHERE id=true',
-      [originalSettings.enabled, originalSettings.allowed_durations, originalSettings.updated_by, originalSettings.updated_at]);
+  const cleanup = await pool.connect();
+  try {
+    await cleanup.query('BEGIN');
+    if (promotionIds.length) await cleanup.query('DELETE FROM book_promotion_requests WHERE id=ANY($1::uuid[])', [promotionIds]);
+    await cleanup.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[])', [users]);
+    await cleanup.query('DELETE FROM authored_books WHERE id=$1', [bookId]);
+    await cleanup.query('DELETE FROM afilli_auth_codes WHERE user_id=ANY($1::text[])', [users]);
+    await cleanup.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1::text[])', [users]);
+    await cleanup.query('DELETE FROM afilli_auth_accounts WHERE user_id=ANY($1::text[])', [users]);
+    await cleanup.query('DELETE FROM community_users WHERE id=ANY($1::text[])', [users]);
+    if (originalSettings) {
+      await cleanup.query('UPDATE book_promotion_settings SET enabled=$1,allowed_durations=$2,updated_by=$3,updated_at=$4 WHERE id=true',
+        [originalSettings.enabled, originalSettings.allowed_durations, originalSettings.updated_by, originalSettings.updated_at]);
+    }
+    await cleanup.query('COMMIT');
+  } catch (error) {
+    await cleanup.query('ROLLBACK');
+    throw error;
+  } finally {
+    cleanup.release();
+    await pool.end();
   }
-  await pool.end();
 }

@@ -6,7 +6,7 @@ import { directPhotoObject } from './bulletin-storage';
 import { logger } from './logger';
 
 const due = `(m.gif IS NOT NULL OR m.photo_id IS NOT NULL) AND m.deleted_at IS NULL
-  AND m.media_expired_at IS NULL AND m.created_at<=now()-interval '7 days'`;
+  AND m.media_expired_at IS NULL AND m.created_at<=now()-interval '30 days'`;
 /** Server time is authoritative. DTOs/access checks redact at the deadline even if this sweep fails. */
 export async function expireDirectMedia(actor: string) {
   const threads = (await pool.query<{ id: string }>(`SELECT c.id FROM conversations c

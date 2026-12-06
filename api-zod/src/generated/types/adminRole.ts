@@ -11,6 +11,10 @@ export type AdminRole = typeof AdminRole[keyof typeof AdminRole];
 
 export const AdminRole = {
   user: 'user',
+  vip: 'vip',
+  master: 'master',
+  operator: 'operator',
   admin: 'admin',
+  management: 'management',
   superadmin: 'superadmin',
 } as const;

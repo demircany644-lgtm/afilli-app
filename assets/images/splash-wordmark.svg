@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g fill="#FFF4E2" text-anchor="middle" font-family="DejaVu Serif,serif">
+    <text x="512" y="490" font-size="152" font-weight="bold">Afilli</text>
+    <text x="512" y="610" font-size="94">Kitabevi</text>
+  </g>
+  <path d="M352 658H672" stroke="#D9A64E" stroke-width="3"/>
+</svg>

@@ -11,6 +11,151 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /videos/publish-access-requests:
+    post:
+      operationId: requestVideoPublishAccess
+      responses:
+        "201": { description: New free video-publishing access request, content: { application/json: { schema: { $ref: "#/components/schemas/VideoPublishAccessState" } } } }
+        "200": { description: Existing pending request returned idempotently, content: { application/json: { schema: { $ref: "#/components/schemas/VideoPublishAccessState" } } } }
+        "409": { description: Account already has video-publishing access }
+  /videos/feed:
+    get:
+      operationId: getVideoFeed
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200": { description: Published vertical videos, content: { application/json: { schema: { $ref: "#/components/schemas/VideoFeedPage" } } } }
+  /videos/saved:
+    get:
+      operationId: getSavedVideos
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200": { description: The signed-in user's saved videos, content: { application/json: { schema: { $ref: "#/components/schemas/VideoFeedPage" } } } }
+  /videos/uploads:
+    post:
+      operationId: requestVideoUpload
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/VideoUploadInput" } } }
+      responses:
+        "201": { description: Account-bound direct upload for an individually Premium or badged writer, content: { application/json: { schema: { $ref: "#/components/schemas/VideoUpload" } } } }
+        "403": { description: Uploading requires the current Popular Writer badge }
+  /videos/uploads/{id}/complete:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: completeVideoUpload
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/VideoPublishInput" } } }
+      responses:
+        "200": { description: Validated and published video, content: { application/json: { schema: { $ref: "#/components/schemas/VideoFeedItem" } } } }
+  /videos/{id}/like:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: setVideoLike
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/VideoLikeInput" } } }
+      responses:
+        "200": { description: Idempotent like state and current count, content: { application/json: { schema: { $ref: "#/components/schemas/VideoLikeResult" } } } }
+  /videos/{id}/views:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: recordVideoView
+      responses:
+        "200": { description: Unique viewer count for the published video, content: { application/json: { schema: { $ref: "#/components/schemas/VideoViewResult" } } } }
+  /videos/{id}/save:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: setVideoSave
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/VideoSaveInput" } } }
+      responses:
+        "200": { description: Idempotent saved state, content: { application/json: { schema: { $ref: "#/components/schemas/VideoSaveResult" } } } }
+  /videos/{id}/reports:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: reportVideo
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/VideoReportInput" } } }
+      responses:
+        "200": { description: One report per account and video; retries return the existing report and increment its duplicate counter, content: { application/json: { schema: { $ref: "#/components/schemas/VideoReportResult" } } } }
+        "404": { description: Video is not available for reporting }
+  /videos/{id}/comments:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getVideoComments
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200": { description: Comments for the selected video, content: { application/json: { schema: { $ref: "#/components/schemas/VideoCommentPage" } } } }
+    post:
+      operationId: createVideoComment
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/VideoCommentInput" } } }
+      responses:
+        "201": { description: Idempotently created comment and current total, content: { application/json: { schema: { $ref: "#/components/schemas/VideoCommentResult" } } } }
+  /videos/{id}/comments/{commentId}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: commentId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: deleteVideoComment
+      responses:
+        "204": { description: Own comment removed }
+  /videos/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getVideo
+      responses:
+        "200": { description: One published video for feed deep links, content: { application/json: { schema: { $ref: "#/components/schemas/VideoFeedItem" } } } }
+    delete:
+      operationId: deleteVideo
+      responses:
+        "204": { description: Own video removed from the feed; media cleanup is delayed safely }
+  /admin/video-reports:
+    get:
+      operationId: getAdminVideoReports
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, dismissed, hidden], default: pending } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200": { description: Authorized administrator video-report inbox, content: { application/json: { schema: { $ref: "#/components/schemas/AdminVideoReportPage" } } } }
+        "403": { description: Administrator access required }
+  /admin/video-publish-access-requests:
+    get:
+      operationId: getAdminVideoPublishAccessRequests
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200": { description: Pending free video-publishing access requests, content: { application/json: { schema: { $ref: "#/components/schemas/AdminVideoPublishAccessRequestPage" } } } }
+        "403": { description: Administrator access required }
+  /admin/video-publish-access-requests/{id}/decision:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: decideAdminVideoPublishAccessRequest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/VideoPublishAccessDecisionInput" } } }
+      responses:
+        "200": { description: Audited approval or rejection, content: { application/json: { schema: { $ref: "#/components/schemas/AdminVideoPublishAccessRequest" } } } }
+        "403": { description: Administrator access required }
+        "409": { description: Request has already been reviewed }
+  /admin/video-reports/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      operationId: decideAdminVideoReport
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminVideoReportDecision" } } }
+      responses:
+        "200": { description: Audited report decision, content: { application/json: { schema: { $ref: "#/components/schemas/AdminVideoReport" } } } }
+        "403": { description: Administrator access required }
+        "409": { description: Report has already been reviewed }
   /visual-collections:
     get:
       operationId: getVisualCollections
@@ -169,6 +314,15 @@ paths:
       operationId: getMyPremium
       responses:
         "200": { description: "Current user's application, membership, and appearance settings", content: { application/json: { schema: { $ref: "#/components/schemas/PremiumAccount" } } } }
+  /premium/coin-pass/purchase:
+    post:
+      operationId: purchaseCoinPremiumPass
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoinPremiumPassPurchaseInput" } } }
+      responses:
+        "200": { description: "Atomically debited 700 Afilli and recorded a manual 30-day Premium pass", content: { application/json: { schema: { $ref: "#/components/schemas/CoinPremiumPassPurchaseResult" } } } }
+        "409": { description: "Insufficient balance or an idempotency-key conflict" }
   /premium/applications:
     post:
       operationId: createPremiumApplication
@@ -197,6 +351,294 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/PremiumPreferencesInput" } } }
       responses:
         "200": { description: Saved premium-only appearance preferences, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumPreferences" } } } }
+  /wallet/catalog:
+    get:
+      operationId: getWalletCatalog
+      responses:
+        "200": { description: Afilli coin-priced cosmetics and writer badges; no real-money checkout, content: { application/json: { schema: { $ref: "#/components/schemas/WalletCatalog" } } } }
+  /wallet/me:
+    get:
+      operationId: getWalletMe
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: "Own wallet balance, daily reward status, owned items, and paged ledger", content: { application/json: { schema: { $ref: "#/components/schemas/WalletMe" } } } }
+  /wallet/coin-credit-requests:
+    get:
+      operationId: getMyWalletCoinCreditRequests
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: Own Coin request statuses, content: { application/json: { schema: { $ref: "#/components/schemas/WalletCoinCreditRequestPage" } } } }
+    post:
+      operationId: createWalletCoinCreditRequest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WalletCoinCreditRequestInput" } } }
+      responses:
+        "201": { description: Created a free administrator-reviewed Coin request, content: { application/json: { schema: { $ref: "#/components/schemas/WalletCoinCreditRequestResult" } } } }
+        "200": { description: Idempotent replay of the same request, content: { application/json: { schema: { $ref: "#/components/schemas/WalletCoinCreditRequestResult" } } } }
+        "409": { description: Another request is pending or the idempotency key was reused with different details }
+  /wallet/coin-credit-requests/notifications:
+    get:
+      operationId: getWalletCoinCreditRequestNotifications
+      responses:
+        "200": { description: "The caller's durable Coin request decision notifications", content: { application/json: { schema: { $ref: "#/components/schemas/WalletCoinCreditRequestNotificationPage" } } } }
+  /wallet/coin-credit-requests/notifications/{id}/read:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: markWalletCoinCreditRequestNotificationRead
+      responses:
+        "204": { description: Marked the caller's Coin decision notification as read }
+        "404": { description: Notification not found for this account }
+  /admin/wallet-coin-requests:
+    get:
+      operationId: getAdminWalletCoinCreditRequests
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, all], default: pending } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: "Administrator-only Coin request queue, pending requests first", content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletCoinCreditRequestPage" } } } }
+        "403": { description: Restricted to administrators }
+  /admin/wallet-coin-requests/{requestId}/approve:
+    parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: approveAdminWalletCoinCreditRequest
+      responses:
+        "200": { description: Atomically approved or idempotently replayed one audited wallet credit, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletCoinCreditDecisionResult" } } } }
+        "403": { description: Administrators cannot decide their own requests }
+        "404": { description: Coin request not found }
+        "409": { description: Request was already decided differently }
+  /admin/wallet-coin-requests/{requestId}/reject:
+    parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: rejectAdminWalletCoinCreditRequest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletCoinCreditRejectionInput" } } }
+      responses:
+        "200": { description: "Rejected with an optional user-visible reason, or replayed the identical decision without changing balance", content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletCoinCreditDecisionResult" } } } }
+        "403": { description: Administrators cannot decide their own requests }
+        "404": { description: Coin request not found }
+        "409": { description: Request was already decided differently }
+  /wallet/daily-reward:
+    post:
+      operationId: claimWalletDailyReward
+      responses:
+        "200": { description: One server-day reward or the existing result when already claimed, content: { application/json: { schema: { $ref: "#/components/schemas/WalletDailyRewardResult" } } } }
+  /wallet/purchase:
+    post:
+      operationId: purchaseWalletItem
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WalletPurchaseInput" } } }
+      responses:
+        "200": { description: Idempotently purchased a coin-priced item and granted durable ownership, content: { application/json: { schema: { $ref: "#/components/schemas/WalletPurchaseResult" } } } }
+        "409": { description: "Insufficient balance, item already owned, or idempotency key conflict" }
+  /wallet/transfers/recipient:
+    post:
+      operationId: resolveWalletTransferRecipient
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferRecipientLookupInput" } } }
+      responses:
+        "200": { description: "Case-insensitive exact username match for transfer confirmation", content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferRecipient" } } } }
+        "404": { description: Username not found or account cannot receive transfers }
+  /wallet/transfers/allowance:
+    get:
+      operationId: getWalletTransferAllowance
+      parameters:
+        - { name: recipientId, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+      responses:
+        "200": { description: Current caller's remaining hourly transfer allowance for the selected recipient, content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferAllowance" } } } }
+        "404": { description: Recipient account cannot receive transfers }
+  /wallet/transfers:
+    post:
+      operationId: createWalletTransfer
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferInput" } } }
+      responses:
+        "200": { description: Idempotent replay of a completed transfer, content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferResult" } } } }
+        "201": { description: Atomically completed a fee-free transfer, content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferResult" } } } }
+        "409": { description: "Insufficient or changed balance, or idempotency key conflict" }
+        "429": { description: "Rolling limit: at most 10 sends in total and five to one recipient per hour; retryAt identifies the next available time", content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferRateLimitError" } } } }
+  /wallet/transfers/notifications:
+    get:
+      operationId: getWalletTransferNotifications
+      responses:
+        "200": { description: Own durable transfer notifications, content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferNotificationPage" } } } }
+  /wallet/transfers/notifications/{id}/read:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: markWalletTransferNotificationRead
+      responses:
+        "204": { description: Marked the caller's transfer notification read }
+  /admin/wallets:
+    get:
+      operationId: getAdminWallets
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: Searchable user balances for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletPage" } } } }
+  /admin/wallet-transfers:
+    get:
+      operationId: getAdminWalletTransfers
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: Transfer history and correction status for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletTransferPage" } } } }
+        "403": { description: Restricted to administrators }
+  /admin/wallet-transfers/{transferId}/correct:
+    parameters:
+      - { name: transferId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: correctAdminWalletTransfer
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletTransferCorrectionInput" } } }
+      responses:
+        "200": { description: Atomically applied or idempotently replayed correction with a paired ledger and notices, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletTransferCorrectionResult" } } } }
+        "403": { description: Restricted to administrators }
+        "404": { description: Transfer not found }
+        "409": { description: Correction would violate wallet balance limits or the transfer was already corrected differently }
+  /admin/coin-premium-purchases:
+    get:
+      operationId: getAdminCoinPremiumPasses
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: "Administrator-only Coin Premium pass purchase history", content: { application/json: { schema: { $ref: "#/components/schemas/AdminCoinPremiumPassPage" } } } }
+        "403": { description: Restricted to administrators }
+  /admin/wallets/{userId}/ledger:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+    get:
+      operationId: getAdminWalletLedger
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: User's wallet history and owned catalog items, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletLedger" } } } }
+  /admin/wallets/{userId}/adjust:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+    post:
+      operationId: adjustAdminWallet
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletAdjustmentInput" } } }
+      responses:
+        "200": { description: "Audited, idempotent administrator balance adjustment", content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletAdjustmentResult" } } } }
+        "409": { description: Adjustment would make the balance negative or repeats a different operation }
+  /admin/treasury:
+    get:
+      operationId: getAdminTreasury
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: Root Admin reserve balance and immutable transaction history, content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryPage" } } } }
+        "403": { description: Restricted to superadmins }
+  /admin/treasury/recipients:
+    get:
+      operationId: searchAdminTreasuryRecipients
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: "Search accounts by user ID, nickname, or email", content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryRecipientPage" } } } }
+        "403": { description: Restricted to superadmins }
+  /admin/treasury/adjust:
+    post:
+      operationId: adjustAdminTreasury
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryAdjustmentInput" } } }
+      responses:
+        "200": { description: Idempotent reserve funding or withdrawal, content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryAdjustmentResult" } } } }
+        "403": { description: Restricted to superadmins }
+        "409": { description: Insufficient reserve or conflicting idempotency key }
+  /admin/treasury/transfers:
+    post:
+      operationId: transferAdminTreasury
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryTransferInput" } } }
+      responses:
+        "200": { description: Idempotent transfer from the Root Admin reserve to a user wallet, content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryTransferResult" } } } }
+        "403": { description: Restricted to superadmins }
+        "409": { description: Insufficient reserve or conflicting idempotency key }
+  /admin/tasks:
+    get:
+      operationId: getAdminTasks
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: Tasks visible to the signed-in operator or administrator, content: { application/json: { schema: { $ref: "#/components/schemas/AdminTaskPage" } } } }
+        "403": { description: Restricted to operators and administrators }
+    post:
+      operationId: createAdminTask
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminTaskCreateInput" } } }
+      responses:
+        "201": { description: Created and assigned task, content: { application/json: { schema: { $ref: "#/components/schemas/AdminTask" } } } }
+        "403": { description: Restricted to operators and administrators }
+  /admin/tasks/assignees:
+    get:
+      operationId: searchAdminTaskAssignees
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: Search active operator and administrator accounts, content: { application/json: { schema: { $ref: "#/components/schemas/AdminTaskAssigneePage" } } } }
+        "403": { description: Restricted to operators and administrators }
+  /admin/tasks/{taskId}:
+    parameters:
+      - { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: updateAdminTask
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminTaskUpdateInput" } } }
+      responses:
+        "200": { description: Updated task status, content: { application/json: { schema: { $ref: "#/components/schemas/AdminTask" } } } }
+        "403": { description: Task access denied }
+        "404": { description: Task not found }
+  /admin/accounts/{id}/restrictions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+    get:
+      operationId: getAdminAccountRestrictions
+      responses:
+        "200": { description: Current mute and ban status for an account, content: { application/json: { schema: { $ref: "#/components/schemas/AdminAccountRestrictionState" } } } }
+        "403": { description: Restricted to administrators }
+    post:
+      operationId: createAdminAccountRestriction
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminAccountRestrictionInput" } } }
+      responses:
+        "200": { description: Applied mute or ban, content: { application/json: { schema: { $ref: "#/components/schemas/AdminAccountRestrictionState" } } } }
+        "403": { description: Restricted to administrators }
+        "404": { description: Account not found }
+  /admin/accounts/{id}/restrictions/{type}/lift:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+      - { name: type, in: path, required: true, schema: { type: string, enum: [mute, ban] } }
+    post:
+      operationId: liftAdminAccountRestriction
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminAccountRestrictionLiftInput" } } }
+      responses:
+        "200": { description: Lifted the restriction and recorded the reason, content: { application/json: { schema: { $ref: "#/components/schemas/AdminAccountRestrictionState" } } } }
+        "403": { description: Restricted to administrators }
+        "404": { description: Account not found }
   /store/catalog:
     get:
       operationId: getStoreCatalog
@@ -354,8 +796,15 @@ paths:
   /discovery/promoted-books:
     get:
       operationId: getPromotedBooks
+      description: Only administrator-approved, unexpired recommendations of publicly visible books. Never falls back to the general catalog.
       responses:
         "200": { description: Currently active and publicly visible promoted books, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/DiscoveryBookCard" } } } } }
+  /discovery/promoted-books/events:
+    get:
+      operationId: getPromotedBookEvents
+      description: Public recommendation invalidation events. Consumers must refetch the approved list after connecting or receiving a change event.
+      responses:
+        "200": { description: Recommendation changes, content: { text/event-stream: { schema: { type: string } } } }
   /reader/read-books:
     get:
       operationId: getReaderReadBooks
@@ -529,6 +978,29 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/AdminModerationUpdate" } } }
       responses:
         "200": { description: Reversible visibility update, content: { application/json: { schema: { $ref: "#/components/schemas/AdminContent" } } } }
+  /admin/book-removals/health:
+    get:
+      operationId: getAdminBookRemovalHealth
+      responses:
+        "200": { description: Read-only global removal backlog and this API instance's worker status, content: { application/json: { schema: { $ref: "#/components/schemas/BookRemovalHealth" } } } }
+        "401": { description: Sign-in required }
+        "403": { description: Administrator access required }
+  /admin/books/{id}/publication:
+    get:
+      operationId: getAdminBookPublication
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Book publication lifecycle and permanent removal history, content: { application/json: { schema: { $ref: "#/components/schemas/BookPublicationState" } } } }
+    post:
+      operationId: changeAdminBookPublication
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/BookPublicationInput" } } }
+      responses:
+        "200": { description: Book publication lifecycle updated atomically, content: { application/json: { schema: { $ref: "#/components/schemas/BookPublicationState" } } } }
   /admin/history:
     get:
       operationId: getAdminHistory
@@ -740,6 +1212,340 @@ paths:
       operationId: getProfileMedia
       responses:
         "200": { description: Attached profile image, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+  /community-chat/state:
+    get:
+      operationId: getCommunityChatState
+      parameters:
+        - { name: roomId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Current account's room permissions and mute state, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatState" } } } }
+  /community-chat/guest-session:
+    post:
+      operationId: createCommunityChatGuestSession
+      parameters:
+        - { name: X-Afilli-Client, in: header, required: true, schema: { type: string, enum: [native] } }
+        - { name: X-Afilli-Chat-Guest, in: header, schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' } }
+      responses:
+        "200": { description: Existing valid device guest session, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatGuestSession" } } } }
+        "201": { description: Newly generated device guest session, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatGuestSession" } } } }
+  /community-chat/rooms:
+    get:
+      operationId: getCommunityChatRooms
+      responses:
+        "200": { description: "Public rooms, the current user's latest request, and private room notices", content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomsResponse" } } } }
+  /community-chat/room-payment-settings:
+    get:
+      operationId: getCommunityChatRoomPaymentSettings
+      responses:
+        "200": { description: "Current public room fee, duration, and payment instructions", content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomPaymentSettings" } } } }
+  /community-chat/room-requests/{id}/receipt:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: requestCommunityChatRoomReceiptUpload
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomReceiptUploadInput" } } }
+      responses:
+        "200": { description: "Private, owner-bound room payment receipt upload target", content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomReceiptUpload" } } } }
+    get:
+      operationId: getCommunityChatRoomRequestReceipt
+      responses:
+        "200": { description: Private payment receipt available to its owner or a superadministrator, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+  /community-chat/room-requests/{id}/receipt/complete:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: completeCommunityChatRoomReceiptUpload
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomReceiptCompleteInput" } } }
+      responses:
+        "200": { description: Verified private room payment receipt, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomReceiptUploadComplete" } } } }
+  /community-chat/room-notices/read:
+    patch:
+      operationId: readCommunityChatRoomNotices
+      responses:
+        "204": { description: Marked the authenticated user's room notices as read }
+  /community-chat/room-requests:
+    post:
+      operationId: requestCommunityChatRoom
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomRequestInput" } } }
+      responses:
+        "201": { description: Room request awaiting administrator review, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomRequest" } } } }
+  /community-chat/settings:
+    get:
+      operationId: getCommunityChatSettings
+      parameters:
+        - { name: roomId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Shared room appearance and verified radio stream, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatSettings" } } } }
+  /community-chat/rooms/{roomId}/workspace:
+    get:
+      operationId: getChatRoomWorkspace
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: memberId, in: query, schema: { type: string, maxLength: 160 } }
+      responses:
+        "200": { description: "Room-scoped members, moderation history and private conversation list", content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomWorkspace" } } } }
+    post:
+      operationId: actChatRoomWorkspace
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomActionInput" } } }
+      responses:
+        "200": { description: Audited room action completed, content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomActionResult" } } } }
+  /community-chat/rooms/{roomId}/history:
+    get:
+      operationId: getChatRoomHistory
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: cursor, in: query, description: Opaque cursor scoped to this room and exact filters., schema: { type: string, maxLength: 256 } }
+        - { name: action, in: query, schema: { type: string, enum: [community_chat.room_close, community_chat.room_reopen, community_chat.room_archive] } }
+        - { name: startDate, in: query, description: "Inclusive calendar day in Europe/Istanbul (YYYY-MM-DD).", schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+        - { name: endDate, in: query, description: "Inclusive calendar day in Europe/Istanbul (YYYY-MM-DD); must not precede startDate.", schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+      responses:
+        "200": { description: Recorded room lifecycle history for current administrators, content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomHistoryPage" } } } }
+        "400": { description: Invalid filters or cursor belonging to a different room or filter scope }
+        "401": { description: Sign-in required }
+        "403": { description: "Admin, Management or Superadmin required" }
+        "404": { description: Room not found }
+  /community-chat/rooms/{roomId}/private-messages:
+    get:
+      operationId: getChatRoomPrivateMessages
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: peerId, in: query, required: true, schema: { type: string, maxLength: 160 } }
+        - { name: before, in: query, schema: { type: string, pattern: '^[0-9]{1,19}$' } }
+      responses:
+        "200": { description: Only this caller's private messages with this peer in this room, content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomPrivatePage" } } } }
+    post:
+      operationId: sendChatRoomPrivateMessage
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomPrivateInput" } } }
+      responses:
+        "201": { description: Idempotent room private message persisted, content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomPrivateMessage" } } } }
+  /community-chat/preferences:
+    get:
+      operationId: getCommunityChatPreferences
+      responses:
+        "200": { description: Current account's private CHT room color preference, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPreferences" } } } }
+    put:
+      operationId: setCommunityChatPreferences
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPreferencesInput" } } }
+      responses:
+        "200": { description: Saved preference for the authenticated account only, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPreferences" } } } }
+  /community-chat/online:
+    get:
+      operationId: getCommunityChatOnline
+      parameters:
+        - { name: roomId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Online users whose presence is visible, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatOnline" } } } }
+  /community-chat/messages:
+    get:
+      operationId: getCommunityChatMessages
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, pattern: '^[0-9]{1,19}$' } }
+        - { name: roomId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "Latest 50 first, with a stable cursor for older messages", content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessagePage" } } } }
+    post:
+      operationId: sendCommunityChatMessage
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessageInput" } } }
+      responses:
+        "201": { description: Idempotent room message, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessage" } } } }
+  /community-chat/changes:
+    get:
+      operationId: getCommunityChatChanges
+      parameters:
+        - { name: after, in: query, required: true, schema: { type: string, pattern: '^[0-9]{1,19}$' } }
+        - { name: roomId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Durable message changes after an SSE invalidation hint, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatChangePage" } } } }
+  /community-chat/messages/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    delete:
+      operationId: deleteCommunityChatMessage
+      responses:
+        "200": { description: Own-message or administrator tombstone, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessage" } } } }
+  /community-chat/messages/{id}/like:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: setCommunityChatMessageLike
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessageLikeInput" } } }
+      responses:
+        "200": { description: Updated message reactions, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessage" } } } }
+  /community-chat/messages/{id}/reaction:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: setCommunityChatMessageReaction
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessageReactionInput" } } }
+      responses:
+        "200": { description: Updated message reactions, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessage" } } } }
+  /community-chat/uploads:
+    post:
+      operationId: requestCommunityChatUpload
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatUploadInput" } } }
+      responses:
+        "200": { description: Owner-bound signed upload target, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatUpload" } } } }
+  /community-chat/uploads/{id}/complete:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: completeCommunityChatUpload
+      responses:
+        "200": { description: Validated and finalized upload, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatUploadComplete" } } } }
+  /community-chat/media/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getCommunityChatMedia
+      responses:
+        "200": { description: "Authenticated, non-expired room media", content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+  /community-chat-events:
+    get:
+      operationId: getCommunityChatEvents
+      parameters:
+        - { name: roomId, in: query, schema: { type: string, format: uuid } }
+      description: Authenticated room-wide SSE invalidation hints. Reconnects recover from the durable change cursor.
+      responses:
+        "200": { description: Community chat event stream, content: { text/event-stream: { schema: { type: string } } } }
+  /admin/community-chat/settings:
+    put:
+      operationId: updateCommunityChatSettings
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatSettingsInput" } } }
+      responses:
+        "200": { description: Shared room appearance updated by an administrator, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatSettings" } } } }
+  /admin/community-chat/room-payment-settings:
+    put:
+      operationId: updateCommunityChatRoomPaymentSettings
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomPaymentSettingsInput" } } }
+      responses:
+        "200": { description: Room payment terms updated by a superadministrator, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomPaymentSettings" } } } }
+  /admin/community-chat/messages:
+    delete:
+      operationId: clearCommunityChat
+      parameters:
+        - { name: roomId, in: query, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommunityChatClearInput" }
+      responses:
+        "200": { description: Hidden room history behind one durable clear event and queued attached media for cleanup, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatClearResult" } } } }
+  /community-chat/rooms/{roomId}/mutes:
+    parameters:
+      - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getCommunityChatRoomMutes
+      responses:
+        "200": { description: Active mutes for a room owned by the current operator, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CommunityChatMute" } } } } }
+  /community-chat/rooms/{roomId}/mutes/{userId}:
+    parameters:
+      - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 160 } }
+    put:
+      operationId: muteCommunityChatRoomUser
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMuteInput" } } }
+      responses:
+        "200": { description: User muted only in the operator's room, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMute" } } } }
+    delete:
+      operationId: unmuteCommunityChatRoomUser
+      responses: { "204": { description: User unmuted only in this room } }
+  /community-chat/rooms/{roomId}/kicks/{userId}:
+    parameters:
+      - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 160 } }
+    post:
+      operationId: kickCommunityChatRoomUser
+      responses:
+        "204": { description: Target user was removed from the active room without a rejoin restriction }
+  /admin/community-chat/mutes:
+    get:
+      operationId: getAdminCommunityChatMutes
+      responses:
+        "200": { description: Active room mutes for administrators, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CommunityChatMute" } } } } }
+  /admin/community-chat/mutes/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 160 } }
+    put:
+      operationId: muteCommunityChatUser
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMuteInput" } } }
+      responses:
+        "200": { description: Timed user mute, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMute" } } } }
+    delete:
+      operationId: unmuteCommunityChatUser
+      responses: { "204": { description: User unmuted by an administrator } }
+  /admin/community-chat/room-requests:
+    get:
+      operationId: getAdminCommunityChatRoomRequests
+      responses:
+        "200": { description: Pending public-room requests, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AdminCommunityChatRoomRequest" } } } } }
+  /admin/community-chat/room-requests/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: decideAdminCommunityChatRoomRequest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomDecisionInput" } } }
+      responses:
+        "200": { description: Request decision and resulting public room, content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatRoomRequest" } } } }
+  /admin/community-chat/rooms:
+    get:
+      operationId: getAdminCommunityChatRooms
+      parameters:
+        - { name: includeAll, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: Open user-created rooms available for administrator management, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CommunityChatRoom" } } } } }
+        "403": { description: Administrator access required }
+  /admin/community-chat/rooms/{roomId}/close:
+    parameters:
+      - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: closeAdminCommunityChatRoom
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/RoomLifecycleInput" } } }
+      responses:
+        "200": { description: Closed room; history and request records are preserved, content: { application/json: { schema: { $ref: "#/components/schemas/ClosedCommunityChatRoomResult" } } } }
+        "403": { description: Administrator access required }
+        "404": { description: Room not found }
+        "409": { description: The shared system room cannot be closed }
+  /admin/community-chat/rooms/{roomId}/reopen:
+    parameters:
+      - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reopenAdminCommunityChatRoom
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/RoomLifecycleInput" } } }
+      responses:
+        "200": { description: Reopened room; messages and request records are preserved, content: { application/json: { schema: { $ref: "#/components/schemas/ReopenedCommunityChatRoomResult" } } } }
+        "403": { description: Administrator access required }
+        "404": { description: Room not found }
+        "409": { description: The shared system room or an expired room cannot be reopened }
   /conversations:
     get:
       operationId: getConversations
@@ -758,6 +1564,19 @@ paths:
       operationId: getConversation
       responses:
         "200": { description: Own conversation, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+    delete:
+      operationId: hideConversationFromInbox
+      responses:
+        "204": { description: Hide only from the current user's inbox; conversation history and the other participant's inbox remain unchanged }
+  /conversations/{id}/block:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: setConversationBlock
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SetConversationBlockInput" } } }
+      responses:
+        "200": { description: Current conversation block state, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
   /conversations/{id}/messages:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -1167,7 +1986,12 @@ paths:
       operationId: getBookNotifications
       parameters: [{ name: cursor, in: query, schema: { type: string } }]
       responses:
-        "200": { description: "Saved-book chapters, authored-book likes and comments, comment replies, and writer badge changes", content: { application/json: { schema: { $ref: "#/components/schemas/BookNotificationPage" } } } }
+        "200": { description: "Saved-book chapters, authored-book activity, video activity, Superadmin publications, account changes, and writer badge changes", content: { application/json: { schema: { $ref: "#/components/schemas/BookNotificationPage" } } } }
+  /book-notifications/read-all:
+    patch:
+      operationId: readAllBookNotifications
+      responses:
+        "204": { description: Marked all eligible inbox notifications for the caller as read }
   /book-notifications/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     patch:
@@ -1393,6 +2217,7 @@ components:
         likeCount: { type: integer }
         commentCount: { type: integer }
         publishedAt: { type: string, format: date-time }
+        recommendationExpiresAt: { type: string, format: date-time, description: Present only in the administrator-approved recommendations feed. Clients hide expired placements even while offline. }
     DiscoveryBookPage:
       type: object
       required: [items, nextCursor]
@@ -1478,7 +2303,7 @@ components:
         popularLimit: { type: integer, minimum: 1, maximum: 100 }
     PremiumConfig:
       type: object
-      required: [billingEnabled, configured, message, iosPublicKey, androidPublicKey, packages]
+      required: [billingEnabled, configured, message, iosPublicKey, androidPublicKey, packages, coinPassPrice, coinPassDurationDays]
       properties:
         billingEnabled: { type: boolean }
         configured: { type: boolean }
@@ -1486,6 +2311,8 @@ components:
         iosPublicKey: { type: string, nullable: true }
         androidPublicKey: { type: string, nullable: true }
         packages: { type: array, items: { $ref: "#/components/schemas/PremiumPackage" } }
+        coinPassPrice: { type: integer, enum: [700] }
+        coinPassDurationDays: { type: integer, enum: [30] }
     PremiumPackage:
       type: object
       required: [packageIdentifier, productIdentifier, productName, platform]
@@ -1520,13 +2347,46 @@ components:
         updatedAt: { type: string, format: date-time }
     PremiumAccount:
       type: object
-      required: [active, source, expiresAt, application, preferences]
+      required: [active, source, expiresAt, application, preferences, coinPass]
       properties:
         active: { type: boolean }
-        source: { type: string, enum: [free, paid], nullable: true }
+        source: { type: string, enum: [free, paid, coin], nullable: true }
         expiresAt: { type: string, format: date-time, nullable: true }
         application: { allOf: [{ $ref: "#/components/schemas/PremiumApplication" }], nullable: true }
         preferences: { $ref: "#/components/schemas/PremiumPreferences" }
+        coinPass: { $ref: "#/components/schemas/CoinPremiumPassAccount" }
+    CoinPremiumPassStatus:
+      type: string
+      enum: [active, expired, revoked]
+    CoinPremiumPass:
+      type: object
+      required: [id, price, startedAt, expiresAt, createdAt, status]
+      properties:
+        id: { type: string, format: uuid }
+        price: { type: integer, enum: [700] }
+        startedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        status: { $ref: "#/components/schemas/CoinPremiumPassStatus" }
+    CoinPremiumPassAccount:
+      type: object
+      required: [active, expiresAt, purchases]
+      properties:
+        active: { type: boolean }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        purchases: { type: array, items: { $ref: "#/components/schemas/CoinPremiumPass" } }
+    CoinPremiumPassPurchaseInput:
+      type: object
+      required: [idempotencyKey]
+      properties:
+        idempotencyKey: { type: string, minLength: 1, maxLength: 120 }
+    CoinPremiumPassPurchaseResult:
+      type: object
+      required: [purchase, balance, replayed]
+      properties:
+        purchase: { $ref: "#/components/schemas/CoinPremiumPass" }
+        balance: { type: integer, minimum: 0 }
+        replayed: { type: boolean }
     PremiumApplicationInput:
       type: object
       required: [packageIdentifier, productIdentifier, platform]
@@ -1783,7 +2643,7 @@ components:
         instagramUrl: { type: string, nullable: true, maxLength: 120 }
     ReaderProfile:
       type: object
-      required: [id, nickname, handle, avatar, cover, bio, quote, bookCount, followersCount, followingCount, following, isMe, isAdmin, online, lastSeen, typing, popular, premium, writerBadges, popularReadCount, popularReadRank, publishedBookCount, lifetimeReadCount, premiumPreferences, premiumNameColor, premiumNameEffect]
+      required: [id, nickname, handle, avatar, cover, bio, quote, bookCount, followersCount, followingCount, following, isMe, isAdmin, online, lastSeen, typing, popular, premium, writerBadges, purchasedWriterBadges, popularReadCount, popularReadRank, publishedBookCount, lifetimeReadCount, premiumPreferences, premiumNameColor, premiumNameEffect, staff, usernameColor, isGuest, staffStyle]
       properties:
         id: { type: string }
         nickname: { type: string }
@@ -1805,6 +2665,7 @@ components:
         popular: { type: boolean }
         premium: { type: boolean }
         writerBadges: { type: array, items: { $ref: "#/components/schemas/WriterAchievement" } }
+        purchasedWriterBadges: { type: array, items: { $ref: "#/components/schemas/PurchasedWriterBadge" }, description: Separate from automatic reading and publishing achievements }
         popularReadCount: { type: integer, nullable: true, description: Own count of eligible reads in the last 30 days; null for other viewers }
         popularReadRank: { type: integer, nullable: true, description: Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers }
         publishedBookCount: { type: integer, nullable: true, description: Own count of published, non-hidden books; null for other viewers }
@@ -1812,6 +2673,10 @@ components:
         premiumPreferences: { allOf: [{ $ref: "#/components/schemas/PremiumPreferences" }], nullable: true }
         premiumNameColor: { type: string, enum: [default, gold, wine, rose, violet], nullable: true }
         premiumNameEffect: { type: string, enum: [none, gold, rose, violet], nullable: true }
+        staff: { allOf: [{ $ref: "#/components/schemas/StaffIdentity" }], nullable: true }
+        usernameColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
+        isGuest: { type: boolean }
+        staffStyle: { allOf: [{ $ref: "#/components/schemas/StaffMessageStyle" }], nullable: true }
     ProfileEditInput:
       type: object
       required: [nickname, handle, bio, quote]
@@ -1904,6 +2769,7 @@ components:
         replyToId: { type: string, format: uuid, nullable: true }
         gif: { anyOf: [{ $ref: "#/components/schemas/MessageGif" }, { type: "null" }] }
         photoId: { type: string, format: uuid, nullable: true }
+        sharedVideoId: { type: string, format: uuid, nullable: true }
     DirectPhotoInput:
       type: object
       required: [clientId, size]
@@ -1943,6 +2809,454 @@ components:
         sourceUrl: { type: string, format: uri, maxLength: 2048 }
         attribution: { type: string, maxLength: 500 }
         license: { type: string, maxLength: 100, nullable: true }
+    CommunityChatState:
+      type: object
+      required: [userId, isAdmin, isSuperAdmin, mutedUntil, mutedScope, roomId, isRoomOperator]
+      properties:
+        userId: { type: string }
+        isAdmin: { type: boolean }
+        isSuperAdmin: { type: boolean }
+        mutedUntil: { type: string, nullable: true }
+        mutedScope: { type: string, enum: [global, room], nullable: true }
+        roomId: { type: string, format: uuid }
+        isRoomOperator: { type: boolean }
+    CommunityChatGuestSession:
+      type: object
+      required: [userId, nickname, token, expiresAt]
+      properties:
+        userId: { type: string }
+        nickname: { type: string, minLength: 1, maxLength: 32 }
+        token: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        expiresAt: { type: string, format: date-time }
+    CommunityChatSettings:
+      type: object
+      required: [backgroundColor, backgroundUploadId, radioStreamUrl]
+      properties:
+        roomTheme: { type: boolean }
+        backgroundColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        backgroundUploadId: { type: string, format: uuid, nullable: true }
+        radioStreamUrl: { type: string, format: uri, nullable: true }
+    CommunityChatSettingsInput:
+      type: object
+      required: [backgroundColor, backgroundUploadId]
+      properties:
+        roomId: { type: string, format: uuid }
+        backgroundColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        backgroundUploadId: { type: string, format: uuid, nullable: true }
+    RoomLifecycleInput:
+      type: object
+      properties:
+        clientId: { type: string, format: uuid }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    ChatRoomActionInput:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [close, reopen, archive, mute, unmute, ban, unban] }
+        clientId: { type: string, format: uuid }
+        userId: { type: string, minLength: 1, maxLength: 160 }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+        durationValue: { type: integer, minimum: 1, maximum: 525600 }
+        durationUnit: { type: string, enum: [minute, hour, day] }
+    ChatRoomActionResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+    ChatRoomMember:
+      type: object
+      required: [id, nickname, avatar, role, online, mutedUntil, banned, banUntil]
+      properties:
+        id: { type: string }
+        nickname: { type: string }
+        avatar: { type: string, nullable: true }
+        role: { type: string }
+        online: { type: boolean }
+        mutedUntil: { type: string, nullable: true }
+        banned: { type: boolean }
+        banUntil: { type: string, nullable: true }
+    ChatRoomBanRecord:
+      type: object
+      required: [id, userId, nickname, actorId, actorName, reason, expiresAt, revokedAt, createdAt, active]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        nickname: { type: string }
+        actorId: { type: string }
+        actorName: { type: string }
+        reason: { type: string }
+        expiresAt: { type: string, nullable: true }
+        revokedAt: { type: string, nullable: true }
+        createdAt: { type: string }
+        active: { type: boolean }
+    ChatRoomThread:
+      type: object
+      required: [peerId, nickname, lastMessage, createdAt]
+      properties:
+        peerId: { type: string }
+        nickname: { type: string }
+        lastMessage: { type: string }
+        createdAt: { type: string }
+    ChatRoomHistoryEntry:
+      type: object
+      required: [id, action, actorId, reason, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string, enum: [community_chat.room_close, community_chat.room_reopen, community_chat.room_archive] }
+        actorId: { type: string }
+        reason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    ChatRoomHistoryPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ChatRoomHistoryEntry" } }
+        nextCursor: { type: string, nullable: true }
+    ChatRoomWorkspace:
+      type: object
+      required: [roomId, title, closedAt, archivedAt, isSystem, isAdmin, isOperator, members, target, bans, conversations]
+      properties:
+        roomId: { type: string }
+        title: { type: string }
+        closedAt: { type: string, nullable: true }
+        archivedAt: { type: string, nullable: true }
+        isSystem: { type: boolean }
+        isAdmin: { type: boolean }
+        isOperator: { type: boolean }
+        members: { type: array, items: { $ref: "#/components/schemas/ChatRoomMember" } }
+        target: { nullable: true, allOf: [{ $ref: "#/components/schemas/ChatRoomMember" }] }
+        bans: { type: array, items: { $ref: "#/components/schemas/ChatRoomBanRecord" } }
+        conversations: { type: array, items: { $ref: "#/components/schemas/ChatRoomThread" } }
+    ChatRoomPrivateInput:
+      type: object
+      required: [peerId, clientId, body]
+      properties:
+        peerId: { type: string, minLength: 1, maxLength: 160 }
+        clientId: { type: string, format: uuid }
+        body: { type: string, minLength: 1, maxLength: 4000 }
+    ChatRoomPrivateMessage:
+      type: object
+      required: [id, sequence, roomId, senderId, recipientId, body, createdAt]
+      properties:
+        id: { type: string }
+        sequence: { type: string }
+        roomId: { type: string }
+        senderId: { type: string }
+        recipientId: { type: string }
+        body: { type: string }
+        createdAt: { type: string }
+    ChatRoomPrivatePage:
+      type: object
+      required: [items, nextBefore]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ChatRoomPrivateMessage" } }
+        nextBefore: { type: string, nullable: true }
+    CommunityChatRoomColor:
+      type: string
+      enum: [blue, green, pink, orange, purple, lilac, violet, aqua, ice_blue, burgundy, light_burgundy]
+    StaffRole:
+      type: string
+      enum: [superadmin, management, admin, operator, master, vip]
+    StaffMessageBubbleColor:
+      type: string
+      enum: [gold, purple, lilac, burgundy, pink, blue, aqua_blue, ice_blue, dark_purple, black]
+    StaffMessageTextColor:
+      type: string
+      enum: [gold, purple, lilac, burgundy, pink, blue, aqua_blue, ice_blue, dark_purple, black, white]
+    StaffIdentity:
+      type: object
+      required: [role, label, color, badgeTextColor]
+      properties:
+        role: { $ref: "#/components/schemas/StaffRole" }
+        label: { type: string }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        badgeTextColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+    StaffMessageStyle:
+      type: object
+      required: [textColor, bubbleColor]
+      properties:
+        textColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
+        bubbleColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
+    CommunityChatPreferences:
+      type: object
+      required: [roomColor, staffTextColor, staffBubbleColor, canCustomizeStaffStyle]
+      properties:
+        roomColor: { type: [string, "null"], enum: [blue, green, pink, orange, purple, lilac, violet, aqua, ice_blue, burgundy, light_burgundy, null] }
+        staffTextColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageTextColor" }], nullable: true }
+        staffBubbleColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageBubbleColor" }], nullable: true }
+        canCustomizeStaffStyle: { type: boolean }
+    CommunityChatPreferencesInput:
+      type: object
+      properties:
+        roomColor: { type: [string, "null"], enum: [blue, green, pink, orange, purple, lilac, violet, aqua, ice_blue, burgundy, light_burgundy, null] }
+        staffTextColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageTextColor" }], nullable: true }
+        staffBubbleColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageBubbleColor" }], nullable: true }
+    CommunityChatOnlineUser:
+      type: object
+      required: [id, nickname, avatar, staff, usernameColor, isGuest, staffStyle]
+      properties:
+        id: { type: string }
+        nickname: { type: string }
+        avatar: { type: string, nullable: true }
+        staff: { allOf: [{ $ref: "#/components/schemas/StaffIdentity" }], nullable: true }
+        usernameColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
+        isGuest: { type: boolean }
+        staffStyle: { allOf: [{ $ref: "#/components/schemas/StaffMessageStyle" }], nullable: true }
+        isRoomOperator: { type: boolean }
+    CommunityChatOnline:
+      type: object
+      required: [count, items]
+      properties:
+        count: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: "#/components/schemas/CommunityChatOnlineUser" } }
+    SharedCommunityChatBook:
+      type: object
+      required: [id, title, coverUrl, author]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        coverUrl: { type: string, nullable: true }
+        author: { $ref: "#/components/schemas/CommunityChatOnlineUser" }
+    CommunityChatMessageInput:
+      type: object
+      required: [clientId, body]
+      properties:
+        clientId: { type: string, format: uuid }
+        roomId: { type: string, format: uuid }
+        body: { type: string, maxLength: 4000 }
+        gif: { anyOf: [{ $ref: "#/components/schemas/MessageGif" }, { type: "null" }] }
+        uploadId: { type: string, format: uuid, nullable: true }
+        bookId: { type: string, format: uuid, nullable: true }
+        replyToId: { type: string, format: uuid, nullable: true }
+    CommunityChatMessageLikeInput:
+      type: object
+      required: [liked]
+      properties:
+        liked: { type: boolean }
+    CommunityChatMessageReactionInput:
+      type: object
+      required: [emoji]
+      properties:
+        emoji: { type: string, enum: ['❤️','😍','😂','😮','😢','👏','📖','👍'], nullable: true }
+    CommunityChatMessage:
+      type: object
+      required: [id, sender, clientId, sequence, changeSequence, body, type, gif, mediaId, sharedBook, replyTo, durationMs, createdAt, deletedAt, mediaExpiresAt, mediaExpired, likeCount, likedByMe, reactions, replyCount]
+      properties:
+        id: { type: string, format: uuid }
+        sender: { $ref: "#/components/schemas/CommunityChatOnlineUser" }
+        clientId: { type: string, format: uuid }
+        sequence: { type: string, pattern: '^[0-9]{1,19}$' }
+        changeSequence: { type: string, pattern: '^[0-9]{1,19}$' }
+        body: { type: string }
+        type: { type: string, enum: [text, photo, gif, voice, book, system] }
+        gif: { anyOf: [{ $ref: "#/components/schemas/MessageGif" }, { type: "null" }] }
+        mediaId: { type: string, format: uuid, nullable: true }
+        sharedBook: { anyOf: [{ $ref: "#/components/schemas/SharedCommunityChatBook" }, { type: "null" }] }
+        replyTo:
+          anyOf:
+            - type: object
+              required: [id, sender, body, type]
+              properties:
+                id: { type: string, format: uuid }
+                sender: { $ref: "#/components/schemas/CommunityChatOnlineUser" }
+                body: { type: string }
+                type: { type: string, enum: [text, photo, gif, voice, book] }
+            - type: "null"
+        durationMs: { type: integer, minimum: 0, nullable: true }
+        createdAt: { type: string, format: date-time }
+        deletedAt: { type: string, format: date-time, nullable: true }
+        mediaExpiresAt: { type: string, format: date-time, nullable: true }
+        mediaExpired: { type: boolean }
+        likeCount: { type: integer, minimum: 0 }
+        likedByMe: { type: boolean }
+        reactions:
+          type: array
+          items:
+            type: object
+            required: [emoji, count, selected]
+            properties:
+              emoji: { type: string, enum: ['❤️','😍','😂','😮','😢','👏','📖','👍'] }
+              count: { type: integer, minimum: 1 }
+              selected: { type: boolean }
+        replyCount: { type: integer, minimum: 0 }
+    CommunityChatMessagePage:
+      type: object
+      required: [items, nextCursor, changeCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CommunityChatMessage" } }
+        nextCursor: { type: string, nullable: true }
+        changeCursor: { type: string, pattern: '^[0-9]{1,19}$' }
+    CommunityChatChangePage:
+      type: object
+      required: [items, nextAfter, hasMore]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CommunityChatMessage" } }
+        nextAfter: { type: string, pattern: '^[0-9]{1,19}$' }
+        hasMore: { type: boolean }
+    CommunityChatUploadInput:
+      type: object
+      required: [clientId, kind, contentType, size]
+      properties:
+        clientId: { type: string, format: uuid }
+        kind: { type: string, enum: [photo, audio, background] }
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp, audio/mp4, audio/m4a, audio/wav] }
+        size: { type: integer, minimum: 1, maximum: 16777216 }
+    CommunityChatUpload:
+      type: object
+      required: [id, ready, uploadUrl, contentType]
+      properties:
+        id: { type: string, format: uuid }
+        ready: { type: boolean }
+        uploadUrl: { type: string, nullable: true }
+        contentType: { type: string }
+    CommunityChatUploadComplete:
+      type: object
+      required: [id, ready, kind, durationMs]
+      properties:
+        id: { type: string, format: uuid }
+        ready: { type: boolean }
+        kind: { type: string, enum: [photo, audio, background] }
+        durationMs: { type: integer, nullable: true }
+    CommunityChatClearResult:
+      type: object
+      required: [clearedCount]
+      properties:
+        clearedCount: { type: integer, minimum: 0 }
+    CommunityChatClearInput:
+      type: object
+      required: [clientId]
+      properties:
+        clientId: { type: string, format: uuid }
+    CommunityChatMuteInput:
+      type: object
+      required: [mutedUntil, reason]
+      properties:
+        mutedUntil: { type: string, format: date-time }
+        reason: { type: string, maxLength: 300 }
+    CommunityChatMute:
+      type: object
+      required: [userId, nickname, mutedUntil, reason, mutedBy, createdAt]
+      properties:
+        userId: { type: string }
+        nickname: { type: string }
+        mutedUntil: { type: string, format: date-time }
+        reason: { type: string }
+        mutedBy: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    CommunityChatRoom:
+      type: object
+      required: [id, title, description, isSystem, operatorId, operatorNickname, createdAt, closedAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        isSystem: { type: boolean }
+        operatorId: { type: string, nullable: true }
+        operatorNickname: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        closedAt: { type: string, format: date-time, nullable: true }
+        archivedAt: { type: string, format: date-time, nullable: true }
+        expiresAt: { type: string, format: date-time, nullable: true }
+    CommunityChatRoomNotice:
+      type: object
+      required: [id, kind, roomId, roomTitle, message, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [room_closed, room_reopened, room_expired, room_expiring, room_request_approved, room_request_rejected] }
+        roomId: { type: string, format: uuid, nullable: true }
+        roomTitle: { type: string }
+        message: { type: string }
+        createdAt: { type: string, format: date-time }
+    CommunityChatRoomRequest:
+      type: object
+      required: [id, title, description, status, roomId, feeTry, durationDays, receiptClientId, receiptReady, decisionReason, createdAt, decidedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        status: { type: string, enum: [pending, approved, rejected] }
+        roomId: { type: string, format: uuid, nullable: true }
+        feeTry: { type: integer, minimum: 1 }
+        durationDays: { type: integer, minimum: 1, maximum: 365 }
+        receiptClientId: { type: string, format: uuid, nullable: true }
+        receiptReady: { type: boolean }
+        decisionReason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time, nullable: true }
+    CommunityChatRoomsResponse:
+      type: object
+      required: [rooms, myRequest, roomNotices]
+      properties:
+        rooms: { type: array, items: { $ref: "#/components/schemas/CommunityChatRoom" } }
+        myRequest: { anyOf: [{ $ref: "#/components/schemas/CommunityChatRoomRequest" }, { type: "null" }] }
+        roomNotices: { type: array, items: { $ref: "#/components/schemas/CommunityChatRoomNotice" } }
+    CommunityChatRoomRequestInput:
+      type: object
+      required: [title, description]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 60 }
+        description: { type: string, maxLength: 500 }
+    CommunityChatRoomPaymentSettings:
+      type: object
+      required: [feeTry, durationDays, paymentIn, payeeName, paymentDescription]
+      properties:
+        feeTry: { type: integer, minimum: 1, maximum: 1000000 }
+        durationDays: { type: integer, minimum: 1, maximum: 365 }
+        paymentIn: { type: string, maxLength: 200 }
+        payeeName: { type: string, maxLength: 160 }
+        paymentDescription: { type: string, maxLength: 1000 }
+    CommunityChatRoomPaymentSettingsInput:
+      allOf:
+        - { $ref: "#/components/schemas/CommunityChatRoomPaymentSettings" }
+    CommunityChatRoomReceiptUploadInput:
+      type: object
+      required: [clientId, contentType, size]
+      properties:
+        clientId: { type: string, format: uuid }
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+        size: { type: integer, minimum: 1, maximum: 5242880 }
+    CommunityChatRoomReceiptUpload:
+      type: object
+      required: [ready, uploadUrl]
+      properties:
+        ready: { type: boolean }
+        uploadUrl: { type: string, format: uri, nullable: true }
+    CommunityChatRoomReceiptCompleteInput:
+      type: object
+      required: [clientId]
+      properties:
+        clientId: { type: string, format: uuid }
+    CommunityChatRoomReceiptUploadComplete:
+      type: object
+      required: [ready]
+      properties:
+        ready: { type: boolean }
+    AdminCommunityChatRoomRequest:
+      allOf:
+        - { $ref: "#/components/schemas/CommunityChatRoomRequest" }
+        - type: object
+          required: [requesterId, requesterNickname]
+          properties:
+            requesterId: { type: string }
+            requesterNickname: { type: string }
+    ClosedCommunityChatRoomResult:
+      type: object
+      required: [id, closedAt]
+      properties:
+        id: { type: string, format: uuid }
+        closedAt: { type: string, format: date-time }
+    ReopenedCommunityChatRoomResult:
+      type: object
+      required: [id, reopenedAt]
+      properties:
+        id: { type: string, format: uuid }
+        reopenedAt: { type: string, format: date-time, nullable: true }
+    CommunityChatRoomDecisionInput:
+      type: object
+      required: [decision, reason]
+      properties:
+        decision: { type: string, enum: [approve, reject] }
+        reason: { type: string, maxLength: 300 }
     LibraryGifInput:
       type: object
       required: [clientId, title, size]
@@ -1965,7 +3279,7 @@ components:
         nextOffset: { type: [integer, "null"] }
     MessageQuote:
       type: object
-      required: [id, available, sender, body, gif]
+      required: [id, available, sender, body, gif, sharedVideo]
       properties:
         id: { type: string, nullable: true }
         available: { type: boolean }
@@ -1973,14 +3287,21 @@ components:
         body: { type: string, nullable: true }
         gif: { anyOf: [{ $ref: "#/components/schemas/MessageGif" }, { type: "null" }] }
         photo: { anyOf: [{ $ref: "#/components/schemas/MessagePhoto" }, { type: "null" }] }
+        sharedVideo: { anyOf: [{ $ref: "#/components/schemas/SharedVideo" }, { type: "null" }] }
         mediaExpired: { type: boolean }
     MessageReadInput:
       type: object
       properties:
         throughSequence: { type: string, pattern: '^[0-9]{1,19}$' }
+    SetConversationBlockInput:
+      type: object
+      additionalProperties: false
+      required: [blocked]
+      properties:
+        blocked: { type: boolean }
     Conversation:
       type: object
-      required: [id, peer, lastMessage, updatedAt, unreadCount, peerTyping, peerOnline, peerLastSeen]
+      required: [id, peer, lastMessage, updatedAt, unreadCount, peerTyping, peerOnline, peerLastSeen, blockedByMe, blockedMe]
       properties:
         id: { type: string }
         peer: { $ref: "#/components/schemas/CommunityPerson" }
@@ -1990,9 +3311,11 @@ components:
         peerTyping: { type: boolean }
         peerOnline: { type: boolean }
         peerLastSeen: { type: string, nullable: true }
+        blockedByMe: { type: boolean }
+        blockedMe: { type: boolean }
     DirectMessage:
       type: object
-      required: [id, threadId, sender, body, createdAt, readAt, clientId, sequence, reply, gif]
+      required: [id, threadId, sender, body, createdAt, readAt, clientId, sequence, reply, gif, photo, sharedVideo, changeSequence, deletedAt, mediaExpiresAt, mediaExpired]
       properties:
         id: { type: string }
         threadId: { type: string }
@@ -2005,6 +3328,7 @@ components:
         reply: { anyOf: [{ $ref: "#/components/schemas/MessageQuote" }, { type: "null" }] }
         gif: { anyOf: [{ $ref: "#/components/schemas/MessageGif" }, { type: "null" }] }
         photo: { anyOf: [{ $ref: "#/components/schemas/MessagePhoto" }, { type: "null" }] }
+        sharedVideo: { anyOf: [{ $ref: "#/components/schemas/SharedVideo" }, { type: "null" }] }
         changeSequence: { type: string }
         deletedAt: { type: string, nullable: true }
         mediaExpiresAt: { type: string, nullable: true }
@@ -2025,12 +3349,14 @@ components:
         changeCursor: { type: string }
     SocialNotification:
       type: object
-      required: [id, body, read, createdAt, actorId, threadId, bookId, kind, commentId, chapterId, applicationId]
+      required: [id, body, read, createdAt, actorId, threadId, bookId, videoId, bulletinId, kind, commentId, chapterId, applicationId]
       properties:
-        kind: { type: string, enum: [chapter, book_like, book_comment, comment_reply, premium_status, store_order, account_appeal, writer_badge] }
+        kind: { type: string, enum: [chapter, book_like, book_comment, comment_reply, video_like, video_comment, premium_status, store_order, account_appeal, writer_badge, admin_publication] }
         commentId: { type: string, nullable: true }
         chapterId: { type: string, nullable: true }
         applicationId: { type: string, nullable: true }
+        videoId: { type: string, format: uuid, nullable: true }
+        bulletinId: { type: string, format: uuid, nullable: true }
         id: { type: string }
         body: { type: string }
         read: { type: boolean }
@@ -2046,6 +3372,204 @@ components:
       type: object
       required: [liked]
       properties: { liked: { type: boolean } }
+    VideoAuthor:
+      type: object
+      required: [id, nickname, avatar, writerBadges, following]
+      properties:
+        id: { type: string }
+        nickname: { type: string }
+        avatar: { type: string, nullable: true }
+        writerBadges: { type: array, items: { $ref: "#/components/schemas/WriterAchievement" } }
+        following: { type: boolean }
+    VideoFeedItem:
+      type: object
+      required: [id, caption, audioName, videoUrl, durationMs, author, likeCount, commentCount, viewCount, liked, saved, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        caption: { type: string }
+        audioName: { type: string, nullable: true }
+        videoUrl: { type: string, format: uri }
+        durationMs: { type: integer, minimum: 0, nullable: true }
+        author: { $ref: "#/components/schemas/VideoAuthor" }
+        likeCount: { type: integer, minimum: 0 }
+        commentCount: { type: integer, minimum: 0 }
+        viewCount: { type: integer, minimum: 0 }
+        liked: { type: boolean }
+        saved: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    VideoFeedPage:
+      type: object
+      required: [items, nextCursor, canUpload, publishAccess]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/VideoFeedItem" } }
+        nextCursor: { type: string, nullable: true }
+        canUpload: { type: boolean }
+        publishAccess: { $ref: "#/components/schemas/VideoPublishAccessState" }
+    VideoPublishAccessState:
+      type: object
+      required: [id, status, requestedAt, decidedAt, expiresAt, decisionReason]
+      properties:
+        id: { type: string, format: uuid, nullable: true }
+        status: { type: string, enum: [none, pending, approved, rejected, expired] }
+        requestedAt: { type: string, format: date-time, nullable: true }
+        decidedAt: { type: string, format: date-time, nullable: true }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        decisionReason: { type: string, nullable: true }
+    AdminVideoPublishAccessRequest:
+      type: object
+      required: [id, userId, nickname, email, status, requestedAt, decidedAt, decisionReason]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string }
+        nickname: { type: string }
+        email: { type: [string, "null"] }
+        status: { type: string, enum: [pending, approved, rejected] }
+        requestedAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time, nullable: true }
+        decisionReason: { type: string, nullable: true }
+    AdminVideoPublishAccessRequestPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminVideoPublishAccessRequest" } }
+        total: { type: integer, minimum: 0 }
+        nextOffset: { type: integer, nullable: true, minimum: 0 }
+    VideoPublishAccessDecisionInput:
+      type: object
+      required: [decision, reason]
+      properties:
+        decision: { type: string, enum: [approve, reject] }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    VideoUploadInput:
+      type: object
+      required: [contentType, size]
+      properties:
+        contentType: { type: string, enum: [video/mp4, video/quicktime] }
+        size: { type: integer, minimum: 1, maximum: 104857600 }
+    VideoUpload:
+      type: object
+      required: [id, uploadUrl, uploadExpiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        uploadUrl: { type: string, format: uri }
+        uploadExpiresAt: { type: string, format: date-time }
+    VideoPublishInput:
+      type: object
+      required: [caption]
+      properties:
+        caption: { type: string, maxLength: 1000 }
+        audioName: { type: string, nullable: true, maxLength: 160 }
+        durationMs: { type: integer, minimum: 0, nullable: true }
+    VideoLikeInput:
+      type: object
+      required: [liked]
+      properties: { liked: { type: boolean } }
+    VideoLikeResult:
+      type: object
+      required: [liked, likeCount]
+      properties:
+        liked: { type: boolean }
+        likeCount: { type: integer, minimum: 0 }
+    VideoViewResult:
+      type: object
+      required: [viewCount, counted]
+      properties:
+        viewCount: { type: integer, minimum: 0 }
+        counted: { type: boolean }
+    VideoSaveInput:
+      type: object
+      required: [saved]
+      properties: { saved: { type: boolean } }
+    VideoSaveResult:
+      type: object
+      required: [saved]
+      properties: { saved: { type: boolean } }
+    VideoCommentInput:
+      type: object
+      required: [clientId, body]
+      properties:
+        clientId: { type: string, format: uuid }
+        body: { type: string, minLength: 1, maxLength: 1000 }
+    VideoComment:
+      type: object
+      required: [id, clientId, body, author, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        clientId: { type: string, format: uuid }
+        body: { type: string }
+        author: { $ref: "#/components/schemas/VideoAuthor" }
+        createdAt: { type: string, format: date-time }
+    VideoCommentPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/VideoComment" } }
+        nextCursor: { type: string, nullable: true }
+    VideoCommentResult:
+      type: object
+      required: [comment, commentCount]
+      properties:
+        comment: { $ref: "#/components/schemas/VideoComment" }
+        commentCount: { type: integer, minimum: 0 }
+    VideoReportInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, enum: [spam, harassment, sexual_content, violence, copyright, other] }
+        details: { type: string, maxLength: 500 }
+    VideoReportResult:
+      type: object
+      required: [id, status, alreadyReported]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, dismissed, hidden] }
+        alreadyReported: { type: boolean }
+    AdminVideoReportDecision:
+      type: object
+      required: [action, reason]
+      properties:
+        action: { type: string, enum: [dismiss, hide] }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    AdminVideoReport:
+      type: object
+      required: [id, videoId, caption, authorId, authorNickname, reporterId, reporterNickname, reason, details, status, duplicateCount, moderationHidden, createdAt, decidedAt, decisionReason]
+      properties:
+        id: { type: string, format: uuid }
+        videoId: { type: string, format: uuid }
+        caption: { type: string }
+        authorId: { type: string }
+        authorNickname: { type: string }
+        reporterId: { type: [string, "null"] }
+        reporterNickname: { type: [string, "null"] }
+        reason: { type: string, enum: [spam, harassment, sexual_content, violence, copyright, other] }
+        details: { type: string }
+        status: { type: string, enum: [pending, dismissed, hidden] }
+        duplicateCount: { type: integer, minimum: 0 }
+        moderationHidden: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: [string, "null"], format: date-time }
+        decisionReason: { type: [string, "null"] }
+    AdminVideoReportPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminVideoReport" } }
+        total: { type: integer, minimum: 0 }
+        nextOffset: { type: [integer, "null"], minimum: 0 }
+    SharedVideo:
+      type: object
+      required: [id, caption, author]
+      properties:
+        id: { type: string, format: uuid }
+        caption: { type: string }
+        author: { $ref: "#/components/schemas/SharedVideoAuthor" }
+    SharedVideoAuthor:
+      type: object
+      required: [id, nickname, avatar]
+      properties:
+        id: { type: string }
+        nickname: { type: string }
+        avatar: { type: string, nullable: true }
     BulletinReactionInput:
       type: object
       required: [targetId, targetType, emoji]
@@ -2073,18 +3597,484 @@ components:
         size: { type: integer, minimum: 1, maximum: 10485760 }
     CommunityPerson:
       type: object
-      required: [id, nickname, avatar]
+      required: [id, nickname, avatar, staff, usernameColor, isGuest, staffStyle]
       properties:
         id: { type: string }
         nickname: { type: string }
         avatar: { type: string, nullable: true }
+        staff: { allOf: [{ $ref: "#/components/schemas/StaffIdentity" }], nullable: true }
+        usernameColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
+        isGuest: { type: boolean }
+        staffStyle: { allOf: [{ $ref: "#/components/schemas/StaffMessageStyle" }], nullable: true }
         writerBadges: { type: array, items: { $ref: "#/components/schemas/WriterAchievement" } }
+        purchasedWriterBadges: { type: array, items: { $ref: "#/components/schemas/PurchasedWriterBadge" } }
         premiumChatEffect: { type: string, enum: [none, gold, rose, violet], nullable: true }
         premiumNameColor: { type: string, enum: [default, gold, wine, rose, violet], nullable: true }
         premiumNameEffect: { type: string, enum: [none, gold, rose, violet], nullable: true }
     WriterAchievement:
       type: string
       enum: [successful, master, popular]
+    PurchasedWriterBadge:
+      type: string
+      enum: [writer, master, popular]
+    WalletCatalogItem:
+      type: object
+      required: [id, category, name, description, price, styleValue]
+      properties:
+        id: { type: string }
+        category: { type: string, enum: [writer_badge, profile_frame, profile_background, chat_effect, store_design, username_color, username_effect] }
+        name: { type: string }
+        description: { type: string }
+        price: { type: integer, minimum: 0 }
+        styleValue: { type: string, nullable: true }
+    WalletCatalog:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WalletCatalogItem" } }
+    WalletLedgerEntry:
+      type: object
+      required: [id, entryType, delta, balanceAfter, itemId, description, reason, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        entryType: { type: string, enum: [daily_reward, purchase, coin_premium_purchase, wallet_transfer_out, wallet_transfer_in, wallet_transfer_correction_in, wallet_transfer_correction_out, admin_credit, admin_debit, refund] }
+        delta: { type: integer }
+        balanceAfter: { type: integer, minimum: 0 }
+        itemId: { type: string, nullable: true }
+        description: { type: string }
+        reason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    WalletMe:
+      type: object
+      required: [balance, dailyRewardDay, dailyRewardClaimed, items, total, nextOffset, ownedItems]
+      properties:
+        balance: { type: integer, minimum: 0 }
+        dailyRewardDay: { type: string, format: date }
+        dailyRewardClaimed: { type: boolean }
+        items: { type: array, items: { $ref: "#/components/schemas/WalletLedgerEntry" } }
+        total: { type: integer }
+        nextOffset: { type: integer, nullable: true }
+        ownedItems: { type: array, items: { type: string } }
+    WalletCoinCreditRequestInput:
+      type: object
+      required: [requestedAmount, idempotencyKey]
+      properties:
+        requestedAmount: { type: integer, minimum: 1, maximum: 100000 }
+        idempotencyKey: { type: string, format: uuid }
+    WalletCoinCreditRequest:
+      type: object
+      required: [id, userId, emailSnapshot, userNickname, requestedAmount, status, createdAt, decidedAt, decidedBy, decisionReason, ledgerId]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string }
+        emailSnapshot: { type: string, format: email }
+        userNickname: { type: string, nullable: true, minLength: 1 }
+        requestedAmount: { type: integer, minimum: 1, maximum: 100000 }
+        status: { type: string, enum: [pending, approved, rejected] }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time, nullable: true }
+        decidedBy: { type: string, nullable: true }
+        decisionReason: { type: string, nullable: true }
+        ledgerId: { type: string, format: uuid, nullable: true }
+    WalletCoinCreditRequestResult:
+      allOf:
+        - { $ref: "#/components/schemas/WalletCoinCreditRequest" }
+        - type: object
+          required: [replayed]
+          properties:
+            replayed: { type: boolean }
+    WalletCoinCreditRequestPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WalletCoinCreditRequest" } }
+        total: { type: integer, minimum: 0 }
+        nextOffset: { type: integer, nullable: true }
+    AdminWalletCoinCreditRequestPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WalletCoinCreditRequest" } }
+        total: { type: integer, minimum: 0 }
+        nextOffset: { type: integer, nullable: true }
+    AdminWalletCoinCreditDecisionResult:
+      allOf:
+        - { $ref: "#/components/schemas/WalletCoinCreditRequest" }
+        - type: object
+          required: [replayed]
+          properties:
+            replayed: { type: boolean }
+    WalletCoinCreditRequestNotification:
+      type: object
+      required: [id, decision, requestedAmount, body, read, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        decision: { type: string, enum: [approved, rejected] }
+        requestedAmount: { type: integer, minimum: 1, maximum: 100000 }
+        body: { type: string, minLength: 1, maxLength: 300 }
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    WalletCoinCreditRequestNotificationPage:
+      type: object
+      required: [items, unreadCount]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WalletCoinCreditRequestNotification" } }
+        unreadCount: { type: integer, minimum: 0 }
+    AdminWalletCoinCreditRejectionInput:
+      type: object
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    WalletDailyRewardResult:
+      type: object
+      required: [balance, dailyRewardDay, awarded, claimedToday, replayed]
+      properties:
+        balance: { type: integer, minimum: 0 }
+        dailyRewardDay: { type: string, format: date }
+        awarded: { type: integer, enum: [0, 1] }
+        claimedToday: { type: boolean }
+        replayed: { type: boolean }
+    WalletPurchaseInput:
+      type: object
+      required: [itemId, idempotencyKey]
+      properties:
+        itemId: { type: string, minLength: 1, maxLength: 80 }
+        idempotencyKey: { type: string, format: uuid }
+    WalletPurchaseResult:
+      type: object
+      required: [itemId, itemName, price, balance, replayed]
+      properties:
+        itemId: { type: string }
+        itemName: { type: string }
+        price: { type: integer }
+        balance: { type: integer, minimum: 0 }
+        replayed: { type: boolean }
+    WalletTransferRecipientLookupInput:
+      type: object
+      required: [username]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 30 }
+    WalletTransferRecipient:
+      type: object
+      required: [id, username, avatar]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        avatar: { type: string, nullable: true }
+    WalletTransferAllowance:
+      type: object
+      required: [senderId, recipientId, limit, remaining, nextSlotOpensAt, totalLimit, totalRemaining, totalNextSlotOpensAt]
+      properties:
+        senderId: { type: string }
+        recipientId: { type: string }
+        limit: { type: integer, minimum: 1 }
+        remaining: { type: integer, minimum: 0 }
+        nextSlotOpensAt: { type: string, format: date-time, nullable: true }
+        totalLimit: { type: integer, minimum: 1 }
+        totalRemaining: { type: integer, minimum: 0 }
+        totalNextSlotOpensAt: { type: string, format: date-time, nullable: true }
+    WalletTransferInput:
+      type: object
+      required: [recipientId, idempotencyKey]
+      properties:
+        recipientId: { type: string, minLength: 1, maxLength: 120 }
+        amount: { type: integer, minimum: 1, maximum: 2147483647 }
+        sendAll: { type: boolean }
+        expectedBalance: { type: integer, minimum: 0, maximum: 2147483647 }
+        idempotencyKey: { type: string, format: uuid }
+    WalletTransferResult:
+      type: object
+      required: [transferId, recipientId, recipientUsername, amount, balance, createdAt, replayed]
+      properties:
+        transferId: { type: string, format: uuid }
+        recipientId: { type: string }
+        recipientUsername: { type: string }
+        amount: { type: integer, minimum: 1 }
+        balance: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        replayed: { type: boolean }
+    WalletTransferRateLimitError:
+      type: object
+      required: [error, code, retryAt]
+      properties:
+        error: { type: string }
+        code: { type: string, enum: [WALLET_TRANSFER_RATE_LIMIT, WALLET_TRANSFER_TOTAL_RATE_LIMIT] }
+        retryAt: { type: string, format: date-time }
+    WalletTransferNotification:
+      type: object
+      required: [id, transferId, direction, username, amount, correction, read, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        transferId: { type: string, format: uuid }
+        direction: { type: string, enum: [sent, received] }
+        username: { type: string }
+        amount: { type: integer, minimum: 1 }
+        correction: { type: boolean }
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    WalletTransferNotificationPage:
+      type: object
+      required: [items, unreadCount]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WalletTransferNotification" } }
+        unreadCount: { type: integer, minimum: 0 }
+    AdminWalletTransfer:
+      type: object
+      required: [transferId, senderId, senderUsername, senderNickname, recipientId, recipientUsername, recipientNickname, amount, createdAt, outcome, correctionId, correctionReason, correctedAt]
+      properties:
+        transferId: { type: string, format: uuid }
+        senderId: { type: string }
+        senderUsername: { type: string }
+        senderNickname: { type: string }
+        recipientId: { type: string }
+        recipientUsername: { type: string }
+        recipientNickname: { type: string }
+        amount: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+        outcome: { type: string, enum: [completed] }
+        correctionId: { type: string, format: uuid, nullable: true }
+        correctionReason: { type: string, nullable: true }
+        correctedAt: { type: string, format: date-time, nullable: true }
+    AdminWalletTransferPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminWalletTransfer" } }
+        total: { type: integer, minimum: 0 }
+        nextOffset: { type: integer, nullable: true }
+    AdminWalletTransferCorrectionInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    AdminWalletTransferCorrectionResult:
+      type: object
+      required: [correctionId, transferId, amount, senderBalance, recipientBalance, correctedAt, replayed]
+      properties:
+        correctionId: { type: string, format: uuid }
+        transferId: { type: string, format: uuid }
+        amount: { type: integer, minimum: 1 }
+        senderBalance: { type: integer, minimum: 0 }
+        recipientBalance: { type: integer, minimum: 0 }
+        correctedAt: { type: string, format: date-time }
+        replayed: { type: boolean }
+    AdminWalletUser:
+      type: object
+      required: [id, nickname, email, balance]
+      properties:
+        id: { type: string }
+        nickname: { type: string }
+        email: { type: string }
+        balance: { type: integer, minimum: 0 }
+    AdminWalletPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminWalletUser" } }
+        total: { type: integer }
+        nextOffset: { type: integer, nullable: true }
+    AdminCoinPremiumPass:
+      allOf:
+        - { $ref: "#/components/schemas/CoinPremiumPass" }
+        - type: object
+          required: [userId, nickname, email, ledgerId]
+          properties:
+            userId: { type: string }
+            nickname: { type: string }
+            email: { type: string }
+            ledgerId: { type: string, format: uuid }
+    AdminCoinPremiumPassPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminCoinPremiumPass" } }
+        total: { type: integer }
+        nextOffset: { type: integer, nullable: true }
+    AdminWalletLedger:
+      type: object
+      required: [user, items, total, nextOffset, ownedItems]
+      properties:
+        user:
+          allOf:
+            - { $ref: "#/components/schemas/AdminWalletUser" }
+        items: { type: array, items: { $ref: "#/components/schemas/WalletLedgerEntry" } }
+        total: { type: integer }
+        nextOffset: { type: integer, nullable: true }
+        ownedItems: { type: array, items: { type: string } }
+    AdminWalletAdjustmentInput:
+      type: object
+      required: [amount, reason, idempotencyKey]
+      properties:
+        amount: { type: integer, minimum: -100000, maximum: 100000, not: { const: 0 } }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+        idempotencyKey: { type: string, format: uuid }
+    AdminWalletAdjustmentResult:
+      type: object
+      required: [balance, amount, replayed]
+      properties:
+        balance: { type: integer, minimum: 0 }
+        amount: { type: integer }
+        replayed: { type: boolean }
+    AdminTreasuryLedgerEntry:
+      type: object
+      required: [id, entryType, delta, balanceAfter, recipientBalanceAfter, actorId, actorNickname, recipientId, recipientNickname, reason, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        entryType: { type: string, enum: [reserve_credit, reserve_debit, transfer] }
+        delta: { type: integer }
+        balanceAfter: { type: integer, minimum: 0 }
+        recipientBalanceAfter: { type: integer, minimum: 0, nullable: true }
+        actorId: { type: string }
+        actorNickname: { type: string }
+        recipientId: { type: string, nullable: true }
+        recipientNickname: { type: string, nullable: true }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
+    AdminTreasuryPage:
+      type: object
+      required: [balance, availableBalance, items, total, nextOffset]
+      properties:
+        balance: { type: integer, minimum: 0 }
+        availableBalance: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: "#/components/schemas/AdminTreasuryLedgerEntry" } }
+        total: { type: integer }
+        nextOffset: { type: integer, nullable: true }
+    AdminTreasuryRecipient:
+      type: object
+      required: [id, nickname, email, balance, disabled]
+      properties:
+        id: { type: string }
+        nickname: { type: string }
+        email: { type: string }
+        balance: { type: integer, minimum: 0 }
+        disabled: { type: boolean }
+    AdminTreasuryRecipientPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminTreasuryRecipient" } }
+        total: { type: integer }
+        nextOffset: { type: integer, nullable: true }
+    AdminTreasuryAdjustmentInput:
+      type: object
+      required: [amount, reason, idempotencyKey]
+      properties:
+        amount: { type: integer, minimum: -100000, maximum: 100000, not: { const: 0 } }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+        idempotencyKey: { type: string, format: uuid }
+    AdminTreasuryAdjustmentResult:
+      type: object
+      required: [balance, amount, replayed]
+      properties:
+        balance: { type: integer, minimum: 0 }
+        amount: { type: integer }
+        replayed: { type: boolean }
+    AdminTreasuryTransferInput:
+      type: object
+      required: [recipientId, amount, reason, idempotencyKey]
+      properties:
+        recipientId: { type: string, minLength: 1, maxLength: 120 }
+        amount: { type: integer, minimum: 1, maximum: 100000 }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+        idempotencyKey: { type: string, format: uuid }
+    AdminTreasuryTransferResult:
+      type: object
+      required: [balance, recipientBalance, replayed]
+      properties:
+        balance: { type: integer, minimum: 0 }
+        recipientBalance: { type: integer, minimum: 0 }
+        replayed: { type: boolean }
+    AdminTaskStatus:
+      type: string
+      enum: [pending, in_progress, completed]
+    AdminTask:
+      type: object
+      required: [id, title, description, status, createdBy, creatorNickname, assignedTo, assignedNickname, createdAt, updatedAt, completedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/AdminTaskStatus" }
+        createdBy: { type: string }
+        creatorNickname: { type: string }
+        assignedTo: { type: string }
+        assignedNickname: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+    AdminTaskPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminTask" } }
+        total: { type: integer }
+        nextOffset: { type: integer, nullable: true }
+    AdminTaskAssignee:
+      type: object
+      required: [id, nickname, role]
+      properties:
+        id: { type: string }
+        nickname: { type: string }
+        role: { $ref: "#/components/schemas/AdminRole" }
+    AdminTaskAssigneePage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminTaskAssignee" } }
+        total: { type: integer }
+        nextOffset: { type: integer, nullable: true }
+    AdminTaskCreateInput:
+      type: object
+      required: [title, description, assignedTo]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+        assignedTo: { type: string, minLength: 1, maxLength: 120 }
+    AdminTaskUpdateInput:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/AdminTaskStatus" }
+    AdminActiveRestriction:
+      type: object
+      required: [id, type, reason, createdAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [mute, ban] }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, nullable: true }
+    AdminAccountRestrictionState:
+      type: object
+      required: [userId, nickname, mute, ban]
+      properties:
+        userId: { type: string }
+        nickname: { type: string }
+        mute:
+          allOf: [{ $ref: "#/components/schemas/AdminActiveRestriction" }]
+          nullable: true
+        ban:
+          allOf: [{ $ref: "#/components/schemas/AdminActiveRestriction" }]
+          nullable: true
+    AdminAccountRestrictionInput:
+      type: object
+      required: [type, reason, expiresAt]
+      properties:
+        type: { type: string, enum: [mute, ban] }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+        expiresAt: { type: string, format: date-time, nullable: true }
+    AdminAccountRestrictionLiftInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    AccountRestrictionNotice:
+      type: object
+      required: [type, reason, createdAt, expiresAt]
+      properties:
+        type: { type: string, enum: [ban] }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, nullable: true }
     AuthoredBook:
       type: object
       required: [id, title, body, author]
@@ -2598,7 +4588,7 @@ components:
         id: { type: string, format: uuid }
     AdminRole:
       type: string
-      enum: [user, admin, superadmin]
+      enum: [user, vip, master, operator, admin, management, superadmin]
     AdminContentKind:
       type: string
       enum: [book, writer_comment, bulletin, bulletin_comment]
@@ -2710,12 +4700,13 @@ components:
         reason: { type: string, minLength: 3, maxLength: 300 }
     AdminAccount:
       type: object
-      required: [id, nickname, email, role, disabled, emailVerified, createdAt]
+      required: [id, nickname, email, role, disabled, emailVerified, createdAt, staff]
       properties:
         id: { type: string }
         nickname: { type: string }
         email: { type: string }
         role: { $ref: "#/components/schemas/AdminRole" }
+        staff: { allOf: [{ $ref: "#/components/schemas/StaffIdentity" }], nullable: true }
         disabled: { type: boolean }
         emailVerified: { type: boolean }
         createdAt: { type: string }
@@ -2750,6 +4741,75 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/AdminAccount" } }
         total: { type: integer }
         nextOffset: { type: [integer, "null"] }
+    BookRemovalReason:
+      type: string
+      enum: [content_rules, copyright, book_information, user_report, admin_decision, other]
+    BookPublicationInput:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [remove, schedule, republish, cancel] }
+        reason: { $ref: "#/components/schemas/BookRemovalReason" }
+        explanation: { type: string, maxLength: 2000 }
+        scheduledFor: { type: string, format: date-time }
+    BookRemovalRecord:
+      type: object
+      required: [id, title, authorId, authorName, firstPublishedAt, publishedSince, scheduledFor, removedAt, publishedSeconds, totalPublishedSeconds, reason, explanation, actorId, actorName, status, republishedAt, republishedById, republishedByName, cancelledAt, cancelledById, cancelledByName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        authorId: { type: string }
+        authorName: { type: string }
+        firstPublishedAt: { type: string, nullable: true }
+        publishedSince: { type: string, nullable: true }
+        scheduledFor: { type: string }
+        removedAt: { type: string, nullable: true }
+        publishedSeconds: { type: integer, nullable: true }
+        totalPublishedSeconds: { type: integer, nullable: true }
+        reason: { $ref: "#/components/schemas/BookRemovalReason" }
+        explanation: { type: string }
+        actorId: { type: string }
+        actorName: { type: string }
+        status: { type: string, enum: [scheduled, removed, cancelled] }
+        republishedAt: { type: string, nullable: true }
+        republishedById: { type: string, nullable: true }
+        republishedByName: { type: string, nullable: true }
+        cancelledAt: { type: string, nullable: true }
+        cancelledById: { type: string, nullable: true }
+        cancelledByName: { type: string, nullable: true }
+        createdAt: { type: string }
+    BookRemovalHealth:
+      type: object
+      required: [checkedAt, pendingCount, oldestScheduledAt, oldestDelaySeconds, status, warningAfterSeconds, criticalAfterSeconds, workerRunning, workerLastAttemptAt, workerLastSuccessAt, workerFailureSince, workerConsecutiveFailures]
+      properties:
+        checkedAt: { type: string, format: date-time }
+        pendingCount: { type: integer, minimum: 0 }
+        oldestScheduledAt: { type: string, nullable: true }
+        oldestDelaySeconds: { type: integer, minimum: 0 }
+        status: { type: string, enum: [healthy, pending, warning, critical] }
+        warningAfterSeconds: { type: integer, minimum: 1 }
+        criticalAfterSeconds: { type: integer, minimum: 1 }
+        workerRunning: { type: boolean }
+        workerLastAttemptAt: { type: string, nullable: true }
+        workerLastSuccessAt: { type: string, nullable: true }
+        workerFailureSince: { type: string, nullable: true }
+        workerConsecutiveFailures: { type: integer, minimum: 0 }
+    BookPublicationState:
+      type: object
+      required: [id, firstPublishedAt, publishedAt, removedAt, scheduledAt, totalPublishedSeconds, canRemove, canRepublish, moderationHidden, history]
+      properties:
+        id: { type: string, format: uuid }
+        firstPublishedAt: { type: string, nullable: true }
+        publishedAt: { type: string, nullable: true }
+        removedAt: { type: string, nullable: true }
+        scheduledAt: { type: string, nullable: true }
+        totalPublishedSeconds: { type: integer }
+        canRemove: { type: boolean }
+        canRepublish: { type: boolean }
+        moderationHidden: { type: boolean }
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/BookRemovalRecord" }
     AdminContent:
       type: object
       required: [id, kind, author, title, body, hidden, publication, createdAt]
@@ -2831,6 +4891,9 @@ components:
           allOf: [{ $ref: "#/components/schemas/AccountUser" }]
           nullable: true
         token: { type: string }
+        restriction:
+          allOf: [{ $ref: "#/components/schemas/AccountRestrictionNotice" }]
+          nullable: true
     AccountLogin:
       type: object
       required: [email, password]

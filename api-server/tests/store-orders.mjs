@@ -29,7 +29,7 @@ async function seed(role, index) {
   const id = `store_${marker}_${index}`, email = `store-${marker}-${index}@example.com`;
   users.push(id);
   await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `Store${index}`]);
-  await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role) VALUES($1,$2,$3,$4)',
+  await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,email_verified) VALUES($1,$2,$3,$4,true)',
     [id, email, await hashPassword(password), role]);
   const login = await api('/auth/login', null, { email, password });
   return { id, email, token: login.token };

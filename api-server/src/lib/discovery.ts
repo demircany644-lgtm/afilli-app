@@ -5,8 +5,10 @@ import { fail, uuid } from './community';
 import { coverUrl } from './writer-document';
 import { publicCommentCount } from './book-comment-query';
 import { writerBadgesSql } from './writer-achievements';
+import { purchasedWriterBadgesSql } from './wallet-queries';
 import { premiumNameAvailabilitySql } from './premium-features';
 import { expireBookPromotions } from './book-promotions';
+import { staffIdentitySql } from './staff-styling';
 
 type Sort = 'new' | 'read' | 'popular';
 type Category = 'romantik' | 'gerilim-polisiye-gizem' | 'fantastik' | 'mafya-yeralti' | 'bilim-kurgu-distopya' | 'dram-hayat-hikayeleri'
@@ -26,6 +28,7 @@ const CATEGORY_GENRES: Record<Category, readonly string[]> = {
   'psikolojik-iliskiler': ['Psikoloji'],
 };
 const normalized = (sql: string) => `translate(lower(${sql}),'ıİğüşöçâîû','iigusocaiu')`;
+const authorIdentity = staffIdentitySql('u.id');
 export function discoveryNeedle(value: unknown) {
   return String(value ?? '').trim().slice(0, 100).toLocaleLowerCase('tr-TR')
     .replace(/[ıİğüşöçâîû]/g, c => ({ 'ı': 'i', 'İ': 'i', 'ğ': 'g', 'ü': 'u', 'ş': 's', 'ö': 'o', 'ç': 'c', 'â': 'a', 'î': 'i', 'û': 'u' })[c] ?? c);
@@ -34,7 +37,11 @@ export const searchExpression = normalized;
 // Released snapshots only. No current manuscript/body is transferred in cards.
 const cards = `SELECT b.id,coalesce(b.published_data->>'title',b.title) AS title,
   coalesce(b.published_data->>'description','') AS description,
-  json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,'writerBadges',${writerBadgesSql('u.id')},
+  json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+    'staff',${authorIdentity.staff},'usernameColor',${authorIdentity.usernameColor},
+    'isGuest',${authorIdentity.isGuest},'staffStyle',${authorIdentity.staffStyle},
+    'writerBadges',${writerBadgesSql('u.id')},
+    'purchasedWriterBadges',${purchasedWriterBadgesSql('u.id')},
     'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
       AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
     'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
@@ -90,12 +97,14 @@ export async function discoveryBooks(sortValue: unknown, search: unknown, cursor
 export async function promotedBooks() {
   await expireBookPromotions();
   const rows = (await pool.query<Rank>(`WITH cards AS (${cards}), active AS (
-      SELECT book_id,max(starts_at) AS starts_at
-      FROM book_promotion_requests
-      WHERE status='active' AND expires_at>clock_timestamp() AND book_id IS NOT NULL
-      GROUP BY book_id
+      SELECT p.book_id,max(p.starts_at) AS starts_at,
+        least(max(p.expires_at),max(b.removal_scheduled_at)) AS expires_at
+      FROM book_promotion_requests p JOIN authored_books b ON b.id=p.book_id
+      WHERE p.status='active' AND p.decision='free' AND p.decided_by IS NOT NULL AND p.decided_at IS NOT NULL
+        AND p.starts_at<=clock_timestamp() AND p.expires_at>clock_timestamp()
+      GROUP BY p.book_id
     )
-    SELECT c.*,0::int AS a,0::int AS b FROM active p JOIN cards c ON c.id=p.book_id
+    SELECT c.*,p.expires_at AS "recommendationExpiresAt",0::int AS a,0::int AS b FROM active p JOIN cards c ON c.id=p.book_id
     ORDER BY p.starts_at DESC,c.id DESC`)).rows;
   return rows.map(output);
 }

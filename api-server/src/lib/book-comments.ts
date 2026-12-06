@@ -8,6 +8,7 @@ import { socialNotify } from './social';
 import { readerContext, assertReaderParagraph } from './reader-interactions';
 import { readerAction } from './reader-spam';
 import { premiumNameAvailabilitySql } from './premium-features';
+import { staffIdentitySql } from './staff-styling';
 
 type Db = Transaction | typeof pool;
 type Scope = { id: string; chapters: string[]; author: string };
@@ -28,12 +29,15 @@ export async function commentScope(id: string, db: Db = pool, lock = false): Pro
   return { id, author: row.author_id, chapters: (row.published_data ?? legacyDocument(row)).chapters.map(c => c.id) };
 }
 async function nodes(scope: Scope, who: string | null, where: string, extra: unknown[], db: Db) {
+  const identity = staffIdentitySql('u.id');
   const result = await db.query<NodeRow>(`WITH RECURSIVE ${commentTree()}
     SELECT n.id,n.book_id AS "bookId",n.parent_id AS "parentId",n.chapter_id AS "chapterId",rt.paragraph_id AS "paragraphId",n.created_at AS "createdAt",
     to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorDate",
      c.id IS NULL AS deleted,coalesce(c.body,'') AS body,
-     CASE WHEN c.id IS NULL THEN json_build_object('id','deleted','nickname','','avatar',NULL)
+     CASE WHEN c.id IS NULL THEN json_build_object('id','deleted','nickname','','avatar',NULL,
+        'staff',NULL,'usernameColor',NULL,'isGuest',false,'staffStyle',NULL)
       ELSE json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+        'staff',${identity.staff},'usernameColor',${identity.usernameColor},'isGuest',${identity.isGuest},'staffStyle',${identity.staffStyle},
         'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
           AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
         'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
@@ -169,6 +173,8 @@ export async function deleteComment(db: Transaction, id: string, actor: string):
   const { node } = await ownedComment(db, id, actor);
   // Do NOT delete writer_comment_nodes: children belong to their own authors.
   await db.query('DELETE FROM writer_comments WHERE id=$1 AND author_id=$2', [id, actor]);
-  return { ...node, deleted: true, body: '', author: { id: 'deleted', nickname: '', avatar: null },
+  return { ...node, deleted: true, body: '', author: {
+    id: 'deleted', nickname: '', avatar: null, staff: null, usernameColor: null, isGuest: false, staffStyle: null,
+  },
     reactions: node.reactions.map(reaction => ({ ...reaction, count: 0, selected: false })) };
 }

@@ -36,14 +36,15 @@ try {
   const tokens = [];
   for (const u of users) {
     await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [u.id, `GifDeneme-${u.role}-${tag}`]);
-    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role) VALUES($1,$2,$3,$4)', [u.id, u.email, hash, u.role]);
+    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,email_verified) VALUES($1,$2,$3,$4,true)', [u.id, u.email, hash, u.role]);
     tokens.push((await api('/auth/login', null, 'POST', { email: u.email, password })).token);
   }
   const [root, reader, admin, otherRoot] = tokens;
   const input = { clientId: randomUUID(), title: 'Animated synthetic GIF', size: animated.length };
   await api('/admin/gif-uploads', null, 'POST', input, 401);
   await api('/admin/gif-uploads', reader, 'POST', input, 403);
-  await api('/admin/gif-uploads', admin, 'POST', input, 403);
+  const adminUpload = await api('/admin/gif-uploads', admin, 'POST', { ...input, clientId: randomUUID() });
+  uploaded.push(adminUpload.id);
   await api('/admin/gif-uploads', root, 'POST', { ...input, size: 5242881 }, 400);
   await api('/admin/gif-uploads', root, 'POST', { ...input, title: ' ' }, 400);
   await api('/gif-library', null, 'GET', undefined, 401);
@@ -52,7 +53,7 @@ try {
   assert.equal((await api('/admin/gif-uploads', root, 'POST', input)).id, upload.id);
   await api('/admin/gif-uploads', root, 'POST', { ...input, title: 'Changed retry' }, 409);
   await media(upload.id, reader, 404);
-  await api(`/admin/gif-uploads/${upload.id}/complete`, admin, 'POST', undefined, 403);
+  await api(`/admin/gif-uploads/${upload.id}/complete`, admin, 'POST', undefined, 404);
   await api(`/admin/gif-uploads/${upload.id}/complete`, otherRoot, 'POST', undefined, 404);
   await api(`/admin/gif-uploads/${upload.id}/complete`, root, 'POST', undefined, 400); // lost/missing PUT is retryable
   const put = await fetch(upload.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/gif' }, body: animated });

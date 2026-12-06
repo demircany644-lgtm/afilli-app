@@ -1,0 +1,24 @@
+{
+  "version": "1.2.7",
+  "androidVersionCode": 14,
+  "sourceCommit": "75d24c7b47a0880a84cbfb937e17ec97ee534480",
+  "githubBaseCommit": "98db27537a839d5a2cb3d4d8eaf883963049f51a",
+  "packageManager": "pnpm@10.26.1",
+  "checks": {
+    "frozenInstall": "passed with lifecycle scripts disabled",
+    "appAndSharedLibraryTypecheck": "passed",
+    "apiTypecheck": "passed",
+    "nativeAuthConfigurationTests": { "passed": 5, "failed": 0 },
+    "roomHistoryChecks": { "passed": 349, "realHttpRequests": 53, "syntheticFixturesCleaned": true },
+    "androidJavaScriptExport": "passed",
+    "expoAndAndroidIdentity": "preserved",
+    "independentNestedArchive": "unchanged",
+    "credentialAndPrivateFileScan": "passed across 2007 files before this report was added"
+  },
+  "limitations": [
+    "JavaScript export is not a signed AAB or native build verification.",
+    "No physical Android device test was performed during this release preparation.",
+    "This report does not establish Google Play submission or approval.",
+    "The matching API must be published before distributing the app."
+  ]
+}

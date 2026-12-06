@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReaderProfile } from '@workspace/api-client-react';
 import { router } from 'expo-router';
 import { F } from '@/components/ui';
 import { mediaUrl } from '@/components/bulletins/common';
-import { GoldAvatar, StatCard, StatusLine } from './kit';
+import { GoldAvatar, StatusLine } from './kit';
 import { OfficialInstagramIcon } from './SocialRow';
 import { ConnectionsSheet } from './ConnectionsSheet';
 import { compactCount } from './hooks';
@@ -16,6 +17,11 @@ const WRITER_BADGE_NAMES = {
   successful: 'Afilli Başarılı Yazar',
   master: 'Afilli Usta Yazar',
   popular: 'Afilli Popüler Yazar',
+} as const;
+const PURCHASED_WRITER_BADGE_NAMES = {
+  writer: 'Yazar Rozeti',
+  master: 'Usta Yazar',
+  popular: 'Popüler Yazar',
 } as const;
 const PREMIUM_FRAME_COLORS: Record<string, string> = {
   classic: '#C9A24B', gold: '#C9A24B', rose: '#B86678', midnight: '#69657F',
@@ -39,8 +45,9 @@ export function ProfileHeader({ profile, actions, onBooks }: { profile: ReaderPr
   const presence = { online: profile.online, typing: profile.typing, lastSeen: profile.lastSeen };
   const bioLines = profile.bio.split('\n').map((l) => l.trim()).filter(Boolean);
   const badgeNames = profile.writerBadges.map((badge) => WRITER_BADGE_NAMES[badge]);
+  const purchasedBadgeNames = (profile.purchasedWriterBadges ?? []).map((badge) => PURCHASED_WRITER_BADGE_NAMES[badge]);
   return (
-    <View>
+    <View testID="profile-header">
       <View style={[st.coverWrap, preferences && preferences.profileFrame !== 'classic' && { borderColor: frameColor, borderWidth: 2 }]}>
         {profile.cover ? <Image source={{ uri: mediaUrl(profile.cover) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Kapak fotoğrafı" />
           : <LinearGradient colors={background} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
@@ -51,40 +58,78 @@ export function ProfileHeader({ profile, actions, onBooks }: { profile: ReaderPr
           style={StyleSheet.absoluteFill} /> : null}
         <LinearGradient colors={['transparent', P.background]} style={[StyleSheet.absoluteFill, { top: '45%' }]} />
       </View>
-      <View style={st.center}>
-        {preferences?.profileFrame && preferences.profileFrame !== 'classic' ? (
-          <View style={[st.avatarFrame, { borderColor: frameColor }]}>
-            <GoldAvatar nickname={profile.nickname} avatar={profile.avatar} size={112} crown={crown} presence={presence} />
+      <View style={st.profileCard}>
+        <View style={st.avatarFloat}>
+          {preferences?.profileFrame && preferences.profileFrame !== 'classic' ? (
+            <View style={[st.avatarFrame, { borderColor: frameColor }]}>
+              <GoldAvatar nickname={profile.nickname} avatar={profile.avatar} size={112} crown={crown} presence={presence} />
+            </View>
+          ) : <GoldAvatar nickname={profile.nickname} avatar={profile.avatar} size={118} crown={crown} presence={presence} />}
+        </View>
+        <View style={st.identity}>
+          <StyledNickname style={st.name} accessibilityRole="header" testID="profile-name"
+            color={profile.premiumNameColor} effect={profile.premiumNameEffect} staff={profile.staff}
+            usernameColor={profile.usernameColor}>{profile.nickname}</StyledNickname>
+          <View style={st.metaRow}>
+            <Text style={st.handle}>@{profile.handle}</Text>
+            <View style={[st.metaDot, { backgroundColor: P.border }]} />
+            <StatusLine presence={presence} />
+            <OfficialInstagramIcon />
           </View>
-        ) : <GoldAvatar nickname={profile.nickname} avatar={profile.avatar} size={118} crown={crown} presence={presence} />}
-        {crown ? (
-          <View style={st.badge} testID="profile-crown-badge">
-            <Text style={st.badgeText}>{crown === 'premium' ? 'Afilli Premium' : 'Çok Okunan Yazar'}</Text>
+          {crown || badgeNames.length || purchasedBadgeNames.length || profile.isAdmin ? (
+            <View style={st.badgeRow}>
+              {crown ? (
+                <View style={[st.badge, st.featureBadge]} testID="profile-crown-badge">
+                  <Text style={st.badgeText}>{crown === 'premium' ? 'Afilli Premium' : 'Çok Okunan Yazar'}</Text>
+                </View>
+              ) : null}
+              {profile.isAdmin ? <View style={[st.badge, st.roleBadge]}><Text style={st.role}>Afilli ekibi</Text></View> : null}
+              {badgeNames.length ? <View testID="profile-writer-badges" style={st.badgeRow}>
+                {badgeNames.map((name) => <View key={name} style={st.writerBadge}><Text style={st.writerBadgeText}>{name}</Text></View>)}
+              </View> : null}
+              {purchasedBadgeNames.length ? <View testID="profile-purchased-writer-badges" style={st.badgeRow}>
+                {purchasedBadgeNames.map((name) => <View key={name} style={[st.writerBadge, st.purchasedWriterBadge]}><Text style={st.purchasedWriterBadgeText}>{name}</Text></View>)}
+              </View> : null}
+            </View>
+          ) : null}
+          {bioLines.length || profile.quote ? (
+            <View style={st.about}>
+              {bioLines.length ? <Text style={st.bio}>{bioLines.join('\n')}</Text> : null}
+              {profile.quote ? <Text style={st.quote}>"{profile.quote}"</Text> : null}
+            </View>
+          ) : null}
+          <View style={st.quickLinks}>
+            <Pressable testID="profile-premium-link" accessibilityRole="link" onPress={() => router.push('/premium')} style={st.premiumLink}>
+              <Feather name="award" size={15} color={P.gold} />
+              <Text style={st.premiumLinkText} numberOfLines={2}>{profile.isMe && profile.premium ? 'Özel görünüm tercihlerini düzenle' : 'Özel görünüm ve yazar rozetleri'}</Text>
+              <Feather name="chevron-right" size={15} color={P.gold} />
+            </Pressable>
           </View>
-        ) : null}
-        {badgeNames.length ? <View testID="profile-writer-badges" style={st.writerBadges}>
-          {badgeNames.map((name) => <View key={name} style={st.writerBadge}><Text style={st.writerBadgeText}>{name}</Text></View>)}
-        </View> : null}
-        <StyledNickname style={st.name} accessibilityRole="header" testID="profile-name"
-          color={profile.premiumNameColor} effect={profile.premiumNameEffect}>{profile.nickname}</StyledNickname>
-        <Text style={st.handle}>@{profile.handle}</Text>
-        <OfficialInstagramIcon />
-        <StatusLine presence={presence} />
-        {bioLines.map((l, i) => <Text key={i} style={st.bio}>{l}</Text>)}
-        {profile.quote ? <Text style={st.quote}>"{profile.quote}"</Text> : null}
-        {profile.isAdmin ? <Text style={st.role}>Afilli ekibi</Text> : null}
-        <Pressable testID="profile-premium-link" accessibilityRole="link" onPress={() => router.push('/premium')} style={st.premiumLink}>
-          <Text style={st.premiumLinkText}>{profile.isMe && profile.premium ? 'Özel görünüm tercihlerini düzenle' : 'Özel görünüm ve yazar rozetleri'}</Text>
-        </Pressable>
+        </View>
+        <View style={st.stats}>
+          <ProfileMetric testID="profile-stat-books" icon="book-open-page-variant" value={compactCount(profile.bookCount)} label="Kitap" onPress={onBooks} />
+          <View style={st.metricDivider} />
+          <ProfileMetric testID="profile-stat-followers" icon="account-group" value={compactCount(profile.followersCount)} label="Takipçi" onPress={() => setList('followers')} />
+          <View style={st.metricDivider} />
+          <ProfileMetric testID="profile-stat-following" icon="account-heart" value={compactCount(profile.followingCount)} label="Takip" onPress={() => setList('following')} />
+        </View>
+        <View style={st.actions}>{actions}</View>
       </View>
-      <View style={st.stats}>
-        <StatCard testID="profile-stat-books" icon="book-open-page-variant" value={compactCount(profile.bookCount)} label="Kitap" onPress={onBooks} />
-        <StatCard testID="profile-stat-followers" icon="account-group" value={compactCount(profile.followersCount)} label="Takipçi" onPress={() => setList('followers')} />
-        <StatCard testID="profile-stat-following" icon="account-heart" value={compactCount(profile.followingCount)} label="Takip" onPress={() => setList('following')} />
-      </View>
-      <View style={st.actions}>{actions}</View>
       <ConnectionsSheet profileId={profile.id} kind={list} onClose={() => setList(null)} />
     </View>
+  );
+}
+
+function ProfileMetric({ icon, value, label, onPress, testID }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; value: string; label: string; onPress: () => void; testID: string }) {
+  const { magazine: P } = useTheme();
+  const st = useStStyles();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${value} ${label}, listeyi aç`} onPress={onPress}
+      style={({ pressed }) => [st.metric, pressed && { opacity: 0.65 }]}>
+      <MaterialCommunityIcons name={icon} size={17} color={P.gold} />
+      <Text style={st.metricValue}>{value}</Text>
+      <Text style={st.metricLabel}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -93,21 +138,35 @@ const useStStyles = makeStyles((t) => {
   return StyleSheet.create({
   // +76 dp from 120 dp is approximately 2 cm on the common Android 160 dpi baseline.
   coverWrap: { height: 196, marginHorizontal: 18, borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: P.border },
-  center: { alignItems: 'center', marginTop: -62, paddingHorizontal: 24, gap: 4 },
-  avatarFrame: { padding: 2, borderWidth: 2, borderRadius: 66, backgroundColor: P.card, marginBottom: 4 },
-  badge: { marginTop: 6, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, borderWidth: 1, borderColor: P.gold, backgroundColor: P.card },
-  badgeText: { fontFamily: F.semi, fontSize: 11, letterSpacing: 0.6, color: S.foilDeep, textTransform: 'uppercase' },
-  writerBadges: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 6, marginTop: 5 },
-  writerBadge: { borderWidth: 1, borderColor: S.foilMid, backgroundColor: P.card, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 3 },
-  writerBadgeText: { fontFamily: F.semi, fontSize: 11, color: S.foilDeep },
-  premiumLink: { paddingHorizontal: 12, paddingVertical: 5, marginTop: 2 },
-  premiumLinkText: { fontFamily: F.semi, fontSize: 12, color: S.foilDeep },
-  name: { fontFamily: F.serifBold, fontSize: 32, color: P.text, textAlign: 'center', marginTop: 6, textShadowColor: 'rgba(201,162,75,0.45)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6 },
-  handle: { fontFamily: F.med, fontSize: 14, color: S.foilDeep, marginBottom: 4 },
-  bio: { fontFamily: F.med, fontSize: 14, color: P.text, textAlign: 'center', lineHeight: 21, marginTop: 4 },
-  quote: { fontFamily: 'PlayfairDisplay_400Regular_Italic', fontSize: 15, color: P.muted, textAlign: 'center', lineHeight: 22, marginTop: 2 },
-  role: { fontFamily: F.semi, fontSize: 11, color: P.muted, marginTop: 4 },
-  stats: { flexDirection: 'row', gap: 10, marginHorizontal: 18, marginTop: 16 },
-  actions: { flexDirection: 'row', gap: 10, marginHorizontal: 18, marginTop: 14 },
+  profileCard: { position: 'relative', marginHorizontal: 18, paddingTop: 70, paddingHorizontal: 14, paddingBottom: 14, borderRadius: 22, borderWidth: 1, borderColor: P.border, backgroundColor: P.card },
+  avatarFloat: { position: 'absolute', top: -62, left: 0, right: 0, alignItems: 'center', zIndex: 2 },
+  avatarFrame: { padding: 2, borderWidth: 2, borderRadius: 66, backgroundColor: P.card },
+  identity: { alignItems: 'center', gap: 7 },
+  name: { maxWidth: '100%', fontFamily: F.serifBold, fontSize: 29, lineHeight: 36, color: P.text, textAlign: 'center', marginTop: 2, textShadowColor: 'rgba(201,162,75,0.28)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 7, minHeight: 26 },
+  handle: { fontFamily: F.med, fontSize: 13, color: P.muted },
+  metaDot: { width: 3, height: 3, borderRadius: 2 },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 6 },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: P.border, backgroundColor: P.input },
+  featureBadge: { borderColor: P.gold, backgroundColor: P.card },
+  roleBadge: { borderColor: P.border, backgroundColor: P.card },
+  badgeText: { fontFamily: F.semi, fontSize: 10, letterSpacing: 0.35, color: S.foilDeep, textTransform: 'uppercase' },
+  writerBadge: { borderWidth: 1, borderColor: S.foilMid, backgroundColor: P.card, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  writerBadgeText: { fontFamily: F.semi, fontSize: 10, color: S.foilDeep },
+  purchasedWriterBadge: { backgroundColor: S.foilDeep, borderColor: P.gold },
+  purchasedWriterBadgeText: { fontFamily: F.semi, fontSize: 10, color: P.card },
+  role: { fontFamily: F.semi, fontSize: 10, color: P.muted },
+  about: { width: '100%', alignItems: 'center', gap: 6, marginTop: 2, paddingHorizontal: 8 },
+  bio: { fontFamily: F.med, fontSize: 13, color: P.text, textAlign: 'center', lineHeight: 19 },
+  quote: { fontFamily: 'PlayfairDisplay_400Regular_Italic', fontSize: 14, color: P.muted, textAlign: 'center', lineHeight: 20 },
+  quickLinks: { width: '100%', flexDirection: 'row', alignItems: 'stretch', justifyContent: 'center', gap: 8, marginTop: 2 },
+  premiumLink: { minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 9, borderRadius: 14, borderWidth: 1, borderColor: P.border, backgroundColor: P.input },
+  premiumLinkText: { flexShrink: 1, fontFamily: F.semi, fontSize: 11, lineHeight: 15, color: P.text, textAlign: 'center' },
+  stats: { flexDirection: 'row', alignItems: 'stretch', marginTop: 14, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: P.border },
+  metric: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 56 },
+  metricValue: { fontFamily: F.serifBold, fontSize: 18, color: P.text },
+  metricLabel: { fontFamily: F.body, fontSize: 11, color: P.muted },
+  metricDivider: { width: StyleSheet.hairlineWidth, marginVertical: 8, backgroundColor: P.border },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   });
 });

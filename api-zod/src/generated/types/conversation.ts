@@ -18,4 +18,6 @@ export interface Conversation {
   peerOnline: boolean;
   /** @nullable */
   peerLastSeen: string | null;
+  blockedByMe: boolean;
+  blockedMe: boolean;
 }

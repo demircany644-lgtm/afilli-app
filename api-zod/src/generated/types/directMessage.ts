@@ -9,6 +9,7 @@ import type { CommunityPerson } from './communityPerson';
 import type { MessageGif } from './messageGif';
 import type { MessagePhoto } from './messagePhoto';
 import type { MessageQuote } from './messageQuote';
+import type { SharedVideo } from './sharedVideo';
 
 export interface DirectMessage {
   id: string;
@@ -22,11 +23,12 @@ export interface DirectMessage {
   sequence: string;
   reply: MessageQuote | null;
   gif: MessageGif | null;
-  photo?: MessagePhoto | null;
-  changeSequence?: string;
+  photo: MessagePhoto | null;
+  sharedVideo: SharedVideo | null;
+  changeSequence: string;
   /** @nullable */
-  deletedAt?: string | null;
+  deletedAt: string | null;
   /** @nullable */
-  mediaExpiresAt?: string | null;
-  mediaExpired?: boolean;
+  mediaExpiresAt: string | null;
+  mediaExpired: boolean;
 }

@@ -98,11 +98,54 @@ export interface VisualAssetUpload {
   uploadUrl: string;
 }
 
+export type StaffRole = typeof StaffRole[keyof typeof StaffRole];
+
+
+export const StaffRole = {
+  superadmin: 'superadmin',
+  management: 'management',
+  admin: 'admin',
+  operator: 'operator',
+  master: 'master',
+  vip: 'vip',
+} as const;
+
+export interface StaffIdentity {
+  role: StaffRole;
+  label: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  color: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  badgeTextColor: string;
+}
+
+export interface StaffMessageStyle {
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  textColor: string | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  bubbleColor: string | null;
+}
+
 export type WriterAchievement = typeof WriterAchievement[keyof typeof WriterAchievement];
 
 
 export const WriterAchievement = {
   successful: 'successful',
+  master: 'master',
+  popular: 'popular',
+} as const;
+
+export type PurchasedWriterBadge = typeof PurchasedWriterBadge[keyof typeof PurchasedWriterBadge];
+
+
+export const PurchasedWriterBadge = {
+  writer: 'writer',
   master: 'master',
   popular: 'popular',
 } as const;
@@ -152,7 +195,16 @@ export interface CommunityPerson {
   nickname: string;
   /** @nullable */
   avatar: string | null;
+  staff: StaffIdentity | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  usernameColor: string | null;
+  isGuest: boolean;
+  staffStyle: StaffMessageStyle | null;
   writerBadges?: WriterAchievement[];
+  purchasedWriterBadges?: PurchasedWriterBadge[];
   /** @nullable */
   premiumChatEffect?: CommunityPersonPremiumChatEffect;
   /** @nullable */
@@ -173,6 +225,8 @@ export interface DiscoveryBookCard {
   likeCount: number;
   commentCount: number;
   publishedAt: string;
+  /** Present only in the administrator-approved recommendations feed. Clients hide expired placements even while offline. */
+  recommendationExpiresAt?: string;
 }
 
 export interface DiscoveryBookPage {
@@ -355,6 +409,20 @@ export interface SocialSettings {
   popularLimit: number;
 }
 
+export type PremiumConfigCoinPassPrice = typeof PremiumConfigCoinPassPrice[keyof typeof PremiumConfigCoinPassPrice];
+
+
+export const PremiumConfigCoinPassPrice = {
+  NUMBER_700: 700,
+} as const;
+
+export type PremiumConfigCoinPassDurationDays = typeof PremiumConfigCoinPassDurationDays[keyof typeof PremiumConfigCoinPassDurationDays];
+
+
+export const PremiumConfigCoinPassDurationDays = {
+  NUMBER_30: 30,
+} as const;
+
 export type PremiumPackagePlatform = typeof PremiumPackagePlatform[keyof typeof PremiumPackagePlatform];
 
 
@@ -380,6 +448,8 @@ export interface PremiumConfig {
   /** @nullable */
   androidPublicKey: string | null;
   packages: PremiumPackage[];
+  coinPassPrice: PremiumConfigCoinPassPrice;
+  coinPassDurationDays: PremiumConfigCoinPassDurationDays;
 }
 
 export type PremiumApplicationStatus = typeof PremiumApplicationStatus[keyof typeof PremiumApplicationStatus];
@@ -482,7 +552,40 @@ export type PremiumAccountSource = typeof PremiumAccountSource[keyof typeof Prem
 export const PremiumAccountSource = {
   free: 'free',
   paid: 'paid',
+  coin: 'coin',
 } as const;
+
+export type CoinPremiumPassPrice = typeof CoinPremiumPassPrice[keyof typeof CoinPremiumPassPrice];
+
+
+export const CoinPremiumPassPrice = {
+  NUMBER_700: 700,
+} as const;
+
+export type CoinPremiumPassStatus = typeof CoinPremiumPassStatus[keyof typeof CoinPremiumPassStatus];
+
+
+export const CoinPremiumPassStatus = {
+  active: 'active',
+  expired: 'expired',
+  revoked: 'revoked',
+} as const;
+
+export interface CoinPremiumPass {
+  id: string;
+  price: CoinPremiumPassPrice;
+  startedAt: string;
+  expiresAt: string;
+  createdAt: string;
+  status: CoinPremiumPassStatus;
+}
+
+export interface CoinPremiumPassAccount {
+  active: boolean;
+  /** @nullable */
+  expiresAt: string | null;
+  purchases: CoinPremiumPass[];
+}
 
 export interface PremiumAccount {
   active: boolean;
@@ -492,6 +595,22 @@ export interface PremiumAccount {
   expiresAt: string | null;
   application: PremiumApplication | null;
   preferences: PremiumPreferences;
+  coinPass: CoinPremiumPassAccount;
+}
+
+export interface CoinPremiumPassPurchaseInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  idempotencyKey: string;
+}
+
+export interface CoinPremiumPassPurchaseResult {
+  purchase: CoinPremiumPass;
+  /** @minimum 0 */
+  balance: number;
+  replayed: boolean;
 }
 
 export type PremiumApplicationInputPlatform = typeof PremiumApplicationInputPlatform[keyof typeof PremiumApplicationInputPlatform];
@@ -1039,6 +1158,8 @@ export interface ReaderProfile {
   popular: boolean;
   premium: boolean;
   writerBadges: WriterAchievement[];
+  /** Separate from automatic reading and publishing achievements */
+  purchasedWriterBadges: PurchasedWriterBadge[];
   /**
      * Own count of eligible reads in the last 30 days; null for other viewers
      * @nullable
@@ -1064,6 +1185,14 @@ export interface ReaderProfile {
   premiumNameColor: ReaderProfilePremiumNameColor;
   /** @nullable */
   premiumNameEffect: ReaderProfilePremiumNameEffect;
+  staff: StaffIdentity | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  usernameColor: string | null;
+  isGuest: boolean;
+  staffStyle: StaffMessageStyle | null;
 }
 
 export interface ProfileEditInput {
@@ -1305,6 +1434,8 @@ export interface MessageInput {
   gif?: MessageGif | null;
   /** @nullable */
   photoId?: string | null;
+  /** @nullable */
+  sharedVideoId?: string | null;
 }
 
 export interface DirectPhotoInput {
@@ -1334,6 +1465,751 @@ export interface MediaCleanupResult {
   retryNeeded: boolean;
 }
 
+/**
+ * @nullable
+ */
+export type CommunityChatStateMutedScope = typeof CommunityChatStateMutedScope[keyof typeof CommunityChatStateMutedScope] | null;
+
+
+export const CommunityChatStateMutedScope = {
+  global: 'global',
+  room: 'room',
+} as const;
+
+export interface CommunityChatState {
+  userId: string;
+  isAdmin: boolean;
+  isSuperAdmin: boolean;
+  /** @nullable */
+  mutedUntil: string | null;
+  /** @nullable */
+  mutedScope: CommunityChatStateMutedScope;
+  roomId: string;
+  isRoomOperator: boolean;
+}
+
+export interface CommunityChatGuestSession {
+  userId: string;
+  /**
+     * @minLength 1
+     * @maxLength 32
+     */
+  nickname: string;
+  /** @pattern ^[A-Za-z0-9_-]{43}$ */
+  token: string;
+  expiresAt: string;
+}
+
+export interface CommunityChatSettings {
+  roomTheme?: boolean;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  backgroundColor: string;
+  /** @nullable */
+  backgroundUploadId: string | null;
+  /** @nullable */
+  radioStreamUrl: string | null;
+}
+
+export interface CommunityChatSettingsInput {
+  roomId?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  backgroundColor: string;
+  /** @nullable */
+  backgroundUploadId: string | null;
+}
+
+export interface RoomLifecycleInput {
+  clientId?: string;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason?: string;
+}
+
+export type ChatRoomActionInputAction = typeof ChatRoomActionInputAction[keyof typeof ChatRoomActionInputAction];
+
+
+export const ChatRoomActionInputAction = {
+  close: 'close',
+  reopen: 'reopen',
+  archive: 'archive',
+  mute: 'mute',
+  unmute: 'unmute',
+  ban: 'ban',
+  unban: 'unban',
+} as const;
+
+export type ChatRoomActionInputDurationUnit = typeof ChatRoomActionInputDurationUnit[keyof typeof ChatRoomActionInputDurationUnit];
+
+
+export const ChatRoomActionInputDurationUnit = {
+  minute: 'minute',
+  hour: 'hour',
+  day: 'day',
+} as const;
+
+export interface ChatRoomActionInput {
+  action: ChatRoomActionInputAction;
+  clientId?: string;
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  userId?: string;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason?: string;
+  /**
+     * @minimum 1
+     * @maximum 525600
+     */
+  durationValue?: number;
+  durationUnit?: ChatRoomActionInputDurationUnit;
+}
+
+export interface ChatRoomActionResult {
+  ok: boolean;
+}
+
+export interface ChatRoomMember {
+  id: string;
+  nickname: string;
+  /** @nullable */
+  avatar: string | null;
+  role: string;
+  online: boolean;
+  /** @nullable */
+  mutedUntil: string | null;
+  banned: boolean;
+  /** @nullable */
+  banUntil: string | null;
+}
+
+export interface ChatRoomBanRecord {
+  id: string;
+  userId: string;
+  nickname: string;
+  actorId: string;
+  actorName: string;
+  reason: string;
+  /** @nullable */
+  expiresAt: string | null;
+  /** @nullable */
+  revokedAt: string | null;
+  createdAt: string;
+  active: boolean;
+}
+
+export interface ChatRoomThread {
+  peerId: string;
+  nickname: string;
+  lastMessage: string;
+  createdAt: string;
+}
+
+export type ChatRoomHistoryEntryAction = typeof ChatRoomHistoryEntryAction[keyof typeof ChatRoomHistoryEntryAction];
+
+
+export const ChatRoomHistoryEntryAction = {
+  community_chatroom_close: 'community_chat.room_close',
+  community_chatroom_reopen: 'community_chat.room_reopen',
+  community_chatroom_archive: 'community_chat.room_archive',
+} as const;
+
+export interface ChatRoomHistoryEntry {
+  id: string;
+  action: ChatRoomHistoryEntryAction;
+  actorId: string;
+  /** @nullable */
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface ChatRoomHistoryPage {
+  items: ChatRoomHistoryEntry[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
+export interface ChatRoomWorkspace {
+  roomId: string;
+  title: string;
+  /** @nullable */
+  closedAt: string | null;
+  /** @nullable */
+  archivedAt: string | null;
+  isSystem: boolean;
+  isAdmin: boolean;
+  isOperator: boolean;
+  members: ChatRoomMember[];
+  target: ChatRoomMember | null;
+  bans: ChatRoomBanRecord[];
+  conversations: ChatRoomThread[];
+}
+
+export interface ChatRoomPrivateInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  peerId: string;
+  clientId: string;
+  /**
+     * @minLength 1
+     * @maxLength 4000
+     */
+  body: string;
+}
+
+export interface ChatRoomPrivateMessage {
+  id: string;
+  sequence: string;
+  roomId: string;
+  senderId: string;
+  recipientId: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface ChatRoomPrivatePage {
+  items: ChatRoomPrivateMessage[];
+  /** @nullable */
+  nextBefore: string | null;
+}
+
+export type CommunityChatRoomColor = typeof CommunityChatRoomColor[keyof typeof CommunityChatRoomColor];
+
+
+export const CommunityChatRoomColor = {
+  blue: 'blue',
+  green: 'green',
+  pink: 'pink',
+  orange: 'orange',
+  purple: 'purple',
+  lilac: 'lilac',
+  violet: 'violet',
+  aqua: 'aqua',
+  ice_blue: 'ice_blue',
+  burgundy: 'burgundy',
+  light_burgundy: 'light_burgundy',
+} as const;
+
+export type StaffMessageBubbleColor = typeof StaffMessageBubbleColor[keyof typeof StaffMessageBubbleColor];
+
+
+export const StaffMessageBubbleColor = {
+  gold: 'gold',
+  purple: 'purple',
+  lilac: 'lilac',
+  burgundy: 'burgundy',
+  pink: 'pink',
+  blue: 'blue',
+  aqua_blue: 'aqua_blue',
+  ice_blue: 'ice_blue',
+  dark_purple: 'dark_purple',
+  black: 'black',
+} as const;
+
+export type StaffMessageTextColor = typeof StaffMessageTextColor[keyof typeof StaffMessageTextColor];
+
+
+export const StaffMessageTextColor = {
+  gold: 'gold',
+  purple: 'purple',
+  lilac: 'lilac',
+  burgundy: 'burgundy',
+  pink: 'pink',
+  blue: 'blue',
+  aqua_blue: 'aqua_blue',
+  ice_blue: 'ice_blue',
+  dark_purple: 'dark_purple',
+  black: 'black',
+  white: 'white',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CommunityChatPreferencesRoomColor = typeof CommunityChatPreferencesRoomColor[keyof typeof CommunityChatPreferencesRoomColor] | null;
+
+
+export const CommunityChatPreferencesRoomColor = {
+  blue: 'blue',
+  green: 'green',
+  pink: 'pink',
+  orange: 'orange',
+  purple: 'purple',
+  lilac: 'lilac',
+  violet: 'violet',
+  aqua: 'aqua',
+  ice_blue: 'ice_blue',
+  burgundy: 'burgundy',
+  light_burgundy: 'light_burgundy',
+} as const;
+
+export interface CommunityChatPreferences {
+  /** @nullable */
+  roomColor: CommunityChatPreferencesRoomColor;
+  staffTextColor: StaffMessageTextColor | null;
+  staffBubbleColor: StaffMessageBubbleColor | null;
+  canCustomizeStaffStyle: boolean;
+}
+
+/**
+ * @nullable
+ */
+export type CommunityChatPreferencesInputRoomColor = typeof CommunityChatPreferencesInputRoomColor[keyof typeof CommunityChatPreferencesInputRoomColor] | null;
+
+
+export const CommunityChatPreferencesInputRoomColor = {
+  blue: 'blue',
+  green: 'green',
+  pink: 'pink',
+  orange: 'orange',
+  purple: 'purple',
+  lilac: 'lilac',
+  violet: 'violet',
+  aqua: 'aqua',
+  ice_blue: 'ice_blue',
+  burgundy: 'burgundy',
+  light_burgundy: 'light_burgundy',
+} as const;
+
+export interface CommunityChatPreferencesInput {
+  /** @nullable */
+  roomColor?: CommunityChatPreferencesInputRoomColor;
+  staffTextColor?: StaffMessageTextColor | null;
+  staffBubbleColor?: StaffMessageBubbleColor | null;
+}
+
+export interface CommunityChatOnlineUser {
+  id: string;
+  nickname: string;
+  /** @nullable */
+  avatar: string | null;
+  staff: StaffIdentity | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  usernameColor: string | null;
+  isGuest: boolean;
+  staffStyle: StaffMessageStyle | null;
+  isRoomOperator?: boolean;
+}
+
+export interface CommunityChatOnline {
+  /** @minimum 0 */
+  count: number;
+  items: CommunityChatOnlineUser[];
+}
+
+export interface SharedCommunityChatBook {
+  id: string;
+  title: string;
+  /** @nullable */
+  coverUrl: string | null;
+  author: CommunityChatOnlineUser;
+}
+
+export interface CommunityChatMessageInput {
+  clientId: string;
+  roomId?: string;
+  /** @maxLength 4000 */
+  body: string;
+  gif?: MessageGif | null;
+  /** @nullable */
+  uploadId?: string | null;
+  /** @nullable */
+  bookId?: string | null;
+  /** @nullable */
+  replyToId?: string | null;
+}
+
+export interface CommunityChatMessageLikeInput {
+  liked: boolean;
+}
+
+/**
+ * @nullable
+ */
+export type CommunityChatMessageReactionInputEmoji = typeof CommunityChatMessageReactionInputEmoji[keyof typeof CommunityChatMessageReactionInputEmoji] | null;
+
+
+export const CommunityChatMessageReactionInputEmoji = {
+  '❤️': '❤️',
+  '😍': '😍',
+  '😂': '😂',
+  '😮': '😮',
+  '😢': '😢',
+  '👏': '👏',
+  '📖': '📖',
+  '👍': '👍',
+} as const;
+
+export interface CommunityChatMessageReactionInput {
+  /** @nullable */
+  emoji: CommunityChatMessageReactionInputEmoji;
+}
+
+export type CommunityChatMessageType = typeof CommunityChatMessageType[keyof typeof CommunityChatMessageType];
+
+
+export const CommunityChatMessageType = {
+  text: 'text',
+  photo: 'photo',
+  gif: 'gif',
+  voice: 'voice',
+  book: 'book',
+  system: 'system',
+} as const;
+
+export type CommunityChatMessageReplyToType = typeof CommunityChatMessageReplyToType[keyof typeof CommunityChatMessageReplyToType];
+
+
+export const CommunityChatMessageReplyToType = {
+  text: 'text',
+  photo: 'photo',
+  gif: 'gif',
+  voice: 'voice',
+  book: 'book',
+} as const;
+
+export type CommunityChatMessageReplyTo = {
+  id: string;
+  sender: CommunityChatOnlineUser;
+  body: string;
+  type: CommunityChatMessageReplyToType;
+} | null;
+
+export type CommunityChatMessageReactionsItemEmoji = typeof CommunityChatMessageReactionsItemEmoji[keyof typeof CommunityChatMessageReactionsItemEmoji];
+
+
+export const CommunityChatMessageReactionsItemEmoji = {
+  '❤️': '❤️',
+  '😍': '😍',
+  '😂': '😂',
+  '😮': '😮',
+  '😢': '😢',
+  '👏': '👏',
+  '📖': '📖',
+  '👍': '👍',
+} as const;
+
+export type CommunityChatMessageReactionsItem = {
+  emoji: CommunityChatMessageReactionsItemEmoji;
+  /** @minimum 1 */
+  count: number;
+  selected: boolean;
+};
+
+export interface CommunityChatMessage {
+  id: string;
+  sender: CommunityChatOnlineUser;
+  clientId: string;
+  /** @pattern ^[0-9]{1,19}$ */
+  sequence: string;
+  /** @pattern ^[0-9]{1,19}$ */
+  changeSequence: string;
+  body: string;
+  type: CommunityChatMessageType;
+  gif: MessageGif | null;
+  /** @nullable */
+  mediaId: string | null;
+  sharedBook: SharedCommunityChatBook | null;
+  replyTo: CommunityChatMessageReplyTo;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  durationMs: number | null;
+  createdAt: string;
+  /** @nullable */
+  deletedAt: string | null;
+  /** @nullable */
+  mediaExpiresAt: string | null;
+  mediaExpired: boolean;
+  /** @minimum 0 */
+  likeCount: number;
+  likedByMe: boolean;
+  reactions: CommunityChatMessageReactionsItem[];
+  /** @minimum 0 */
+  replyCount: number;
+}
+
+export interface CommunityChatMessagePage {
+  items: CommunityChatMessage[];
+  /** @nullable */
+  nextCursor: string | null;
+  /** @pattern ^[0-9]{1,19}$ */
+  changeCursor: string;
+}
+
+export interface CommunityChatChangePage {
+  items: CommunityChatMessage[];
+  /** @pattern ^[0-9]{1,19}$ */
+  nextAfter: string;
+  hasMore: boolean;
+}
+
+export type CommunityChatUploadInputKind = typeof CommunityChatUploadInputKind[keyof typeof CommunityChatUploadInputKind];
+
+
+export const CommunityChatUploadInputKind = {
+  photo: 'photo',
+  audio: 'audio',
+  background: 'background',
+} as const;
+
+export type CommunityChatUploadInputContentType = typeof CommunityChatUploadInputContentType[keyof typeof CommunityChatUploadInputContentType];
+
+
+export const CommunityChatUploadInputContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+  'audio/mp4': 'audio/mp4',
+  'audio/m4a': 'audio/m4a',
+  'audio/wav': 'audio/wav',
+} as const;
+
+export interface CommunityChatUploadInput {
+  clientId: string;
+  kind: CommunityChatUploadInputKind;
+  contentType: CommunityChatUploadInputContentType;
+  /**
+     * @minimum 1
+     * @maximum 16777216
+     */
+  size: number;
+}
+
+export interface CommunityChatUpload {
+  id: string;
+  ready: boolean;
+  /** @nullable */
+  uploadUrl: string | null;
+  contentType: string;
+}
+
+export type CommunityChatUploadCompleteKind = typeof CommunityChatUploadCompleteKind[keyof typeof CommunityChatUploadCompleteKind];
+
+
+export const CommunityChatUploadCompleteKind = {
+  photo: 'photo',
+  audio: 'audio',
+  background: 'background',
+} as const;
+
+export interface CommunityChatUploadComplete {
+  id: string;
+  ready: boolean;
+  kind: CommunityChatUploadCompleteKind;
+  /** @nullable */
+  durationMs: number | null;
+}
+
+export interface CommunityChatClearResult {
+  /** @minimum 0 */
+  clearedCount: number;
+}
+
+export interface CommunityChatClearInput {
+  clientId: string;
+}
+
+export interface CommunityChatMuteInput {
+  mutedUntil: string;
+  /** @maxLength 300 */
+  reason: string;
+}
+
+export interface CommunityChatMute {
+  userId: string;
+  nickname: string;
+  mutedUntil: string;
+  reason: string;
+  /** @nullable */
+  mutedBy: string | null;
+  createdAt: string;
+}
+
+export interface CommunityChatRoom {
+  id: string;
+  title: string;
+  description: string;
+  isSystem: boolean;
+  /** @nullable */
+  operatorId: string | null;
+  /** @nullable */
+  operatorNickname: string | null;
+  createdAt: string;
+  /** @nullable */
+  closedAt: string | null;
+  /** @nullable */
+  archivedAt?: string | null;
+  /** @nullable */
+  expiresAt: string | null;
+}
+
+export type CommunityChatRoomNoticeKind = typeof CommunityChatRoomNoticeKind[keyof typeof CommunityChatRoomNoticeKind];
+
+
+export const CommunityChatRoomNoticeKind = {
+  room_closed: 'room_closed',
+  room_reopened: 'room_reopened',
+  room_expired: 'room_expired',
+  room_expiring: 'room_expiring',
+  room_request_approved: 'room_request_approved',
+  room_request_rejected: 'room_request_rejected',
+} as const;
+
+export interface CommunityChatRoomNotice {
+  id: string;
+  kind: CommunityChatRoomNoticeKind;
+  /** @nullable */
+  roomId: string | null;
+  roomTitle: string;
+  message: string;
+  createdAt: string;
+}
+
+export type CommunityChatRoomRequestStatus = typeof CommunityChatRoomRequestStatus[keyof typeof CommunityChatRoomRequestStatus];
+
+
+export const CommunityChatRoomRequestStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface CommunityChatRoomRequest {
+  id: string;
+  title: string;
+  description: string;
+  status: CommunityChatRoomRequestStatus;
+  /** @nullable */
+  roomId: string | null;
+  /** @minimum 1 */
+  feeTry: number;
+  /**
+     * @minimum 1
+     * @maximum 365
+     */
+  durationDays: number;
+  /** @nullable */
+  receiptClientId: string | null;
+  receiptReady: boolean;
+  /** @nullable */
+  decisionReason: string | null;
+  createdAt: string;
+  /** @nullable */
+  decidedAt: string | null;
+}
+
+export interface CommunityChatRoomsResponse {
+  rooms: CommunityChatRoom[];
+  myRequest: CommunityChatRoomRequest | null;
+  roomNotices: CommunityChatRoomNotice[];
+}
+
+export interface CommunityChatRoomRequestInput {
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  title: string;
+  /** @maxLength 500 */
+  description: string;
+}
+
+export interface CommunityChatRoomPaymentSettings {
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  feeTry: number;
+  /**
+     * @minimum 1
+     * @maximum 365
+     */
+  durationDays: number;
+  /** @maxLength 200 */
+  paymentIn: string;
+  /** @maxLength 160 */
+  payeeName: string;
+  /** @maxLength 1000 */
+  paymentDescription: string;
+}
+
+export type CommunityChatRoomPaymentSettingsInput = CommunityChatRoomPaymentSettings;
+
+export type CommunityChatRoomReceiptUploadInputContentType = typeof CommunityChatRoomReceiptUploadInputContentType[keyof typeof CommunityChatRoomReceiptUploadInputContentType];
+
+
+export const CommunityChatRoomReceiptUploadInputContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface CommunityChatRoomReceiptUploadInput {
+  clientId: string;
+  contentType: CommunityChatRoomReceiptUploadInputContentType;
+  /**
+     * @minimum 1
+     * @maximum 5242880
+     */
+  size: number;
+}
+
+export interface CommunityChatRoomReceiptUpload {
+  ready: boolean;
+  /** @nullable */
+  uploadUrl: string | null;
+}
+
+export interface CommunityChatRoomReceiptCompleteInput {
+  clientId: string;
+}
+
+export interface CommunityChatRoomReceiptUploadComplete {
+  ready: boolean;
+}
+
+export type AdminCommunityChatRoomRequest = CommunityChatRoomRequest & {
+  requesterId: string;
+  requesterNickname: string;
+};
+
+export interface ClosedCommunityChatRoomResult {
+  id: string;
+  closedAt: string;
+}
+
+export interface ReopenedCommunityChatRoomResult {
+  id: string;
+  /** @nullable */
+  reopenedAt: string | null;
+}
+
+export type CommunityChatRoomDecisionInputDecision = typeof CommunityChatRoomDecisionInputDecision[keyof typeof CommunityChatRoomDecisionInputDecision];
+
+
+export const CommunityChatRoomDecisionInputDecision = {
+  approve: 'approve',
+  reject: 'reject',
+} as const;
+
+export interface CommunityChatRoomDecisionInput {
+  decision: CommunityChatRoomDecisionInputDecision;
+  /** @maxLength 300 */
+  reason: string;
+}
+
 export interface LibraryGifInput {
   clientId: string;
   /**
@@ -1361,6 +2237,19 @@ export interface GifLibraryPage {
   nextOffset: number | null;
 }
 
+export interface SharedVideoAuthor {
+  id: string;
+  nickname: string;
+  /** @nullable */
+  avatar: string | null;
+}
+
+export interface SharedVideo {
+  id: string;
+  caption: string;
+  author: SharedVideoAuthor;
+}
+
 export interface MessageQuote {
   /** @nullable */
   id: string | null;
@@ -1370,12 +2259,17 @@ export interface MessageQuote {
   body: string | null;
   gif: MessageGif | null;
   photo?: MessagePhoto | null;
+  sharedVideo: SharedVideo | null;
   mediaExpired?: boolean;
 }
 
 export interface MessageReadInput {
   /** @pattern ^[0-9]{1,19}$ */
   throughSequence?: string;
+}
+
+export interface SetConversationBlockInput {
+  blocked: boolean;
 }
 
 export interface Conversation {
@@ -1389,6 +2283,8 @@ export interface Conversation {
   peerOnline: boolean;
   /** @nullable */
   peerLastSeen: string | null;
+  blockedByMe: boolean;
+  blockedMe: boolean;
 }
 
 export interface DirectMessage {
@@ -1403,13 +2299,14 @@ export interface DirectMessage {
   sequence: string;
   reply: MessageQuote | null;
   gif: MessageGif | null;
-  photo?: MessagePhoto | null;
-  changeSequence?: string;
+  photo: MessagePhoto | null;
+  sharedVideo: SharedVideo | null;
+  changeSequence: string;
   /** @nullable */
-  deletedAt?: string | null;
+  deletedAt: string | null;
   /** @nullable */
-  mediaExpiresAt?: string | null;
-  mediaExpired?: boolean;
+  mediaExpiresAt: string | null;
+  mediaExpired: boolean;
 }
 
 export interface MessageSyncPage {
@@ -1433,10 +2330,13 @@ export const SocialNotificationKind = {
   book_like: 'book_like',
   book_comment: 'book_comment',
   comment_reply: 'comment_reply',
+  video_like: 'video_like',
+  video_comment: 'video_comment',
   premium_status: 'premium_status',
   store_order: 'store_order',
   account_appeal: 'account_appeal',
   writer_badge: 'writer_badge',
+  admin_publication: 'admin_publication',
 } as const;
 
 export interface SocialNotification {
@@ -1447,6 +2347,10 @@ export interface SocialNotification {
   chapterId: string | null;
   /** @nullable */
   applicationId: string | null;
+  /** @nullable */
+  videoId: string | null;
+  /** @nullable */
+  bulletinId: string | null;
   id: string;
   body: string;
   read: boolean;
@@ -1468,6 +2372,318 @@ export interface CommunityProfileInput {
 
 export interface BulletinLikeInput {
   liked: boolean;
+}
+
+export interface VideoAuthor {
+  id: string;
+  nickname: string;
+  /** @nullable */
+  avatar: string | null;
+  writerBadges: WriterAchievement[];
+  following: boolean;
+}
+
+export interface VideoFeedItem {
+  id: string;
+  caption: string;
+  /** @nullable */
+  audioName: string | null;
+  videoUrl: string;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  durationMs: number | null;
+  author: VideoAuthor;
+  /** @minimum 0 */
+  likeCount: number;
+  /** @minimum 0 */
+  commentCount: number;
+  /** @minimum 0 */
+  viewCount: number;
+  liked: boolean;
+  saved: boolean;
+  createdAt: string;
+}
+
+export type VideoPublishAccessStateStatus = typeof VideoPublishAccessStateStatus[keyof typeof VideoPublishAccessStateStatus];
+
+
+export const VideoPublishAccessStateStatus = {
+  none: 'none',
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+  expired: 'expired',
+} as const;
+
+export interface VideoPublishAccessState {
+  /** @nullable */
+  id: string | null;
+  status: VideoPublishAccessStateStatus;
+  /** @nullable */
+  requestedAt: string | null;
+  /** @nullable */
+  decidedAt: string | null;
+  /** @nullable */
+  expiresAt: string | null;
+  /** @nullable */
+  decisionReason: string | null;
+}
+
+export interface VideoFeedPage {
+  items: VideoFeedItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  canUpload: boolean;
+  publishAccess: VideoPublishAccessState;
+}
+
+export type AdminVideoPublishAccessRequestStatus = typeof AdminVideoPublishAccessRequestStatus[keyof typeof AdminVideoPublishAccessRequestStatus];
+
+
+export const AdminVideoPublishAccessRequestStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface AdminVideoPublishAccessRequest {
+  id: string;
+  userId: string;
+  nickname: string;
+  /** @nullable */
+  email: string | null;
+  status: AdminVideoPublishAccessRequestStatus;
+  requestedAt: string;
+  /** @nullable */
+  decidedAt: string | null;
+  /** @nullable */
+  decisionReason: string | null;
+}
+
+export interface AdminVideoPublishAccessRequestPage {
+  items: AdminVideoPublishAccessRequest[];
+  /** @minimum 0 */
+  total: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  nextOffset: number | null;
+}
+
+export type VideoPublishAccessDecisionInputDecision = typeof VideoPublishAccessDecisionInputDecision[keyof typeof VideoPublishAccessDecisionInputDecision];
+
+
+export const VideoPublishAccessDecisionInputDecision = {
+  approve: 'approve',
+  reject: 'reject',
+} as const;
+
+export interface VideoPublishAccessDecisionInput {
+  decision: VideoPublishAccessDecisionInputDecision;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+}
+
+export type VideoUploadInputContentType = typeof VideoUploadInputContentType[keyof typeof VideoUploadInputContentType];
+
+
+export const VideoUploadInputContentType = {
+  'video/mp4': 'video/mp4',
+  'video/quicktime': 'video/quicktime',
+} as const;
+
+export interface VideoUploadInput {
+  contentType: VideoUploadInputContentType;
+  /**
+     * @minimum 1
+     * @maximum 104857600
+     */
+  size: number;
+}
+
+export interface VideoUpload {
+  id: string;
+  uploadUrl: string;
+  uploadExpiresAt: string;
+}
+
+export interface VideoPublishInput {
+  /** @maxLength 1000 */
+  caption: string;
+  /**
+     * @maxLength 160
+     * @nullable
+     */
+  audioName?: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  durationMs?: number | null;
+}
+
+export interface VideoLikeInput {
+  liked: boolean;
+}
+
+export interface VideoLikeResult {
+  liked: boolean;
+  /** @minimum 0 */
+  likeCount: number;
+}
+
+export interface VideoViewResult {
+  /** @minimum 0 */
+  viewCount: number;
+  counted: boolean;
+}
+
+export interface VideoSaveInput {
+  saved: boolean;
+}
+
+export interface VideoSaveResult {
+  saved: boolean;
+}
+
+export interface VideoCommentInput {
+  clientId: string;
+  /**
+     * @minLength 1
+     * @maxLength 1000
+     */
+  body: string;
+}
+
+export interface VideoComment {
+  id: string;
+  clientId: string;
+  body: string;
+  author: VideoAuthor;
+  createdAt: string;
+}
+
+export interface VideoCommentPage {
+  items: VideoComment[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
+export interface VideoCommentResult {
+  comment: VideoComment;
+  /** @minimum 0 */
+  commentCount: number;
+}
+
+export type VideoReportInputReason = typeof VideoReportInputReason[keyof typeof VideoReportInputReason];
+
+
+export const VideoReportInputReason = {
+  spam: 'spam',
+  harassment: 'harassment',
+  sexual_content: 'sexual_content',
+  violence: 'violence',
+  copyright: 'copyright',
+  other: 'other',
+} as const;
+
+export interface VideoReportInput {
+  reason: VideoReportInputReason;
+  /** @maxLength 500 */
+  details?: string;
+}
+
+export type VideoReportResultStatus = typeof VideoReportResultStatus[keyof typeof VideoReportResultStatus];
+
+
+export const VideoReportResultStatus = {
+  pending: 'pending',
+  dismissed: 'dismissed',
+  hidden: 'hidden',
+} as const;
+
+export interface VideoReportResult {
+  id: string;
+  status: VideoReportResultStatus;
+  alreadyReported: boolean;
+}
+
+export type AdminVideoReportDecisionAction = typeof AdminVideoReportDecisionAction[keyof typeof AdminVideoReportDecisionAction];
+
+
+export const AdminVideoReportDecisionAction = {
+  dismiss: 'dismiss',
+  hide: 'hide',
+} as const;
+
+export interface AdminVideoReportDecision {
+  action: AdminVideoReportDecisionAction;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+}
+
+export type AdminVideoReportReason = typeof AdminVideoReportReason[keyof typeof AdminVideoReportReason];
+
+
+export const AdminVideoReportReason = {
+  spam: 'spam',
+  harassment: 'harassment',
+  sexual_content: 'sexual_content',
+  violence: 'violence',
+  copyright: 'copyright',
+  other: 'other',
+} as const;
+
+export type AdminVideoReportStatus = typeof AdminVideoReportStatus[keyof typeof AdminVideoReportStatus];
+
+
+export const AdminVideoReportStatus = {
+  pending: 'pending',
+  dismissed: 'dismissed',
+  hidden: 'hidden',
+} as const;
+
+export interface AdminVideoReport {
+  id: string;
+  videoId: string;
+  caption: string;
+  authorId: string;
+  authorNickname: string;
+  /** @nullable */
+  reporterId: string | null;
+  /** @nullable */
+  reporterNickname: string | null;
+  reason: AdminVideoReportReason;
+  details: string;
+  status: AdminVideoReportStatus;
+  /** @minimum 0 */
+  duplicateCount: number;
+  moderationHidden: boolean;
+  createdAt: string;
+  /** @nullable */
+  decidedAt: string | null;
+  /** @nullable */
+  decisionReason: string | null;
+}
+
+export interface AdminVideoReportPage {
+  items: AdminVideoReport[];
+  /** @minimum 0 */
+  total: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  nextOffset: number | null;
 }
 
 export type BulletinReactionInputTargetType = typeof BulletinReactionInputTargetType[keyof typeof BulletinReactionInputTargetType];
@@ -1516,6 +2732,684 @@ export interface BulletinUploadInput {
      * @maximum 10485760
      */
   size: number;
+}
+
+export type WalletCatalogItemCategory = typeof WalletCatalogItemCategory[keyof typeof WalletCatalogItemCategory];
+
+
+export const WalletCatalogItemCategory = {
+  writer_badge: 'writer_badge',
+  profile_frame: 'profile_frame',
+  profile_background: 'profile_background',
+  chat_effect: 'chat_effect',
+  store_design: 'store_design',
+  username_color: 'username_color',
+  username_effect: 'username_effect',
+} as const;
+
+export interface WalletCatalogItem {
+  id: string;
+  category: WalletCatalogItemCategory;
+  name: string;
+  description: string;
+  /** @minimum 0 */
+  price: number;
+  /** @nullable */
+  styleValue: string | null;
+}
+
+export interface WalletCatalog {
+  items: WalletCatalogItem[];
+}
+
+export type WalletLedgerEntryEntryType = typeof WalletLedgerEntryEntryType[keyof typeof WalletLedgerEntryEntryType];
+
+
+export const WalletLedgerEntryEntryType = {
+  daily_reward: 'daily_reward',
+  purchase: 'purchase',
+  coin_premium_purchase: 'coin_premium_purchase',
+  wallet_transfer_out: 'wallet_transfer_out',
+  wallet_transfer_in: 'wallet_transfer_in',
+  wallet_transfer_correction_in: 'wallet_transfer_correction_in',
+  wallet_transfer_correction_out: 'wallet_transfer_correction_out',
+  admin_credit: 'admin_credit',
+  admin_debit: 'admin_debit',
+  refund: 'refund',
+} as const;
+
+export interface WalletLedgerEntry {
+  id: string;
+  entryType: WalletLedgerEntryEntryType;
+  delta: number;
+  /** @minimum 0 */
+  balanceAfter: number;
+  /** @nullable */
+  itemId: string | null;
+  description: string;
+  /** @nullable */
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface WalletMe {
+  /** @minimum 0 */
+  balance: number;
+  dailyRewardDay: string;
+  dailyRewardClaimed: boolean;
+  items: WalletLedgerEntry[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+  ownedItems: string[];
+}
+
+export interface WalletCoinCreditRequestInput {
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  requestedAmount: number;
+  idempotencyKey: string;
+}
+
+export type WalletCoinCreditRequestStatus = typeof WalletCoinCreditRequestStatus[keyof typeof WalletCoinCreditRequestStatus];
+
+
+export const WalletCoinCreditRequestStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface WalletCoinCreditRequest {
+  id: string;
+  userId: string;
+  emailSnapshot: string;
+  /**
+     * @minLength 1
+     * @nullable
+     */
+  userNickname: string | null;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  requestedAmount: number;
+  status: WalletCoinCreditRequestStatus;
+  createdAt: string;
+  /** @nullable */
+  decidedAt: string | null;
+  /** @nullable */
+  decidedBy: string | null;
+  /** @nullable */
+  decisionReason: string | null;
+  /** @nullable */
+  ledgerId: string | null;
+}
+
+export type WalletCoinCreditRequestResult = WalletCoinCreditRequest & {
+  replayed: boolean;
+};
+
+export interface WalletCoinCreditRequestPage {
+  items: WalletCoinCreditRequest[];
+  /** @minimum 0 */
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export interface AdminWalletCoinCreditRequestPage {
+  items: WalletCoinCreditRequest[];
+  /** @minimum 0 */
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export type AdminWalletCoinCreditDecisionResult = WalletCoinCreditRequest & {
+  replayed: boolean;
+};
+
+export type WalletCoinCreditRequestNotificationDecision = typeof WalletCoinCreditRequestNotificationDecision[keyof typeof WalletCoinCreditRequestNotificationDecision];
+
+
+export const WalletCoinCreditRequestNotificationDecision = {
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface WalletCoinCreditRequestNotification {
+  id: string;
+  decision: WalletCoinCreditRequestNotificationDecision;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  requestedAmount: number;
+  /**
+     * @minLength 1
+     * @maxLength 300
+     */
+  body: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface WalletCoinCreditRequestNotificationPage {
+  items: WalletCoinCreditRequestNotification[];
+  /** @minimum 0 */
+  unreadCount: number;
+}
+
+export interface AdminWalletCoinCreditRejectionInput {
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason?: string;
+}
+
+export type WalletDailyRewardResultAwarded = typeof WalletDailyRewardResultAwarded[keyof typeof WalletDailyRewardResultAwarded];
+
+
+export const WalletDailyRewardResultAwarded = {
+  NUMBER_0: 0,
+  NUMBER_1: 1,
+} as const;
+
+export interface WalletDailyRewardResult {
+  /** @minimum 0 */
+  balance: number;
+  dailyRewardDay: string;
+  awarded: WalletDailyRewardResultAwarded;
+  claimedToday: boolean;
+  replayed: boolean;
+}
+
+export interface WalletPurchaseInput {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  itemId: string;
+  idempotencyKey: string;
+}
+
+export interface WalletPurchaseResult {
+  itemId: string;
+  itemName: string;
+  price: number;
+  /** @minimum 0 */
+  balance: number;
+  replayed: boolean;
+}
+
+export interface WalletTransferRecipientLookupInput {
+  /**
+     * @minLength 3
+     * @maxLength 30
+     */
+  username: string;
+}
+
+export interface WalletTransferRecipient {
+  id: string;
+  username: string;
+  /** @nullable */
+  avatar: string | null;
+}
+
+export interface WalletTransferAllowance {
+  senderId: string;
+  recipientId: string;
+  /** @minimum 1 */
+  limit: number;
+  /** @minimum 0 */
+  remaining: number;
+  /** @nullable */
+  nextSlotOpensAt: string | null;
+  /** @minimum 1 */
+  totalLimit: number;
+  /** @minimum 0 */
+  totalRemaining: number;
+  /** @nullable */
+  totalNextSlotOpensAt: string | null;
+}
+
+export interface WalletTransferInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  recipientId: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  amount?: number;
+  sendAll?: boolean;
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     */
+  expectedBalance?: number;
+  idempotencyKey: string;
+}
+
+export interface WalletTransferResult {
+  transferId: string;
+  recipientId: string;
+  recipientUsername: string;
+  /** @minimum 1 */
+  amount: number;
+  /** @minimum 0 */
+  balance: number;
+  createdAt: string;
+  replayed: boolean;
+}
+
+export type WalletTransferRateLimitErrorCode = typeof WalletTransferRateLimitErrorCode[keyof typeof WalletTransferRateLimitErrorCode];
+
+
+export const WalletTransferRateLimitErrorCode = {
+  WALLET_TRANSFER_RATE_LIMIT: 'WALLET_TRANSFER_RATE_LIMIT',
+  WALLET_TRANSFER_TOTAL_RATE_LIMIT: 'WALLET_TRANSFER_TOTAL_RATE_LIMIT',
+} as const;
+
+export interface WalletTransferRateLimitError {
+  error: string;
+  code: WalletTransferRateLimitErrorCode;
+  retryAt: string;
+}
+
+export type WalletTransferNotificationDirection = typeof WalletTransferNotificationDirection[keyof typeof WalletTransferNotificationDirection];
+
+
+export const WalletTransferNotificationDirection = {
+  sent: 'sent',
+  received: 'received',
+} as const;
+
+export interface WalletTransferNotification {
+  id: string;
+  transferId: string;
+  direction: WalletTransferNotificationDirection;
+  username: string;
+  /** @minimum 1 */
+  amount: number;
+  correction: boolean;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface WalletTransferNotificationPage {
+  items: WalletTransferNotification[];
+  /** @minimum 0 */
+  unreadCount: number;
+}
+
+export type AdminWalletTransferOutcome = typeof AdminWalletTransferOutcome[keyof typeof AdminWalletTransferOutcome];
+
+
+export const AdminWalletTransferOutcome = {
+  completed: 'completed',
+} as const;
+
+export interface AdminWalletTransfer {
+  transferId: string;
+  senderId: string;
+  senderUsername: string;
+  senderNickname: string;
+  recipientId: string;
+  recipientUsername: string;
+  recipientNickname: string;
+  /** @minimum 1 */
+  amount: number;
+  createdAt: string;
+  outcome: AdminWalletTransferOutcome;
+  /** @nullable */
+  correctionId: string | null;
+  /** @nullable */
+  correctionReason: string | null;
+  /** @nullable */
+  correctedAt: string | null;
+}
+
+export interface AdminWalletTransferPage {
+  items: AdminWalletTransfer[];
+  /** @minimum 0 */
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export interface AdminWalletTransferCorrectionInput {
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+}
+
+export interface AdminWalletTransferCorrectionResult {
+  correctionId: string;
+  transferId: string;
+  /** @minimum 1 */
+  amount: number;
+  /** @minimum 0 */
+  senderBalance: number;
+  /** @minimum 0 */
+  recipientBalance: number;
+  correctedAt: string;
+  replayed: boolean;
+}
+
+export interface AdminWalletUser {
+  id: string;
+  nickname: string;
+  email: string;
+  /** @minimum 0 */
+  balance: number;
+}
+
+export interface AdminWalletPage {
+  items: AdminWalletUser[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export type AdminCoinPremiumPass = CoinPremiumPass & {
+  userId: string;
+  nickname: string;
+  email: string;
+  ledgerId: string;
+};
+
+export interface AdminCoinPremiumPassPage {
+  items: AdminCoinPremiumPass[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export interface AdminWalletLedger {
+  user: AdminWalletUser;
+  items: WalletLedgerEntry[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+  ownedItems: string[];
+}
+
+export interface AdminWalletAdjustmentInput {
+  /**
+     * @minimum -100000
+     * @maximum 100000
+     */
+  amount: number;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+  idempotencyKey: string;
+}
+
+export interface AdminWalletAdjustmentResult {
+  /** @minimum 0 */
+  balance: number;
+  amount: number;
+  replayed: boolean;
+}
+
+export type AdminTreasuryLedgerEntryEntryType = typeof AdminTreasuryLedgerEntryEntryType[keyof typeof AdminTreasuryLedgerEntryEntryType];
+
+
+export const AdminTreasuryLedgerEntryEntryType = {
+  reserve_credit: 'reserve_credit',
+  reserve_debit: 'reserve_debit',
+  transfer: 'transfer',
+} as const;
+
+export interface AdminTreasuryLedgerEntry {
+  id: string;
+  entryType: AdminTreasuryLedgerEntryEntryType;
+  delta: number;
+  /** @minimum 0 */
+  balanceAfter: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  recipientBalanceAfter: number | null;
+  actorId: string;
+  actorNickname: string;
+  /** @nullable */
+  recipientId: string | null;
+  /** @nullable */
+  recipientNickname: string | null;
+  reason: string;
+  createdAt: string;
+}
+
+export interface AdminTreasuryPage {
+  /** @minimum 0 */
+  balance: number;
+  /** @minimum 0 */
+  availableBalance: number;
+  items: AdminTreasuryLedgerEntry[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export interface AdminTreasuryRecipient {
+  id: string;
+  nickname: string;
+  email: string;
+  /** @minimum 0 */
+  balance: number;
+  disabled: boolean;
+}
+
+export interface AdminTreasuryRecipientPage {
+  items: AdminTreasuryRecipient[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export interface AdminTreasuryAdjustmentInput {
+  /**
+     * @minimum -100000
+     * @maximum 100000
+     */
+  amount: number;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+  idempotencyKey: string;
+}
+
+export interface AdminTreasuryAdjustmentResult {
+  /** @minimum 0 */
+  balance: number;
+  amount: number;
+  replayed: boolean;
+}
+
+export interface AdminTreasuryTransferInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  recipientId: string;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  amount: number;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+  idempotencyKey: string;
+}
+
+export interface AdminTreasuryTransferResult {
+  /** @minimum 0 */
+  balance: number;
+  /** @minimum 0 */
+  recipientBalance: number;
+  replayed: boolean;
+}
+
+export type AdminTaskStatus = typeof AdminTaskStatus[keyof typeof AdminTaskStatus];
+
+
+export const AdminTaskStatus = {
+  pending: 'pending',
+  in_progress: 'in_progress',
+  completed: 'completed',
+} as const;
+
+export interface AdminTask {
+  id: string;
+  title: string;
+  description: string;
+  status: AdminTaskStatus;
+  createdBy: string;
+  creatorNickname: string;
+  assignedTo: string;
+  assignedNickname: string;
+  createdAt: string;
+  updatedAt: string;
+  /** @nullable */
+  completedAt: string | null;
+}
+
+export interface AdminTaskPage {
+  items: AdminTask[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export type AdminRole = typeof AdminRole[keyof typeof AdminRole];
+
+
+export const AdminRole = {
+  user: 'user',
+  vip: 'vip',
+  master: 'master',
+  operator: 'operator',
+  admin: 'admin',
+  management: 'management',
+  superadmin: 'superadmin',
+} as const;
+
+export interface AdminTaskAssignee {
+  id: string;
+  nickname: string;
+  role: AdminRole;
+}
+
+export interface AdminTaskAssigneePage {
+  items: AdminTaskAssignee[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export interface AdminTaskCreateInput {
+  /**
+     * @minLength 3
+     * @maxLength 120
+     */
+  title: string;
+  /** @maxLength 2000 */
+  description: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  assignedTo: string;
+}
+
+export interface AdminTaskUpdateInput {
+  status: AdminTaskStatus;
+}
+
+export type AdminActiveRestrictionType = typeof AdminActiveRestrictionType[keyof typeof AdminActiveRestrictionType];
+
+
+export const AdminActiveRestrictionType = {
+  mute: 'mute',
+  ban: 'ban',
+} as const;
+
+export interface AdminActiveRestriction {
+  id: string;
+  type: AdminActiveRestrictionType;
+  reason: string;
+  createdAt: string;
+  /** @nullable */
+  expiresAt: string | null;
+}
+
+export interface AdminAccountRestrictionState {
+  userId: string;
+  nickname: string;
+  mute: AdminActiveRestriction | null;
+  ban: AdminActiveRestriction | null;
+}
+
+export type AdminAccountRestrictionInputType = typeof AdminAccountRestrictionInputType[keyof typeof AdminAccountRestrictionInputType];
+
+
+export const AdminAccountRestrictionInputType = {
+  mute: 'mute',
+  ban: 'ban',
+} as const;
+
+export interface AdminAccountRestrictionInput {
+  type: AdminAccountRestrictionInputType;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+  /** @nullable */
+  expiresAt: string | null;
+}
+
+export interface AdminAccountRestrictionLiftInput {
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+}
+
+export type AccountRestrictionNoticeType = typeof AccountRestrictionNoticeType[keyof typeof AccountRestrictionNoticeType];
+
+
+export const AccountRestrictionNoticeType = {
+  ban: 'ban',
+} as const;
+
+export interface AccountRestrictionNotice {
+  type: AccountRestrictionNoticeType;
+  reason: string;
+  createdAt: string;
+  /** @nullable */
+  expiresAt: string | null;
 }
 
 export type WriterDocumentGenresItem = typeof WriterDocumentGenresItem[keyof typeof WriterDocumentGenresItem];
@@ -2094,15 +3988,6 @@ export const AccountUserAccessMode = {
   contact: 'contact',
 } as const;
 
-export type AdminRole = typeof AdminRole[keyof typeof AdminRole];
-
-
-export const AdminRole = {
-  user: 'user',
-  admin: 'admin',
-  superadmin: 'superadmin',
-} as const;
-
 export interface AccountUser {
   id: string;
   nickname: string;
@@ -2467,6 +4352,7 @@ export interface AdminAccount {
   nickname: string;
   email: string;
   role: AdminRole;
+  staff: StaffIdentity | null;
   disabled: boolean;
   emailVerified: boolean;
   createdAt: string;
@@ -2514,6 +4400,132 @@ export interface AdminAccountPage {
   total: number;
   /** @nullable */
   nextOffset: number | null;
+}
+
+export type BookRemovalReason = typeof BookRemovalReason[keyof typeof BookRemovalReason];
+
+
+export const BookRemovalReason = {
+  content_rules: 'content_rules',
+  copyright: 'copyright',
+  book_information: 'book_information',
+  user_report: 'user_report',
+  admin_decision: 'admin_decision',
+  other: 'other',
+} as const;
+
+export type BookPublicationInputAction = typeof BookPublicationInputAction[keyof typeof BookPublicationInputAction];
+
+
+export const BookPublicationInputAction = {
+  remove: 'remove',
+  schedule: 'schedule',
+  republish: 'republish',
+  cancel: 'cancel',
+} as const;
+
+export interface BookPublicationInput {
+  action: BookPublicationInputAction;
+  reason?: BookRemovalReason;
+  /** @maxLength 2000 */
+  explanation?: string;
+  scheduledFor?: string;
+}
+
+export type BookRemovalRecordStatus = typeof BookRemovalRecordStatus[keyof typeof BookRemovalRecordStatus];
+
+
+export const BookRemovalRecordStatus = {
+  scheduled: 'scheduled',
+  removed: 'removed',
+  cancelled: 'cancelled',
+} as const;
+
+export interface BookRemovalRecord {
+  id: string;
+  title: string;
+  authorId: string;
+  authorName: string;
+  /** @nullable */
+  firstPublishedAt: string | null;
+  /** @nullable */
+  publishedSince: string | null;
+  scheduledFor: string;
+  /** @nullable */
+  removedAt: string | null;
+  /** @nullable */
+  publishedSeconds: number | null;
+  /** @nullable */
+  totalPublishedSeconds: number | null;
+  reason: BookRemovalReason;
+  explanation: string;
+  actorId: string;
+  actorName: string;
+  status: BookRemovalRecordStatus;
+  /** @nullable */
+  republishedAt: string | null;
+  /** @nullable */
+  republishedById: string | null;
+  /** @nullable */
+  republishedByName: string | null;
+  /** @nullable */
+  cancelledAt: string | null;
+  /** @nullable */
+  cancelledById: string | null;
+  /** @nullable */
+  cancelledByName: string | null;
+  createdAt: string;
+}
+
+export type BookRemovalHealthStatus = typeof BookRemovalHealthStatus[keyof typeof BookRemovalHealthStatus];
+
+
+export const BookRemovalHealthStatus = {
+  healthy: 'healthy',
+  pending: 'pending',
+  warning: 'warning',
+  critical: 'critical',
+} as const;
+
+export interface BookRemovalHealth {
+  checkedAt: string;
+  /** @minimum 0 */
+  pendingCount: number;
+  /** @nullable */
+  oldestScheduledAt: string | null;
+  /** @minimum 0 */
+  oldestDelaySeconds: number;
+  status: BookRemovalHealthStatus;
+  /** @minimum 1 */
+  warningAfterSeconds: number;
+  /** @minimum 1 */
+  criticalAfterSeconds: number;
+  workerRunning: boolean;
+  /** @nullable */
+  workerLastAttemptAt: string | null;
+  /** @nullable */
+  workerLastSuccessAt: string | null;
+  /** @nullable */
+  workerFailureSince: string | null;
+  /** @minimum 0 */
+  workerConsecutiveFailures: number;
+}
+
+export interface BookPublicationState {
+  id: string;
+  /** @nullable */
+  firstPublishedAt: string | null;
+  /** @nullable */
+  publishedAt: string | null;
+  /** @nullable */
+  removedAt: string | null;
+  /** @nullable */
+  scheduledAt: string | null;
+  totalPublishedSeconds: number;
+  canRemove: boolean;
+  canRepublish: boolean;
+  moderationHidden: boolean;
+  history: BookRemovalRecord[];
 }
 
 export interface AdminContent {
@@ -2595,6 +4607,7 @@ export interface PasswordResetInput {
 export interface AccountSession {
   user: AccountUser | null;
   token?: string;
+  restriction?: AccountRestrictionNotice | null;
 }
 
 export interface AccountLogin {
@@ -2623,6 +4636,51 @@ export interface AccountRegistration {
   acceptedRules: true;
 }
 
+export type GetVideoFeedParams = {
+/**
+ * @maxLength 100
+ */
+cursor?: string;
+};
+
+export type GetSavedVideosParams = {
+/**
+ * @maxLength 100
+ */
+cursor?: string;
+};
+
+export type GetVideoCommentsParams = {
+/**
+ * @maxLength 100
+ */
+cursor?: string;
+};
+
+export type GetAdminVideoReportsParams = {
+status?: GetAdminVideoReportsStatus;
+/**
+ * @minimum 0
+ */
+offset?: number;
+};
+
+export type GetAdminVideoReportsStatus = typeof GetAdminVideoReportsStatus[keyof typeof GetAdminVideoReportsStatus];
+
+
+export const GetAdminVideoReportsStatus = {
+  pending: 'pending',
+  dismissed: 'dismissed',
+  hidden: 'hidden',
+} as const;
+
+export type GetAdminVideoPublishAccessRequestsParams = {
+/**
+ * @minimum 0
+ */
+offset?: number;
+};
+
 export type GetActiveVisualCollectionParams = {
 /**
  * @maxLength 100
@@ -2638,6 +4696,127 @@ export type GetGifLibraryParams = {
 /**
  * @minimum 0
  * @maximum 100000
+ */
+offset?: number;
+};
+
+export type GetWalletMeParams = {
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
+export type GetMyWalletCoinCreditRequestsParams = {
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
+export type GetAdminWalletCoinCreditRequestsParams = {
+status?: GetAdminWalletCoinCreditRequestsStatus;
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
+export type GetAdminWalletCoinCreditRequestsStatus = typeof GetAdminWalletCoinCreditRequestsStatus[keyof typeof GetAdminWalletCoinCreditRequestsStatus];
+
+
+export const GetAdminWalletCoinCreditRequestsStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+  all: 'all',
+} as const;
+
+export type GetWalletTransferAllowanceParams = {
+/**
+ * @minLength 1
+ * @maxLength 120
+ */
+recipientId: string;
+};
+
+export type GetAdminWalletsParams = {
+/**
+ * @maxLength 100
+ */
+q?: string;
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
+export type GetAdminWalletTransfersParams = {
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
+export type GetAdminCoinPremiumPassesParams = {
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
+export type GetAdminWalletLedgerParams = {
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
+export type GetAdminTreasuryParams = {
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
+export type SearchAdminTreasuryRecipientsParams = {
+/**
+ * @minLength 1
+ * @maxLength 100
+ */
+q: string;
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
+export type GetAdminTasksParams = {
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
+export type SearchAdminTaskAssigneesParams = {
+/**
+ * @minLength 1
+ * @maxLength 100
+ */
+q: string;
+/**
+ * @minimum 0
+ * @maximum 1000000
  */
 offset?: number;
 };
@@ -2809,6 +4988,92 @@ export const GetProfileContentTab = {
   bulletins: 'bulletins',
   liked: 'liked',
 } as const;
+
+export type GetCommunityChatStateParams = {
+roomId?: string;
+};
+
+export type GetCommunityChatSettingsParams = {
+roomId?: string;
+};
+
+export type GetChatRoomWorkspaceParams = {
+/**
+ * @maxLength 160
+ */
+memberId?: string;
+};
+
+export type GetChatRoomHistoryParams = {
+/**
+ * Opaque cursor scoped to this room and exact filters.
+ * @maxLength 256
+ */
+cursor?: string;
+action?: GetChatRoomHistoryAction;
+/**
+ * Inclusive calendar day in Europe/Istanbul (YYYY-MM-DD).
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+startDate?: string;
+/**
+ * Inclusive calendar day in Europe/Istanbul (YYYY-MM-DD); must not precede startDate.
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+endDate?: string;
+};
+
+export type GetChatRoomHistoryAction = typeof GetChatRoomHistoryAction[keyof typeof GetChatRoomHistoryAction];
+
+
+export const GetChatRoomHistoryAction = {
+  community_chatroom_close: 'community_chat.room_close',
+  community_chatroom_reopen: 'community_chat.room_reopen',
+  community_chatroom_archive: 'community_chat.room_archive',
+} as const;
+
+export type GetChatRoomPrivateMessagesParams = {
+/**
+ * @maxLength 160
+ */
+peerId: string;
+/**
+ * @pattern ^[0-9]{1,19}$
+ */
+before?: string;
+};
+
+export type GetCommunityChatOnlineParams = {
+roomId?: string;
+};
+
+export type GetCommunityChatMessagesParams = {
+/**
+ * @pattern ^[0-9]{1,19}$
+ */
+cursor?: string;
+roomId?: string;
+};
+
+export type GetCommunityChatChangesParams = {
+/**
+ * @pattern ^[0-9]{1,19}$
+ */
+after: string;
+roomId?: string;
+};
+
+export type GetCommunityChatEventsParams = {
+roomId?: string;
+};
+
+export type ClearCommunityChatParams = {
+roomId?: string;
+};
+
+export type GetAdminCommunityChatRoomsParams = {
+includeAll?: boolean;
+};
 
 export type GetConversationMessagesParams = {
 cursor?: string;

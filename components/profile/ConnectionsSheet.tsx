@@ -30,7 +30,8 @@ function Page({ id, kind, cursor, onNext, isLast }: { id: string; kind: Kind; cu
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 18, backgroundColor: pressed ? P.input : 'transparent' })}>
           <Avatar person={p} size={38} />
           <StyledNickname style={{ flex: 1, fontFamily: F.semi, fontSize: 15, color: P.text }}
-            numberOfLines={1} color={p.premiumNameColor} effect={p.premiumNameEffect}>{p.nickname}</StyledNickname>
+            numberOfLines={1} color={p.premiumNameColor} effect={p.premiumNameEffect} staff={p.staff}
+            usernameColor={p.usernameColor}>{p.nickname}</StyledNickname>
         </Pressable>
       ))}
       {isLast && q.data.nextCursor ? <View style={{ padding: 14 }}><FoilButton variant="outline" label="Daha fazla göster" testID="connections-more" onPress={() => onNext(q.data!.nextCursor!)} style={{ flex: 0 }} /></View> : null}

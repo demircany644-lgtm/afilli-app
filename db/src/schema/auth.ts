@@ -12,7 +12,9 @@ export const authAccounts = pgTable('afilli_auth_accounts', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [
   foreignKey({ name: 'afilli_auth_accounts_user_id_fkey', columns: [t.userId], foreignColumns: [communityUsers.id] }),
-  check('afilli_auth_accounts_supported_role', sql`${t.role} IN ('user','admin','superadmin')`),
+  // Give the broadened role hierarchy a new name so Drizzle replaces the
+  // previously applied allowlist without touching account rows.
+  check('afilli_auth_accounts_supported_role_v3', sql`${t.role} IN ('user','vip','master','operator','admin','management','superadmin')`),
   check('afilli_auth_accounts_email_check', sql`${t.email} = lower(trim(${t.email}))`),
 ]);
 export const authSessions = pgTable('afilli_auth_sessions', {

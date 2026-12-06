@@ -10,6 +10,7 @@ import { useCommunity } from '@/context/CommunityContext';
 import { FoilButton, PillTabs, Skeleton, StateCard } from './kit';
 import { go, scoped } from './hooks';
 import { StyledNickname } from './StyledNickname';
+import { writerBadgeLabel } from './writer-badges';
 
 export type ContentTab = 'books' | 'bulletins';
 type ProfileTabAction = ContentTab | 'rules';
@@ -30,8 +31,9 @@ function BookCard({ book }: { book: ProfileBook }) {
         {!book.isPublic ? <View style={st.private}><Text style={st.privateText}>Gizli</Text></View> : null}
       </View>
       <Text style={st.bookTitle} numberOfLines={2}>{book.title}</Text>
-      <StyledNickname style={st.meta} color={book.author.premiumNameColor} effect={book.author.premiumNameEffect}>{book.author.nickname}</StyledNickname>
-      {book.author.writerBadges?.length ? <Text style={st.badges}>{book.author.writerBadges.map((badge) => ({ successful: 'Afilli Başarılı Yazar', master: 'Afilli Usta Yazar', popular: 'Afilli Popüler Yazar' })[badge]).join(' · ')}</Text> : null}
+      <StyledNickname style={st.meta} color={book.author.premiumNameColor} effect={book.author.premiumNameEffect}
+        staff={book.author.staff} usernameColor={book.author.usernameColor}>{book.author.nickname}</StyledNickname>
+      {book.author.writerBadges?.length || book.author.purchasedWriterBadges?.length ? <Text style={st.badges}>{writerBadgeLabel(book.author.writerBadges, book.author.purchasedWriterBadges)}</Text> : null}
       <Text style={st.meta} numberOfLines={1}>{meta || 'Tür ve yıl belirtilmemiş'}</Text>
       <Text style={st.reads}>{book.readCount} okuma</Text>
     </Pressable>

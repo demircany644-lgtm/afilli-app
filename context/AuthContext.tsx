@@ -14,7 +14,7 @@ import {
   getAccountSession, loginAccount, registerAccount, logoutAccount, resetAccountPassword,
   resendAccountEmailVerification, verifyAccountEmail,
   setAuthTokenGetter, setSessionRefreshHandler, getAccountDeletionStatus,
-  type AccountSession, type AccountUser, type EmailVerificationChallenge,
+  type AccountRestrictionNotice, type AccountSession, type AccountUser, type EmailVerificationChallenge,
 } from '@workspace/api-client-react';
 
 const native = Platform.OS !== 'web';
@@ -41,6 +41,8 @@ export type Session = {
   role: AccountUser['role'] | null;
   /** Appeal-only sessions are restricted to rules, notifications, and payment review. */
   accessMode: AccountUser['accessMode'] | null;
+  /** Active account ban returned by the server session check, if any. */
+  restriction: AccountRestrictionNotice | null;
   /** Local-only cleanup after the server confirmed self-deletion. Never calls logout. Resolves false if device storage could not be cleared. */
   finalizeDeletion: (deletedUserId: string, requestId: string) => Promise<boolean>;
   /** Persist the deletion marker BEFORE the remote DELETE; throws if it cannot be written (do not send then). */
@@ -68,6 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const setUser = useCallback((u: AccountUser | null) => { liveUser.current = u; setUserState(u); }, []);
   const [isLoaded, setLoaded] = useState(false), [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [restriction, setRestriction] = useState<AccountRestrictionNotice | null>(null);
   const token = useRef<string | null>(null);
   const revision = useRef(0), busy = useRef(false);
   const mounted = useRef(true);
@@ -137,13 +140,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       if (generation !== revision.current || !mounted.current) return;
       if (!result.user) token.current = null;
-      setUser(result.user); setOffline(false); setError(null);
+       setUser(result.user); setRestriction(result.restriction ?? null); setOffline(false); setError(null);
     } catch {
       if (generation !== revision.current || !mounted.current) return;
       if (confirmed) {
         // A storage error cannot undo a definitive server sign-out/deletion.
         if (!confirmed.user) token.current = null;
-        setUser(confirmed.user); setOffline(false);
+        setUser(confirmed.user); setRestriction(confirmed.restriction ?? null); setOffline(false);
         setError('Oturum doğrulandı, ancak cihazdaki oturum kaydı güncellenemedi. Yeniden dene.');
         return;
       }
@@ -175,7 +178,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await persist(() => SecureStore.setItemAsync(storageKey, JSON.stringify({ token: result.token, user: result.user })));
       token.current = result.token;
     }
-    queryClient.clear(); setUser(result.user); setOffline(false); setError(null); setLoaded(true);
+     queryClient.clear(); setUser(result.user); setRestriction(result.restriction ?? null); setOffline(false); setError(null); setLoaded(true);
     // Old owners' jobs are independent of whoever just signed in.
     await recoverDeletionJobs();
   }, [queryClient, persist, setUser, recoverDeletionJobs]);
@@ -214,7 +217,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Never claim that remote sessions were revoked while offline.
       await logoutAccount(transport);
       if (native) await persist(() => SecureStore.deleteItemAsync(storageKey));
-      token.current = null; queryClient.clear(); setUser(null); setOffline(false); setError(null);
+       token.current = null; queryClient.clear(); setUser(null); setRestriction(null); setOffline(false); setError(null);
     } finally { busy.current = false; }
   }, [queryClient, persist, setUser]);
   const beginDeletion = useCallback(async (owner: string) => {
@@ -242,7 +245,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       busy.current = true; revision.current++;
       token.current = null;
       queryClient.cancelQueries().catch(() => {});
-      queryClient.clear(); setUser(null); setOffline(false); setError(null);
+       queryClient.clear(); setUser(null); setRestriction(null); setOffline(false); setError(null);
     }
     try {
       const result = await recoverDeletionJobs(requestId);
@@ -254,7 +257,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return !result.unreadable && result.remaining.length === 0;
   }, [recoverDeletionJobs]);
   return <C.Provider value={{
-    role: user?.role ?? null, accessMode: user?.accessMode ?? null, finalizeDeletion, beginDeletion, abortDeletion, forgetError, retryForget,
+     role: user?.role ?? null, accessMode: user?.accessMode ?? null, restriction, finalizeDeletion, beginDeletion, abortDeletion, forgetError, retryForget,
     isLoaded, userId: user?.id ?? null, isSignedIn: !!user && !offline, offline, error, getToken, signOut, retry: restore,
     login,
     register,

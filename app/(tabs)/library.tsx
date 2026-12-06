@@ -20,6 +20,7 @@ import { LibraryBookShelf } from '@/components/discovery/SavedBooks';
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import { DiscoveryCover, openBook } from '@/components/discovery/parts';
 import { FEATURED_BOOK_INTERVAL_MS, featuredBookIndex } from '@/lib/library';
+import { SavedVideoShelf } from '@/components/video/VideoScreens';
 
 type Tab = 'reading' | 'mine' | 'published' | 'drafts';
 
@@ -68,6 +69,7 @@ function Library() {
         {tab === 'reading' ? (!shelfReady ? <View style={{ gap: 12, padding: 16 }}><Skeleton h={100} /><Skeleton h={100} /></View> : <>
           <LibraryBookShelf key={'saved:' + saved.join(',')} title="Kaydettiklerim" ids={saved} mode="saved" />
           <LibraryBookShelf key={'read:' + readIds.join(',')} title="Okuduklarım" ids={readIds} mode="read" books={remoteReadBooks} />
+          <SavedVideoShelf />
           {userId && readBooks.isError ? <Banner icon="cloud-off" tone="warn" title="Okuma geçmişin alınamadı" text={apiError(readBooks.error, 'Kayıtların silinmedi.')}><Btn label="Tekrar dene" ghost onPress={() => void readBooks.refetch()} /></Banner> : null}
           <RankedBookShelf title="En Çok Okunan Kitap" sort="read" enabled={tab === 'reading'} />
           <RotatingLatestBookShelf enabled={tab === 'reading'} />
@@ -215,7 +217,8 @@ function FeaturedBookCard({ card, note, testID }: { card: DiscoveryBookCard; not
       <View style={st.featureInfo}>
         <Text style={st.featureTitle} numberOfLines={3}>{card.title}</Text>
         <StyledNickname style={st.featureAuthor} numberOfLines={1}
-          color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}>{card.author.nickname}</StyledNickname>
+          color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}
+          staff={card.author.staff} usernameColor={card.author.usernameColor}>{card.author.nickname}</StyledNickname>
         <View style={st.featureNote}>
           <Feather name={testID === 'library-most-read-book' ? 'eye' : 'calendar'} size={13} color={W.gold} />
           <Text style={st.featureNoteText} numberOfLines={2}>{note}</Text>

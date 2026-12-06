@@ -11,15 +11,38 @@ import { assertPremiumSchema, schedulePremiumExpiryReminders } from './lib/premi
 import { assertAccountAppealsSchema } from './lib/account-appeals';
 import { purgeDirectPhotoQueue, sweepExpiredDirectMedia } from './lib/direct-media';
 import { recordWriterPopularitySnapshot, syncWriterPopularityBadgeNotifications } from './lib/writer-achievements';
+import {
+  assertCommunityChatSchema, ensureCommunityChatGuestSessionsSchema, ensureCommunityChatPreferencesSchema, ensureWriterChatRoom,
+} from './lib/community-chat-read';
+import { ensureStaffRoleSchema } from './lib/staff-role-schema';
+import { sweepCommunityChatMedia } from './lib/community-chat-media';
+import { sweepExpiredCommunityChatRooms, sweepExpiringCommunityChatRoomWarnings, assertCommunityChatRoomWarningSchema } from './lib/community-chat-room-expiry';
+import { assertVideoSchema, sweepVideoMedia } from './lib/video-cleanup';
+import { sweepScheduledBookRemovals } from './lib/book-publication';
+import { bookRemovalWorkerHealth } from './lib/book-removal-worker-health';
 
 // Do not accept production traffic with an incomplete legacy-account transition.
 await assertAuthReleaseReady();
+await ensureStaffRoleSchema();
+await bootstrapAdministrator().catch((error: unknown) => {
+  logger.error({ errorType: error instanceof Error ? error.name : 'Unknown' },
+    'İlk yönetici kurulumu tamamlanamadı; yönetici işlemleri kapalı kalır');
+});
 if (process.env.NODE_ENV === 'production') {
   await assertBookCommunitySchema();
   await assertDirectMessageSchema();
   await assertGifLibrarySchema();
   await assertPremiumSchema();
   await assertAccountAppealsSchema();
+  await assertCommunityChatSchema();
+  await assertCommunityChatRoomWarningSchema();
+  await assertVideoSchema();
+}
+if (process.env.NODE_ENV !== 'production') {
+  // The dev database can be older than the checked-in schema after a project merge.
+  await ensureCommunityChatGuestSessionsSchema();
+  await ensureCommunityChatPreferencesSchema();
+  await ensureWriterChatRoom();
 }
 
 const rawPort = process.env["PORT"];
@@ -43,6 +66,23 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  let removingScheduledBooks = false;
+  const removeScheduledBooks = async () => {
+    if (removingScheduledBooks) return;
+    removingScheduledBooks = true;
+    bookRemovalWorkerHealth.started();
+    try {
+      await sweepScheduledBookRemovals();
+      bookRemovalWorkerHealth.succeeded();
+    }
+    catch (error) {
+      bookRemovalWorkerHealth.failed();
+      logger.error({ err: error }, 'Planlanan kitap kaldırmaları uygulanamadı; yeniden denenecek');
+    }
+    finally { removingScheduledBooks = false; }
+  };
+  void removeScheduledBooks();
+  setInterval(() => { void removeScheduledBooks(); }, 15_000).unref();
   let cleaningAccountMedia = false;
   const cleanAccountMedia = async () => {
     if (cleaningAccountMedia) return;
@@ -66,6 +106,60 @@ app.listen(port, (err) => {
   };
   void cleanDirectMessageMedia();
   setInterval(() => { void cleanDirectMessageMedia(); }, 60_000).unref();
+  let cleaningCommunityChatMedia = false;
+  const cleanCommunityChatMedia = async () => {
+    if (cleaningCommunityChatMedia) return;
+    cleaningCommunityChatMedia = true;
+    try {
+      const result = await sweepCommunityChatMedia();
+      if (result.removed || result.expiredPhotos || result.expiredGifs) {
+        logger.info({ removed: result.removed, expiredPhotos: result.expiredPhotos, expiredGifs: result.expiredGifs },
+          'Topluluk sohbeti medya temizliği tamamlandı');
+      }
+      if (result.retryNeeded) logger.warn({ warning: 'community_chat_media_cleanup_retry' }, 'Topluluk sohbeti medyası yeniden denenecek');
+    } catch {
+      logger.warn({ warning: 'community_chat_media_cleanup_unavailable' }, 'Topluluk sohbeti medya temizliği yeniden denenecek');
+    } finally { cleaningCommunityChatMedia = false; }
+  };
+  void cleanCommunityChatMedia();
+  setInterval(() => { void cleanCommunityChatMedia(); }, 60_000).unref();
+  let expiringCommunityChatRooms = false;
+  const expireCommunityChatRooms = async () => {
+    if (expiringCommunityChatRooms) return;
+    expiringCommunityChatRooms = true;
+    try {
+      const result = await sweepExpiredCommunityChatRooms();
+      if (result.closed) logger.info({ closed: result.closed }, 'Ücretli CHT odalarının süresi doldu ve odalar kapatıldı');
+    } catch {
+      logger.warn({ warning: 'community_chat_room_expiry_retry' }, 'Süresi dolan CHT odaları yeniden denenecek');
+    } finally { expiringCommunityChatRooms = false; }
+  };
+  void expireCommunityChatRooms();
+  setInterval(() => { void expireCommunityChatRooms(); }, 60_000).unref();
+  let warningCommunityChatRooms = false;
+  const warnCommunityChatRooms = async () => {
+    if (warningCommunityChatRooms) return;
+    warningCommunityChatRooms = true;
+    try {
+      const warned = await sweepExpiringCommunityChatRoomWarnings();
+      if (warned) logger.info({ warned }, 'Ücretli CHT odalarının sahiplerine süre bitiş uyarısı gönderildi');
+    } catch {
+      logger.warn({ warning: 'community_chat_room_warning_retry' }, 'CHT oda süresi uyarıları yeniden denenecek');
+    } finally { warningCommunityChatRooms = false; }
+  };
+  void warnCommunityChatRooms();
+  setInterval(() => { void warnCommunityChatRooms(); }, 60_000).unref();
+  let cleaningVideoMedia = false;
+  const cleanVideoMedia = async () => {
+    if (cleaningVideoMedia) return;
+    cleaningVideoMedia = true;
+    try { await sweepVideoMedia(); }
+    catch {
+      logger.warn({ warning: 'video_media_cleanup_unavailable' }, 'Video depolaması temizliği yeniden denenecek');
+    } finally { cleaningVideoMedia = false; }
+  };
+  void cleanVideoMedia();
+  setInterval(() => { void cleanVideoMedia(); }, 60_000).unref();
   let recordingWriterPopularity = false;
   const recordDailyWriterPopularity = async () => {
     if (recordingWriterPopularity) return;
@@ -119,8 +213,5 @@ app.listen(port, (err) => {
     }
   }).catch(() => {
     logger.warn({ warning: 'cleanup_monitoring_unavailable' }, 'Yazar temizliği durumu okunamadı; şema ve bağlantıyı denetleyin');
-  });
-  void bootstrapAdministrator().catch((error: unknown) => {
-    logger.error({ errorType: error instanceof Error ? error.name : 'Unknown' }, 'İlk yönetici kurulumu tamamlanamadı; yönetici işlemleri kapalı kalır');
   });
 });

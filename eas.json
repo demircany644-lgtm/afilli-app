@@ -23,6 +23,9 @@
     },
     "production": {
       "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_DOMAIN": "afilli-homepage-design.replit.app"
+      },
       "node": "24.22.1",
       "pnpm": "10.26.1",
       "android": {

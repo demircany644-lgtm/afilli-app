@@ -9,6 +9,7 @@ import { Avatar } from '@/components/bulletins/common';
 import { useCoverUri } from '@/components/writer/parts';
 import { compactCount } from '@/components/profile/hooks';
 import { StyledNickname } from '@/components/profile/StyledNickname';
+import { writerBadgeLabel } from '@/components/profile/writer-badges';
 
 export { SHELVES, SORT_LABEL, type Sort } from '@/lib/discovery-shelves';
 
@@ -33,7 +34,8 @@ export function DiscoveryCover({ card, w, h }: { card: Pick<DiscoveryBookCard, '
         <View style={[st.plate, { width: w, height: h }]}>
           <View style={st.plateRule} />
           <Text style={[st.plateTitle, { fontSize: Math.max(11, Math.round(w / 9)) }]} numberOfLines={4}>{card.title}</Text>
-          <StyledNickname style={st.plateAuthor} numberOfLines={1} color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}>{card.author.nickname}</StyledNickname>
+          <StyledNickname style={st.plateAuthor} numberOfLines={1} color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}
+            staff={card.author.staff} usernameColor={card.author.usernameColor}>{card.author.nickname}</StyledNickname>
           <View style={st.plateRule} />
         </View>}
       <View pointerEvents="none" accessibilityLabel="Telif koruması simgesi" style={st.copyrightBadge}>
@@ -52,8 +54,9 @@ export function BookResultRow({ card, testID }: { card: DiscoveryBookCard; testI
       <View style={st.thumb}><DiscoveryCover card={card} w={54} h={78} /></View>
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={st.title} numberOfLines={2}>{card.title}</Text>
-        <StyledNickname style={st.sub} numberOfLines={1} color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}>{card.author.nickname}</StyledNickname>
-        {card.author.writerBadges?.length ? <Text style={st.badges} numberOfLines={1}>{card.author.writerBadges.map((badge) => ({ successful: 'Afilli Başarılı Yazar', master: 'Afilli Usta Yazar', popular: 'Afilli Popüler Yazar' })[badge]).join(' · ')}</Text> : null}
+        <StyledNickname style={st.sub} numberOfLines={1} color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}
+          staff={card.author.staff} usernameColor={card.author.usernameColor}>{card.author.nickname}</StyledNickname>
+        {card.author.writerBadges?.length || card.author.purchasedWriterBadges?.length ? <Text style={st.badges} numberOfLines={1}>{writerBadgeLabel(card.author.writerBadges, card.author.purchasedWriterBadges)}</Text> : null}
         {card.genres.length ? <Text style={st.genre} numberOfLines={1}>{card.genres.join(' · ')}</Text> : null}
         <View style={st.stats}>
           <Feather name="eye" size={12} color={P.muted} /><Text style={st.stat}>{compactCount(card.readCount)}</Text>
@@ -74,8 +77,9 @@ export function PersonRow({ person }: { person: CommunityPerson }) {
       onPress={() => { tap(); router.push(('/people/' + person.id) as never); }} style={({ pressed }) => [st.row, { minHeight: 64, transform: [{ scale: pressed ? 0.99 : 1 }] }]}>
       <Avatar person={person} size={44} />
       <StyledNickname style={[st.title, { flex: 1, fontFamily: F.semi, fontSize: 15 }]} numberOfLines={1}
-        color={person.premiumNameColor} effect={person.premiumNameEffect}>{person.nickname}</StyledNickname>
-      {person.writerBadges?.length ? <Text style={st.badges}>{person.writerBadges.map((badge) => ({ successful: 'Afilli Başarılı Yazar', master: 'Afilli Usta Yazar', popular: 'Afilli Popüler Yazar' })[badge]).join(' · ')}</Text> : null}
+        color={person.premiumNameColor} effect={person.premiumNameEffect} staff={person.staff}
+        usernameColor={person.usernameColor}>{person.nickname}</StyledNickname>
+      {person.writerBadges?.length || person.purchasedWriterBadges?.length ? <Text style={st.badges}>{writerBadgeLabel(person.writerBadges, person.purchasedWriterBadges)}</Text> : null}
       <Feather name="chevron-right" size={18} color={P.muted} />
     </Pressable>
   );

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGetDiscoveryBooks, getGetDiscoveryBooksQueryKey, useGetPeople, getGetPeopleQueryKey, type CommunityPerson, type DiscoveryBookCard } from '@workspace/api-client-react';
@@ -21,6 +21,8 @@ export default function Search() {
   const shelf = resolveDiscoveryShelf(p.section, p.sort);
   const initialTab: Tab = p.tab === 'people' ? 'people' : 'books';
   const categoryRoute = resolveSearchCategoryRoute(p.homeCategory, p.category);
+  // Old bookmarks must not reopen the general catalog under an Öneriler heading.
+  if (shelf.id === 'oneriler') return <Redirect href="/recommendations" />;
   return <Discovery
     key={initialTab + ':' + shelf.id + ':' + (categoryRoute.category ?? 'all') + ':' + (categoryRoute.homeCategory ? 'home' : 'browse')}
     initialShelf={shelf}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { HOME_BOOK_CATEGORIES, RECOMMENDATION_CATEGORIES, RECOMMENDATION_RANKS, SHELVES, SORTS, discoveryCategoryTitle, resolveDiscoveryShelf, resolveSearchCategoryRoute } from '../lib/discovery-shelves.ts';
+import { HOME_BOOK_CATEGORIES, HOME_CATEGORY_HOME_TITLES, RECOMMENDATION_CATEGORIES, RECOMMENDATION_RANKS, SHELVES, SORTS, discoveryCategoryTitle, resolveDiscoveryShelf, resolveSearchCategoryRoute } from '../lib/discovery-shelves.ts';
 import { homeCategoryCarouselLayout } from '../lib/home-cover-layout.ts';
 
 test('discovery retains its established shelf identifiers and ranking rules', () => {
@@ -27,12 +27,21 @@ test('recommendation categories and metric-ranked rows stay in the requested ord
 test('home categories follow the requested order and only fantasy/science fiction uses read ranking', () => {
   assert.deepEqual(HOME_BOOK_CATEGORIES.map((c) => [c.title, c.sort]), [
     ['Aşk Romanı', 'new'],
-    ['En Çok Okunanlar – Fantastik / Bilim Kurgu', 'read'],
+    ['Fantastik / Bilim Kurgu', 'read'],
     ['Polisiye / Gerilim', 'new'],
     ['Mafya', 'new'],
     ['Psikolojik İlişkiler', 'new'],
     ['Dram / Hayat Hikâyeleri', 'new'],
   ]);
+});
+
+test('Dram uses a short home heading while preserving its full category name and filter', () => {
+  const drama = HOME_BOOK_CATEGORIES.find((category) => category.id === 'dram-hayat-hikayeleri');
+  assert.equal(HOME_CATEGORY_HOME_TITLES[drama.id], 'Dram');
+  assert.equal(drama?.title, 'Dram / Hayat Hikâyeleri');
+  assert.equal(discoveryCategoryTitle('dram-hayat-hikayeleri'), 'Dram / Hayat Hikâyeleri');
+  const source = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
+  assert.match(source, /HOME_CATEGORY_HOME_TITLES\[category\.id\] \?\? category\.title/);
 });
 
 test('home category routes preserve each selected category and distinguish them from general browsing', () => {

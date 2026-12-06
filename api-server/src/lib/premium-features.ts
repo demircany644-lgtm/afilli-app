@@ -1,6 +1,7 @@
 import { pool, type PoolClient } from '@workspace/db';
 import type { PremiumFeatureId } from '@workspace/api-zod';
 import { billingEnabled } from './billing';
+import { coinPremiumActiveSql } from './coin-premium-shared';
 
 export const PREMIUM_FEATURES = [
   {
@@ -80,8 +81,9 @@ export const isPremiumFeatureId = (value: unknown): value is PremiumFeatureId =>
 type Db = PoolClient | typeof pool;
 
 export async function activePremiumMembership(userId: string, db: Db = pool) {
-  return !!(await db.query(`SELECT 1 FROM premium_memberships
-    WHERE user_id=$1 AND status='active' AND (source='free' OR expires_at>now())`, [userId])).rowCount;
+  return !!(await db.query(`SELECT 1 WHERE EXISTS(SELECT 1 FROM premium_memberships
+    WHERE user_id=$1 AND status='active' AND (source='free' OR expires_at>now()))
+    OR ${coinPremiumActiveSql('$1')}`, [userId])).rowCount;
 }
 
 export async function hasPremiumFeatureAccess(userId: string, featureId: PremiumFeatureId, db: Db = pool) {
@@ -89,8 +91,8 @@ export async function hasPremiumFeatureAccess(userId: string, featureId: Premium
   const result = await db.query(`SELECT
     EXISTS(SELECT 1 FROM premium_feature_entitlements e WHERE e.user_id=$1 AND e.feature_id=$2
       AND e.source='free' AND e.enabled) OR
-    (EXISTS(SELECT 1 FROM premium_memberships m WHERE m.user_id=$1 AND m.status='active'
-      AND (m.source='free' OR m.expires_at>now()))
+    ((EXISTS(SELECT 1 FROM premium_memberships m WHERE m.user_id=$1 AND m.status='active'
+      AND (m.source='free' OR m.expires_at>now())) OR ${coinPremiumActiveSql('$1')})
      AND NOT EXISTS(SELECT 1 FROM premium_feature_entitlements e WHERE e.user_id=$1 AND e.feature_id=$2
        AND NOT e.enabled)) AS allowed`, [userId, featureId]);
   return !!result.rows[0]?.allowed;
@@ -127,13 +129,34 @@ export async function notifyPremiumFeatureRequest(
 
 export function premiumFeatureAvailabilitySql(userIdExpression: string, featureId: PremiumFeatureId) {
   if (!billingEnabled()) return 'TRUE';
+  const column: Record<PremiumFeatureId, string> = {
+    profile_frame: 'profile_frame',
+    profile_background: 'profile_background',
+    chat_effect: 'chat_effect',
+    store_design: 'store_design',
+    username_color: 'username_color',
+    username_effect: 'username_effect',
+  };
+  const freeValue: Record<PremiumFeatureId, string> = {
+    profile_frame: 'classic',
+    profile_background: 'classic',
+    chat_effect: 'none',
+    store_design: 'classic',
+    username_color: 'default',
+    username_effect: 'none',
+  };
+  const selectedValue = `CASE WHEN '${featureId}'='store_design' AND p.${column[featureId]}='night'
+    THEN 'midnight' ELSE p.${column[featureId]} END`;
   return `(
-    (EXISTS(SELECT 1 FROM premium_memberships m WHERE m.user_id=${userIdExpression} AND m.status='active'
-       AND (m.source='free' OR m.expires_at>now()))
+    ((EXISTS(SELECT 1 FROM premium_memberships m WHERE m.user_id=${userIdExpression} AND m.status='active'
+       AND (m.source='free' OR m.expires_at>now())) OR ${coinPremiumActiveSql(userIdExpression)})
      AND NOT EXISTS(SELECT 1 FROM premium_feature_entitlements e WHERE e.user_id=${userIdExpression}
        AND e.feature_id='${featureId}' AND NOT e.enabled))
     OR EXISTS(SELECT 1 FROM premium_feature_entitlements e WHERE e.user_id=${userIdExpression}
        AND e.feature_id='${featureId}' AND e.source='free' AND e.enabled)
+    OR p.${column[featureId]}='${freeValue[featureId]}'
+    OR EXISTS(SELECT 1 FROM afilli_wallet_owned_items w WHERE w.user_id=${userIdExpression}
+       AND w.item_id=('${featureId}_' || (${selectedValue})))
   )`;
 }
 

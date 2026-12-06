@@ -4,6 +4,7 @@ import { pool } from '@workspace/db';
 import { UpdateMyProfileBody, SetProfileFollowBody, UpdateSocialSettingsBody, UpdatePresenceBody, RequestProfileUploadBody, type ProfileBook } from '@workspace/api-zod';
 import { route, parse, fail, viewer, requirePerson, transaction, uuid, postData } from '../lib/community';
 import { PERSON, PERSON_WITH_WRITER_BADGES, personId, profileData, getSettings, socialNotify, pageCursor } from '../lib/social';
+import { purchasedWriterBadgesSql } from '../lib/wallet-queries';
 import { profileCanonicalObject, profileObject, profileSourceObject, profileUploadUrl, prepareProfileObject } from '../lib/bulletin-storage';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
 import { publicBook } from '../lib/book-access';
@@ -11,6 +12,7 @@ import { adminWrite, saveAdminSettings } from '../lib/admin';
 import { UpdateMyVisibilityBody } from '@workspace/api-zod';
 import { discoveryNeedle, searchExpression } from '../lib/discovery';
 import { writerBadgesSql } from '../lib/writer-achievements';
+import { isPlatformOwner } from '../lib/platform-owner';
 
 const router: IRouter = Router();
 router.get('/social-settings', route(async (_req, res) => { res.json(await getSettings()); }));
@@ -36,7 +38,13 @@ router.patch('/my-profile', route(async (req, res) => {
   const sourcesToDelete: string[] = [];
   try {
     await transaction(async (client) => {
-      const before = (await client.query<{ avatar: string | null; cover: string | null }>('SELECT avatar,cover FROM community_users WHERE id=$1 FOR UPDATE', [actor.id])).rows[0];
+      const before = (await client.query<{ nickname: string; handle: string | null; avatar: string | null; cover: string | null }>(
+        'SELECT nickname,handle,avatar,cover FROM community_users WHERE id=$1 FOR UPDATE', [actor.id],
+      )).rows[0];
+      if (await isPlatformOwner(client, actor.id)
+        && (nickname !== before.nickname || before.handle !== null && handle !== before.handle)) {
+        return fail(403, 'Sahip hesabının takma adı ve kullanıcı adı sabittir.');
+      }
       const values: Record<'avatar' | 'cover', string | null> = { avatar: before.avatar, cover: before.cover };
       for (const purpose of ['avatar', 'cover'] as const) {
         const id = purpose === 'avatar' ? input.avatarUploadId : input.coverUploadId;
@@ -80,7 +88,8 @@ router.patch('/my-profile', route(async (req, res) => {
 router.get('/profiles', route(async (req, res) => {
   const search = discoveryNeedle(req.query.search).replace(/[%_\\]/g, '\\$&');
   const cursor = req.query.cursor ? personId(req.query.cursor) : null;
-  const rows = (await pool.query(`SELECT u.id,u.nickname,u.avatar,${writerBadgesSql('u.id')} AS "writerBadges" FROM community_users u
+  const rows = (await pool.query(`SELECT u.id,u.nickname,u.avatar,${writerBadgesSql('u.id')} AS "writerBadges",
+    ${purchasedWriterBadgesSql('u.id')} AS "purchasedWriterBadges" FROM community_users u
     WHERE (${searchExpression('u.nickname')} LIKE $1 OR ${searchExpression("coalesce(u.handle,'')")} LIKE $1)
     AND ($2::text IS NULL OR u.id<$2) ORDER BY u.id DESC LIMIT 31`, ['%' + search + '%', cursor])).rows;
   const items = rows.slice(0, 30);

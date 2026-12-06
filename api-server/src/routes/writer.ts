@@ -10,6 +10,7 @@ import { addComment, commentNode, commentScope } from '../lib/book-comments';
 import { commentTree } from '../lib/book-comment-query';
 import { socialNotify } from '../lib/social';
 import { writerPopularityHistory } from '../lib/writer-achievements';
+import { assertCanCommunicate } from '../lib/account-restrictions';
 
 const router: IRouter = Router();
 router.get('/writer-books', route(async (req, res) => res.json(await librarySummaries((await requirePerson(req)).id))));
@@ -107,6 +108,9 @@ router.get('/authored-books/:id/comments', route(async (req, res) => {
 }));
 router.post('/authored-books/:id/comments', route(async (req, res) => {
   const person = await requirePerson(req), id = uuid(req.params.id), input = parse(AddAuthoredBookCommentBody, req.body);
-  res.json(await transaction(db => addComment(db, id, person.id, input)));
+  res.json(await transaction(async db => {
+    await assertCanCommunicate(db, person.id);
+    return addComment(db, id, person.id, input);
+  }));
 }));
 export default router;

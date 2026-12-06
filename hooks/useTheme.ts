@@ -2,9 +2,10 @@ import { useOptionalAppearance } from '@/context/AppearanceContext';
 import { getThemeTokens, type ThemeTokens } from '@/lib/themePalettes';
 import type { ThemeId } from '@/lib/appearancePrefs';
 
-/** Active theme tokens (immutable, cached per theme). Safe outside AppearanceProvider (classic). */
+/** Active app-wide theme tokens (immutable, cached per theme). Safe outside AppearanceProvider (classic). */
 export function useTheme(): ThemeTokens {
-  const theme = useOptionalAppearance()?.theme ?? 'classic';
+  const appearance = useOptionalAppearance();
+  const theme = appearance?.theme ?? 'classic';
   return getThemeTokens(theme);
 }
 

@@ -5,7 +5,11 @@ import { fail, type Transaction } from './community';
 import { publicBook } from './book-access';
 import { commentTree, publicCommentCount } from './book-comment-query';
 import { writerBadgesSql } from './writer-achievements';
+import { purchasedWriterBadgesSql } from './wallet-queries';
 import { premiumNameAvailabilitySql } from './premium-features';
+import { staffIdentitySql } from './staff-styling';
+import { notifyAdminPublication } from './admin-publication-notifications';
+import { notifyBookRecommendations } from './book-recommendation-events';
 import { coverUrl, deltaMediaIds, legacyDocument, mediaIds, normalizeDocument, plain, validatePublication, writerBook, type WriterRow } from './writer-document';
 import { writerObject } from './bulletin-storage';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from './prohibited-images';
@@ -218,10 +222,13 @@ export async function librarySummaries(owner: string): Promise<WriterSummary[]> 
 }
 export async function authoredCards(owner: string | null): Promise<AuthoredBook[]> {
   // Project scalar metadata in SQL: a feed must never transfer entire manuscripts.
+  const identity = staffIdentitySql('u.id');
   const rows = await pool.query<AuthoredBook>(`SELECT b.id,
     b.title AS title,
     '' AS body,json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+      'staff',${identity.staff},'usernameColor',${identity.usernameColor},'isGuest',${identity.isGuest},'staffStyle',${identity.staffStyle},
       'writerBadges',${writerBadgesSql('u.id')},
+      'purchasedWriterBadges',${purchasedWriterBadgesSql('u.id')},
       'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
         AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
       'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
@@ -255,6 +262,8 @@ async function notifyReaders(db: Transaction, row: WriterRow, before: WriterDocu
     if (!fresh.rowCount || row.moderation_hidden) continue;
     await db.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,book_id,chapter_id)
       SELECT user_id,$2,'chapter',$3,$1,$4 FROM book_subscriptions WHERE book_id=$1 AND user_id<>$2
+      AND EXISTS(SELECT 1 FROM authored_books WHERE id=$1 AND admin_removed_at IS NULL
+        AND (removal_scheduled_at IS NULL OR removal_scheduled_at>clock_timestamp()))
       ON CONFLICT(recipient_id,event_key) DO NOTHING`, [row.id, row.author_id, `chapter:${row.id}:${chapter.id}`, chapter.id]);
   }
 }
@@ -265,7 +274,8 @@ export async function publishWriter(db: Transaction, id: string, owner: string, 
   const document = structuredClone(row.writer_data ?? legacyDocument(row));
   const before = row.published_data ?? (row.legacy_public ? legacyDocument(row) : null);
   let snapshot = before ? structuredClone(before) : null;
-  let published = isPublished(row);
+  const previouslyPublished = isPublished(row);
+  let published = previouslyPublished;
   if (input.action === 'publish') {
     const chosen = document.chapters.filter(ch => ch.status === 'published');
     const selected = chosen.length ? chosen : document.chapters;
@@ -298,11 +308,28 @@ export async function publishWriter(db: Transaction, id: string, owner: string, 
   if (published && snapshot) await notifyReaders(db, row, before, snapshot);
   const display = published && snapshot ? snapshot : document;
   await db.query(`UPDATE authored_books SET writer_data=$2,published_data=$3,publication=$4,writer_revision=writer_revision+1,
-    title=$5,body=$6,cover=$7,genre=$8,published_at=CASE WHEN $4='published' THEN coalesce(published_at,now()) ELSE published_at END,
+    title=$5,body=$6,cover=$7,genre=$8,
+    publication_first_at=CASE WHEN $4='published' THEN coalesce(publication_first_at,published_at,now()) ELSE coalesce(publication_first_at,published_at) END,
+    publication_total_seconds=publication_total_seconds+
+      CASE WHEN $9::boolean AND $4='draft' AND admin_removed_at IS NULL
+        THEN greatest(0,floor(extract(epoch FROM least(now(),coalesce(removal_scheduled_at,now()))-coalesce(publication_cycle_at,published_at,now()))))::int ELSE 0 END,
+    publication_cycle_at=CASE WHEN $4='published' AND admin_removed_at IS NULL
+      THEN CASE WHEN $9::boolean THEN coalesce(publication_cycle_at,published_at,now()) ELSE now() END ELSE NULL END,
+    published_at=CASE WHEN $4='published' AND admin_removed_at IS NULL
+      THEN CASE WHEN $9::boolean THEN coalesce(published_at,now()) ELSE now() END ELSE published_at END,
     writer_updated_at=now(),last_save_id=NULL,last_save_hash=NULL WHERE id=$1`,
   [id, document, snapshot, published ? 'published' : 'draft', display.title, display.chapters.map(ch => plain(ch.html)).join('\n\n'),
-    coverUrl(display.cover), display.genres.join(' · ') || null]);
-  return writerBook(await writerRow(id, db));
+    coverUrl(display.cover), display.genres.join(' · ') || null, previouslyPublished]);
+  const released = await writerRow(id, db);
+  // A new release cycle is not a first publication. In particular, joining
+  // after the original release must not turn an old book into a new broadcast.
+  if (!previouslyPublished && published && input.action === 'publish'
+    && !row.publication_first_at && !row.published_at && !row.published_data
+    && released.public_visible === true) {
+    await notifyAdminPublication(db, owner, 'book', id);
+  }
+  await notifyBookRecommendations(db);
+  return writerBook(released);
 }
 export async function authoredBook(id: string, viewer: string | null, db: Db = pool): Promise<AuthoredBook> {
   const row = await writerRow(id, db), own = row.author_id === viewer, published = row.public_visible === true;

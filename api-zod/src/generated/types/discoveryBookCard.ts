@@ -19,4 +19,6 @@ export interface DiscoveryBookCard {
   likeCount: number;
   commentCount: number;
   publishedAt: Date;
+  /** Present only in the administrator-approved recommendations feed. Clients hide expired placements even while offline. */
+  recommendationExpiresAt?: Date;
 }

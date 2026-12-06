@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { pool } from '@workspace/db';
 
-if (process.env.NODE_ENV === 'production') throw new Error('Production migrations require explicit approval.');
+import { assertDevelopmentDatabaseTarget } from './development-db-guard';
+
+assertDevelopmentDatabaseTarget('Direct-message schema setup');
 try {
   await pool.query(readFileSync(new URL('./direct-messages.sql', import.meta.url), 'utf8'));
   await pool.query(readFileSync(new URL('./direct-message-media.sql', import.meta.url), 'utf8'));

@@ -4,16 +4,41 @@ import { digest } from './auth-crypto';
 import { requestToken } from './auth-session';
 import { fail, type Transaction } from './community';
 
-type Event = { threadId: string; kind: 'message' | 'read' | 'typing' | 'sync' };
+type DirectKind = 'message' | 'read' | 'typing' | 'sync';
+type Event = { threadId: string; kind: DirectKind } | { kind: 'wallet' | 'identity' } | { kind: 'video'; videoId: string; notification: boolean };
 type Listener = (event: Event | null) => void;
 const subscribers = new Map<string, Set<Listener>>();
 let listening: PoolClient | null = null;
 let connecting: Promise<void> | null = null;
 const channel = 'afilli_direct_v1';
+const UUID_RE = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 /** Hints only: actual messages are always fetched through fresh membership/session checks. */
-export async function directEvent(client: Transaction, pair: { user_low: string; user_high: string }, threadId: string, kind: Event['kind']) {
+export async function directEvent(client: Transaction, pair: { user_low: string; user_high: string }, threadId: string, kind: DirectKind) {
   await client.query('SELECT pg_notify($1,$2)', [channel, JSON.stringify({ users: [pair.user_low, pair.user_high], threadId, kind })]);
+}
+
+/** A content-free account hint; authenticated clients refetch their own wallet. */
+export async function walletEvent(client: Transaction, userIds: string[]) {
+  const users = [...new Set(userIds.filter((id) => typeof id === 'string' && id.length > 0 && id.length <= 120))];
+  if (users.length) await client.query('SELECT pg_notify($1,$2)', [channel, JSON.stringify({ users, kind: 'wallet' })]);
+}
+
+/** Refreshes identity and staff styling in the owner's inbox and recent threads. */
+export async function identityEvent(client: Transaction, userId: string) {
+  const peers = (await client.query<{ peerId: string }>(`SELECT peer_id AS "peerId" FROM (
+      SELECT CASE WHEN user_low=$1 THEN user_high ELSE user_low END AS peer_id,updated_at
+      FROM conversations WHERE user_low=$1 OR user_high=$1
+    ) recent ORDER BY updated_at DESC,peer_id LIMIT 99`, [userId])).rows.map(row => row.peerId);
+  const users = [...new Set([userId, ...peers])];
+  for (let offset = 0; offset < users.length; offset += 100) {
+    await client.query('SELECT pg_notify($1,$2)', [channel, JSON.stringify({ users: users.slice(offset, offset + 100), kind: 'identity' })]);
+  }
+}
+
+/** Public video changes carry no private text; active clients refetch authorized video data. */
+export async function videoEvent(client: Transaction, videoId: string, notification = false) {
+  await client.query('SELECT pg_notify($1,$2)', [channel, JSON.stringify({ kind: 'video', videoId, notification })]);
 }
 
 async function ensureListener() {
@@ -36,7 +61,27 @@ async function ensureListener() {
       if (notification.channel !== channel || !notification.payload) return;
       try {
         const e = JSON.parse(notification.payload);
-        if (!Array.isArray(e.users) || !/^[a-f0-9-]{36}$/i.test(e.threadId)
+        if (e.kind === 'video' && typeof e.videoId === 'string' && UUID_RE.test(e.videoId)) {
+          for (const listeners of subscribers.values()) {
+            for (const notify of listeners) notify({ kind: 'video', videoId: e.videoId, notification: e.notification === true });
+          }
+          return;
+        }
+        if (!Array.isArray(e.users) || e.users.length > 100
+          || e.users.some((user: unknown) => typeof user !== 'string' || user.length < 1 || user.length > 120)) return;
+        if (e.kind === 'wallet' && e.threadId === undefined) {
+          for (const user of new Set<string>(e.users)) {
+            for (const notify of subscribers.get(user) ?? []) notify({ kind: 'wallet' });
+          }
+          return;
+        }
+        if (e.kind === 'identity' && e.threadId === undefined) {
+          for (const user of new Set<string>(e.users)) {
+            for (const notify of subscribers.get(user) ?? []) notify({ kind: 'identity' });
+          }
+          return;
+        }
+        if (typeof e.threadId !== 'string' || !UUID_RE.test(e.threadId)
           || !['message', 'read', 'typing', 'sync'].includes(e.kind)) return;
         for (const user of new Set<string>(e.users)) {
           for (const notify of subscribers.get(user) ?? []) notify({ threadId: e.threadId, kind: e.kind });

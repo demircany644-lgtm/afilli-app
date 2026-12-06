@@ -1,4 +1,4 @@
-import { pool } from '@workspace/db';
+import { pool, type PoolClient } from '@workspace/db';
 import type { BookNotificationPage, SocialNotification } from '@workspace/api-zod';
 import { fail } from './community';
 import { publicBook } from './book-access';
@@ -8,10 +8,10 @@ import { bookCursor } from './book-comments';
 // Legacy social/bulletin rows must never enter the canonical inbox.
 function eligible(appealOnly = false) {
   return `SELECT n.id,n.actor_id AS "actorId",NULL::uuid AS "threadId",n.book_id AS "bookId",
-    n.comment_id AS "commentId",n.chapter_id AS "chapterId",n.application_id AS "applicationId",
+    n.video_id AS "videoId",n.bulletin_id AS "bulletinId",n.comment_id AS "commentId",n.chapter_id AS "chapterId",n.application_id AS "applicationId",
     n.kind,n.read,n.created_at AS "createdAt",
     to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorDate",
-    CASE WHEN n.kind IN ('premium_status','store_order','account_appeal','writer_badge') THEN coalesce(n.notification_body,'Afilli hesabının durumu güncellendi.')
+     CASE WHEN n.kind IN ('premium_status','store_order','account_appeal','writer_badge','video_like','video_comment','admin_publication') THEN coalesce(n.notification_body,'Afilli hesabının durumu güncellendi.')
     ELSE u.nickname||CASE n.kind
       WHEN 'chapter' THEN ', “'||coalesce(b.published_data->>'title',b.title)||'” kitabına yeni bölüm ekledi.'
       WHEN 'book_like' THEN ', “'||coalesce(b.published_data->>'title',b.title)||'” kitabını beğendi.'
@@ -22,13 +22,15 @@ function eligible(appealOnly = false) {
       END END AS body
     FROM social_notifications n
     LEFT JOIN authored_books b ON b.id=n.book_id
+    LEFT JOIN videos v ON v.id=n.video_id
     LEFT JOIN community_users u ON u.id=n.actor_id
     LEFT JOIN premium_applications pa ON pa.id=n.application_id
     LEFT JOIN LATERAL (
       SELECT regexp_replace(trim(c.body),'[[:space:]]+',' ','g') AS body
       FROM writer_comments c WHERE c.id=n.comment_id
     ) preview ON true
-    WHERE n.recipient_id=$1 AND (n.actor_id<>n.recipient_id OR n.kind IN ('premium_status','store_order','account_appeal','writer_badge'))
+     WHERE n.recipient_id=$1 AND (n.actor_id<>n.recipient_id OR n.kind IN ('premium_status','store_order','account_appeal','writer_badge'))
+       AND (n.kind<>'admin_publication' OR num_nonnulls(n.book_id,n.bulletin_id,n.video_id)=1)
       AND (${appealOnly ? "n.kind='account_appeal'" : 'true'}) AND (
       (n.kind='premium_status' AND (
         (pa.id IS NOT NULL AND pa.user_id=n.recipient_id)
@@ -36,7 +38,20 @@ function eligible(appealOnly = false) {
       OR (n.kind='store_order' AND n.notification_body IS NOT NULL)
       OR (n.kind='account_appeal' AND n.notification_body IS NOT NULL)
       OR (n.kind='writer_badge' AND n.notification_body IS NOT NULL)
-      OR (b.id IS NOT NULL AND ${publicBook()} AND (
+      OR (n.kind='admin_publication' AND n.notification_body IS NOT NULL AND n.bulletin_id IS NOT NULL
+        AND n.book_id IS NULL AND n.video_id IS NULL
+        AND n.event_key='admin-publication:bulletin:'||n.bulletin_id::text
+        AND EXISTS(SELECT 1 FROM bulletins p WHERE p.id=n.bulletin_id AND NOT p.moderation_hidden AND p.author_id=n.actor_id))
+      OR (n.kind IN ('video_like','video_comment','admin_publication') AND v.id IS NOT NULL
+        AND ((n.kind='admin_publication' AND v.author_id=n.actor_id)
+          OR (n.kind IN ('video_like','video_comment') AND v.author_id=n.recipient_id))
+        AND v.status='published' AND v.deleted_at IS NULL AND NOT v.moderation_hidden
+        AND coalesce(v.expires_at,v.published_at+interval '30 days')>now()
+        AND n.notification_body IS NOT NULL)
+       OR (b.id IS NOT NULL AND n.bulletin_id IS NULL AND n.video_id IS NULL AND ${publicBook()} AND (
+       (n.kind='admin_publication' AND n.actor_id=b.author_id AND n.notification_body IS NOT NULL
+         AND n.event_key='admin-publication:book:'||n.book_id::text)
+       OR
       (n.kind='chapter' AND n.chapter_id IS NOT NULL AND EXISTS(
         SELECT 1 FROM jsonb_array_elements(coalesce(b.published_data->'chapters','[]'::jsonb)) ch WHERE ch->>'id'=n.chapter_id::text))
       OR (n.kind='book_like' AND n.recipient_id=b.author_id AND n.comment_id IS NULL AND n.chapter_id IS NULL)
@@ -57,9 +72,9 @@ function eligible(appealOnly = false) {
               to_char(m.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
     `;
 }
-export async function bookNotifications(owner: string, cursor?: unknown, appealOnly = false): Promise<BookNotificationPage> {
+export async function bookNotifications(owner: string, cursor?: unknown, appealOnly = false, db: PoolClient | typeof pool = pool): Promise<BookNotificationPage> {
   const { date, id } = bookCursor(cursor);
-  const result = await pool.query<{ items: (SocialNotification & { cursorDate: string })[]; unreadCount: number }>(`WITH eligible AS (${eligible(appealOnly)}),
+  const result = await db.query<{ items: (SocialNotification & { cursorDate: string })[]; unreadCount: number }>(`WITH eligible AS (${eligible(appealOnly)}),
     page AS(SELECT * FROM eligible WHERE ($2::timestamptz IS NULL OR ("createdAt",id)<($2::timestamptz,$3::uuid))
       ORDER BY "createdAt" DESC,id DESC LIMIT 31)
     SELECT (SELECT count(*)::int FROM eligible WHERE NOT read) AS "unreadCount",
@@ -68,8 +83,14 @@ export async function bookNotifications(owner: string, cursor?: unknown, appealO
   const items = page.map(({ cursorDate: _cursorDate, ...n }) => ({ ...n, createdAt: new Date(n.createdAt).toISOString() }));
   return { items, unreadCount: row.unreadCount, nextCursor: row.items.length > 30 && last ? `${last.cursorDate}|${last.id}` : null };
 }
-export async function readBookNotification(owner: string, id: string, appealOnly = false) {
-  const result = await pool.query(`WITH eligible AS (${eligible(appealOnly)})
+export async function readBookNotification(owner: string, id: string, appealOnly = false, db: PoolClient | typeof pool = pool) {
+  const result = await db.query(`WITH eligible AS (${eligible(appealOnly)})
     UPDATE social_notifications SET read=true WHERE id=$2 AND id IN (SELECT id FROM eligible)`, [owner, id]);
   if (!result.rowCount) return fail(404, 'Bildirim bulunamadı.');
+}
+
+export async function readAllBookNotifications(owner: string, appealOnly = false, db: PoolClient | typeof pool = pool) {
+  await db.query(`WITH eligible AS (${eligible(appealOnly)})
+    UPDATE social_notifications n SET read=true
+    WHERE n.recipient_id=$1 AND NOT n.read AND n.id IN (SELECT id FROM eligible)`, [owner]);
 }

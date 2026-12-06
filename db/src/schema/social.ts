@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { pgTable, pgSequence, text, uuid, timestamp, date, integer, bigint, jsonb, boolean, primaryKey, uniqueIndex, index, check, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import { communityUsers, authoredBooks } from './community';
+import { communityUsers, authoredBooks, bulletins } from './community';
 import { writerCommentNodes } from './writer';
 import { premiumApplications } from './premium';
+import { videos } from './videos';
 
 export const socialSettings = pgTable('social_settings', {
   id: boolean('id').primaryKey().default(true),
@@ -47,6 +48,21 @@ export const conversations = pgTable('conversations', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex('conversation_pair_unique').on(t.userLow, t.userHigh),
   check('conversation_pair_order', sql`${t.userLow} < ${t.userHigh}`)]);
+export const conversationInboxHides = pgTable('conversation_inbox_hides', {
+  conversationId: uuid('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.conversationId, t.userId] }),
+  index('conversation_inbox_hides_user').on(t.userId, t.hiddenAt)]);
+export const directMessageBlocks = pgTable('direct_message_blocks', {
+  blockerId: text('blocker_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  blockedId: text('blocked_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+}, (t) => [
+  primaryKey({ columns: [t.blockerId, t.blockedId] }),
+  index('direct_message_blocks_blocked_by').on(t.blockedId, t.blockerId),
+  check('direct_message_blocks_not_self', sql`${t.blockerId} <> ${t.blockedId}`),
+]);
 export const directMessageChangeSequence = pgSequence('direct_message_change_seq');
 export const directMessageUploads = pgTable('direct_message_uploads', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -74,6 +90,7 @@ export const directMessages = pgTable('direct_messages', {
   hasReply: boolean('has_reply').notNull().default(false),
   gif: jsonb('gif'),
   photoId: uuid('photo_id').references(() => directMessageUploads.id),
+  sharedVideoId: uuid('shared_video_id').references(() => videos.id, { onDelete: 'set null' }),
   changeSequence: bigint('change_sequence', { mode: 'bigint' }).notNull().default(sql`nextval('direct_message_change_seq')`),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   mediaExpiredAt: timestamp('media_expired_at', { withTimezone: true }),
@@ -86,7 +103,7 @@ export const directMessages = pgTable('direct_messages', {
   index('message_thread_changes').on(t.threadId, t.changeSequence),
   index('message_quote_target').on(t.replyToId),
   uniqueIndex('message_photo_once').on(t.photoId),
-  check('message_nonempty_limit', sql`length(trim(${t.body})) <= 4000 AND (length(trim(${t.body})) > 0 OR ${t.gif} IS NOT NULL OR ${t.photoId} IS NOT NULL OR ${t.deletedAt} IS NOT NULL OR ${t.mediaExpiredAt} IS NOT NULL)`)]);
+  check('message_nonempty_limit_v2', sql`length(trim(${t.body})) <= 4000 AND (length(trim(${t.body})) > 0 OR ${t.gif} IS NOT NULL OR ${t.photoId} IS NOT NULL OR ${t.sharedVideoId} IS NOT NULL OR ${t.deletedAt} IS NOT NULL OR ${t.mediaExpiredAt} IS NOT NULL)`)]);
 export const socialNotifications = pgTable('social_notifications', {
   id: uuid('id').primaryKey().defaultRandom(),
   recipientId: text('recipient_id').notNull().references(() => communityUsers.id),
@@ -94,6 +111,8 @@ export const socialNotifications = pgTable('social_notifications', {
   kind: text('kind').notNull(), eventKey: text('event_key').notNull(),
   threadId: uuid('thread_id').references(() => conversations.id, { onDelete: 'cascade' }),
   bookId: uuid('book_id').references(() => authoredBooks.id, { onDelete: 'cascade' }),
+  videoId: uuid('video_id').references(() => videos.id, { onDelete: 'cascade' }),
+  bulletinId: uuid('bulletin_id').references(() => bulletins.id, { onDelete: 'cascade' }),
   commentId: uuid('comment_id').references(() => writerCommentNodes.id, { onDelete: 'cascade' }),
   chapterId: uuid('chapter_id'),
   applicationId: uuid('application_id').references(() => premiumApplications.id, { onDelete: 'cascade' }),

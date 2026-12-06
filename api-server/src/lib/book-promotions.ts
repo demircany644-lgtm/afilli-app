@@ -8,6 +8,7 @@ import { adminActor, adminWrite, audit, adminPage } from './admin';
 import { isPublished, ownWriter, requirePublished } from './writer-service';
 import { coverUrl, legacyDocument } from './writer-document';
 import { publicBook } from './book-access';
+import { notifyBookRecommendations } from './book-recommendation-events';
 
 type Db = PoolClient | typeof pool;
 const durationOptions = [3, 7, 15, 30] as const;
@@ -26,6 +27,19 @@ export async function assertBookPromotionSchema(db: Db = pool) {
   if (!ready) return fail(503, 'Kitap tanıtım şeması bu ortamda henüz uygulanmadı.');
 }
 
+async function ensureBookPromotionSettingsRow(db: Db) {
+  let row = (await db.query<SettingsRow>(`SELECT enabled,"allowed_durations" AS "allowedDurations",updated_at AS "updatedAt"
+    FROM book_promotion_settings WHERE id=true`)).rows[0];
+  if (!row) {
+    await db.query(`INSERT INTO book_promotion_settings(id,enabled,allowed_durations)
+      VALUES(true,true,ARRAY[3,7,15,30]) ON CONFLICT(id) DO NOTHING`);
+    row = (await db.query<SettingsRow>(`SELECT enabled,"allowed_durations" AS "allowedDurations",updated_at AS "updatedAt"
+      FROM book_promotion_settings WHERE id=true`)).rows[0];
+  }
+  if (!row) return fail(503, 'Kitap tanıtım ayarları bulunamadı.');
+  return row;
+}
+
 function normalizeSettings(row: SettingsRow): BookPromotionSettings {
   return {
     enabled: row.enabled,
@@ -35,9 +49,7 @@ function normalizeSettings(row: SettingsRow): BookPromotionSettings {
 }
 export async function getBookPromotionSettings(db: Db = pool) {
   await assertBookPromotionSchema(db);
-  const row = (await db.query<SettingsRow>(`SELECT enabled,"allowed_durations" AS "allowedDurations",updated_at AS "updatedAt"
-    FROM book_promotion_settings WHERE id=true`)).rows[0];
-  if (!row) return fail(503, 'Kitap tanıtım ayarları bulunamadı.');
+  const row = await ensureBookPromotionSettingsRow(db);
   return normalizeSettings(row);
 }
 
@@ -120,6 +132,7 @@ export async function updateBookPromotionSettings(req: Parameters<typeof adminWr
   }
   return adminWrite(req, false, async (db, actor) => {
     await assertBookPromotionSchema(db);
+    await ensureBookPromotionSettingsRow(db);
     const result = await db.query<SettingsRow>(`UPDATE book_promotion_settings
       SET enabled=$1,allowed_durations=$2,updated_at=clock_timestamp(),updated_by=$3
       WHERE id=true RETURNING enabled,allowed_durations AS "allowedDurations",updated_at AS "updatedAt"`,
@@ -156,18 +169,25 @@ export async function decideBookPromotion(req: Parameters<typeof adminWrite>[0],
   const id = uuid(idValue);
   return adminWrite(req, false, async (db, actor) => {
     await assertBookPromotionSchema(db);
-    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`book-promotion-request:${id}`]);
+    // Same lock as author submissions: reapproval cannot race a newer application.
+    const initial = (await db.query<{ book_id: string | null }>('SELECT book_id FROM book_promotion_requests WHERE id=$1', [id])).rows[0];
+    if (!initial) return fail(404, 'Tanıtım talebi bulunamadı.');
+    if (initial.book_id) await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`book-promotion:${initial.book_id}`]);
     const row = (await db.query<RequestRow>(`${requestSelect} FROM book_promotion_requests WHERE id=$1 FOR UPDATE`, [id])).rows[0];
     if (!row) return fail(404, 'Tanıtım talebi bulunamadı.');
-    if (row.status !== 'pending') return fail(409, 'Bu tanıtım talebi artık beklemede değil.');
+    if (input.decision === 'reject' && row.status === 'rejected') return requestView(row);
+    if (input.decision === 'reject' && !['pending', 'active'].includes(row.status)) return fail(409, 'Bu öneri zaten yayında değil.');
     const reason = (input.reason ?? '').trim().slice(0, 300) || (input.decision === 'approve_free' ? 'Ücretsiz tanıtım onaylandı.' : 'Tanıtım talebi reddedildi.');
     if (input.decision === 'approve_free') {
       if (!row.bookId) return fail(409, 'Kitap artık mevcut değil; talep onaylanamadı.');
       const book = (await db.query<{ visible: boolean }>(`SELECT ${publicBook()} AS visible
         FROM authored_books b WHERE b.id=$1`, [row.bookId])).rows[0];
       if (!book?.visible) return fail(409, 'Kitap artık yayımlanmıyor veya görünür değil.');
+      if (row.status === 'active' && row.expiresAt && new Date(row.expiresAt).getTime() > Date.now()) return requestView(row);
+      await db.query(`UPDATE book_promotion_requests SET status='expired'
+        WHERE book_id=$1 AND id<>$2 AND status='active' AND expires_at<=clock_timestamp()`, [row.bookId, id]);
       const conflict = await db.query(`SELECT 1 FROM book_promotion_requests
-        WHERE book_id=$1 AND status='active' AND expires_at>clock_timestamp() LIMIT 1`, [row.bookId]);
+        WHERE book_id=$1 AND id<>$2 AND (status='pending' OR (status='active' AND expires_at>clock_timestamp())) LIMIT 1`, [row.bookId, id]);
       if (conflict.rowCount) return fail(409, 'Bu kitapta zaten aktif bir tanıtım var.');
       await db.query(`UPDATE book_promotion_requests SET status='active',decision='free',decision_note=$2,
         decided_at=clock_timestamp(),decided_by=$3,starts_at=clock_timestamp(),
@@ -177,8 +197,10 @@ export async function decideBookPromotion(req: Parameters<typeof adminWrite>[0],
       await db.query(`UPDATE book_promotion_requests SET status='rejected',decision='reject',decision_note=$2,
         decided_at=clock_timestamp(),decided_by=$3 WHERE id=$1`, [id, reason, actor.id]);
     }
-    await audit(db, actor.id, `book_promotion.${input.decision}`, 'book_promotion_request', id, reason,
-      { authorId: row.authorId, bookId: row.bookId, durationDays: row.durationDays });
+    await audit(db, actor.id, row.status === 'active' && input.decision === 'reject' ? 'book_promotion.remove' : `book_promotion.${input.decision}`, 'book_promotion_request', id, reason,
+      { authorId: row.authorId, bookId: row.bookId, durationDays: row.durationDays, previousStatus: row.status,
+        previousStartsAt: row.startsAt, previousExpiresAt: row.expiresAt });
+    await notifyBookRecommendations(db);
     const updated = (await db.query<RequestRow>(`${requestSelect} FROM book_promotion_requests WHERE id=$1`, [id])).rows[0];
     return requestView(updated);
   });

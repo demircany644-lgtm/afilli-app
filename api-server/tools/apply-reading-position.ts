@@ -1,6 +1,8 @@
 import { pool } from '@workspace/db';
 import { readFileSync } from 'node:fs';
-if (process.env.NODE_ENV === 'production') throw new Error('Development reconciliation only; production migrations require explicit approval.');
+import { assertDevelopmentDatabaseTarget } from './development-db-guard';
+
+assertDevelopmentDatabaseTarget('Reading-position schema setup');
 try {
   await pool.query(readFileSync(new URL('./reading-position.sql', import.meta.url), 'utf8'));
   const { rows } = await pool.query(`SELECT column_name FROM information_schema.columns

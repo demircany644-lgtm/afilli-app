@@ -17,7 +17,7 @@ test('store migration is additive and defaults order intake and sales to closed'
   const remainingSql = sql.replace(/ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS sales_enabled boolean NOT NULL DEFAULT false\s*;/i, '');
   assert.doesNotMatch(remainingSql, /(?:^|;)\s*(DROP|TRUNCATE|DELETE|UPDATE|ALTER)\b/i);
   const runner = await readFile(new URL('../tools/apply-store-orders.ts', import.meta.url), 'utf8');
-  assert.match(runner, /NODE_ENV === 'production'/);
-  assert.match(runner, /!process\.env\.REPLIT_DEV_DOMAIN/);
+  assert.match(runner, /assertDevelopmentDatabaseTarget\(/);
+  assert.match(runner, /development-db-guard/);
   assert.match(runner, /sales_enabled=false/);
 });

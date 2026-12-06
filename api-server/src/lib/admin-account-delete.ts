@@ -4,6 +4,7 @@ import { adminAccount, audit } from './admin';
 import { fail, transaction } from './community';
 import { bulletinObject, moderationObject, profileObject, writerObject } from './bulletin-storage';
 import { logger } from './logger';
+import { isPlatformOwner } from './platform-owner';
 
 export async function deletionScope(db: PoolClient | typeof pool, id: string) {
   const account = await adminAccount(db, id);
@@ -16,6 +17,7 @@ export async function deletionScope(db: PoolClient | typeof pool, id: string) {
     ((SELECT count(*) FROM writer_uploads WHERE owner_id=$1)+
       (SELECT count(*) FROM profile_uploads WHERE owner_id=$1)+
       (SELECT count(*) FROM bulletin_uploads WHERE owner_id=$1)+
+      (SELECT count(*) FROM community_chat_uploads WHERE owner_id=$1)+
       (SELECT count(*) FROM prohibited_image_attempts WHERE user_id=$1))::int AS media`, [id]);
   return { nickname: account.nickname, ...result.rows[0] };
 }
@@ -31,6 +33,7 @@ export async function deleteOwnAccount(db: PoolClient, id: string, confirmation:
 }
 
 async function purgeAccount(db: PoolClient, actor: string, id: string, confirmation: string, reason: string, selfService: boolean, requestId?: string) {
+  if (await isPlatformOwner(db, id)) return fail(403, 'Sahip hesabı silinemez.');
   // Blocks new FK-backed writes while removing all of this identity's data.
   await db.query('SELECT id FROM community_users WHERE id=$1 FOR UPDATE', [id]);
   const account = await adminAccount(db, id);
@@ -49,12 +52,22 @@ async function purgeAccount(db: PoolClient, actor: string, id: string, confirmat
   await db.query(`INSERT INTO account_media_deletions(kind,media_id,eligible_at)
     SELECT 'moderation_attempt',id,now()+interval '20 minutes' FROM prohibited_image_attempts WHERE user_id=$1
     ON CONFLICT(media_id) DO NOTHING`, [id]);
+  // Preserve an administrator's currently active shared background; every other
+  // uploaded room file is queued before the owner account is removed.
+  await db.query(`UPDATE community_chat_uploads u SET delete_requested_at=coalesce(u.delete_requested_at,now()),
+      source_put_until=least(u.source_put_until,now())
+    WHERE u.owner_id=$1 AND NOT EXISTS (
+      SELECT 1 FROM community_chat_settings s WHERE s.background_upload_id=u.id
+    )`, [id]);
+  await db.query('DELETE FROM community_chat_messages WHERE sender_id=$1', [id]);
   // Keep other authors' posts/replies, detaching links to deleted content.
   await db.query(`UPDATE bulletins SET book_id=NULL,
     body=CASE WHEN length(trim(body))=0 AND cardinality(photo_ids)=0 THEN 'Paylaşılan kitap kaldırıldı.' ELSE body END
     WHERE book_id IN (SELECT id FROM authored_books WHERE author_id=$1)`, [id]);
   await db.query(`UPDATE bulletin_comments SET parent_id=NULL,depth=1
     WHERE author_id<>$1 AND parent_id IN (SELECT id FROM bulletin_comments WHERE author_id=$1)`, [id]);
+  await db.query(`UPDATE videos SET status='deleted',deleted_at=coalesce(deleted_at,clock_timestamp())
+    WHERE author_id=$1 AND status<>'deleted'`, [id]);
   await db.query(`DELETE FROM bulletin_reactions WHERE user_id=$1
     OR (target_type='comment' AND target_id IN (SELECT id FROM bulletin_comments WHERE author_id=$1
       OR post_id IN (SELECT id FROM bulletins WHERE author_id=$1)))
@@ -74,6 +87,7 @@ async function purgeAccount(db: PoolClient, actor: string, id: string, confirmat
     ['bulletin_uploads', 'owner_id'], ['profile_uploads', 'owner_id'],
     ['writer_uploads', 'owner_id'], ['writer_voice_requests', 'owner_id'],
     ['writer_voice_usage', 'user_id'], ['writer_book_deletions', 'owner_id'],
+    ['community_chat_mutes', 'user_id'],
     ['bulletins', 'author_id'], ['authored_books', 'author_id'],
     ['afilli_auth_codes', 'user_id'], ['afilli_auth_sessions', 'user_id'],
     ['afilli_auth_accounts', 'user_id'], ['admin_bootstrap_grants', 'user_id'],

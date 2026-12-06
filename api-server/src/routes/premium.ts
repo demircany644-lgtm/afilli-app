@@ -5,7 +5,8 @@ import {
   GetMyPremiumResponse, VerifyPremiumPurchaseResponse, UpdatePremiumPreferencesBody,
   UpdatePremiumPreferencesResponse, GetPremiumFeaturesResponse, GetMyPremiumFeatureRequestsResponse,
   CreatePremiumFeatureRequestBody, CreatePremiumFeatureRequestResponse, UpdatePremiumFeatureEntitlementBody,
-  UpdatePremiumFeatureEntitlementResponse, type PremiumFeatureId, type PremiumPreferences,
+  UpdatePremiumFeatureEntitlementResponse, PurchaseCoinPremiumPassBody, PurchaseCoinPremiumPassResponse,
+  type PremiumFeatureId, type PremiumPreferences,
 } from '@workspace/api-zod';
 import { route, requirePerson, parse, fail, transaction, uuid } from '../lib/community';
 import {
@@ -19,6 +20,11 @@ import {
 import { PREMIUM_FEATURES, isPremiumFeatureId, hasPremiumFeatureAccess,
   grantPremiumFeatures, notifyPremiumFeatureRequest } from '../lib/premium-features';
 import { billingEnabled } from '../lib/billing';
+import { itemById, styleItemId } from '../lib/wallet';
+import {
+  COIN_PREMIUM_PASS_DURATION_DAYS, COIN_PREMIUM_PASS_PRICE, purchaseCoinPremiumPass,
+} from '../lib/coin-premium';
+import { coinPremiumActiveSql } from '../lib/coin-premium-shared';
 
 const router: IRouter = Router();
 const DEFAULT_PREFERENCES: Omit<PremiumPreferences, 'updatedAt'> = {
@@ -81,6 +87,8 @@ router.get('/premium/config', route(async (req, res) => {
     androidPublicKey: config.androidPublicKey,
     packages: config.packages.map(({ packageIdentifier, productIdentifier, productName, platform }) =>
       ({ packageIdentifier, productIdentifier, productName, platform })),
+    coinPassPrice: COIN_PREMIUM_PASS_PRICE,
+    coinPassDurationDays: COIN_PREMIUM_PASS_DURATION_DAYS,
   }));
 }));
 
@@ -93,6 +101,13 @@ router.get('/premium/me', route(async (req, res) => {
   const actor = await requirePerson(req);
   await refreshPremiumEntitlement(actor.id);
   res.json(GetMyPremiumResponse.parse(await premiumAccount(actor.id)));
+}));
+
+router.post('/premium/coin-pass/purchase', route(async (req, res) => {
+  const actor = await requirePerson(req);
+  const input = parse(PurchaseCoinPremiumPassBody, req.body);
+  const result = await purchaseCoinPremiumPass(actor.id, input.idempotencyKey);
+  res.json(PurchaseCoinPremiumPassResponse.parse(result));
 }));
 
 router.get('/premium/feature-requests/me', route(async (req, res) => {
@@ -125,7 +140,8 @@ router.post('/premium/feature-requests', route(async (req, res) => {
     const existing = await pool.query(`SELECT 1 FROM premium_feature_entitlements
       WHERE user_id=$1 AND feature_id=$2 AND (source='free' OR EXISTS(
         SELECT 1 FROM premium_memberships m WHERE m.user_id=$1 AND m.status='active'
-          AND (m.source='free' OR m.expires_at>now())))`, [actor.id, featureId]);
+          AND (m.source='free' OR m.expires_at>now())) OR ${coinPremiumActiveSql('$1')})`,
+    [actor.id, featureId]);
     if (existing.rowCount) return fail(409, 'Bu özellik zaten hesabında tanımlı. Abonelikler sayfasından açıp kapatabilirsin.');
   }
 
@@ -150,7 +166,8 @@ router.post('/premium/feature-requests', route(async (req, res) => {
       FROM premium_memberships m JOIN premium_applications a ON a.id=m.application_id
       WHERE m.user_id=$1 AND m.source='paid' AND m.status='active' AND m.expires_at>now()
       LIMIT 1 FOR UPDATE OF m`, [actor.id])).rows[0];
-    if (activePaid) return fail(409, 'Aktif Premium üyeliğin zaten bu özelliklere erişiyor. İstek yerine özelliği açıp kapatabilirsin.');
+    const activeCoinPass = await db.query(`SELECT 1 WHERE ${coinPremiumActiveSql('$1')}`, [actor.id]);
+    if (activePaid || activeCoinPass.rowCount) return fail(409, 'Aktif Premium üyeliğin zaten bu özelliklere erişiyor. İstek yerine özelliği açıp kapatabilirsin.');
     const packageChoice = selected;
     if (!packageChoice) return fail(400, 'Talep için güncel bir Premium planı seç.');
     const existingApplication = await db.query(`SELECT 1 FROM premium_applications WHERE user_id=$1
@@ -183,19 +200,21 @@ router.put('/premium/feature-entitlements/:featureId', route(async (req, res) =>
       SET enabled=$3,updated_at=clock_timestamp()
       WHERE e.user_id=$1 AND e.feature_id=$2
         AND (e.source='free' OR EXISTS(SELECT 1 FROM premium_memberships m WHERE m.user_id=e.user_id
-          AND m.status='active' AND (m.source='free' OR m.expires_at>now())))
+          AND m.status='active' AND (m.source='free' OR m.expires_at>now())) OR ${coinPremiumActiveSql('e.user_id')})
       RETURNING e.feature_id AS "featureId",e.source,e.enabled,e.granted_at AS "grantedAt"`,
     [actor.id, featureId, input.enabled])).rows[0];
     if (existing) return existing;
     const membership = (await db.query<{ source: 'free' | 'paid' }>(`SELECT source FROM premium_memberships
       WHERE user_id=$1 AND status='active' AND (source='free' OR expires_at>now()) FOR UPDATE`, [actor.id])).rows[0];
-    if (!membership) return fail(403, 'Bu özellik şu anda hesabında kullanılabilir değil.');
+    const coinPass = !membership && !!(await db.query(`SELECT 1 FROM coin_premium_passes
+      WHERE user_id=$1 AND status='active' AND expires_at>now() FOR UPDATE`, [actor.id])).rowCount;
+    if (!membership && !coinPass) return fail(403, 'Bu özellik şu anda hesabında kullanılabilir değil.');
     return (await db.query<{ featureId: PremiumFeatureId; source: 'free' | 'paid'; enabled: boolean; grantedAt: Date }>(`INSERT INTO premium_feature_entitlements
       (user_id,feature_id,request_id,source,enabled,granted_at,updated_at)
       VALUES($1,$2,NULL,$3,$4,clock_timestamp(),clock_timestamp())
       ON CONFLICT(user_id,feature_id) DO UPDATE SET source=excluded.source,enabled=excluded.enabled,updated_at=excluded.updated_at
       RETURNING feature_id AS "featureId",source,enabled,granted_at AS "grantedAt"`,
-    [actor.id, featureId, membership.source, input.enabled])).rows[0];
+    [actor.id, featureId, membership?.source ?? 'paid', input.enabled])).rows[0];
   });
   if (!row) return fail(403, 'Bu özellik şu anda hesabında kullanılabilir değil.');
   res.json(UpdatePremiumFeatureEntitlementResponse.parse({ ...row, grantedAt: new Date(row.grantedAt).toISOString() }));
@@ -215,7 +234,8 @@ router.post('/premium/applications', route(async (req, res) => {
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`premium-application:${actor.id}`]);
     const active = await db.query(`SELECT 1 FROM premium_memberships WHERE user_id=$1 AND status='active'
       AND (source='free' OR expires_at>now()) FOR UPDATE`, [actor.id]);
-    if (active.rowCount) return fail(409, 'Zaten etkin bir Afilli Premium üyeliğin var.');
+    const coinPassActive = await db.query(`SELECT 1 WHERE ${coinPremiumActiveSql('$1')}`, [actor.id]);
+    if (active.rowCount || coinPassActive.rowCount) return fail(409, 'Zaten etkin bir Afilli Premium üyeliğin var.');
     const pending = await db.query(`SELECT 1 FROM premium_applications WHERE user_id=$1
       AND status IN ('pending','paid_approved') FOR UPDATE`, [actor.id]);
     if (pending.rowCount) return fail(409, 'Zaten sonuç bekleyen bir Afilli Premium başvurun var.');
@@ -360,8 +380,25 @@ router.put('/premium/preferences', route(async (req, res) => {
       FROM premium_style_preferences WHERE user_id=$1 FOR UPDATE`, [actor.id])).rows[0] ?? DEFAULT_PREFERENCES;
     for (const featureId of Object.keys(FEATURE_PREFERENCE_KEY) as PremiumFeatureId[]) {
       const key = FEATURE_PREFERENCE_KEY[featureId];
-      if (input[key] !== current[key] && !await hasPremiumFeatureAccess(actor.id, featureId, db)) {
-        return fail(403, 'Görünüm seçeneği için etkin Premium veya bu özelliğin yönetici onayı gerekiyor.');
+      if (input[key] !== current[key]) {
+        const itemId = styleItemId(featureId, String(input[key]));
+        const item = itemId ? itemById(itemId) : undefined;
+        if (!item || item.price > 0) {
+          const owned = itemId ? await db.query(
+            'SELECT 1 FROM afilli_wallet_owned_items WHERE user_id=$1 AND item_id=$2', [actor.id, itemId],
+          ) : { rowCount: 0 };
+          const granted = billingEnabled()
+            ? await hasPremiumFeatureAccess(actor.id, featureId, db)
+            : !!(await db.query(`SELECT
+                EXISTS(SELECT 1 FROM premium_memberships WHERE user_id=$1 AND status='active'
+                  AND (source='free' OR expires_at>now()))
+                OR ${coinPremiumActiveSql('$1')}
+                OR EXISTS(SELECT 1 FROM premium_feature_entitlements WHERE user_id=$1 AND feature_id=$2
+                  AND source='free' AND enabled) AS allowed`, [actor.id, featureId])).rows[0]?.allowed;
+          if (!owned.rowCount && !granted) {
+            return fail(403, item ? `Bu görünüm için ${item.price} Afilli karşılığında satın alma gerekiyor.` : 'Bu görünüm kullanılamıyor.');
+          }
+        }
       }
     }
     return (await db.query(`INSERT INTO premium_style_preferences

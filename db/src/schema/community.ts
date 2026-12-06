@@ -19,10 +19,16 @@ export const authoredBooks = pgTable('authored_books', {
   writerRevision: integer('writer_revision').notNull().default(0),
   publication: text('publication').notNull().default('draft'),
   publishedAt: timestamp('published_at', { withTimezone: true }),
+  publicationFirstAt: timestamp('publication_first_at', { withTimezone: true }),
+  publicationCycleAt: timestamp('publication_cycle_at', { withTimezone: true }),
+  publicationTotalSeconds: integer('publication_total_seconds').notNull().default(0),
+  adminRemovedAt: timestamp('admin_removed_at', { withTimezone: true }),
+  removalScheduledAt: timestamp('removal_scheduled_at', { withTimezone: true }),
   writerUpdatedAt: timestamp('writer_updated_at', { withTimezone: true }),
   lastSaveId: uuid('last_save_id'), lastSaveHash: text('last_save_hash'),
   moderationHidden: boolean('moderation_hidden').notNull().default(false),
-}, (t) => [uniqueIndex('authored_books_owner_local').on(t.authorId, t.localId)]);
+}, (t) => [uniqueIndex('authored_books_owner_local').on(t.authorId, t.localId),
+  index('authored_books_removal_due').on(t.removalScheduledAt)]);
 export const bulletins = pgTable('bulletins', {
   id: uuid('id').defaultRandom().primaryKey(),
   authorId: text('author_id').notNull().references(() => communityUsers.id),

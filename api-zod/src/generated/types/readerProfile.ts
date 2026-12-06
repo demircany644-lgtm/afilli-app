@@ -6,8 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PremiumPreferences } from './premiumPreferences';
+import type { PurchasedWriterBadge } from './purchasedWriterBadge';
 import type { ReaderProfilePremiumNameColor } from './readerProfilePremiumNameColor';
 import type { ReaderProfilePremiumNameEffect } from './readerProfilePremiumNameEffect';
+import type { StaffIdentity } from './staffIdentity';
+import type { StaffMessageStyle } from './staffMessageStyle';
 import type { WriterAchievement } from './writerAchievement';
 
 export interface ReaderProfile {
@@ -38,6 +41,8 @@ export interface ReaderProfile {
   popular: boolean;
   premium: boolean;
   writerBadges: WriterAchievement[];
+  /** Separate from automatic reading and publishing achievements */
+  purchasedWriterBadges: PurchasedWriterBadge[];
   /**
      * Own count of eligible reads in the last 30 days; null for other viewers
      * @nullable
@@ -63,4 +68,12 @@ export interface ReaderProfile {
   premiumNameColor: ReaderProfilePremiumNameColor;
   /** @nullable */
   premiumNameEffect: ReaderProfilePremiumNameEffect;
+  staff: StaffIdentity | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  usernameColor: string | null;
+  isGuest: boolean;
+  staffStyle: StaffMessageStyle | null;
 }

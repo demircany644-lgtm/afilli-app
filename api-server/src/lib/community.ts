@@ -4,13 +4,18 @@ import { pool, type PoolClient } from '@workspace/db';
 import type { Bulletin, BulletinComment, CommunityPerson, AuthoredBook, BulletinReaction } from '@workspace/api-zod';
 import { publicBook } from './book-access';
 import { writerBadgesSql } from './writer-achievements';
+import { purchasedWriterBadgesSql } from './wallet-queries';
 import { premiumNameAvailabilitySql } from './premium-features';
+import { staffIdentitySql } from './staff-styling';
+import type { z } from 'zod';
 
 export const EMOJIS = ['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍'];
 export class CommunityError extends Error {
-  constructor(public status: number, message: string, public code?: string) { super(message); }
+  constructor(public status: number, message: string, public code?: string, public details?: Record<string, string>) { super(message); }
 }
-export const fail = (status: number, message: string, code?: string): never => { throw new CommunityError(status, message, code); };
+export const fail = (status: number, message: string, code?: string, details?: Record<string, string>): never => {
+  throw new CommunityError(status, message, code, details);
+};
 export function uuid(value: unknown): string {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) return fail(400, 'Geçersiz kayıt.');
   return value;
@@ -38,12 +43,26 @@ export const route = (fn: RequestHandler): RequestHandler => async (req, res, ne
   res.setHeader('Cache-Control', 'no-store');
   try { await fn(req, res, next); }
   catch (error) {
-    if (error instanceof CommunityError) { res.status(error.status).json({ error: error.message, ...(error.code ? { code: error.code } : {}) }); return; }
-    req.log.error({ errorType: error instanceof Error ? error.name : 'Unknown' }, 'Bülten işlemi başarısız');
+    if (error instanceof CommunityError) {
+      res.status(error.status).json({
+        ...(error.details ?? {}),
+        error: error.message,
+        ...(error.code ? { code: error.code } : {}),
+      });
+      return;
+    }
+    const errorMessage = process.env.NODE_ENV !== 'production' && error instanceof Error
+      ? error.message.replace(/Bearer\s+[A-Za-z0-9_-]{20,}/gi, 'Bearer [redacted]')
+        .replace(/\b[A-Za-z0-9_-]{43,}\b/g, '[redacted]').slice(0, 300)
+      : undefined;
+    req.log.error({
+      errorType: error instanceof Error ? error.name : 'Unknown',
+      ...(errorMessage ? { errorMessage } : {}),
+    }, 'İstek tamamlanamadı');
     res.status(500).json({ error: 'İşlem tamamlanamadı. Tekrar dene.' });
   }
 };
-export function parse<T>(schema: { safeParse: (input: unknown) => { success: true; data: T } | { success: false } }, input: unknown): T {
+export function parse<Schema extends z.ZodType>(schema: Schema, input: unknown): z.output<Schema> {
   const result = schema.safeParse(input);
   if (!result.success) return fail(400, 'Alanları ve karakter sınırını kontrol et.');
   return result.data;
@@ -56,14 +75,21 @@ export async function notify(_client: Transaction, _recipient: string, _actor: s
   // Compatibility for bulletin actions: the inbox now contains only book
   // chapter/comment/reply events, never general bulletin activity.
 }
+const personIdentity = staffIdentitySql('u.id');
+const bookAuthorIdentity = staffIdentitySql('bu.id');
 const PERSON_SQL = `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+  'staff',${personIdentity.staff},'usernameColor',${personIdentity.usernameColor},
+  'isGuest',${personIdentity.isGuest},'staffStyle',${personIdentity.staffStyle},
   'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
     AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
   'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
     AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1))`;
 const BOOK_SQL = `json_build_object('id',b.id,'title',b.title,'body','','coverUrl',b.cover,'cover',b.published_data->>'cover',
   'published',${publicBook()},'author',json_build_object('id',bu.id,'nickname',bu.nickname,'avatar',bu.avatar,
+    'staff',${bookAuthorIdentity.staff},'usernameColor',${bookAuthorIdentity.usernameColor},
+    'isGuest',${bookAuthorIdentity.isGuest},'staffStyle',${bookAuthorIdentity.staffStyle},
     'writerBadges',${writerBadgesSql('bu.id')},
+     'purchasedWriterBadges',${purchasedWriterBadgesSql('bu.id')},
     'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=bu.id
       AND ${premiumNameAvailabilitySql('bu.id', 'username_color')} LIMIT 1),
     'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=bu.id

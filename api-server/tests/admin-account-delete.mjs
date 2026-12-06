@@ -26,7 +26,7 @@ try {
   const hash = await hashPassword(password), tokens = [];
   for (const [i, id] of ids.entries()) {
     await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, ['SilmeYetkili', 'SilmeYonetici', 'SilmeHedef', 'SilmeKorunan'][i]]);
-    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role) VALUES($1,$2,$3,$4)',
+    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,email_verified) VALUES($1,$2,$3,$4,true)',
       [id, `delete-${key}-${i}@example.com`, hash, ['superadmin', 'admin', 'user', 'user'][i]]);
     tokens.push((await api('/auth/login', null, 200, 'POST', { email: `delete-${key}-${i}@example.com`, password })).token);
   }

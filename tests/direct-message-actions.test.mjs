@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const messages = readFileSync(new URL('../app/messages.tsx', import.meta.url), 'utf8');
+const chat = readFileSync(new URL('../app/chat/[id].tsx', import.meta.url), 'utf8');
+const thread = readFileSync(new URL('../lib/useDirectThread.ts', import.meta.url), 'utf8');
+
+test('the inbox shows real conversations without sample conversation cards', () => {
+  assert.doesNotMatch(messages, /SampleConversations|messages-sample|Örnek sohbetler/);
+  assert.doesNotMatch(messages, /ListHeaderComponent/);
+  assert.match(messages, /<FlatList data=\{items\} keyExtractor=\{\(c\) => c\.id\}/);
+});
+
+test('only the private-message inbox reveals its own-list delete action on long press', () => {
+  assert.match(messages, /delayLongPress=\{450\} onLongPress=\{\(\) => \{[^}]*setActionsVisible\(true\)/);
+  assert.match(messages, /testID=\{`conversation-delete-open-\$\{c\.id\}`\}/);
+  assert.match(messages, /testID=\{`conversation-delete-confirm-\$\{c\.id\}`\}/);
+  assert.match(messages, /Yalnızca senin listenden kaldırılır\./);
+  assert.match(messages, /hideConversationFromInbox\(id, actorRequest\(userId\)\)/);
+  assert.doesNotMatch(chat, /conversation-delete-open|hideConversationFromInbox/);
+});
+
+test('each direct-message bubble has a three-dot menu with sender-safe actions', () => {
+  assert.match(chat, /testID=\{'chat-message-options-' \+ m\.id\}/);
+  assert.match(chat, /<Feather name="more-horizontal"/);
+  assert.match(chat, /testID=\{'chat-action-delete-' \+ m\.id\}/);
+  assert.match(chat, /Mesajı sil/);
+  assert.match(chat, /testID=\{'chat-action-block-' \+ m\.id\}/);
+  assert.match(chat, /Mesaj yazmasını engelle/);
+  assert.match(chat, /Engeli kaldır/);
+  assert.match(chat, /t\.deleteMessage\(m\)/);
+});
+
+test('blocked conversations hide the composer and provide a clear status', () => {
+  assert.match(chat, /const conversationBlocked = !!conv\.data\?\.blockedByMe \|\| !!conv\.data\?\.blockedMe/);
+  assert.match(chat, /testID="chat-blocked-composer"/);
+  assert.match(chat, /testID="chat-unblock-peer"/);
+  assert.match(chat, /\{conversationBlocked \? <View testID="chat-blocked-composer"[\s\S]*: <ChatComposer/);
+  assert.match(thread, /setConversationBlock\(id, \{ blocked \}/);
+});

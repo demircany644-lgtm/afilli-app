@@ -25,6 +25,8 @@ import { AppearanceProvider, useAppearance } from '@/context/AppearanceContext';
 import { useTheme } from '@/hooks/useTheme';
 import { isFullscreenChatPath } from '@/lib/fullscreen-chat';
 import { useAuth } from '@/context/AuthContext';
+import { getHomePalette } from '@/lib/homeLuxuryPalette';
+import { StartupSplash } from '@/components/StartupSplash';
 
 const apiDomain = process.env.EXPO_PUBLIC_DOMAIN;
 if (apiDomain) setBaseUrl(`https://${apiDomain}`);
@@ -39,10 +41,12 @@ function StartupErrorFallback(props: ErrorFallbackProps) {
 function RootLayoutNav() {
   const pathname = usePathname();
   const fullscreenChat = isFullscreenChatPath(pathname);
+  const immersiveVideo = pathname === '/ozel' || /^\/video\/[^/?#]+$/.test(pathname);
+  const homeLanding = pathname === '/';
   const { accessMode } = useAuth();
   const { isLava } = useAppearance();
   const t = useTheme();
-  const bg = isLava ? colors.lava.bg : t.light.background;
+  const bg = homeLanding ? getHomePalette(t).background : isLava ? colors.lava.bg : t.light.background;
   const appealPaths = ['/account-restricted', '/account-appeal', '/afilli-rules', '/saved', '/(tabs)/saved'];
   const contactPaths = ['/account-restricted', '/prohibited-image-contact'];
   if (accessMode === 'normal' && pathname === '/account-restricted') return <Redirect href="/" />;
@@ -50,7 +54,7 @@ function RootLayoutNav() {
   if (accessMode === 'contact' && !contactPaths.includes(pathname)) return <Redirect href="/account-restricted" />;
   return (
     <View style={{ flex: 1, backgroundColor: bg }}>
-      <StatusBar style={t.isDark || (isLava && pathname === '/') ? 'light' : 'dark'} />
+      <StatusBar style={homeLanding || immersiveVideo || t.isDark || (isLava && pathname === '/') ? 'light' : 'dark'} />
       <View style={{ flex: 1, minHeight: 0 }}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: bg }, animation: 'slide_from_right' }}>
           <Stack.Screen name="(tabs)" />
@@ -74,7 +78,7 @@ export default function RootLayout() {
     GreatVibes_400Regular, PlayfairDisplay_600SemiBold, PlayfairDisplay_700Bold, PlayfairDisplay_400Regular_Italic,
   });
   useEffect(() => { if (fontsLoaded || fontError) SplashScreen.hideAsync(); }, [fontsLoaded, fontError]);
-  if (!fontsLoaded && !fontError) return null;
+  if (!fontsLoaded && !fontError) return <StartupSplash />;
   return (
     <ErrorBoundary FallbackComponent={StartupErrorFallback}>
     <SafeAreaProvider>

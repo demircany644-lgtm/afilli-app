@@ -1,9 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { pool } from '@workspace/db';
+import { assertDevelopmentDatabaseTarget } from './development-db-guard';
 
-if (process.env.NODE_ENV === 'production' || !process.env.REPLIT_DEV_DOMAIN) {
-  throw new Error('Development-only schema setup. Use Replit Publish for production schema updates.');
-}
+assertDevelopmentDatabaseTarget('Book-promotion schema setup');
 
 const client = await pool.connect();
 try {

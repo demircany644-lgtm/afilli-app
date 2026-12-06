@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CoinPremiumPassAccount } from './coinPremiumPassAccount';
 import type { PremiumAccountSource } from './premiumAccountSource';
 import type { PremiumApplication } from './premiumApplication';
 import type { PremiumPreferences } from './premiumPreferences';
@@ -17,4 +18,5 @@ export interface PremiumAccount {
   expiresAt: Date | null;
   application: PremiumApplication | null;
   preferences: PremiumPreferences;
+  coinPass: CoinPremiumPassAccount;
 }

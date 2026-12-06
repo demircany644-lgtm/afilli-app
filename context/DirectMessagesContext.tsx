@@ -26,6 +26,10 @@ function AccountMessages({ owner, children }: { owner: string | null; children: 
   const [error, setError] = useState<unknown>(null);
   const [connection, setConnection] = useState<Connection>('connecting');
   const [revision, setRevision] = useState(0);
+  const [walletRevision, setWalletRevision] = useState(0);
+  const [videoRevision, setVideoRevision] = useState(0);
+  const [videoNotificationRevision, setVideoNotificationRevision] = useState(0);
+  const [videoEventId, setVideoEventId] = useState<string | null>(null);
   const [allowed, setAllowed] = useState(false);
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [mediaCleanupError, setMediaCleanupError] = useState<string | null>(null);
@@ -117,6 +121,12 @@ function AccountMessages({ owner, children }: { owner: string | null; children: 
           if (!alive() || disposed || controller.signal.aborted) return;
           last = Date.now();
           if (event.kind === 'revoked') { revoked = true; setConversations([]); setRevision(n => n + 1); setConnection('offline'); controller.abort(); return; }
+          if (event.kind === 'video') {
+            setVideoEventId(event.videoId); setVideoRevision(n => n + 1);
+            if (event.notification) setVideoNotificationRevision(n => n + 1);
+            attempts = 0; setConnection('live'); return;
+          }
+           if (event.kind === 'wallet') { setWalletRevision(n => n + 1); attempts = 0; setConnection('live'); return; }
           attempts = 0; setConnection('live');
           setRevision(n => n + 1);
           void refresh();
@@ -147,7 +157,8 @@ function AccountMessages({ owner, children }: { owner: string | null; children: 
     resume();
     return () => { disposed = true; stop(); subscription.remove(); if (Platform.OS === 'web') document.removeEventListener('visibilitychange', resume); };
   }, [owner, alive, refresh]);
-  return <Context.Provider value={{ owner, conversations, loading, error, refresh, connection, revision, mediaCleanupError }}>
+  return <Context.Provider value={{ owner, conversations, loading, error, refresh, connection, revision, walletRevision,
+    videoRevision, videoNotificationRevision, videoEventId, mediaCleanupError }}>
     <Privacy.Provider value={{ allowed, setAllowed, customerId }}>{children}</Privacy.Provider>
   </Context.Provider>;
 }

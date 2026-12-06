@@ -114,6 +114,7 @@ export async function register(email: string, nickname: string, password: string
       if (!gate.rowCount && existing.rowCount) fail(503, 'Eski hesapların güvenli geçişi tamamlanıyor. Yeni kayıt geçici olarak kapalı; mevcut veriler korunuyor.');
       await client.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, nickname]);
       await client.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash) VALUES($1,$2,$3)', [id, email, passwordHash]);
+      await client.query('INSERT INTO afilli_wallets(user_id,balance) VALUES($1,0)', [id]);
       // The first registration in a genuinely empty database safely establishes the new store.
       if (!existing.rowCount) await client.query("INSERT INTO afilli_auth_migration(id,complete) VALUES('legacy',true) ON CONFLICT DO NOTHING");
     });

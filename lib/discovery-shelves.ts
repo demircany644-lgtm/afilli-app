@@ -17,7 +17,7 @@ export const RECOMMENDATION_CATEGORIES = [
 
 export const HOME_BOOK_CATEGORIES = [
   { id: 'ask-romani', title: 'Aşk Romanı', sort: 'new' },
-  { id: 'fantastik-bilim-kurgu', title: 'En Çok Okunanlar – Fantastik / Bilim Kurgu', sort: 'read' },
+  { id: 'fantastik-bilim-kurgu', title: 'Fantastik / Bilim Kurgu', sort: 'read' },
   { id: 'polisiye-gerilim', title: 'Polisiye / Gerilim', sort: 'new' },
   { id: 'mafya', title: 'Mafya', sort: 'new' },
   { id: 'psikolojik-iliskiler', title: 'Psikolojik İlişkiler', sort: 'new' },
@@ -25,6 +25,9 @@ export const HOME_BOOK_CATEGORIES = [
 ] as const satisfies readonly DiscoveryShelf[];
 
 export type HomeBookCategory = (typeof HOME_BOOK_CATEGORIES)[number];
+export const HOME_CATEGORY_HOME_TITLES: Partial<Record<HomeBookCategory['id'], string>> = {
+  'dram-hayat-hikayeleri': 'Dram',
+};
 export type DiscoveryCategoryId = (typeof RECOMMENDATION_CATEGORIES)[number]['id'] | HomeBookCategory['id'];
 export type SearchCategoryRoute = {
   category: DiscoveryCategoryId | null;

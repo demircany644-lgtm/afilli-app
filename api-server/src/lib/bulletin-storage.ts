@@ -15,13 +15,15 @@ export const objectStorageClient = new Storage({
   },
   projectId: '',
 });
-type ImageFolder = 'bulletins' | 'profiles' | 'writer' | 'direct-messages' | 'moderation' | 'collections';
-function imageObject(id: string, folder: ImageFolder) {
+type ImageFolder = 'bulletins' | 'profiles' | 'writer' | 'direct-messages' | 'moderation' | 'collections' | 'community-chat' | 'community-room-proofs';
+type ObjectFolder = ImageFolder | 'videos';
+function storageObject(id: string, folder: ObjectFolder) {
   const directory = process.env.PRIVATE_OBJECT_DIR;
-  if (!directory) throw new Error('Fotoğraf depolaması yapılandırılmadı.');
+  if (!directory) throw new Error(folder === 'videos' ? 'Video depolaması yapılandırılmadı.' : 'Fotoğraf depolaması yapılandırılmadı.');
   const parts = `${directory}/${folder}/${id}`.replace(/^\/+/, '').split('/');
   return objectStorageClient.bucket(parts.shift()!).file(parts.join('/'));
 }
+const imageObject = (id: string, folder: ImageFolder) => storageObject(id, folder);
 export const bulletinObject = (id: string) => imageObject(id, 'bulletins');
 export const bulletinSourceObject = (id: string) => imageObject(`${id}/source`, 'bulletins');
 export const bulletinCanonicalObject = (id: string) => imageObject(`${id}/image`, 'bulletins');
@@ -32,8 +34,16 @@ export const writerObject = (id: string) => imageObject(id, 'writer');
 export const directPhotoObject = (id: string) => imageObject(id, 'direct-messages');
 export const moderationObject = (id: string) => imageObject(id, 'moderation');
 export const collectionObject = (id: string) => imageObject(id, 'collections');
+export const communityChatObject = (id: string) => imageObject(id, 'community-chat');
+export const communityChatRoomProofObject = (id: string) => imageObject(id, 'community-room-proofs');
+export const videoSourceObject = (id: string) => storageObject(`${id}/source`, 'videos');
+export const videoCanonicalObject = (id: string) => storageObject(`${id}/video`, 'videos');
 export const collectionUploadUrl = (id: string) => imageUploadUrl(`${id}/source`, 'collections');
 export const directPhotoUploadUrl = (id: string, expiresAt: number) => signedImageUrl(`${id}/source`, 'direct-messages', 'PUT', 900_000, expiresAt);
+export const communityChatUploadUrl = (id: string, expiresAt: number) => signedImageUrl(`${id}/source`, 'community-chat', 'PUT', 900_000, expiresAt);
+export const communityChatRoomProofUploadUrl = (id: string, expiresAt: number) => signedImageUrl(id, 'community-room-proofs', 'PUT', 900_000, expiresAt);
+export const videoUploadUrl = (id: string, expiresAt: number) => signedImageUrl(`${id}/source`, 'videos', 'PUT', 900_000, expiresAt);
+export const videoAccessUrl = (id: string, expiresAt: number) => signedImageUrl(`${id}/video`, 'videos', 'GET', 300_000, expiresAt);
 export const moderationUploadUrl = (id: string) => imageUploadUrl(`sources/${id}`, 'moderation');
 export const moderationImageAccessUrl = (id: string) => signedImageUrl(id, 'moderation', 'GET', 10 * 60_000);
 export const bulletinUploadUrl = (id: string) => imageUploadUrl(`${id}/source`, 'bulletins');
@@ -43,8 +53,8 @@ export const writerImageAccessUrl = (id: string) => signedImageUrl(`${id}/image`
 async function imageUploadUrl(id: string, folder: ImageFolder) {
   return signedImageUrl(id, folder, 'PUT', 900_000);
 }
-async function signedImageUrl(id: string, folder: ImageFolder, method: 'GET' | 'PUT', lifetime: number, expiresAt?: number) {
-  const file = imageObject(id, folder);
+async function signedImageUrl(id: string, folder: ObjectFolder, method: 'GET' | 'PUT', lifetime: number, expiresAt?: number) {
+  const file = storageObject(id, folder);
   const response = await fetch(`${REPLIT_SIDECAR_ENDPOINT}/object-storage/signed-object-url`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -53,7 +63,7 @@ async function signedImageUrl(id: string, folder: ImageFolder, method: 'GET' | '
     }),
     signal: AbortSignal.timeout(30_000),
   });
-  if (!response.ok) throw new Error('Fotoğraf yükleme bağlantısı oluşturulamadı.');
+  if (!response.ok) throw new Error(folder === 'videos' ? 'Video bağlantısı oluşturulamadı.' : 'Fotoğraf yükleme bağlantısı oluşturulamadı.');
   const result = await response.json() as { signed_url: string };
   return result.signed_url;
 }

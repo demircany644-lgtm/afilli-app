@@ -150,7 +150,8 @@ function ShelfChunk({ ids, books, mode, cardWidth, cardHeight, confirmId, setCon
               </View>
               <Text style={st.bookTitle} numberOfLines={2}>{label}</Text>
               {card ? <StyledNickname style={st.author} numberOfLines={1}
-                color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}>{card.author.nickname}</StyledNickname> : null}
+                color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}
+                staff={card.author.staff} usernameColor={card.author.usernameColor}>{card.author.nickname}</StyledNickname> : null}
             </Pressable>
             {detail}
           </View>

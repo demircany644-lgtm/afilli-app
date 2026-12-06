@@ -18,7 +18,7 @@ import { useTheme } from '@/hooks/useTheme';
 const DURATIONS = [3, 7, 15, 30] as const;
 const FILTERS = [
   { key: 'pending', label: 'Bekleyen' }, { key: 'active', label: 'Yayında' },
-  { key: 'rejected', label: 'Reddedilen' }, { key: 'expired', label: 'Süresi dolan' }, { key: 'all', label: 'Tümü' },
+  { key: 'rejected', label: 'Reddedilen / kaldırılan' }, { key: 'expired', label: 'Süresi dolan' }, { key: 'all', label: 'Tümü' },
 ] as const;
 type Filter = typeof FILTERS[number]['key'];
 
@@ -84,7 +84,7 @@ export function AdminBookPromotions({ userId, live }: { userId: string; live: bo
         qc.invalidateQueries({ queryKey: getGetDiscoveryBooksQueryKey() }),
       ]);
       setReasons(prev => { const next = { ...prev }; delete next[item.id]; return next; });
-      setNotice(decision === 'approve_free' ? 'Talep ücretsiz onaylandı; süre şimdi başladı.' : 'Talep reddedildi.');
+      setNotice(decision === 'approve_free' ? 'Öneri onaylandı; süre şimdi başladı.' : item.status === 'active' ? 'Kitap önerilerden kaldırıldı; kitap kaydı korundu.' : 'Talep reddedildi.');
     } catch (e) { if (alive()) setError(apiError(e, 'Talep kararı kaydedilemedi.')); }
     finally { lock.current = false; if (alive()) setBusyId(null); }
   };
@@ -169,7 +169,7 @@ function PromotionCard({ item, busy, decisionBusy, onApprove, onReject, onReason
   const { magazine: P } = useTheme();
   const s = useStyles();
   const pending = item.status === 'pending';
-  const status = item.status === 'pending' ? 'Beklemede' : item.status === 'active' ? 'Yayında' : item.status === 'rejected' ? 'Reddedildi' : 'Süresi doldu';
+  const status = item.status === 'pending' ? 'Beklemede' : item.status === 'active' ? 'Yayında' : item.status === 'rejected' ? 'Reddedildi / kaldırıldı' : 'Süresi doldu';
   return (
     <View testID={`admin-book-promotion-${item.id}`} style={[s.request, { borderColor: P.border }]}>
       <View style={s.requestHead}>
@@ -196,17 +196,17 @@ function PromotionCard({ item, busy, decisionBusy, onApprove, onReject, onReason
       {item.startsAt ? <Text style={s.meta}>Başladı: {new Date(item.startsAt).toLocaleString('tr-TR')}</Text> : null}
       {item.expiresAt ? <Text style={s.meta}>Bitiş: {new Date(item.expiresAt).toLocaleString('tr-TR')}</Text> : null}
       {item.decisionNote ? <Text style={s.note}>Not: {item.decisionNote}</Text> : null}
-      {pending ? <>
+      <>
         <TextInput testID={`admin-book-promotion-reason-${item.id}`} accessibilityLabel="Karar notu"
           value={reason} onChangeText={onReason} placeholder="İsteğe bağlı yönetici notu"
           placeholderTextColor={P.muted} maxLength={300} style={s.reason} />
         <View style={s.actions}>
-          <FoilButton label={busy ? 'Onaylanıyor…' : 'Ücretsiz onayla'} icon="check"
-            testID={`admin-book-promotion-approve-${item.id}`} busy={busy} disabled={decisionBusy} onPress={onApprove} />
-          <FoilButton label={busy ? 'Kaydediliyor…' : 'Reddet'} icon="x" variant="outline"
-            testID={`admin-book-promotion-reject-${item.id}`} busy={busy} disabled={decisionBusy} onPress={onReject} />
+          {item.status !== 'active' ? <FoilButton label={busy ? 'Onaylanıyor…' : pending ? 'Ücretsiz onayla' : 'Yeniden onayla'} icon="check"
+            testID={`admin-book-promotion-approve-${item.id}`} busy={busy} disabled={decisionBusy || !item.bookId} onPress={onApprove} /> : null}
+          {pending || item.status === 'active' ? <FoilButton label={busy ? 'Kaydediliyor…' : pending ? 'Reddet' : 'Önerilerden kaldır'} icon="x" variant="outline"
+            testID={`admin-book-promotion-reject-${item.id}`} busy={busy} disabled={decisionBusy} onPress={onReject} /> : null}
         </View>
-      </> : null}
+      </>
     </View>
   );
 }

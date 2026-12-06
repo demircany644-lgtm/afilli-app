@@ -4,15 +4,19 @@ import { SetBookSubscriptionBody, SubscribeSavedBooksBody, SetWriterCommentReact
 import { route, requirePerson, parse, uuid, viewer, transaction, fail } from '../lib/community';
 import { commentNode, commentScope, commentPage, commentPath, editComment, deleteComment } from '../lib/book-comments';
 import { publicBook } from '../lib/book-access';
-import { bookNotifications, readBookNotification } from '../lib/book-notifications';
+import { bookNotifications, readAllBookNotifications, readBookNotification } from '../lib/book-notifications';
 import { authenticatedAccessMode } from '../lib/auth-session';
+import { assertCanCommunicate } from '../lib/account-restrictions';
 import readerInteractions from './reader-interactions';
 
 const router: IRouter = Router();
 router.use(readerInteractions);
 router.patch('/writer-comments/:id', route(async (req, res) => {
   const actor = await requirePerson(req), id = uuid(req.params.id), input = parse(EditWriterCommentBody, req.body);
-  res.json(await transaction(db => editComment(db, id, actor.id, input.body)));
+  res.json(await transaction(async db => {
+    await assertCanCommunicate(db, actor.id);
+    return editComment(db, id, actor.id, input.body);
+  }));
 }));
 router.delete('/writer-comments/:id', route(async (req, res) => {
   const actor = await requirePerson(req), id = uuid(req.params.id);
@@ -67,7 +71,13 @@ router.put('/authored-books/:id/saved', route(async (req, res) => {
 }));
 router.get('/book-notifications', route(async (req, res) => {
   const actor = await requirePerson(req), appealOnly = authenticatedAccessMode(req) === 'appeal';
+  res.setHeader('Cache-Control', 'private, no-store');
   res.json(await bookNotifications(actor.id, req.query.cursor, appealOnly));
+}));
+router.patch('/book-notifications/read-all', route(async (req, res) => {
+  const actor = await requirePerson(req), appealOnly = authenticatedAccessMode(req) === 'appeal';
+  await readAllBookNotifications(actor.id, appealOnly);
+  res.status(204).end();
 }));
 router.patch('/book-notifications/:id', route(async (req, res) => {
   const actor = await requirePerson(req), appealOnly = authenticatedAccessMode(req) === 'appeal';
