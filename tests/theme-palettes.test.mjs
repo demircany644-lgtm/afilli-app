@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COLOR_THEMES, THEME_IDS, parsePrefs, serializePrefs, normalizePrefs } from '../lib/appearancePrefs.ts';
 import { getThemeTokens } from '../lib/themePalettes.ts';
+import { getHomePalette, HOME_LUXURY } from '../lib/homeLuxuryPalette.ts';
 
 const expected = [
   ['matSiyah', 'Mat Siyah', '#1A1A1A'],
@@ -42,12 +43,20 @@ test('classic and lava remain compatible; unknown themes cannot unlock ocean', (
 test('theme selection reaches every shared background token family', () => {
   for (const [id, , swatch] of expected) {
     const tokens = getThemeTokens(id);
+    const home = getHomePalette(tokens);
     assert.equal(tokens.light.background, swatch);
     assert.equal(tokens.home.bg, swatch);
     assert.equal(tokens.magazine.background, swatch);
+    assert.equal(home.background, swatch);
+    assert.equal(home.cream, tokens.home.ink);
+    assert.equal(home.creamMuted, tokens.home.muted);
+    assert.equal(home.gold, tokens.home.link);
+    readable(home.pillText, home.pill, `${id} home button`);
+    readable(home.gold, home.background, `${id} home accent`);
     assert.notEqual(tokens.light.primary, getThemeTokens('classic').light.primary);
     assert.equal(getThemeTokens(id), tokens, 'stable cached palettes');
   }
+  assert.equal(getHomePalette(getThemeTokens('classic')), HOME_LUXURY);
 });
 test('small text, links and filled buttons stay readable in every palette', () => {
   for (const id of THEME_IDS) {

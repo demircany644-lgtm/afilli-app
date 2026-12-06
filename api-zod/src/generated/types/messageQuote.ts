@@ -8,6 +8,7 @@
 import type { CommunityPerson } from './communityPerson';
 import type { MessageGif } from './messageGif';
 import type { MessagePhoto } from './messagePhoto';
+import type { SharedVideo } from './sharedVideo';
 
 export interface MessageQuote {
   /** @nullable */
@@ -18,5 +19,6 @@ export interface MessageQuote {
   body: string | null;
   gif: MessageGif | null;
   photo?: MessagePhoto | null;
+  sharedVideo: SharedVideo | null;
   mediaExpired?: boolean;
 }

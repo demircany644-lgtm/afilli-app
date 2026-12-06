@@ -14,6 +14,10 @@ import { bulletinCanonicalObject, bulletinObject, bulletinSourceObject, bulletin
 import { publicBook } from '../lib/book-access';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
 import { premiumNameAvailabilitySql } from '../lib/premium-features';
+import { assertCanCommunicate } from '../lib/account-restrictions';
+import { isPlatformOwner } from '../lib/platform-owner';
+import { staffIdentitySql } from '../lib/staff-styling';
+import { notifyAdminPublication } from '../lib/admin-publication-notifications';
 
 const router: IRouter = Router();
 
@@ -22,6 +26,9 @@ router.post('/community-profile', route(async (req, res) => {
   const input = parse(SaveCommunityProfileBody, req.body);
   const nickname = input.nickname.trim();
   if (!nickname) return fail(400, 'Takma adını yaz.');
+  if (await isPlatformOwner(pool, person.id) && nickname !== person.nickname) {
+    return fail(403, 'Sahip hesabının takma adı sabittir.');
+  }
   const result = await pool.query('UPDATE community_users SET nickname=$2 WHERE id=$1 RETURNING *', [person.id, nickname]);
   res.json(result.rows[0]);
 }));
@@ -85,6 +92,7 @@ router.post('/bulletins', route(async (req, res) => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [person.id + input.clientId]);
     const previous = await client.query<{ id: string }>('SELECT id FROM bulletins WHERE author_id=$1 AND client_id=$2', [person.id, input.clientId]);
     if (previous.rows[0]) return previous.rows[0].id;
+    await assertCanCommunicate(client, person.id);
     await validateAttachments(client, person.id, input.photoIds, input.bookId, undefined, sourcesToDelete);
     const post = await client.query<{ id: string }>(
       'INSERT INTO bulletins(author_id,client_id,body,photo_ids,book_id) VALUES($1,$2,$3,$4,$5) RETURNING id',
@@ -92,6 +100,7 @@ router.post('/bulletins', route(async (req, res) => {
     );
     const id = post.rows[0].id;
     await client.query('UPDATE bulletin_uploads SET post_id=$1 WHERE id=ANY($2::uuid[])', [id, input.photoIds]);
+    await notifyAdminPublication(client, person.id, 'bulletin', id);
     return id;
   });
   await Promise.all(sourcesToDelete.map(id => bulletinSourceObject(id).delete({ ignoreNotFound: true }).catch(() => {})));
@@ -106,6 +115,7 @@ router.patch('/bulletins/:id', route(async (req, res) => {
     const result = await client.query<{ author_id: string }>('SELECT author_id FROM bulletins WHERE id=$1 FOR UPDATE', [id]);
     if (!result.rows[0]) return fail(404, 'Bülten bulunamadı.');
     if (result.rows[0].author_id !== person.id) return fail(403, 'Bu bülteni düzenleyemezsin.');
+    await assertCanCommunicate(client, person.id);
     await validateAttachments(client, person.id, input.photoIds, input.bookId, id, sourcesToDelete);
     await client.query('UPDATE bulletin_uploads SET post_id=NULL WHERE post_id=$1 AND NOT(id=ANY($2::uuid[]))', [id, input.photoIds]);
     await client.query('UPDATE bulletin_uploads SET post_id=$1 WHERE id=ANY($2::uuid[])', [id, input.photoIds]);
@@ -150,6 +160,7 @@ router.post('/bulletins/:id/comments', route(async (req, res) => {
   if (!body) return fail(400, 'Önce yorumunu yaz.');
   const id = await transaction(async (client) => {
     const owner = await postOwner(postId, client);
+    await assertCanCommunicate(client, person.id);
     let depth = 1, parentAuthor: string | null = null;
     if (input.parentId) {
       const result = await client.query<{ depth: number; author_id: string }>('SELECT depth,author_id FROM bulletin_comments WHERE id=$1 AND post_id=$2 AND NOT deleted FOR UPDATE', [uuid(input.parentId), postId]);
@@ -169,7 +180,10 @@ router.post('/bulletins/:id/comments', route(async (req, res) => {
 router.patch('/bulletin-comments/:id', route(async (req, res) => {
   const person = await requirePerson(req), id = uuid(req.params.id), input = parse(UpdateBulletinCommentBody, req.body);
   if (!input.body.trim()) return fail(400, 'Önce yorumunu yaz.');
-  const result = await pool.query<{ post_id: string }>('UPDATE bulletin_comments SET body=$3 WHERE id=$1 AND author_id=$2 AND NOT deleted RETURNING post_id', [id, person.id, input.body.trim()]);
+  const result = await transaction(async client => {
+    await assertCanCommunicate(client, person.id);
+    return client.query<{ post_id: string }>('UPDATE bulletin_comments SET body=$3 WHERE id=$1 AND author_id=$2 AND NOT deleted RETURNING post_id', [id, person.id, input.body.trim()]);
+  });
   if (!result.rows[0]) return fail(403, 'Bu yorumu düzenleyemezsin.');
   res.json((await commentsData(result.rows[0].post_id, person.id)).find((c) => c.id === id));
 }));
@@ -186,7 +200,9 @@ router.delete('/bulletin-comments/:id', route(async (req, res) => {
 router.get('/bulletin-reactions', route(async (req, res) => {
   const id = uuid(req.query.targetId), type = req.query.targetType;
   if (type !== 'post' && type !== 'comment') return fail(400, 'Geçersiz tepki hedefi.');
+  const identity = staffIdentitySql('u.id');
   const result = await pool.query(`SELECT json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+      'staff',${identity.staff},'usernameColor',${identity.usernameColor},'isGuest',${identity.isGuest},'staffStyle',${identity.staffStyle},
       'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
         AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
       'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id

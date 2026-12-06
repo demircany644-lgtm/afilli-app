@@ -128,6 +128,7 @@ test('appeal-only sessions cannot reach regular app APIs', () => {
     ['POST', '/api/account-appeals/free'],
     ['POST', '/api/auth/logout'],
     ['GET', '/api/book-notifications'],
+    ['PATCH', '/api/book-notifications/read-all'],
     ['PATCH', '/api/book-notifications/123e4567-e89b-42d3-a456-426614174000'],
   ]) assert.equal(isAppealRouteAllowed(method, path), true, `${method} ${path} should be available`);
   for (const [method, path] of [
@@ -147,6 +148,6 @@ test('development database change is additive and contains no data deletion', as
   assert.match(sql, /ALTER COLUMN transaction_id DROP NOT NULL/);
   assert.doesNotMatch(sql, /\bDROP\s+(?:TABLE|COLUMN|SCHEMA|INDEX)\b|\bDELETE\s+FROM\b|\bTRUNCATE\b|\bINSERT\s+INTO\b/i);
   const runner = await readFile(fileURLToPath(new URL('../tools/apply-account-appeals.ts', import.meta.url)), 'utf8');
-  assert.match(runner, /REPLIT_DEPLOYMENT === '1'/);
-  assert.match(runner, /REPLIT_DEV_DOMAIN/);
+  assert.match(runner, /assertDevelopmentDatabaseTarget\(/);
+  assert.match(runner, /development-db-guard/);
 });

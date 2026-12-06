@@ -24,8 +24,15 @@ export function acknowledged(messages: DirectMessage[], owner: string, clientId:
   return messages.some(m => m.sender.id === owner && m.clientId === clientId);
 }
 
+type StreamEvent =
+  | { kind: 'ready' | 'revoked' | 'sync' }
+  | { kind: 'wallet' }
+  | { kind: 'identity' }
+  | { kind: 'video'; videoId: string; notification: boolean }
+  | { kind: 'message' | 'read' | 'typing'; threadId: string };
+
 /** Chunk-safe SSE parser; transport frames may split anywhere, including inside UTF-8. */
-export function eventParser(receive: (event: { kind: string; threadId?: string }) => void) {
+export function eventParser(receive: (event: StreamEvent) => void) {
   let buffer = '';
   return (chunk: string) => {
     buffer += chunk;
@@ -38,7 +45,13 @@ export function eventParser(receive: (event: { kind: string; threadId?: string }
       const raw = frame.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).trimStart()).join('\n');
       if (!raw) continue;
       const value = JSON.parse(raw);
-      if (value && ['ready', 'revoked', 'sync', 'message', 'read', 'typing'].includes(value.kind)) receive(value);
+      if (!value || typeof value.kind !== 'string') continue;
+      if (value.kind === 'video' && typeof value.videoId === 'string'
+        && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value.videoId)) {
+        receive({ kind: 'video', videoId: value.videoId, notification: value.notification === true });
+      } else if (['ready', 'revoked', 'sync', 'wallet', 'identity'].includes(value.kind)) receive(value);
+      else if (['message', 'read', 'typing'].includes(value.kind) && typeof value.threadId === 'string'
+        && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value.threadId)) receive(value);
     }
   };
 }

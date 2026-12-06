@@ -44,7 +44,7 @@ try {
   const hash = await hashPassword(password);
   for (const [i, id] of users.entries()) {
     await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `MesajDenetim${i}-${tag}`]);
-    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash) VALUES($1,$2,$3)', [id, `dm-${i}-${tag}@example.com`, hash]);
+    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,email_verified) VALUES($1,$2,$3,true)', [id, `dm-${i}-${tag}@example.com`, hash]);
   }
   const sessions = [];
   for (let i = 0; i < 3; i++) sessions.push(await api('/auth/login', null, 'POST', { email: `dm-${i}-${tag}@example.com`, password }));
@@ -105,7 +105,7 @@ try {
   const qrow = await pool.query('SELECT reply_to_id,has_reply FROM direct_messages WHERE id=$1', [quoted.id]);
   assert.equal(qrow.rows[0].reply_to_id, null); assert.equal(qrow.rows[0].has_reply, true);
   const retriedQuote = await api(`/conversations/${thread}/messages`, b, 'POST', { clientId: quoted.clientId, body: quoted.body, replyToId: first.id }, 201);
-  assert.deepEqual(retriedQuote.reply, { id: null, available: false, sender: null, body: null, gif: null, photo: null });
+  assert.deepEqual(retriedQuote.reply, { id: null, available: false, sender: null, body: null, gif: null, photo: null, sharedVideo: null });
   await api(`/conversations/${thread}/messages`, b, 'POST', { clientId: randomUUID(), body: '' }, 400);
   const badGif = { provider: 'klipy', id: 'synthetic', title: 'No remote request', url: 'https://attacker.example/track.gif',
     width: 100, height: 100, sourceUrl: 'https://klipy.com/gifs/synthetic', attribution: 'Powered by KLIPY', license: null };
@@ -119,6 +119,35 @@ try {
   assert.deepEqual(gifSent.gif, gif); assert.equal(gifSent.reply.id, quoted.id);
   assert.equal((await api(`/conversations/${thread}/messages`, b, 'POST', gifInput, 201)).id, gifSent.id);
   assert.equal((await api(`/conversations/${thread}/messages`, a)).items[0].gif.url, gif.url);
+  const blockedConversation = await api(`/conversations/${thread}/block`, b, 'PUT', { blocked: true });
+  assert.equal(blockedConversation.blockedByMe, true);
+  assert.equal(blockedConversation.blockedMe, false);
+  const senderView = await api(`/conversations/${thread}`, a);
+  assert.equal(senderView.blockedByMe, false);
+  assert.equal(senderView.blockedMe, true);
+  await until(() => sa.events.some(e => e.threadId === thread && e.kind === 'sync'));
+  await api(`/conversations/${thread}/messages`, a, 'POST', { clientId: randomUUID(), body: 'Blocked message' }, 403);
+  await api('/conversations', a, 'POST', { peerId: users[1] }, 403);
+  const unblockedConversation = await api(`/conversations/${thread}/block`, b, 'PUT', { blocked: false });
+  assert.equal(unblockedConversation.blockedByMe, false);
+  assert.equal((await api(`/conversations/${thread}`, a)).blockedMe, false);
+  await api(`/conversations/${thread}/messages`, a, 'POST', { clientId: randomUUID(), body: 'Allowed after unblock' }, 201);
+  const deletable = await api(`/conversations/${thread}/messages`, a, 'POST', { clientId: randomUUID(), body: 'Delete own message' }, 201);
+  await api(`/conversations/${thread}/messages/${deletable.id}`, b, 'DELETE', undefined, 403);
+  const tombstone = await api(`/conversations/${thread}/messages/${deletable.id}`, a, 'DELETE');
+  assert.equal(tombstone.body, '');
+  assert.ok(tombstone.deletedAt);
+  await api(`/conversations/${thread}`, c, 'DELETE', undefined, 404);
+  const preservedBeforeHide = await pool.query('SELECT count(*)::int AS count FROM direct_messages WHERE thread_id=$1', [thread]);
+  await api(`/conversations/${thread}`, a, 'DELETE', undefined, 204);
+  assert.equal((await api('/conversations', a)).some(item => item.id === thread), false);
+  assert.equal((await api('/conversations', b)).some(item => item.id === thread), true);
+  assert.equal((await api(`/conversations/${thread}/messages`, a)).items.length, 30);
+  const preservedAfterHide = await pool.query('SELECT count(*)::int AS count FROM direct_messages WHERE thread_id=$1', [thread]);
+  assert.equal(preservedAfterHide.rows[0].count, preservedBeforeHide.rows[0].count);
+  await api(`/conversations/${thread}/messages`, b, 'POST', { clientId: randomUUID(), body: 'Visible again after a new message' }, 201);
+  assert.equal((await api('/conversations', a)).some(item => item.id === thread), true);
+  assert.equal((await api('/conversations', b)).some(item => item.id === thread), true);
   await api('/auth/logout', b, 'POST', undefined, 204);
   await api(`/conversations/${thread}/messages`, b, 'GET', undefined, 401);
   console.log(`PASS ${checks} private-message API checks, concurrent sends, actual SSE through proxy, reconnect recovery, quote deletion and authorization.`);
@@ -126,6 +155,7 @@ try {
   await Promise.allSettled(streams.map(s => s.close()));
   await pool.query('DELETE FROM conversations WHERE user_low=ANY($1) OR user_high=ANY($1)', [users]);
   await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1)', [users]);
+  await pool.query('DELETE FROM afilli_auth_codes WHERE user_id=ANY($1)', [users]);
   await pool.query('DELETE FROM afilli_auth_accounts WHERE user_id=ANY($1)', [users]);
   await pool.query('DELETE FROM community_users WHERE id=ANY($1)', [users]);
   await pool.end();

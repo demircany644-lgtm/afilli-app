@@ -44,8 +44,10 @@ assert.equal(state.mergeMessages([expiredMedia],[originalMedia])[0].body,'Captio
 assert.equal(state.mergeMessages([deletedMessage],[originalMedia])[0].body,'');
 assert.ok(state.mergeMessages([deletedMessage],[originalMedia])[0].deletedAt);
 const events=[],parse=state.eventParser(e=>events.push(e));
-for(const fragment of ['da','ta: {"kind":"rea','dy"}\r','\n\r\n','data: {"kind":"message",','"threadId":"thread"}\n','\n'])parse(fragment);
-assert.deepEqual(events,[{kind:'ready'},{kind:'message',threadId:'thread'}]);
+const threadId='11111111-1111-4111-8111-111111111111',videoId=randomUUID();
+for(const fragment of ['da','ta: {"kind":"rea','dy"}\r','\n\r\n','data: {"kind":"message",',`"threadId":"${threadId}"}\n`,'\n',
+  'data: {"kind":"video","videoId":"',videoId,'","notification":true}\n\n'])parse(fragment);
+assert.deepEqual(events,[{kind:'ready'},{kind:'message',threadId},{kind:'video',videoId,notification:true}]);
 assert.throws(()=>state.eventParser(()=>{})('x'.repeat(65537)));
 const gif={provider:'klipy',id:'hello-hi-662',title:'Hello',url:'https://static.klipy.com/ii/test.gif?keep=unaltered',width:220,height:220,sourceUrl:'https://klipy.com/gifs/hello-hi-662',attribution:'Powered by KLIPY',license:null};
 const gifEntry={clientId:randomUUID(),body:'',gif,replyToId:randomUUID()};

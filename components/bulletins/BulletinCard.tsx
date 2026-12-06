@@ -148,7 +148,8 @@ export function BulletinCard({ post, onChange, onRemoved, detail }: { post: Bull
           style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Avatar person={post.author} size={42} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <StyledNickname style={st.name} numberOfLines={1} color={post.author.premiumNameColor} effect={post.author.premiumNameEffect}>{post.author.nickname}</StyledNickname>
+          <StyledNickname style={st.name} numberOfLines={1} color={post.author.premiumNameColor} effect={post.author.premiumNameEffect}
+            staff={post.author.staff} usernameColor={post.author.usernameColor}>{post.author.nickname}</StyledNickname>
           <Text style={st.muted}>{timeAgo(post.createdAt)}{post.updatedAt !== post.createdAt ? ' · düzenlendi' : ''}</Text>
         </View>
         </Pressable>
@@ -170,7 +171,8 @@ export function BulletinCard({ post, onChange, onRemoved, detail }: { post: Bull
             <Text style={st.kicker}>KENDİ KİTABI</Text>
             <Text style={st.bookTitle} numberOfLines={2}>{post.book.title}</Text>
             <StyledNickname style={st.muted} numberOfLines={1} color={post.book.author.premiumNameColor}
-              effect={post.book.author.premiumNameEffect}>{post.book.author.nickname}</StyledNickname>
+              effect={post.book.author.premiumNameEffect} staff={post.book.author.staff}
+              usernameColor={post.book.author.usernameColor}>{post.book.author.nickname}</StyledNickname>
             <Text style={st.bookExcerpt} numberOfLines={2}>{post.book.body}</Text>
           </View>
           <Feather name="chevron-right" size={20} color={b.gold} />

@@ -15,6 +15,10 @@ export interface SocialNotification {
   chapterId: string | null;
   /** @nullable */
   applicationId: string | null;
+  /** @nullable */
+  videoId: string | null;
+  /** @nullable */
+  bulletinId: string | null;
   id: string;
   body: string;
   read: boolean;

@@ -8,6 +8,9 @@
 import type { CommunityPersonPremiumChatEffect } from './communityPersonPremiumChatEffect';
 import type { CommunityPersonPremiumNameColor } from './communityPersonPremiumNameColor';
 import type { CommunityPersonPremiumNameEffect } from './communityPersonPremiumNameEffect';
+import type { PurchasedWriterBadge } from './purchasedWriterBadge';
+import type { StaffIdentity } from './staffIdentity';
+import type { StaffMessageStyle } from './staffMessageStyle';
 import type { WriterAchievement } from './writerAchievement';
 
 export interface CommunityPerson {
@@ -15,7 +18,16 @@ export interface CommunityPerson {
   nickname: string;
   /** @nullable */
   avatar: string | null;
+  staff: StaffIdentity | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  usernameColor: string | null;
+  isGuest: boolean;
+  staffStyle: StaffMessageStyle | null;
   writerBadges?: WriterAchievement[];
+  purchasedWriterBadges?: PurchasedWriterBadge[];
   /** @nullable */
   premiumChatEffect?: CommunityPersonPremiumChatEffect;
   /** @nullable */

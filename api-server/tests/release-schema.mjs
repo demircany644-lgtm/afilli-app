@@ -73,3 +73,10 @@ test('release retains the existing user-session lookup index', () => {
   assert.ok(entry, 'Publishing must not remove the production session index');
   assert.deepEqual(entry.config.columns.map(c => c.name), ['user_id']);
 });
+
+test('release constraint expressions match PostgreSQL canonical comparisons', async () => {
+  const bookPromotions = await readFile(new URL('../../db/src/schema/book-promotions.ts', import.meta.url), 'utf8');
+  const prohibitedImages = await readFile(new URL('../../db/src/schema/prohibited-images.ts', import.meta.url), 'utf8');
+  assert.match(bookPromotions, /check\('book_promotion_duration_values', sql`cardinality\(\$\{t\.allowedDurations\}\) >= 1\s+AND cardinality\(\$\{t\.allowedDurations\}\) <= 4\s+AND \$\{t\.allowedDurations\} <@ ARRAY\[3,7,15,30\]`\)/);
+  assert.match(prohibitedImages, /check\('prohibited_image_attempt_distance', sql`\$\{t\.distance\} >= 0 AND \$\{t\.distance\} <= 64\s+AND \$\{t\.threshold\} >= 0 AND \$\{t\.threshold\} <= 64`\)/);
+});

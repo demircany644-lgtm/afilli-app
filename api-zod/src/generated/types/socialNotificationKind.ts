@@ -14,8 +14,11 @@ export const SocialNotificationKind = {
   book_like: 'book_like',
   book_comment: 'book_comment',
   comment_reply: 'comment_reply',
+  video_like: 'video_like',
+  video_comment: 'video_comment',
   premium_status: 'premium_status',
   store_order: 'store_order',
   account_appeal: 'account_appeal',
   writer_badge: 'writer_badge',
+  admin_publication: 'admin_publication',
 } as const;

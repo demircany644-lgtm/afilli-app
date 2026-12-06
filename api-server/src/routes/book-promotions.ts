@@ -11,12 +11,15 @@ import { adminActor } from '../lib/admin';
 import { adminBookPromotionRequests, createBookPromotionRequest, decideBookPromotion,
   getBookPromotionSettings, myBookPromotion, updateBookPromotionSettings } from '../lib/book-promotions';
 import { promotedBooks } from '../lib/discovery';
+import { streamBookRecommendations } from '../lib/book-recommendation-events';
 
 const router: IRouter = Router();
 
 router.get('/discovery/promoted-books', route(async (_req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.json(GetPromotedBooksResponse.parse(await promotedBooks()));
 }));
+router.get('/discovery/promoted-books/events', route(streamBookRecommendations));
 
 router.get('/authored-books/:id/promotion', route(async (req, res) => {
   const actor = await requirePerson(req), id = uuid(req.params.id);

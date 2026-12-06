@@ -10,6 +10,7 @@
     "eas-build-post-install": "node scripts/check-native-auth-env.cjs",
     "check:native-auth": "node scripts/check-native-auth-env.cjs",
     "typecheck": "pnpm run typecheck:libs && tsc -p tsconfig.json --noEmit",
+    "test:wallet-ui": "node --test tests/wallet-removal.test.mjs tests/cosmetic-ownership-refresh.test.mjs tests/ui-only-post-merge.test.mjs",
     "typecheck:libs": "tsc --build tsconfig.libs.json",
     "check:install": "pnpm install --frozen-lockfile"
   },
@@ -31,10 +32,10 @@
     "create-launch": "0.4.1",
     "expo": "~58.0.16",
     "expo-blur": "~58.0.5",
-    "expo-constants": "~58.0.12",
+    "expo-constants": "~58.0.16",
     "expo-crypto": "58.0.7",
     "expo-file-system": "58.0.13",
-    "expo-font": "~58.0.9",
+    "expo-font": "~58.0.12",
     "expo-glass-effect": "~58.0.4",
     "expo-haptics": "~58.0.7",
     "expo-image": "~58.0.16",
@@ -62,7 +63,7 @@
     "react-test-renderer": "19.3.0",
     "typescript": "~6.0.3",
     "zod": "catalog:",
-    "zod-validation-error": "^3.4.0"
+    "zod-validation-error": "^5.0.0"
   },
   "dependencies": {
     "@workspace/reader-core": "workspace:*",
@@ -71,6 +72,7 @@
     "expo-battery": "~58.0.4",
     "expo-image-manipulator": "~58.0.16",
     "expo-network": "58.0.4",
+    "expo-video": "~58.0.14",
     "react-native-purchases": "^11.0.5",
     "react-native-webview": "14.0.1"
   },

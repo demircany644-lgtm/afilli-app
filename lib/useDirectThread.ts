@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getConversation, getConversationMessages, getConversationChanges, deleteConversationMessage, syncConversationMessages, sendConversationMessage, readConversation, type Conversation, type DirectMessage } from '@workspace/api-client-react';
+import { getConversation, getConversationMessages, getConversationChanges, deleteConversationMessage, setConversationBlock, syncConversationMessages, sendConversationMessage, readConversation, type Conversation, type DirectMessage } from '@workspace/api-client-react';
 import { randomUUID } from 'expo-crypto';
 import { useDirectMessages } from '@/context/DirectMessagesContext';
 import { actorRequest, useFocusedForeground, useOwnerGuard } from '@/components/profile/hooks';
@@ -148,6 +148,13 @@ export function useDirectThread(id: string) {
     }).catch(e => {
       if (!alive()) return;
       const status = (e as { status?: number }).status;
+      const code = (e as { data?: { code?: string } }).data?.code;
+      if (code === 'DIRECT_MESSAGE_BLOCKED') {
+        setPending(list => list.map(p => p.clientId === entry.clientId
+          ? { ...p, status: 'failed', error: 'Bu sohbet için mesaj gönderme engellendi.' } : p));
+        void refresh();
+        return;
+      }
       const replyUnavailable = (e as { data?: { code?: string } }).data?.code === 'REPLY_UNAVAILABLE' || status === 404 && !!entry.replyToId;
       if ([401, 403].includes(status ?? 0)) failure(e);
       else {
@@ -176,6 +183,15 @@ export function useDirectThread(id: string) {
     catch { if (alive()) setDeleteError('Mesaj silinemedi; mesaj korunuyor. Bağlantını kontrol edip tekrar dene.'); }
     finally { run.done(); deleting.current.delete(message.id); }
   }, [owner, alive, id, options, merge, refreshList, refresh]);
+  const setBlocked = useCallback(async (blocked: boolean) => {
+    if (!owner || !alive() || !id) return;
+    const run = options();
+    try {
+      const updated = await setConversationBlock(id, { blocked }, run.request);
+      if (alive()) { setConversation(updated); void refreshList(); }
+      return updated;
+    } finally { run.done(); }
+  }, [owner, alive, id, options, refreshList]);
   const loadOlder = useCallback(() => {
     if (!owner || !alive() || denied.current || !cursor.current || olderBusy.current) return;
     olderBusy.current = true; setLoadingOlder(true);
@@ -200,7 +216,7 @@ export function useDirectThread(id: string) {
   return {
     conv: { data: conversation, error, isLoading: loading, refetch: refresh },
     messages, pending: pending.filter(p => !owner || !acknowledged(messages, owner, p.clientId)),
-    deliver, withoutReply, deleteMessage, deleteError, outboxErr, reloadOutbox: () => setOutboxAttempt(n => n + 1),
+    deliver, withoutReply, deleteMessage, setBlocked, deleteError, outboxErr, reloadOutbox: () => setOutboxAttempt(n => n + 1),
     loading, error, retry: () => { void refresh(); }, loadOlder, hasOlder, loadingOlder,
   };
 }

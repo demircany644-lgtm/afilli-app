@@ -32,9 +32,10 @@ test('the root keeps provider order and gates the complete menu, not just its co
 test('the chat-specific header has only the back action and centered peer name', () => {
   const source = readFileSync(new URL('../app/chat/[id].tsx', import.meta.url), 'utf8');
   const header = source.slice(source.indexOf('<View style={[st.header'), source.indexOf('<View style={{ flex: 1, minHeight: 0 }}>{body}'));
-  assert.equal((header.match(/<Pressable\b/g) ?? []).length, 1);
+  assert.equal((header.match(/testID="chat-back"/g) ?? []).length, 1);
   assert.match(header, /testID="chat-back"/);
   assert.match(header, /goBack\('\/messages'\)/);
+  assert.match(header, /testID="chat-peer-benefits"/);
   assert.match(header, /testID="chat-peer-name"/);
   assert.match(header, /peer\.nickname/);
   assert.doesNotMatch(source, /\b(?:Avatar|StatusLine|TopBar)\b/);

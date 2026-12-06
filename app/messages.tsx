@@ -9,32 +9,73 @@ import { useApp } from '@/context/AppContext';
 import { F, tap } from '@/components/ui';
 import { Avatar, timeAgo } from '@/components/bulletins/common';
 import { MarbleBackground, RoundIcon, Skeleton, StateCard, TopBar, SectionLabel , useKitStyles } from '@/components/profile/kit';
-import { go, withIdentity } from '@/components/profile/hooks';
-import { SampleConversations } from '@/components/SampleConversations';
+import { actorRequest, go, withIdentity } from '@/components/profile/hooks';
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import { WRITER_CHAT_PRIVACY_SUMMARY } from '@/lib/writer-chat-privacy';
+import { hideConversationFromInbox } from '@workspace/api-client-react';
 
-function Row({ c }: { c: Conversation }) {
+function Row({ c, onHide }: { c: Conversation; onHide: (id: string) => Promise<void> }) {
   const { magazine: P, social: S } = useTheme();
   const st = useStStyles();
   const status = c.peerTyping ? 'Yazıyor...' : c.lastMessage ?? 'Henüz mesaj yok';
+  const [actionsVisible, setActionsVisible] = React.useState(false);
+  const [confirming, setConfirming] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
+  const [actionError, setActionError] = React.useState<string | null>(null);
+  const longPressAt = React.useRef(0);
   return (
-    <Pressable testID={'conversation-' + c.id} accessibilityRole="link" accessibilityLabel={`${c.peer.nickname}, ${status}${c.unreadCount ? ', okunmamış mesaj var' : ''}`}
-      onPress={() => { tap(); go('/chat/' + c.id); }} style={({ pressed }) => [st.row, { transform: [{ scale: pressed ? 0.99 : 1 }] }]}>
-      <View>
-        <Avatar person={c.peer} size={48} />
-        <View style={[st.dot, { backgroundColor: c.peerTyping ? S.typing : c.peerOnline ? S.online : S.offline }]} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <StyledNickname style={[st.name, c.unreadCount > 0 && { fontFamily: F.serifBold }]} numberOfLines={1}
-            color={c.peer.premiumNameColor} effect={c.peer.premiumNameEffect}>{c.peer.nickname}</StyledNickname>
-          <Text style={st.time}>{timeAgo(c.updatedAt)}</Text>
+    <View testID={'conversation-row-' + c.id} style={st.row}>
+      <Pressable testID={'conversation-' + c.id} accessibilityRole="link" accessibilityLabel={`${c.peer.nickname}, ${status}${c.unreadCount ? ', okunmamış mesaj var' : ''}`}
+        accessibilityHint="Sohbeti açmak için dokun. Listeden kaldırma seçeneği için basılı tut."
+        delayLongPress={450} onLongPress={() => { longPressAt.current = Date.now(); setActionError(null); setConfirming(false); setActionsVisible(true); }}
+        onPress={() => { if (Date.now() - longPressAt.current < 800) return; tap(); go('/chat/' + c.id); }}
+        style={({ pressed }) => [st.rowMain, { opacity: pressed ? 0.8 : 1 }]}>
+        <View>
+          <Avatar person={c.peer} size={48} />
+          <View style={[st.dot, { backgroundColor: c.peerTyping ? S.typing : c.peerOnline ? S.online : S.offline }]} />
         </View>
-        <Text style={[st.last, c.peerTyping && { color: S.typing }, c.unreadCount > 0 && { color: P.text, fontFamily: F.semi }]} numberOfLines={1}>{status}</Text>
-      </View>
-      {c.unreadCount > 0 ? <View accessibilityLabel="Okunmamış mesaj var" style={st.badge} /> : null}
-    </Pressable>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <StyledNickname style={[st.name, c.unreadCount > 0 && { fontFamily: F.serifBold }]} numberOfLines={1}
+              color={c.peer.premiumNameColor} effect={c.peer.premiumNameEffect} staff={c.peer.staff}
+              usernameColor={c.peer.usernameColor}>{c.peer.nickname}</StyledNickname>
+            <Text style={st.time}>{timeAgo(c.updatedAt)}</Text>
+          </View>
+          <Text style={[st.last, c.peerTyping && { color: S.typing }, c.unreadCount > 0 && { color: P.text, fontFamily: F.semi }]} numberOfLines={1}>{status}</Text>
+        </View>
+        {c.unreadCount > 0 ? <View accessibilityLabel="Okunmamış mesaj var" style={st.badge} /> : null}
+      </Pressable>
+      {actionsVisible ? <View style={[st.rowActionBar, { borderTopColor: P.border }]}>
+        {!confirming ? <Pressable testID={`conversation-delete-open-${c.id}`} accessibilityRole="button"
+          accessibilityLabel={`${c.peer.nickname} sohbetini kendi listenden sil`} disabled={deleting}
+          onPress={() => { setActionError(null); setConfirming(true); }}
+          style={({ pressed }) => [st.rowDeleteButton, { backgroundColor: pressed ? P.background : P.card, borderColor: P.danger }]}>
+          <Feather name="trash-2" size={15} color={P.danger} />
+          <Text style={[st.rowDeleteText, { color: P.danger }]}>Sil</Text>
+        </Pressable> : <>
+          <Text style={[st.rowConfirmText, { color: P.muted }]}>Yalnızca senin listenden kaldırılır.</Text>
+          <Pressable testID={`conversation-delete-cancel-${c.id}`} accessibilityRole="button" disabled={deleting}
+            onPress={() => { setConfirming(false); setActionError(null); }} style={st.rowCancelButton}>
+            <Text style={[st.rowCancelText, { color: P.muted }]}>Vazgeç</Text>
+          </Pressable>
+          <Pressable testID={`conversation-delete-confirm-${c.id}`} accessibilityRole="button" disabled={deleting}
+            accessibilityState={{ busy: deleting }} onPress={async () => {
+              setDeleting(true); setActionError(null);
+              try { await onHide(c.id); }
+              catch { setActionError('Sohbet kaldırılamadı. Bağlantını kontrol edip tekrar dene.'); }
+              finally { setDeleting(false); }
+            }} style={[st.rowDeleteButton, { backgroundColor: P.danger, borderColor: P.danger, opacity: deleting ? 0.65 : 1 }]}>
+            <Feather name={deleting ? 'loader' : 'trash-2'} size={14} color={P.card} />
+            <Text style={[st.rowDeleteText, { color: P.card }]}>{deleting ? 'Kaldırılıyor' : 'Kaldır'}</Text>
+          </Pressable>
+        </>}
+        {!confirming && <Pressable testID={`conversation-delete-dismiss-${c.id}`} accessibilityRole="button" accessibilityLabel="Silme seçeneğini kapat"
+          onPress={() => setActionsVisible(false)} style={st.rowCancelButton}>
+          <Text style={[st.rowCancelText, { color: P.muted }]}>Kapat</Text>
+        </Pressable>}
+        {actionError ? <Text accessibilityRole="alert" style={[st.rowError, { color: P.danger }]}>{actionError}</Text> : null}
+      </View> : null}
+    </View>
   );
 }
 
@@ -69,23 +110,25 @@ function Messages() {
   const refetch = () => { setRefreshing(true); dm.refresh().finally(() => setRefreshing(false)); };
   const items = dm.conversations;
   const q = { isLoading: dm.loading && items.length === 0, isError: !!dm.error, data: items.length ? items : (dm.loading || dm.error ? undefined : items), refetch, isRefetching: refreshing };
+  const hideFromInbox = async (id: string) => {
+    if (!userId) throw new Error('Oturum gerekli.');
+    await hideConversationFromInbox(id, actorRequest(userId));
+    await dm.refresh();
+  };
 
   let body: React.ReactNode;
   if (!ready || (userId && q.isLoading)) body = <View style={{ padding: 18, gap: 10 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} w="100%" h={70} r={18} />)}</View>;
   else if (!userId) body = (<>
-    <SampleConversations />
     <StateCard testID="messages-guest" icon="message-circle" title="Yazarlarla yazışmak için giriş yap" text="Mesajların hesabına bağlıdır ve yalnızca sohbetin iki tarafı görebilir."
       action={{ label: 'Giriş yap', icon: 'log-in', testID: 'messages-signin', onPress: () => go('/sign-in') }} />
     <Archive />
   </>);
   else if (q.isError && !q.data) body = (<>
-    <SampleConversations />
     <StateCard testID="messages-error" icon="wifi-off" title="Sohbetler yüklenemedi" text="İnternet bağlantısı yok, tekrar dene." action={{ label: 'Tekrar dene', testID: 'messages-retry', onPress: () => q.refetch() }} />
     <Archive />
   </>);
   else body = (
-    <FlatList data={items} keyExtractor={(c) => c.id} renderItem={({ item }) => <Row c={item} />}
-      ListHeaderComponent={<SampleConversations />}
+    <FlatList data={items} keyExtractor={(c) => c.id} renderItem={({ item }) => <Row c={item} onHide={hideFromInbox} />}
       contentContainerStyle={{ paddingBottom: 30, paddingTop: 4 }}
       refreshing={q.isRefetching} onRefresh={() => q.refetch()}
       ListEmptyComponent={<StateCard testID="messages-empty" icon="feather" title="Henüz bir sohbetin yok" text="Okuduğun bir yazarın profilinden Mesaj'a dokunarak ilk mektubunu yaz."
@@ -97,12 +140,6 @@ function Messages() {
     <View style={{ flex: 1, backgroundColor: P.background }}>
       <MarbleBackground />
       <TopBar back title="Mesajlar" right={<>
-        <Pressable testID="messages-writer-chat" accessibilityRole="button" accessibilityLabel="Yazar sohbeti"
-          accessibilityHint="Minnit ortak sohbet odasını tam ekran açar."
-          onPress={() => { tap(); go('/writer-chat'); }}
-          style={({ pressed }) => [st.writerChat, { opacity: pressed ? 0.7 : 1 }]}>
-          <Text style={st.writerChatLabel}>Yazar sohbeti</Text>
-        </Pressable>
         {userId ? <RoundIcon icon="edit" label="Yeni sohbet" testID="messages-new" onPress={() => go('/search?tab=people')} /> : null}
       </>} />
       <Pressable testID="messages-writer-chat-info" accessibilityRole="link"
@@ -119,9 +156,16 @@ function Messages() {
 const useStStyles = makeStyles((t) => {
   const { magazine: P } = t;
   return StyleSheet.create({
-  writerChat: { minHeight: 44, paddingHorizontal: 10, justifyContent: 'center', borderWidth: 1, borderColor: P.border, borderRadius: 22, backgroundColor: P.card },
   writerChatLabel: { fontFamily: F.semi, fontSize: 12, color: P.text },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 74, marginHorizontal: 18, marginBottom: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, borderWidth: 1, borderColor: P.border, backgroundColor: P.card },
+  row: { marginHorizontal: 18, marginBottom: 8, borderRadius: 18, borderWidth: 1, borderColor: P.border, backgroundColor: P.card, overflow: 'hidden' },
+  rowMain: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 74, paddingHorizontal: 14, paddingVertical: 10 },
+  rowActionBar: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, flexWrap: 'wrap' },
+  rowDeleteButton: { minHeight: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, borderWidth: 1, borderRadius: 17 },
+  rowDeleteText: { fontFamily: F.semi, fontSize: 12 },
+  rowConfirmText: { flex: 1, minWidth: 140, fontFamily: F.body, fontSize: 12 },
+  rowCancelButton: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 8 },
+  rowCancelText: { fontFamily: F.semi, fontSize: 12 },
+  rowError: { width: '100%', fontFamily: F.body, fontSize: 12 },
   dot: { position: 'absolute', right: 0, bottom: 0, width: 13, height: 13, borderRadius: 7, borderWidth: 2, borderColor: P.card },
   name: { flex: 1, fontFamily: F.semi, fontSize: 15, color: P.text },
   time: { fontFamily: F.body, fontSize: 11, color: P.muted },

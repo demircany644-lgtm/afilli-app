@@ -6,12 +6,14 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AdminRole } from './adminRole';
+import type { StaffIdentity } from './staffIdentity';
 
 export interface AdminAccount {
   id: string;
   nickname: string;
   email: string;
   role: AdminRole;
+  staff: StaffIdentity | null;
   disabled: boolean;
   emailVerified: boolean;
   createdAt: string;

@@ -55,6 +55,10 @@ export default function SignIn() {
     : step === 'verify' ? `Doğrulama kodunu ${email.trim()} adresine gönderdik.`
       : 'Eski hesabını koruyarak şifre belirle veya şifreni yenile.'}>
     <DeletionCleanupNotice />
+    {auth.restriction?.type === 'ban' ? <FormError text={auth.restriction.expiresAt
+      ? `Hesabın geçici olarak engellendi. Bitiş: ${new Date(auth.restriction.expiresAt).toLocaleString('tr-TR')}. Gerekçe: ${auth.restriction.reason}`
+      : `Hesabın süresiz olarak engellendi. Gerekçe: ${auth.restriction.reason}`} /> : null}
+    {auth.restriction?.type === 'ban' ? <Btn label="Durumu yeniden kontrol et" ghost onPress={() => void auth.retry()} /> : null}
     {auth.offline ? <Text style={st.sub}>Bağlantı yok veya oturum doğrulanamadı. Uygulama açık kalır; giriş için internet gerekir.</Text> : null}
     <Field label="E-posta" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address"
       autoComplete="email" editable={!busy && step !== 'reset' && step !== 'verify'} maxLength={254} testID="signin-email" />

@@ -81,6 +81,7 @@ export type WriterRow = {
   id: string; author_id: string; local_id: string; title: string; body: string; cover: string | null; genre: string | null;
   writer_data: WriterDocument | null; published_data: WriterDocument | null; writer_revision: number;
   publication: 'draft' | 'published'; legacy_public: boolean; published_at: Date | null; writer_updated_at: Date | null;
+  publication_first_at: Date | null;
   last_save_id: string | null; last_save_hash: string | null;
   public_visible?: boolean;
   moderation_hidden: boolean;

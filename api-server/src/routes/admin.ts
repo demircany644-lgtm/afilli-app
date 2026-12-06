@@ -1,17 +1,20 @@
 import { Router, type IRouter } from 'express';
 import { pool } from '@workspace/db';
-import { UpdateAdminAccountBody, UpdateAdminContentBody, UpdateAdminSettingsBody,
+import { ChangeAdminBookPublicationBody, GetAdminBookPublicationResponse, ChangeAdminBookPublicationResponse, GetAdminBookRemovalHealthResponse,
+  UpdateAdminAccountBody, UpdateAdminContentBody, UpdateAdminSettingsBody,
   GetAdminOverviewResponse, GetAdminAccountsResponse, UpdateAdminAccountResponse,
   GetAdminContentResponse, UpdateAdminContentResponse, GetAdminHistoryResponse, UpdateAdminSettingsResponse,
   type AdminAccount, type AdminContent } from '@workspace/api-zod';
 import { route, parse, fail, uuid } from '../lib/community';
+import { transaction } from '../lib/community';
+import { bookPublicationState, changeBookPublication, getBookRemovalHealth } from '../lib/book-publication';
 import { personId } from '../lib/social';
 import { deletionScope, deleteAccount } from '../lib/admin-account-delete';
 import { DeleteAdminAccountBody, GetAdminAccountDeletionResponse } from '@workspace/api-zod';
 import { DecideAdminPremiumApplicationBody, DecideAdminPremiumApplicationResponse,
   GetAdminPremiumApplicationsResponse } from '@workspace/api-zod';
 import { adminActor, adminWrite, adminPage, reasonText, accountColumns, adminAccount, audit,
-  contentSources, contentKind, contentSelect, contentRecord, saveAdminSettings } from '../lib/admin';
+  contentSources, contentKind, contentSelect, contentRecord, saveAdminSettings, taskActor } from '../lib/admin';
 import { grantFreePremium, notifyPremiumStatus } from '../lib/premium';
 import { adminAccountAppeals, decideAccountAppeal } from '../lib/account-appeals';
 import { GetAdminAccountAppealsResponse, DecideAdminAccountAppealBody, DecideAdminAccountAppealResponse } from '@workspace/api-zod';
@@ -20,10 +23,21 @@ import { GetAdminPremiumFeatureRequestsResponse, DecideAdminPremiumFeatureReques
 import { revenueCatConfig } from '../lib/revenuecat-premium';
 import { grantPremiumFeatures, notifyPremiumFeatureRequest } from '../lib/premium-features';
 import { billingEnabled } from '../lib/billing';
+import { coinPremiumActiveSql } from '../lib/coin-premium-shared';
+import { isPlatformOwner } from '../lib/platform-owner';
+import { canAssignRole, canManageRole } from '../lib/role-policy';
+import { identityEvent } from '../lib/direct-events';
+import { notifyCommunityChat } from '../lib/community-chat-events';
 
 const router: IRouter = Router();
 router.get('/admin/overview', route(async (req, res) => {
-  const actor = await adminActor(req);
+  const actor = await taskActor(req);
+  if (actor.role === 'operator') {
+    res.json(GetAdminOverviewResponse.parse({
+      role: actor.role, users: 0, disabledUsers: 0, books: 0, bulletins: 0, comments: 0, hiddenContent: 0,
+    }));
+    return;
+  }
   const result = await pool.query(`SELECT
     (SELECT count(*)::int FROM afilli_auth_accounts) AS users,
     (SELECT count(*)::int FROM afilli_auth_accounts WHERE disabled) AS "disabledUsers",
@@ -94,8 +108,9 @@ router.post('/admin/premium-feature-requests/:id/decision', route(async (req, re
       await grantPremiumFeatures(db, request.userId, id, request.featureIds, 'free', actor.id);
       status = 'approved';
     } else {
-      const activePaid = await db.query(`SELECT 1 FROM premium_memberships WHERE user_id=$1
-        AND source='paid' AND status='active' AND expires_at>now() FOR UPDATE`, [request.userId]);
+      const activePaid = await db.query(`SELECT 1 WHERE EXISTS(SELECT 1 FROM premium_memberships WHERE user_id=$1
+        AND source='paid' AND status='active' AND expires_at>now()) OR ${coinPremiumActiveSql('$1')}`,
+      [request.userId]);
       if (activePaid.rowCount) {
         await grantPremiumFeatures(db, request.userId, id, request.featureIds, 'paid', actor.id);
         status = 'approved';
@@ -158,7 +173,8 @@ router.post('/admin/premium-applications/:id/decision', route(async (req, res) =
     if (input.decision === 'free') {
       const active = await db.query(`SELECT 1 FROM premium_memberships WHERE user_id=$1 AND status='active'
         AND (source='free' OR expires_at>now()) FOR UPDATE`, [application.userId]);
-      if (active.rowCount) return fail(409, 'Kullanıcının zaten etkin bir Premium üyeliği var.');
+      const coinPassActive = await db.query(`SELECT 1 WHERE ${coinPremiumActiveSql('$1')}`, [application.userId]);
+      if (active.rowCount || coinPassActive.rowCount) return fail(409, 'Kullanıcının zaten etkin bir Premium üyeliği var.');
       await grantFreePremium(db, application.userId, id, actor.id);
     }
     await db.query(`UPDATE premium_applications SET status=$2,decision=$3,decided_at=clock_timestamp(),decided_by=$4
@@ -172,19 +188,19 @@ router.post('/admin/premium-applications/:id/decision', route(async (req, res) =
 }));
 
 router.get('/admin/account-appeals', route(async (req, res) => {
-  await adminActor(req, pool, true);
+  await adminActor(req);
   const { offset } = adminPage(req.query);
   res.json(GetAdminAccountAppealsResponse.parse(await adminAccountAppeals(offset)));
 }));
 
 router.post('/admin/account-appeals/:id/decision', route(async (req, res) => {
   const id = uuid(req.params.id), input = parse(DecideAdminAccountAppealBody, req.body);
-  const result = await adminWrite(req, true, (db, actor) => decideAccountAppeal(db, actor, id, input));
+  const result = await adminWrite(req, false, (db, actor) => decideAccountAppeal(db, actor, id, input));
   res.json(DecideAdminAccountAppealResponse.parse(result));
 }));
 
 router.get('/admin/accounts', route(async (req, res) => {
-  await adminActor(req, pool, true);
+  await adminActor(req);
   const { offset, search } = adminPage(req.query);
   const condition = '(u.nickname ILIKE $1 OR a.email ILIKE $1)';
   const result = await pool.query<AdminAccount & { createdAt: Date }>(`SELECT ${accountColumns}
@@ -208,8 +224,13 @@ router.delete('/admin/accounts/:id', route(async (req, res) => {
 router.patch('/admin/accounts/:id', route(async (req, res) => {
   const id = personId(req.params.id), input = parse(UpdateAdminAccountBody, req.body), reason = reasonText(input.reason);
   if (input.role === undefined && input.disabled === undefined && input.nickname === undefined) return fail(400, 'Değiştirilecek bir alan seç.');
-  const result = await adminWrite(req, true, async (db, actor) => {
+  const result = await adminWrite(req, false, async (db, actor) => {
+    if (await isPlatformOwner(db, id)) return fail(403, 'Sahip hesabı değiştirilemez.');
     const before = await adminAccount(db, id);
+    if (!canManageRole(actor.role, before.role)) return fail(403, 'Bu hesabı yönetme yetkin yok.');
+    if (input.role !== undefined && !canAssignRole(actor.role, input.role)) {
+      return fail(403, 'Bu rolü atama yetkin yok.');
+    }
     const role = input.role ?? before.role, disabled = input.disabled ?? before.disabled;
     const nickname = input.nickname?.trim() ?? before.nickname;
     if (nickname.length < 3 || nickname.length > 15) return fail(400, 'Takma ad 3–15 karakter olmalı.');
@@ -232,6 +253,10 @@ router.patch('/admin/accounts/:id', route(async (req, res) => {
     }
     await audit(db, actor.id, 'account.update', 'account', id, reason,
       { before: { role: before.role, disabled: before.disabled }, after: { role, disabled }, nicknameChanged: nickname !== before.nickname });
+    if (role !== before.role || disabled !== before.disabled || nickname !== before.nickname) {
+      await notifyCommunityChat(db, 'appearance');
+      await identityEvent(db, id);
+    }
     return adminAccount(db, id);
   });
   res.json(UpdateAdminAccountResponse.parse(result));
@@ -250,6 +275,7 @@ router.get('/admin/content', route(async (req, res) => {
 router.patch('/admin/content/:kind/:id', route(async (req, res) => {
   const kind = contentKind(req.params.kind), id = uuid(req.params.id), input = parse(UpdateAdminContentBody, req.body);
   const reason = reasonText(input.reason), c = contentSources[kind];
+  if (kind === 'book' && input.hidden) return fail(400, 'Kitap kaldırmak için zorunlu neden içeren yayın yönetimini kullanın.');
   const result = await adminWrite(req, false, async (db, actor) => {
     const before = (await db.query<{ moderation_hidden: boolean }>(`SELECT moderation_hidden FROM ${c.table} WHERE id=$1 FOR UPDATE`, [id])).rows[0];
     if (!before) return fail(404, 'İçerik bulunamadı.');
@@ -259,6 +285,25 @@ router.patch('/admin/content/:kind/:id', route(async (req, res) => {
     return contentRecord((await db.query<AdminContent & { createdAt: Date }>(`${contentSelect(kind)} WHERE t.id=$1`, [id])).rows[0]);
   });
   res.json(UpdateAdminContentResponse.parse(result));
+}));
+router.get('/admin/book-removals/health', route(async (req, res) => {
+  await adminActor(req);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json(GetAdminBookRemovalHealthResponse.parse(await getBookRemovalHealth()));
+}));
+router.get('/admin/books/:id/publication', route(async (req, res) => {
+  const id = uuid(req.params.id);
+  await adminActor(req);
+  const result = await transaction(async db => {
+    await adminActor(req, db);
+    return bookPublicationState(db, id);
+  });
+  res.json(GetAdminBookPublicationResponse.parse(result));
+}));
+router.post('/admin/books/:id/publication', route(async (req, res) => {
+  const id = uuid(req.params.id), input = parse(ChangeAdminBookPublicationBody, req.body);
+  const result = await adminWrite(req, false, (db, actor) => changeBookPublication(db, id, actor, input));
+  res.json(ChangeAdminBookPublicationResponse.parse(result));
 }));
 router.get('/admin/history', route(async (req, res) => {
   await adminActor(req);

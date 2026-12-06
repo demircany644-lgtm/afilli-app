@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, text, uuid, timestamp, uniqueIndex, index, check, boolean } from 'drizzle-orm/pg-core';
+import { pgTable, text, uuid, timestamp, uniqueIndex, index, check, boolean, integer, foreignKey } from 'drizzle-orm/pg-core';
 import { communityUsers } from './community';
+import { afilliWalletLedger } from './wallet';
 
 export const premiumApplications = pgTable('premium_applications', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -45,6 +46,30 @@ export const premiumMemberships = pgTable('premium_memberships', {
   check('premium_membership_source', sql`${t.source} IN ('free','paid')`),
   check('premium_membership_status', sql`${t.status} IN ('active','revoked','expired')`),
   check('premium_membership_grant', sql`(${t.source}='free' AND ${t.expiresAt} IS NULL) OR (${t.source}='paid' AND ${t.expiresAt} IS NOT NULL)`),
+]);
+
+export const coinPremiumPasses = pgTable('coin_premium_passes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: text('user_id').notNull(),
+  price: integer('price').notNull().default(700),
+  idempotencyKey: text('idempotency_key').notNull(),
+  walletLedgerId: uuid('wallet_ledger_id').notNull().unique('coin_premium_passes_wallet_ledger_id_key'),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  status: text('status').notNull().default('active'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ name: 'coin_premium_passes_user_id_fkey', columns: [t.userId], foreignColumns: [communityUsers.id] })
+    .onDelete('cascade'),
+  foreignKey({ name: 'coin_premium_passes_wallet_ledger_id_fkey', columns: [t.walletLedgerId], foreignColumns: [afilliWalletLedger.id] })
+    .onDelete('cascade'),
+  uniqueIndex('coin_premium_passes_owner_key').on(t.userId, t.idempotencyKey),
+  index('coin_premium_passes_owner_expiry').on(t.userId, t.status, t.expiresAt),
+  index('coin_premium_passes_admin_history').on(t.createdAt, t.id),
+  check('coin_premium_passes_price', sql`${t.price} = 700`),
+  check('coin_premium_passes_status', sql`${t.status} IN ('active','revoked')`),
+  check('coin_premium_passes_duration', sql`${t.expiresAt} > ${t.startedAt}`),
+  check('coin_premium_passes_idempotency_size', sql`length(${t.idempotencyKey}) BETWEEN 1 AND 120`),
 ]);
 
 export const premiumStylePreferences = pgTable('premium_style_preferences', {

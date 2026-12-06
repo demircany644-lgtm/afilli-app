@@ -86,10 +86,10 @@ try {
   assert.equal(JSON.stringify(await api('/admin/content?kind=book&q=' + marker, root.token)).includes('Private manuscript sentinel'), false);
   await api(`/authored-books/${book}`, null);
   await api(`/authored-books/${draft}`, null, undefined, 404);
-  await api(`/admin/content/book/${book}`, admin.token, { hidden: true, reason: 'Kitap gizleme denetimi' });
+  await api(`/admin/books/${book}/publication`, admin.token, { action: 'remove', reason: 'admin_decision', explanation: 'Kitap gizleme denetimi' }, 200, 'POST');
   await api(`/authored-books/${book}`, null, undefined, 404);
   assert.equal((await pool.query('SELECT body,publication FROM authored_books WHERE id=$1', [book])).rows[0].body, 'Private manuscript sentinel');
-  await api(`/admin/content/book/${book}`, root.token, { hidden: false, reason: 'Kitabı geri açma denetimi' });
+  await api(`/admin/books/${book}/publication`, root.token, { action: 'republish' }, 200, 'POST');
   await api(`/authored-books/${book}`, null);
   await api(`/admin/content/book/${draft}`, root.token, { hidden: false, reason: 'Taslak gizliliği denetimi' });
   await api(`/authored-books/${draft}`, null, undefined, 404);
@@ -129,6 +129,7 @@ try {
     await pool.query('UPDATE social_settings SET instagram_handle=$1 WHERE id=true', [previousInstagram]);
   }
   await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[])', [users]);
+  await pool.query('DELETE FROM book_publication_actions WHERE book_id=ANY($1::uuid[])', [[book, draft]]);
   await pool.query('DELETE FROM bulletin_uploads WHERE id=$1', [upload]);
   await pool.query('DELETE FROM bulletin_comments WHERE post_id=$1', [post]);
   await pool.query('DELETE FROM bulletins WHERE id=$1', [post]);

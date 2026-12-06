@@ -6,6 +6,7 @@ import {
   type RevenueCatWebhookEvent,
 } from './revenuecat-premium';
 import { billingEnabled } from './billing';
+import { coinPremiumPassAccount } from './coin-premium';
 
 export const DEFAULT_PREMIUM_PREFERENCES: PremiumPreferences = {
   profileFrame: 'classic', profileBackground: 'classic', chatEffect: 'none', storeDesign: 'classic',
@@ -23,7 +24,7 @@ export const PREMIUM_EXPIRY_REMINDER_DAYS = 3;
 export async function assertPremiumSchema() {
   const result = await pool.query(`SELECT
     (SELECT count(*) FROM information_schema.tables WHERE table_schema=current_schema()
-      AND table_name IN ('premium_applications','premium_memberships','premium_style_preferences'))=3
+      AND table_name IN ('premium_applications','premium_memberships','premium_style_preferences','coin_premium_passes'))=4
     AND (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
       AND table_name='social_notifications' AND column_name IN ('application_id','notification_body'))=2
     AND (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
@@ -279,7 +280,7 @@ export async function premiumAccount(userId: string): Promise<PremiumAccount> {
       if (application.rowCount) await notifyPremiumStatus(db, userId, userId, applicationId, 'expired');
     }
   });
-  const [application, membership, preferences] = await Promise.all([
+  const [application, membership, preferences, coinPass] = await Promise.all([
     pool.query<ApplicationRow>(`SELECT id,package_identifier AS "packageIdentifier",product_identifier AS "productIdentifier",
       plan_name AS "planName",status,created_at AS "createdAt"
       FROM premium_applications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1`, [userId]),
@@ -290,14 +291,19 @@ export async function premiumAccount(userId: string): Promise<PremiumAccount> {
       chat_effect AS "chatEffect",store_design AS "storeDesign",username_color AS "usernameColor",
       username_effect AS "usernameEffect",updated_at AS "updatedAt"
       FROM premium_style_preferences WHERE user_id=$1`, [userId]),
+    coinPremiumPassAccount(userId),
   ]);
   const active = membership.rows[0] ?? null;
+  const activeCoinPass = coinPass.active;
   const prefs = preferences.rows[0];
   return {
-    active: !billingEnabled() || !!active,
-    source: billingEnabled() ? active?.source ?? null : 'free',
-    expiresAt: billingEnabled() && active?.expiresAt ? new Date(active.expiresAt) : null,
+    active: !billingEnabled() || !!active || activeCoinPass,
+    source: !billingEnabled() ? 'free' : active?.source ?? (activeCoinPass ? 'coin' : null),
+    expiresAt: billingEnabled()
+      ? active?.expiresAt ? new Date(active.expiresAt) : activeCoinPass && coinPass.expiresAt ? new Date(coinPass.expiresAt) : null
+      : null,
     application: application.rows[0] ? applicationRecord(application.rows[0]) : null,
     preferences: prefs ? { ...prefs, updatedAt: new Date(prefs.updatedAt) } : DEFAULT_PREMIUM_PREFERENCES,
+    coinPass,
   };
 }

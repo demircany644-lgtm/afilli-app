@@ -24,7 +24,7 @@ try {
   const hash = await hashPassword(password);
   for (const [i, id] of users.entries()) {
     await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `YorumDenetim${i}-${tag}`]);
-    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash) VALUES($1,$2,$3)', [id, `comment-${i}-${tag}@example.com`, hash]);
+    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,email_verified) VALUES($1,$2,$3,true)', [id, `comment-${i}-${tag}@example.com`, hash]);
   }
   for (const id of [book, hidden, draft]) await pool.query(`INSERT INTO authored_books(id,author_id,local_id,title,body,
     writer_data,published_data,publication,published_at,writer_revision,moderation_hidden)
@@ -161,6 +161,19 @@ try {
   assert.equal(notificationIds.length, 45); assert.equal(new Set(notificationIds).size, 45);
   await pool.query('UPDATE social_notifications SET read=true WHERE id=ANY($1::uuid[])', [notificationIds.slice(0, 30)]);
   assert.equal((await inbox(a)).unreadCount, 15); // older-page unread still lights the shared badge
+  await api('/book-notifications/read-all', o, 'PATCH', undefined, 204);
+  assert.equal((await inbox(a)).unreadCount, 15); // another account cannot clear this inbox
+  await api('/book-notifications/read-all', a, 'PATCH', undefined, 204);
+  assert.equal((await inbox(a)).unreadCount, 0);
+  let readCursor = null; const allReadNotifications = [];
+  do {
+    const page = await api('/book-notifications' + (readCursor ? '?' + new URLSearchParams({ cursor: readCursor }) : ''), a);
+    allReadNotifications.push(...page.items); readCursor = page.nextCursor;
+  } while (readCursor);
+  assert.equal(allReadNotifications.length, 45);
+  assert.ok(allReadNotifications.every(n => n.read), 'Bulk read covers every inbox page, not just the visible page.');
+  await api('/book-notifications/read-all', a, 'PATCH', undefined, 204); // retries are idempotent
+  assert.equal((await inbox(a)).unreadCount, 0);
 
   // Following, comment reactions, bulletin activity and private messages do not
   // enter the book inbox; DM unread remains separately authoritative.
@@ -226,6 +239,7 @@ try {
   await api(`/authored-books/${book}/saved`, r, 'PUT', { saved: false }, 204); // unavailable book may be removed
   await api(`/authored-books/${book}/saved`, r, 'PUT', { saved: true }, 404);
   await api('/book-notifications', null, 'GET', undefined, 401);
+  await api('/book-notifications/read-all', null, 'PATCH', undefined, 401);
   await api('/book-subscriptions', null, 'POST', { bookIds: [book] }, 401);
 } finally {
   await pool.query('DELETE FROM social_notifications WHERE recipient_id=ANY($1::text[]) OR actor_id=ANY($1::text[])', [users]);

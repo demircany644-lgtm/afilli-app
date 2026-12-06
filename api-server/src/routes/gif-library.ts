@@ -15,10 +15,10 @@ router.get('/gif-library', route(async (req, res) => {
   res.json(GetGifLibraryResponse.parse({ items: rows.slice(0, 12).map(libraryGif), nextOffset: rows.length > 12 ? offset + 12 : null }));
 }));
 router.post('/admin/gif-uploads', route(async (req, res) => {
-  await adminActor(req, pool, true);
+  await adminActor(req);
   const input = parse(RequestLibraryGifUploadBody, req.body), title = input.title.trim();
   if (!title) return fail(400, 'GIF adı boş olamaz.');
-  const row = await adminWrite(req, true, async (db, actor) => {
+  const row = await adminWrite(req, false, async (db, actor) => {
     const old = (await db.query<{ id: string; ready: boolean; size: number; title: string }>('SELECT id,ready,size,title FROM gif_library WHERE owner_id=$1 AND client_id=$2 FOR UPDATE', [actor.id, input.clientId])).rows[0];
     if (old) {
       if (old.size !== input.size || old.title !== title) return fail(409, 'Bu yükleme kimliği başka bir GIF için kullanılmış.');
@@ -32,9 +32,9 @@ router.post('/admin/gif-uploads', route(async (req, res) => {
   res.json({ id: row.id, ready: row.ready, uploadUrl: row.ready ? null : await libraryGifUploadUrl(row.id) });
 }));
 router.post('/admin/gif-uploads/:id/complete', route(async (req, res) => {
-  await adminActor(req, pool, true);
+  await adminActor(req);
   const id = uuid(req.params.id);
-  const result = await adminWrite(req, true, async (db, actor) => {
+  const result = await adminWrite(req, false, async (db, actor) => {
     const row = (await db.query<GifRecord & { owner_id: string; ready: boolean; size: number }>('SELECT * FROM gif_library WHERE id=$1 FOR UPDATE', [id])).rows[0];
     if (!row || row.owner_id !== actor.id) return fail(404, 'GIF yüklemesi bulunamadı.');
     if (row.ready) return libraryGif(row);

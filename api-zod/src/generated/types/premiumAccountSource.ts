@@ -15,4 +15,5 @@ export type PremiumAccountSource = typeof PremiumAccountSource[keyof typeof Prem
 export const PremiumAccountSource = {
   free: 'free',
   paid: 'paid',
+  coin: 'coin',
 } as const;

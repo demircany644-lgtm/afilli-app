@@ -1,6 +1,8 @@
 import { pool } from '@workspace/db';
 import { readFileSync } from 'node:fs';
-if (process.env.NODE_ENV === 'production' || !process.env.REPLIT_DEV_DOMAIN) throw new Error('Development reconciliation only; production migration requires explicit approval.');
+import { assertDevelopmentDatabaseTarget } from './development-db-guard';
+
+assertDevelopmentDatabaseTarget('Reader-interaction schema setup');
 try {
   await pool.query(readFileSync(new URL('./reader-interactions.sql', import.meta.url), 'utf8'));
   await pool.query(readFileSync(new URL('./writer-book-copies.sql', import.meta.url), 'utf8'));

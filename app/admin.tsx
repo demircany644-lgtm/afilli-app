@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
+import { StyledNickname } from '@/components/profile/StyledNickname';
+import { BookPublicationManager } from '@/components/BookPublicationManager';
+import { BookRemovalHealthCard } from '@/components/BookRemovalHealthCard';
+import { AdminChatRoomWorkspaces } from '@/components/ChatRoomWorkspace';
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -8,6 +12,9 @@ import {
   useUpdateAdminAccount, useGetAdminContent, getGetAdminContentQueryKey, useUpdateAdminContent,
   useDeleteAdminAccount, useGetAdminAccountDeletion, getGetAdminAccountDeletionQueryKey,
   useGetAdminHistory, getGetAdminHistoryQueryKey, useGetReaderReports, getGetReaderReportsQueryKey, resolveReaderReport,
+  useGetAdminVideoReports, getGetAdminVideoReportsQueryKey, decideAdminVideoReport,
+  useGetAdminVideoPublishAccessRequests, getGetAdminVideoPublishAccessRequestsQueryKey,
+  useDecideAdminVideoPublishAccessRequest,
   useGetAdminPremiumApplications, getGetAdminPremiumApplicationsQueryKey, useDecideAdminPremiumApplication,
   useGetAdminPremiumFeatureRequests, getGetAdminPremiumFeatureRequestsQueryKey, useDecideAdminPremiumFeatureRequest,
   useGetPremiumConfig, getGetPremiumConfigQueryKey,
@@ -15,7 +22,7 @@ import {
   useGetAdminStoreOrders, getGetAdminStoreOrdersQueryKey, useDecideAdminStoreOrder,
   useGetAdminStoreSettings, getGetAdminStoreSettingsQueryKey, useUpdateAdminStoreSettings,
   getGetStoreCatalogQueryKey, useUpdateAdminStoreSalesSettings,
-  type ReaderReport, type GetReaderReportsStatus,
+  type ReaderReport, type GetReaderReportsStatus, type AdminVideoReport,
   type AdminAccount, type AdminContent, type AdminContentKind, type AdminRole, type AdminStoreOrder, type AdminAccountAppeal,
   type PremiumFeatureId,
 } from '@workspace/api-client-react';
@@ -27,13 +34,21 @@ import { AdminGifLibrary } from '@/components/profile/AdminGifLibrary';
 import { AdminStoreProducts } from '@/components/profile/AdminStoreProducts';
 import { AdminProhibitedImages } from '@/components/profile/AdminProhibitedImages';
 import { AdminBookPromotions } from '@/components/profile/AdminBookPromotions';
+import { AdminTaskWorkspace } from '@/components/profile/AdminTaskWorkspace';
+import { AdminAccountRestrictions } from '@/components/profile/AdminAccountRestrictions';
 import { StoreProductImage } from '@/components/store/StoreProductImage';
 import { mediaUrl } from '@/components/bulletins/common';
 import { actorRequest, go, scoped, useFocusedForeground, useOwnerGuard, withIdentity } from '@/components/profile/hooks';
 
 const PAGE = 25;
-type Tab = 'overview' | 'accounts' | 'content' | 'reports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited';
-const ROLE_LABEL: Record<AdminRole, string> = { user: 'Okur', admin: 'Yönetici', superadmin: 'Süper yönetici' };
+type Tab = 'overview' | 'tasks' | 'accounts' | 'content' | 'reports' | 'videoReports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited' | 'chatRooms';
+const ROLE_LABEL: Record<AdminRole, string> = {
+  user: 'Okur', vip: 'VIP', master: 'Master', operator: 'Operatör',
+  admin: 'Yönetici', management: 'Yönetim', superadmin: 'Süper yönetici',
+};
+const ROLE_RANK: Record<AdminRole, number> = {
+  user: 1, vip: 2, master: 3, operator: 4, admin: 5, management: 6, superadmin: 7,
+};
 const KINDS: { key: AdminContentKind; label: string }[] = [
   { key: 'book', label: 'Kitaplar' }, { key: 'bulletin', label: 'Bültenler' },
   { key: 'writer_comment', label: 'Yazar yorumları' }, { key: 'bulletin_comment', label: 'Bülten yorumları' },
@@ -46,7 +61,8 @@ type Pending =
   | { type: 'nickname'; account: AdminAccount }
   | { type: 'delete'; account: AdminAccount }
   | { type: 'content'; item: AdminContent; hidden: boolean }
-  | { type: 'report'; report: ReaderReport; action: 'dismiss' | 'hide' };
+  | { type: 'report'; report: ReaderReport; action: 'dismiss' | 'hide' }
+  | { type: 'videoReport'; report: AdminVideoReport; action: 'dismiss' | 'hide' };
 
 function useQ(userId: string | null, live: boolean) {
   return { staleTime: 15_000, refetchOnMount: 'always' as const, refetchInterval: live ? 30_000 : (false as const) , enabled: !!userId };
@@ -124,14 +140,17 @@ function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledU
         ))}
       </View>
       <View style={k.card}>
-        {o.role === 'superadmin' ? <NavRow icon="users" label="Hesap yönetimi" sub="Rol, askı ve takma ad" testID="admin-go-accounts" onPress={() => onTab('accounts')} /> : null}
-        {o.role === 'superadmin' ? <NavRow icon="shield" label="Engel Kaldırma Talepleri" sub="Ücretli itirazları incele, hesabı aç veya reddet" testID="admin-go-account-appeals" onPress={() => onTab('appeals')} /> : null}
-        {o.role === 'superadmin' ? <NavRow icon="film" label="GIF kitaplığı" sub="Sohbetlerde kullanılacak GIF'leri yükle" testID="admin-go-gifs" onPress={() => onTab('gifs')} /> : null}
+        <NavRow icon="check-square" label="Görevler" sub="Atanan işleri görüntüle ve durumunu güncelle" testID="admin-go-tasks" onPress={() => onTab('tasks')} />
+        {o.role !== 'operator' ? <NavRow icon="message-circle" label="Sohbet odaları" sub="Oda kapatma, yeniden açma ve oda ban geçmişi" testID="admin-go-chat-rooms" onPress={() => onTab('chatRooms')} /> : null}
+        {o.role === 'admin' || o.role === 'management' || o.role === 'superadmin' ? <NavRow icon="users" label="Hesap yönetimi" sub="Askı, takma ad ve erişim/iletişim kısıtlamaları" testID="admin-go-accounts" onPress={() => onTab('accounts')} /> : null}
+        {o.role !== 'operator' ? <NavRow icon="shield" label="Engel Kaldırma Talepleri" sub="Ücretli itirazları incele, hesabı aç veya reddet" testID="admin-go-account-appeals" onPress={() => onTab('appeals')} /> : null}
+        {o.role !== 'operator' ? <NavRow icon="film" label="GIF kitaplığı" sub="Sohbetlerde kullanılacak GIF'leri yükle" testID="admin-go-gifs" onPress={() => onTab('gifs')} /> : null}
         <NavRow icon="shield" label="İçerik denetimi" sub="Kitap, bülten ve yorumları gizle ya da geri getir" testID="admin-go-content" onPress={() => onTab('content')} />
         <NavRow icon="award" label="Abonelik Talepleri" sub="Plan ve özellik taleplerini incele" testID="admin-go-premium" onPress={() => onTab('premiumRequests')} />
         <NavRow icon="book-open" label="Kitap tanıtım talepleri" sub="Ücretsiz tanıtım süresi ve yayın onayı" testID="admin-go-promotions" onPress={() => onTab('promotions')} />
         <NavRow icon="shopping-bag" label="Mağaza ve ürün kataloğu" sub="Ürün ekle, talepleri ve mağaza durumunu yönet" testID="admin-go-store" onPress={() => onTab('store')} />
         <NavRow icon="flag" label="Yorum şikâyetleri" sub="Şikâyet edilen yorumları incele, kapat ya da gizle" testID="admin-go-reports" onPress={() => onTab('reports')} />
+        <NavRow icon="video" label="Video bildirimleri" sub="Bildirilen videoları incele ve gerekiyorsa gizle" testID="admin-go-video-reports" onPress={() => onTab('videoReports')} />
         <NavRow icon="clock" label="İşlem geçmişi" sub="Tüm yönetici işlemleri ve gerekçeleri" testID="admin-go-history" onPress={() => onTab('history')} />
         <NavRow icon="instagram" label="Instagram Linki" sub="Tüm profillerde görünen ortak hesap" testID="admin-go-settings" onPress={() => go('/social-admin')} />
       </View>
@@ -151,7 +170,7 @@ function NavRow({ icon, label, sub, onPress, testID }: { icon: keyof typeof Feat
   );
 }
 
-function Accounts({ userId, live, onAct }: { userId: string; live: boolean; onAct: (p: Pending) => void }) {
+function Accounts({ userId, live, onAct, role }: { userId: string; live: boolean; onAct: (p: Pending) => void; role: AdminRole }) {
   const { magazine: P } = useTheme();
   const st = useStStyles();
   const k = useKitStyles();
@@ -175,11 +194,16 @@ function Accounts({ userId, live, onAct }: { userId: string; live: boolean; onAc
         <View style={k.card}>
           {list.data.items.map((a) => {
             const self = a.id === userId; const expanded = open === a.id;
+            const canManageTarget = role === 'superadmin' || ROLE_RANK[role] > ROLE_RANK[a.role];
+            const canAssign = role === 'superadmin' || role === 'management' || role === 'admin';
+            const assignableRoles = (['user', 'vip', 'master', 'operator', 'admin', 'management', 'superadmin'] as AdminRole[])
+              .filter((candidate) => candidate !== a.role && (role === 'superadmin' || ROLE_RANK[candidate] < ROLE_RANK[role]));
             return (
               <View key={a.id} style={st.item} testID={'admin-account-' + a.id}>
                 <Pressable onPress={() => { tap(); setOpen(expanded ? null : a.id); }} accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${a.nickname} hesabı işlemleri`} style={{ gap: 4 }}>
                   <View style={st.itemHead}>
-                    <Text style={[st.rowTitle, { flex: 1 }]} numberOfLines={1}>{a.nickname}{self ? ' (sen)' : ''}</Text>
+                    <StyledNickname style={[st.rowTitle, { flex: 1 }]} numberOfLines={1}
+                      staff={a.staff}>{a.nickname}{self ? ' (sen)' : ''}</StyledNickname>
                     <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={P.muted} />
                   </View>
                   <Text style={st.rowSub} numberOfLines={1}>{a.email}</Text>
@@ -191,17 +215,21 @@ function Accounts({ userId, live, onAct }: { userId: string; live: boolean; onAc
                   </View>
                 </Pressable>
                 {expanded ? (
+                  <>
                   <View style={st.actions}>
-                    {self ? <Text style={st.rowSub}>Kendi rolünü değiştiremez, hesabını askıya alamaz veya silemezsin.</Text> : null}
-                    {(['user', 'admin', 'superadmin'] as AdminRole[]).filter((r) => r !== a.role).map((r) => {
+                    {self ? <Text style={st.rowSub}>Kendi rolünü değiştiremez veya hesabını askıya alamazsın.</Text> : null}
+                    {!canManageTarget ? <Text style={st.rowSub}>Yalnızca daha alt kademedeki hesaplar yönetilebilir.</Text> : null}
+                    {canAssign && canManageTarget ? assignableRoles.map((r) => {
                       const blocked = self || (a.disabled && r !== 'user');
                       return <SmallBtn key={r} icon="award" label={`${ROLE_LABEL[r]} yap`} disabled={blocked} testID={`admin-role-${r}-${a.id}`} onPress={() => onAct({ type: 'role', account: a, role: r })} />;
-                    })}
+                    }) : null}
                     {a.disabled && a.role === 'user' ? null : a.disabled ? <Text style={st.rowSub}>Askıdaki hesaplara yetki verilemez.</Text> : null}
-                    <SmallBtn icon={a.disabled ? 'user-check' : 'user-x'} label={a.disabled ? 'Askıyı kaldır' : 'Askıya al'} danger={!a.disabled} disabled={self} testID={'admin-disable-' + a.id} onPress={() => onAct({ type: 'disable', account: a, disabled: !a.disabled })} />
-                    <SmallBtn icon="edit-2" label="Takma adı değiştir" testID={'admin-nickname-' + a.id} onPress={() => onAct({ type: 'nickname', account: a })} />
-                    <SmallBtn icon="trash-2" label="Hesabı ve içeriklerini sil" danger disabled={self} testID={'admin-delete-' + a.id} onPress={() => onAct({ type: 'delete', account: a })} />
+                    {canManageTarget ? <SmallBtn icon={a.disabled ? 'user-check' : 'user-x'} label={a.disabled ? 'Askıyı kaldır' : 'Askıya al'} danger={!a.disabled} disabled={self} testID={'admin-disable-' + a.id} onPress={() => onAct({ type: 'disable', account: a, disabled: !a.disabled })} /> : null}
+                    {canManageTarget ? <SmallBtn icon="edit-2" label="Takma adı değiştir" testID={'admin-nickname-' + a.id} onPress={() => onAct({ type: 'nickname', account: a })} /> : null}
+                    {role === 'superadmin' ? <SmallBtn icon="trash-2" label="Hesabı ve içeriklerini sil" danger disabled={self} testID={'admin-delete-' + a.id} onPress={() => onAct({ type: 'delete', account: a })} /> : null}
                   </View>
+                  {canManageTarget ? <AdminAccountRestrictions userId={userId} targetId={a.id} /> : null}
+                  </>
                 ) : null}
               </View>
             );
@@ -248,6 +276,7 @@ function Content({ userId, live, onAct }: { userId: string; live: boolean; onAct
         })}
       </ScrollView>
       <KesfetShortcut testID="admin-content-kesfet" />
+      {kind === 'book' ? <BookRemovalHealthCard userId={userId} live={live} /> : null}
       {kind === 'book' ? <Notice text="Taslak kitaplarda yalnızca künye bilgisi görünür; özel metinler yönetici panelinde açılmaz veya düzenlenmez." /> : null}
       {list.isLoading && !list.data ? <ListSkeleton /> : list.isError && !list.data ? (
         <StateCard icon="wifi-off" title="İçerik yüklenemedi" text={apiError(list.error, 'Bağlantı yok, tekrar dene.')} action={{ label: 'Tekrar dene', testID: 'admin-content-retry', onPress: () => list.refetch() }} />
@@ -261,11 +290,12 @@ function Content({ userId, live, onAct }: { userId: string; live: boolean; onAct
                 <Text style={[st.rowTitle, { flex: 1 }]} numberOfLines={2}>{c.title || KIND_ONE[c.kind]}</Text>
                 {c.hidden ? <Chip text="Gizli" tone="danger" /> : null}
               </View>
-              <Text style={st.rowSub} numberOfLines={1}>{c.author} · {timeAgo(c.createdAt)}{c.publication ? ' · ' + (c.publication === 'draft' ? 'Taslak' : c.publication === 'published' ? 'Yayında' : c.publication) : ''}</Text>
+              <Text style={st.rowSub} numberOfLines={1}>{c.author} · {timeAgo(c.createdAt)}{c.publication ? ' · ' + (c.publication === 'draft' ? 'Taslak' : c.publication === 'published' ? 'Yayında' : c.publication === 'removed' ? 'Yayından kaldırıldı' : c.publication === 'scheduled' ? 'Kaldırma planlandı' : c.publication) : ''}</Text>
               {c.body ? <Text style={st.body} numberOfLines={3}>{c.body}</Text> : null}
               <View style={st.actions}>
-                <SmallBtn icon={c.hidden ? 'eye' : 'eye-off'} label={c.hidden ? 'Geri getir' : 'Gizle'} danger={!c.hidden} testID={'admin-moderate-' + c.id} onPress={() => onAct({ type: 'content', item: c, hidden: !c.hidden })} />
+                {c.kind !== 'book' || c.hidden ? <SmallBtn icon={c.hidden ? 'eye' : 'eye-off'} label={c.hidden ? 'Geri getir' : 'Gizle'} danger={!c.hidden} testID={'admin-moderate-' + c.id} onPress={() => onAct({ type: 'content', item: c, hidden: !c.hidden })} /> : null}
               </View>
+              {c.kind === 'book' ? <BookPublicationManager bookId={c.id} title={c.title} userId={userId} live={live} /> : null}
             </View>
           ))}
         </View>
@@ -280,6 +310,11 @@ const STATUS_LABEL: Record<ReaderReport['status'], string> = { pending: 'Bekliyo
 const REPORT_FILTERS: { key: GetReaderReportsStatus; label: string }[] = [
   { key: 'pending', label: 'Bekleyenler' }, { key: 'dismissed', label: 'Kapatılanlar' }, { key: 'hidden', label: 'Gizlenenler' },
 ];
+const VIDEO_REPORT_REASON_LABEL: Record<AdminVideoReport['reason'], string> = {
+  spam: 'Spam veya yanıltıcı', harassment: 'Taciz veya nefret söylemi',
+  sexual_content: 'Uygunsuz cinsel içerik', violence: 'Şiddet veya tehlikeli davranış',
+  copyright: 'Telif hakkı ihlali', other: 'Diğer kural ihlali',
+};
 
 function Reports({ userId, live, onAct }: { userId: string; live: boolean; onAct: (p: Pending) => void }) {
   const { magazine: P } = useTheme();
@@ -339,6 +374,76 @@ function Reports({ userId, live, onAct }: { userId: string; live: boolean; onAct
           <Text style={st.pagerText}>Sayfa {cursors.length}</Text>
           <PagerBtn icon="chevron-right" label="Sonraki sayfa" disabled={!list.data.nextCursor || list.isFetching} onPress={() => { const n = list.data?.nextCursor; if (n) setCursors(c => [...c, n]); }} testID="admin-reports-next" />
         </View>
+      </>) : null}
+    </View>
+  );
+}
+
+function VideoReports({ userId, live, onAct }: { userId: string; live: boolean; onAct: (p: Pending) => void }) {
+  const { magazine: P } = useTheme();
+  const st = useStStyles();
+  const k = useKitStyles();
+  const [status, setStatus] = useState<AdminVideoReport['status']>('pending');
+  const [offset, setOffset] = useState(0);
+  useEffect(() => setOffset(0), [status]);
+  const params = { status, offset };
+  const list = useGetAdminVideoReports(params, {
+    request: actorRequest(userId),
+    query: { ...useQ(userId, live), queryKey: scoped(getGetAdminVideoReportsQueryKey(params), userId) },
+  });
+  const filters: { key: AdminVideoReport['status']; label: string }[] = [
+    { key: 'pending', label: 'Bekleyenler' }, { key: 'dismissed', label: 'Kapatılanlar' }, { key: 'hidden', label: 'Gizlenenler' },
+  ];
+  return (
+    <View style={{ gap: 12 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 18, gap: 8 }}>
+        {filters.map((x) => {
+          const selected = x.key === status;
+          return (
+            <Pressable key={x.key} testID={'admin-video-reports-' + x.key} accessibilityRole="tab" accessibilityState={{ selected }}
+              onPress={() => { tap(); setStatus(x.key); }}
+              style={[st.kind, selected && { backgroundColor: P.text, borderColor: P.text }]}>
+              <Text style={[st.kindText, selected && { color: P.card }]}>{x.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {list.isLoading && !list.data ? <ListSkeleton /> : list.isError && !list.data ? (
+        <StateCard icon="wifi-off" title="Video bildirimleri yüklenemedi" text={apiError(list.error, 'Bağlantı yok, tekrar dene.')} action={{ label: 'Tekrar dene', testID: 'admin-video-reports-retry', onPress: () => list.refetch() }} />
+      ) : list.data && list.data.items.length === 0 ? (
+        <StateCard icon="inbox" title={status === 'pending' ? 'Bekleyen video bildirimi yok' : 'Burada kayıt yok'} text="Okurların bildirdiği videolar burada incelenir." testID="admin-video-reports-empty" />
+      ) : list.data ? (<>
+        <View style={k.card}>
+          {list.data.items.map((report) => (
+            <View key={report.id} style={st.item} testID={'admin-video-report-' + report.id}>
+              <View style={st.itemHead}>
+                <Text style={[st.rowTitle, { flex: 1 }]} numberOfLines={2}>{report.caption || 'Açıklamasız video'}</Text>
+                <Chip text={report.status === 'pending' ? 'Bekliyor' : report.status === 'hidden' ? 'Gizlendi' : 'Kapatıldı'}
+                  tone={report.status === 'pending' ? 'gold' : report.status === 'hidden' ? 'danger' : 'plain'} />
+              </View>
+              <Text style={st.rowSub}>Yükleyen: {report.authorNickname}</Text>
+              <View style={st.chips}>
+                <Chip text={VIDEO_REPORT_REASON_LABEL[report.reason]} tone="danger" />
+                {report.duplicateCount > 0 ? <Chip text={`${report.duplicateCount} yinelenen gönderim`} /> : null}
+                <Text style={st.meta}>{timeAgo(report.createdAt)}</Text>
+              </View>
+              <Text style={st.rowSub}>Bildiren: {report.reporterNickname || 'Silinmiş hesap'}{report.details ? ` · ${report.details}` : ''}</Text>
+              {report.decisionReason ? <Text style={st.rowSub}>Yönetici notu: {report.decisionReason}</Text> : null}
+              <View style={st.actions}>
+                {!report.moderationHidden ? <SmallBtn icon="play" label="Videoyu aç" testID={'admin-video-report-open-' + report.id}
+                  onPress={() => go(('/video/' + report.videoId) as string)} /> : <Text style={st.meta}>Video gizli</Text>}
+                {report.status === 'pending' ? <>
+                  <SmallBtn icon="check" label="Bildirimi kapat" testID={'admin-video-report-dismiss-' + report.id}
+                    onPress={() => onAct({ type: 'videoReport', report, action: 'dismiss' })} />
+                  <SmallBtn icon="eye-off" label="Videoyu gizle" danger testID={'admin-video-report-hide-' + report.id}
+                    onPress={() => onAct({ type: 'videoReport', report, action: 'hide' })} />
+                </> : null}
+              </View>
+            </View>
+          ))}
+        </View>
+        <Pager id="admin-video-reports" offset={offset} total={list.data.total} next={list.data.nextOffset}
+          onChange={setOffset} loading={list.isFetching} />
       </>) : null}
     </View>
   );
@@ -518,6 +623,75 @@ function PremiumFeatureRequests({ userId, live }: { userId: string; live: boolea
       })}
     </View>
     <Pager id="admin-premium-feature" offset={offset} total={list.data.total} next={list.data.nextOffset}
+      onChange={setOffset} loading={list.isFetching} />
+  </View>;
+}
+
+function VideoPublishAccessRequests({ userId, live }: { userId: string; live: boolean }) {
+  const { magazine: P } = useTheme();
+  const st = useStStyles();
+  const k = useKitStyles();
+  const qc = useQueryClient();
+  const [offset, setOffset] = useState(0);
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const params = { offset };
+  const list = useGetAdminVideoPublishAccessRequests(params, {
+    request: actorRequest(userId),
+    query: { ...useQ(userId, live), queryKey: scoped(getGetAdminVideoPublishAccessRequestsQueryKey(params), userId) },
+  });
+  const decision = useDecideAdminVideoPublishAccessRequest({ request: actorRequest(userId) });
+  const decide = async (id: string, choice: 'approve' | 'reject') => {
+    const reason = (reasons[id] ?? '').trim();
+    if (reason.length < 3 || busyId) {
+      setError('Karar gerekçesi en az 3 karakter olmalı.');
+      return;
+    }
+    setBusyId(id); setError(''); setNotice('');
+    try {
+      await decision.mutateAsync({ id, data: { decision: choice, reason } });
+      await qc.invalidateQueries({ queryKey: scoped(getGetAdminVideoPublishAccessRequestsQueryKey(params), userId) });
+      setReasons((current) => { const next = { ...current }; delete next[id]; return next; });
+      setNotice(choice === 'approve' ? 'Video paylaşım hakkı onaylandı.' : 'Video paylaşım başvurusu reddedildi.');
+    } catch (e) { setError(apiError(e, 'Karar kaydedilemedi. Yeniden dene.')); }
+    finally { setBusyId(null); }
+  };
+  if (list.isLoading && !list.data) return <ListSkeleton />;
+  if (list.isError && !list.data) return <StateCard icon="wifi-off" title="Video başvuruları yüklenemedi"
+    text={apiError(list.error, 'Bağlantı yok, tekrar dene.')}
+    action={{ label: 'Tekrar dene', testID: 'admin-video-publish-access-retry', onPress: () => void list.refetch() }} />;
+  if (!list.data) return null;
+  if (!list.data.items.length) return <StateCard icon="video" title="Bekleyen video başvurusu yok"
+    text="Özel alan için gönderilen yeni erişim talepleri burada görünür." testID="admin-video-publish-access-empty" />;
+  return <View style={{ gap: 10, paddingHorizontal: 18 }}>
+    {error ? <Notice tone="error" text={error} /> : null}
+    {notice ? <Notice text={notice} /> : null}
+    <View style={k.card}>
+      {list.data.items.map((request) => <View key={request.id} testID={`admin-video-publish-access-${request.id}`} style={st.item}>
+        <View style={st.itemHead}>
+          <Text style={[st.rowTitle, { flex: 1 }]}>{request.nickname}</Text>
+          <Chip text="Beklemede" tone="gold" />
+        </View>
+        <Text style={st.rowSub}>{request.email || 'E-posta bilgisi yok'} · Hesap: {request.userId}</Text>
+        <Text style={st.meta}>Başvuru: {new Date(request.requestedAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</Text>
+        <TextInput testID={`admin-video-publish-access-reason-${request.id}`}
+          value={reasons[request.id] ?? ''} onChangeText={(value) => setReasons((current) => ({ ...current, [request.id]: value }))}
+          maxLength={300} multiline placeholder="Karar gerekçesi (en az 3 karakter)"
+          placeholderTextColor={P.muted}
+          style={[st.searchInput, { minHeight: 58, textAlignVertical: 'top', borderWidth: 1, borderColor: P.border, borderRadius: 12, padding: 10, backgroundColor: P.card }]} />
+        <View style={st.actions}>
+          <SmallBtn icon="check" label={busyId === request.id ? 'Kaydediliyor…' : 'Onayla'}
+            disabled={!!busyId} testID={`admin-video-publish-access-approve-${request.id}`}
+            onPress={() => void decide(request.id, 'approve')} />
+          <SmallBtn icon="x" label="Reddet" danger disabled={!!busyId}
+            testID={`admin-video-publish-access-reject-${request.id}`}
+            onPress={() => void decide(request.id, 'reject')} />
+        </View>
+      </View>)}
+    </View>
+    <Pager id="admin-video-publish-access" offset={offset} total={list.data.total} next={list.data.nextOffset}
       onChange={setOffset} loading={list.isFetching} />
   </View>;
 }
@@ -774,16 +948,20 @@ function ConfirmSheet({ pending, userId, onClose, onDone }: { pending: Pending |
   useEffect(() => { setReason(''); setErr(null); setNick(pending?.type === 'nickname' ? pending.account.nickname : ''); }, [pending]);
   if (!pending) return null;
   const r = reason.trim(); const n = nick.trim();
-  const isReport = pending.type === 'report';
-  const reasonBad = !isReport && (r.length < 3 || r.length > 300);
+  const reasonBad = pending.type !== 'report' && (r.length < 3 || r.length > 300);
   const nickBad = pending.type === 'nickname' && (n.length < 3 || n.length > 15 || n === pending.account.nickname);
-  const self = pending.type !== 'content' && pending.type !== 'report' && pending.account.id === userId;
+  const self = pending.type !== 'content' && pending.type !== 'report' && pending.type !== 'videoReport' && pending.account.id === userId;
   const deleteBad = pending.type === 'delete' && (!deletion.data || deletion.isError || deletion.isFetching || nick !== deletion.data.nickname);
   const blocked = (pending.type === 'role' && (self || (pending.account.disabled && pending.role !== 'user'))) || ((pending.type === 'disable' || pending.type === 'delete') && self);
-  const title = pending.type === 'report' ? (pending.action === 'hide' ? 'Yorumu gizle' : 'Şikâyeti kapat') : pending.type === 'delete' ? 'Hesabı kalıcı sil' : pending.type === 'role' ? 'Rolü değiştir' : pending.type === 'disable' ? (pending.disabled ? 'Hesabı askıya al' : 'Askıyı kaldır') : pending.type === 'nickname' ? 'Takma adı değiştir' : pending.hidden ? 'İçeriği gizle' : 'İçeriği geri getir';
+  const title = pending.type === 'report' ? (pending.action === 'hide' ? 'Yorumu gizle' : 'Şikâyeti kapat')
+    : pending.type === 'videoReport' ? (pending.action === 'hide' ? 'Videoyu gizle' : 'Video bildirimini kapat')
+      : pending.type === 'delete' ? 'Hesabı kalıcı sil' : pending.type === 'role' ? 'Rolü değiştir' : pending.type === 'disable' ? (pending.disabled ? 'Hesabı askıya al' : 'Askıyı kaldır') : pending.type === 'nickname' ? 'Takma adı değiştir' : pending.hidden ? 'İçeriği gizle' : 'İçeriği geri getir';
   const desc = pending.type === 'report' ? (pending.action === 'hide'
       ? `${pending.report.author.nickname} kişisinin yorumu ve altındaki konuşma dalı herkesten gizlenecek. Bu bir denetim gizlemesidir: kimsenin yanıtı silinmez, gizleme İçerik sekmesinden geri alınabilir.`
       : 'Şikâyet kapatılacak. Yorum olduğu gibi yayında kalır.')
+    : pending.type === 'videoReport' ? (pending.action === 'hide'
+      ? `"${pending.report.caption || 'Açıklamasız video'}" yayından ve video paylaşım önizlemelerinden gizlenecek. Video dosyası ve rapor kayıtları silinmeyecek.`
+      : 'Bildirim kapatılacak. Video yayında kalır.')
     : pending.type === 'role' ? `${pending.account.nickname} hesabının rolü "${ROLE_LABEL[pending.account.role]}" yerine "${ROLE_LABEL[pending.role]}" olacak.`
     : pending.type === 'disable' ? (pending.disabled ? `${pending.account.nickname} giriş yapamayacak ve paylaşım yapamayacak. Bu işlem geri alınabilir.` : `${pending.account.nickname} yeniden giriş yapabilecek.`)
     : pending.type === 'nickname' ? `${pending.account.nickname} için yeni takma ad gir (3-15 karakter).`
@@ -795,11 +973,14 @@ function ConfirmSheet({ pending, userId, onClose, onDone }: { pending: Pending |
     lock.current = true; setBusy(true); setErr(null);
     try {
       if (pending.type === 'report') await resolveReaderReport(pending.report.id, { action: pending.action }, actorRequest(userId));
+      else if (pending.type === 'videoReport') await decideAdminVideoReport(pending.report.id, { action: pending.action, reason: r }, actorRequest(userId));
       else if (pending.type === 'content') await mod.mutateAsync({ kind: pending.item.kind, id: pending.item.id, data: { hidden: pending.hidden, reason: r } });
       else if (pending.type === 'delete') await del.mutateAsync({ id: pending.account.id, data: { confirmation: nick, reason: r } });
       else await acc.mutateAsync({ id: pending.account.id, data: pending.type === 'role' ? { role: pending.role, reason: r } : pending.type === 'disable' ? { disabled: pending.disabled, reason: r } : { nickname: n, reason: r } });
       await qc.invalidateQueries();
-      if (alive()) onDone(pending.type === 'report' ? (pending.action === 'hide' ? 'Yorum gizlendi, şikâyet kapatıldı.' : 'Şikâyet kapatıldı.') : pending.type === 'delete' ? 'Hesap ve içerikleri silindi. Görsel dosyaları temizlik sırasına alındı.' : pending.type === 'content' ? (pending.hidden ? 'İçerik gizlendi.' : 'İçerik geri getirildi.') : 'Hesap güncellendi.');
+      if (alive()) onDone(pending.type === 'report' ? (pending.action === 'hide' ? 'Yorum gizlendi, şikâyet kapatıldı.' : 'Şikâyet kapatıldı.')
+        : pending.type === 'videoReport' ? (pending.action === 'hide' ? 'Video gizlendi, bekleyen bildirimler kapatıldı.' : 'Video bildirimi kapatıldı.')
+          : pending.type === 'delete' ? 'Hesap ve içerikleri silindi. Görsel dosyaları temizlik sırasına alındı.' : pending.type === 'content' ? (pending.hidden ? 'İçerik gizlendi.' : 'İçerik geri getirildi.') : 'Hesap güncellendi.');
     } catch (e) { if (alive()) setErr(apiError(e, 'İşlem tamamlanamadı. Tekrar dene.')); }
     finally { lock.current = false; if (alive()) setBusy(false); }
   };
@@ -830,7 +1011,7 @@ function ConfirmSheet({ pending, userId, onClose, onDone }: { pending: Pending |
                   <TextInput testID="admin-confirm-nickname" accessibilityLabel="Yeni takma ad" value={nick} onChangeText={setNick} maxLength={15} autoCorrect={false} style={k.input} />
                 </View>
               ) : null}
-              {isReport ? null : <View>
+              {pending.type === 'report' ? null : <View>
                 <Text style={k.label}>Gerekçe</Text>
                 <TextInput testID="admin-confirm-reason" accessibilityLabel="Gerekçe" value={reason} onChangeText={(v) => { setReason(v); setErr(null); }} multiline maxLength={300}
                   placeholder="Bu işlemi neden yaptığını kısaca yaz" placeholderTextColor={P.muted} style={[k.input, { minHeight: 90, textAlignVertical: 'top' }]} />
@@ -858,7 +1039,7 @@ function AdminPanel() {
   const ov = useGetAdminOverview({ request: actorRequest(userId), query: { ...useQ(ready ? userId : null, live), retry: 1, queryKey: scoped(getGetAdminOverviewQueryKey(), userId) } });
   const o = ov.data;
   const status = (ov.error as { status?: number } | null)?.status;
-  const superadmin = o?.role === 'superadmin';
+  const operator = o?.role === 'operator';
   const act = (p: Pending) => { setMsg(null); setPending(p); };
 
   let body: React.ReactNode;
@@ -866,10 +1047,12 @@ function AdminPanel() {
   else if (!userId) body = <StateCard testID="admin-login" icon="log-in" title="Giriş yapman gerekiyor" text="Yönetim paneli için yönetici hesabınla giriş yap." action={{ label: 'Giriş yap', testID: 'admin-sign-in', onPress: () => go('/sign-in') }} />;
   else if (ov.isError && (status === 401 || status === 403)) body = <StateCard testID="admin-forbidden" icon="lock" title="Bu sayfa yöneticilere özel" text="Hesabının yönetim yetkisi yok." action={{ label: 'Profile dön', testID: 'admin-back', onPress: () => go('/profile') }} />;
   else if (!o) body = <StateCard testID="admin-error" icon="wifi-off" title="Panel yüklenemedi" text={apiError(ov.error, 'Bağlantı yok, tekrar dene.')} action={{ label: 'Tekrar dene', testID: 'admin-retry', onPress: () => ov.refetch() }} />;
-  else if (o.role === 'user') body = <StateCard testID="admin-forbidden" icon="lock" title="Bu sayfa yöneticilere özel" text="Hesabının yönetim yetkisi yok." action={{ label: 'Profile dön', testID: 'admin-back', onPress: () => go('/profile') }} />;
+  else if (!['operator', 'admin', 'management', 'superadmin'].includes(o.role)) body = <StateCard testID="admin-forbidden" icon="lock" title="Bu sayfa yöneticilere özel" text="Hesabının yönetim yetkisi yok." action={{ label: 'Profile dön', testID: 'admin-back', onPress: () => go('/profile') }} />;
   else {
-      const tabs: { key: Tab; label: string }[] = [{ key: 'overview', label: 'Genel' }, { key: 'premiumRequests', label: 'Abonelik Talepleri' }, { key: 'promotions', label: 'Kitap tanıtımı' }, { key: 'store', label: 'Mağaza' }, ...(superadmin ? [{ key: 'accounts' as Tab, label: 'Hesaplar' }, { key: 'appeals' as Tab, label: 'Engel itirazları' }, { key: 'prohibited' as Tab, label: 'Yasaklı Paylaşımlar' }] : []), { key: 'content', label: 'İçerik' }, { key: 'reports', label: 'Şikâyetler' }, { key: 'history', label: 'Geçmiş' }];
-     const t = (tab === 'accounts' || tab === 'gifs' || tab === 'appeals' || tab === 'prohibited') && !superadmin ? 'overview' : tab;
+      const tabs: { key: Tab; label: string }[] = operator
+        ? [{ key: 'tasks', label: 'Görevler' }]
+        : [{ key: 'overview', label: 'Genel' }, { key: 'tasks', label: 'Görevler' }, { key: 'premiumRequests', label: 'Abonelik talepleri' }, { key: 'promotions', label: 'Kitap tanıtımı' }, { key: 'store', label: 'Mağaza' }, { key: 'accounts', label: 'Hesaplar' }, { key: 'appeals', label: 'Engel itirazları' }, { key: 'prohibited', label: 'Yasaklı paylaşımlar' }, { key: 'content', label: 'İçerik' }, { key: 'reports', label: 'Şikâyetler' }, { key: 'videoReports', label: 'Video bildirimleri' }, { key: 'history', label: 'Geçmiş' }];
+      const t = operator ? 'tasks' : tab;
     body = (
       <View style={{ gap: 14 }}>
         <View style={st.roleLine}>
@@ -879,16 +1062,20 @@ function AdminPanel() {
             <Text style={st.refreshText}>Yenile</Text>
           </Pressable>
         </View>
-        <PillTabs tabs={tabs} value={t === 'gifs' ? 'overview' : t} onChange={setTab} />
+        {!operator ? <PillTabs tabs={tabs} value={t === 'gifs' || t === 'chatRooms' ? 'overview' : t} onChange={setTab} /> : null}
         {msg ? <Notice text={msg} testID="admin-message" /> : null}
         {t === 'overview' ? <View style={{ paddingHorizontal: 18 }}><Overview o={o} onTab={setTab} /></View>
-          : t === 'accounts' ? <Accounts userId={userId} live={live} onAct={act} />
+          : t === 'tasks' ? <View style={{ gap: 12 }}><SectionLabel>Görevler</SectionLabel><AdminTaskWorkspace userId={userId} live={live} role={o.role} /></View>
+          : t === 'chatRooms' ? <AdminChatRoomWorkspaces owner={userId} live={live} />
+          : t === 'accounts' ? <Accounts userId={userId} live={live} onAct={act} role={o.role} />
           : t === 'gifs' ? <AdminGifLibrary userId={userId} />
           : t === 'premiumRequests' ? <View style={{ gap: 14 }}>
             <SectionLabel>Premium plan başvuruları</SectionLabel>
             <PremiumApplications userId={userId} live={live} />
             <SectionLabel>Abonelik özellik talepleri</SectionLabel>
             <PremiumFeatureRequests userId={userId} live={live} />
+            <SectionLabel>Video paylaşım başvuruları</SectionLabel>
+            <VideoPublishAccessRequests userId={userId} live={live} />
           </View>
           : t === 'appeals' ? <AccountAppeals userId={userId} live={live} />
           : t === 'promotions' ? <AdminBookPromotions userId={userId} live={live} />
@@ -896,6 +1083,7 @@ function AdminPanel() {
           : t === 'prohibited' ? <AdminProhibitedImages userId={userId} />
           : t === 'content' ? <Content userId={userId} live={live} onAct={act} />
           : t === 'reports' ? <Reports userId={userId} live={live} onAct={act} />
+          : t === 'videoReports' ? <VideoReports userId={userId} live={live} onAct={act} />
           : <History userId={userId} live={live} />}
       </View>
     );

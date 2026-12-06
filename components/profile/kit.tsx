@@ -239,14 +239,14 @@ export function ProfileSkeleton() {
   );
 }
 
-export function Notice({ text, tone = 'info', action, testID }: { text: string; tone?: 'info' | 'error'; action?: { label: string; onPress: () => void }; testID?: string }) {
+export function Notice({ text, tone = 'info', action, testID }: { text: string; tone?: 'info' | 'error'; action?: { label: string; onPress: () => void; testID?: string }; testID?: string }) {
   const { magazine: P } = useTheme();
   const k = useKitStyles();
   return (
     <View testID={testID} accessibilityLiveRegion="polite" style={[k.notice, { borderColor: tone === 'error' ? P.danger : P.border }]}>
       <Feather name={tone === 'error' ? 'wifi-off' : 'info'} size={16} color={tone === 'error' ? P.danger : P.gold} />
       <Text style={[k.noticeText, { color: tone === 'error' ? P.danger : P.text }]}>{text}</Text>
-      {action ? <Pressable onPress={() => { tap(); action.onPress(); }} hitSlop={8} accessibilityRole="button"><Text style={k.noticeAction}>{action.label}</Text></Pressable> : null}
+      {action ? <Pressable testID={action.testID} onPress={() => { tap(); action.onPress(); }} hitSlop={8} accessibilityRole="button"><Text style={k.noticeAction}>{action.label}</Text></Pressable> : null}
     </View>
   );
 }

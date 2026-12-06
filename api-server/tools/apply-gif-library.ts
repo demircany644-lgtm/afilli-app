@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { pool } from '@workspace/db';
-if (process.env.NODE_ENV === 'production' || !process.env.REPLIT_DEV_DOMAIN) throw Error('Development only. Use Publish for managed production.');
+import { assertDevelopmentDatabaseTarget } from './development-db-guard';
+
+assertDevelopmentDatabaseTarget('GIF-library schema setup');
 const client = await pool.connect();
 try {
   await client.query('BEGIN');

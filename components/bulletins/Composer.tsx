@@ -138,14 +138,16 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
     } finally { busyRef.current = false; setBusy(false); }
   };
 
-  const display = person ?? { nickname: name, avatar: null, premiumNameColor: null, premiumNameEffect: null };
+  const display = person ?? { nickname: name, avatar: null, premiumNameColor: null, premiumNameEffect: null,
+    staff: null, usernameColor: null, isGuest: false, staffStyle: null };
   const locked = busy || !loaded;
   return (
     <View style={st.card} testID={editing ? 'bulletin-editor' : 'bulletin-composer'}>
       <View style={st.top}>
         <View style={st.who}>
           <Avatar person={display} size={46} />
-          <StyledNickname style={st.nick} numberOfLines={2} color={display.premiumNameColor} effect={display.premiumNameEffect}>{display.nickname}</StyledNickname>
+          <StyledNickname style={st.nick} numberOfLines={2} color={display.premiumNameColor} effect={display.premiumNameEffect}
+            staff={display.staff} usernameColor={display.usernameColor}>{display.nickname}</StyledNickname>
         </View>
         <View style={{ flex: 1 }}>
           <TextInput testID="composer-input" value={d.body} editable={!busy && loaded} maxLength={LIMIT} multiline
@@ -164,7 +166,7 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
       {d.mode === 'book' ? (d.book ? (
         <View style={st.book}>
           <BookCover title={d.book.title} author={d.book.author.nickname} w={50} />
-          <View style={{ flex: 1 }}><Text style={st.bookTitle} numberOfLines={2}>{d.book.title}</Text><StyledNickname style={st.muted} color={d.book.author.premiumNameColor} effect={d.book.author.premiumNameEffect}>{d.book.author.nickname}</StyledNickname></View>
+          <View style={{ flex: 1 }}><Text style={st.bookTitle} numberOfLines={2}>{d.book.title}</Text><StyledNickname style={st.muted} color={d.book.author.premiumNameColor} effect={d.book.author.premiumNameEffect} staff={d.book.author.staff} usernameColor={d.book.author.usernameColor}>{d.book.author.nickname}</StyledNickname></View>
           <Pressable disabled={locked} accessibilityRole="button" accessibilityLabel="Kitabı değiştir" onPress={() => setBookSheet(true)} hitSlop={8}><Feather name="refresh-cw" size={18} color={b.text} /></Pressable>
           <Pressable disabled={locked} accessibilityRole="button" accessibilityLabel="Kitabı kaldır" onPress={() => patch({ book: null })} hitSlop={8}><Feather name="x" size={20} color={b.text} /></Pressable>
         </View>

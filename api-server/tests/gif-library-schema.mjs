@@ -18,7 +18,7 @@ test('GIF migration adds only its own table/index; development runner cannot tar
   assert.doesNotMatch(sql, /(?:^|;)\s*(DROP|TRUNCATE|DELETE|UPDATE|ALTER)\b/i);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS gif_library/);
   const runner = await readFile(new URL('../tools/apply-gif-library.ts', import.meta.url), 'utf8');
-  assert.match(runner, /NODE_ENV === 'production'/);
-  assert.match(runner, /!process\.env\.REPLIT_DEV_DOMAIN/);
+  assert.match(runner, /assertDevelopmentDatabaseTarget\(/);
+  assert.match(runner, /development-db-guard/);
   assert.doesNotMatch(runner, /execSync|push-force/);
 });

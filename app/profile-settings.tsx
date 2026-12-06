@@ -130,7 +130,6 @@ function ProfileSettings() {
   const me = useGetMyProfile({ query: { enabled: ready && !!userId, queryKey: scoped(getGetMyProfileQueryKey(), userId) } });
   const alive = useOwnerGuard(userId);
   const mine = ready && me.data && me.data.id === userId ? me.data : undefined;
-  const isAdmin = !!mine?.isAdmin;
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [imported, setImported] = useState<{ name: string; bio: string } | null>(null);
@@ -138,6 +137,7 @@ function ProfileSettings() {
   const [signingOut, setSigningOut] = useState(false);
   const [deletionOpen, setDeletionOpen] = useState(false);
   const { role } = useAuth();
+  const canManage = role === 'operator' || role === 'admin' || role === 'management' || role === 'superadmin';
 
   const doImport = async () => {
     setBusy(true); setErr(null);
@@ -171,7 +171,7 @@ function ProfileSettings() {
               <Feather name="user" size={18} color={P.gold} />
               <View style={{ flex: 1 }}>
                 <Text style={st.label}>{mine?.nickname ?? (ready ? person?.nickname : undefined) ?? 'Hesabın'}</Text>
-                <Text style={st.sub}>{mine ? '@' + mine.handle : 'Oturum açık'}{role === 'superadmin' ? '  ·  En Üst Yetkili' : role === 'admin' ? '  ·  Yönetici' : ''}</Text>
+                <Text style={st.sub}>{mine ? '@' + mine.handle : 'Oturum açık'}{role === 'superadmin' ? '  ·  En Üst Yetkili' : role === 'management' ? '  ·  Yönetim' : role === 'admin' ? '  ·  Yönetici' : role === 'operator' ? '  ·  Operatör' : role === 'master' ? '  ·  Master' : role === 'vip' ? '  ·  VIP' : ''}</Text>
               </View>
             </View>
             <Row icon="edit-2" label="Profili Düzenle" testID="settings-edit-profile" onPress={() => go('/profile-edit')} />
@@ -187,7 +187,7 @@ function ProfileSettings() {
 
         <SectionLabel>Gizlilik ve bilgilendirme</SectionLabel>
         <View style={k.card}>
-          <Row icon="info" label="Yazar sohbeti gizliliği" sub="Minnit, ayrı oturum ve veri işleme bilgisi"
+          <Row icon="info" label="Yazar sohbeti gizliliği" sub="Misafir lakabı ve ortak oda bilgisi"
             testID="settings-writer-chat-info" onPress={() => go('/writer-chat-info')} />
         </View>
 
@@ -222,11 +222,11 @@ function ProfileSettings() {
           </View>
         </>) : null}
 
-        {isAdmin ? (<>
+        {canManage ? (<>
           <SectionLabel>Yönetim</SectionLabel>
           <View style={k.card}>
-            <Row icon="shield" label="Yönetim paneli" sub="Genel durum, hesaplar, içerik denetimi ve geçmiş" testID="settings-admin-panel" onPress={() => go('/admin')} />
-            <Row icon="instagram" label="Instagram Linki" sub="Uygulamanın ortak Instagram hesabı" testID="settings-admin" onPress={() => go('/social-admin')} />
+            <Row icon="shield" label="Yönetim paneli" sub={role === 'operator' ? 'Görevleri görüntüle ve yönet' : 'Yönetim alanları, hesaplar, içerik ve geçmiş'} testID="settings-admin-panel" onPress={() => go('/admin')} />
+            {role !== 'operator' ? <Row icon="instagram" label="Instagram Linki" sub="Uygulamanın ortak Instagram hesabı" testID="settings-admin" onPress={() => go('/social-admin')} /> : null}
           </View>
         </>) : null}
 

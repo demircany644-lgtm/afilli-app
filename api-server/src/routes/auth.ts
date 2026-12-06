@@ -13,11 +13,13 @@ import {
   accountUser, createEmailVerificationChallenge, limitAuth, login, normalizeEmail, passwordCode,
   register, resendEmailVerificationCode, resetPassword, verifyEmail,
 } from '../lib/accounts';
-import { authenticatedAccessMode, authenticatedUserId, clearSessionCookie, createSession, requestToken } from '../lib/auth-session';
+import { authenticatedAccessMode, authenticatedRestriction, authenticatedUserId, clearSessionCookie, createSession, requestToken } from '../lib/auth-session';
+import { getActiveBan } from '../lib/account-restrictions';
 import { digest } from '../lib/auth-crypto';
 import { deletionScope } from '../lib/admin-account-delete';
 import { removeOwnAccount } from '../lib/self-account';
 import { authMailReady, sendEmailVerificationCode } from '../lib/auth-mail';
+import { ensureConfiguredPlatformOwner } from '../lib/admin-bootstrap';
 
 type EmailCodeSender = (email: string, code: string) => Promise<void>;
 type AuthRouterDependencies = { isEmailReady?: () => boolean; sendVerificationCode?: EmailCodeSender };
@@ -46,7 +48,10 @@ router.post('/auth/account/deletion-status', route(async (req, res) => {
 }));
 router.get('/auth/session', route(async (req, res) => {
   const id = authenticatedUserId(req);
-  res.json(GetAccountSessionResponse.parse({ user: id ? await accountUser(id, authenticatedAccessMode(req) ?? 'normal') : null }));
+  res.json(GetAccountSessionResponse.parse({
+    user: id ? await accountUser(id, authenticatedAccessMode(req) ?? 'normal') : null,
+    restriction: authenticatedRestriction(req),
+  }));
 }));
 router.post('/auth/register', route(async (req, res) => {
   const data = parse(RegisterAccountBody, req.body);
@@ -67,13 +72,31 @@ router.post('/auth/login', route(async (req, res) => {
     return;
   }
   const user = result;
+  const ban = await getActiveBan(user.id);
+  if (ban) {
+    res.status(403).json({
+      error: ban.expiresAt ? 'Hesabın geçici olarak engellendi.' : 'Hesabın süresiz olarak engellendi.',
+      code: 'account_banned', restriction: ban,
+    });
+    return;
+  }
   const token = await createSession(user.id, req, res, user.accessMode);
   res.json(LoginAccountResponse.parse({ user, ...(token ? { token } : {}) }));
 }));
 router.post('/auth/email-verification/verify', route(async (req, res) => {
   const data = parse(VerifyAccountEmailBody, req.body);
   await limitAuth(req, 'verify-email', data.challengeId, 10);
-  const user = await verifyEmail(data.challengeId, data.code);
+  const verifiedUser = await verifyEmail(data.challengeId, data.code);
+  await ensureConfiguredPlatformOwner(verifiedUser.id);
+  const user = await accountUser(verifiedUser.id);
+  const ban = await getActiveBan(user.id);
+  if (ban) {
+    res.status(403).json({
+      error: ban.expiresAt ? 'Hesabın geçici olarak engellendi.' : 'Hesabın süresiz olarak engellendi.',
+      code: 'account_banned', restriction: ban,
+    });
+    return;
+  }
   const token = await createSession(user.id, req, res);
   res.json(VerifyAccountEmailResponse.parse({ user, ...(token ? { token } : {}) }));
 }));

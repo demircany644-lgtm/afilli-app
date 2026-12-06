@@ -33,8 +33,8 @@ async function api(path, token, body, expected = 200, method = body === undefine
 
 async function seed(id, accountEmail, role, disabled = false) {
   await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `Free${id.slice(-8)}`]);
-  await pool.query(`INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,disabled)
-    VALUES($1,$2,$3,$4,$5)`, [id, accountEmail, await hashPassword(password), role, disabled]);
+  await pool.query(`INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,email_verified,disabled)
+    VALUES($1,$2,$3,$4,true,$5)`, [id, accountEmail, await hashPassword(password), role, disabled]);
   const login = await api('/auth/login', null, { email: accountEmail, password });
   return login;
 }
@@ -57,18 +57,26 @@ try {
   assert.deepEqual(appealConfig.packages, []);
 
   const preferences = await api('/premium/preferences', user.token, {
+    profileFrame: 'classic',
+    profileBackground: 'classic',
+    chatEffect: 'none',
+    storeDesign: 'classic',
+    usernameColor: 'default',
+    usernameEffect: 'none',
+  }, 200, 'PUT');
+  assert.equal(preferences.profileFrame, 'classic');
+  assert.equal(preferences.usernameColor, 'default');
+  await api('/premium/preferences', user.token, {
     profileFrame: 'gold',
     profileBackground: 'classic',
     chatEffect: 'none',
     storeDesign: 'classic',
-    usernameColor: 'gold',
+    usernameColor: 'default',
     usernameEffect: 'none',
-  }, 200, 'PUT');
-  assert.equal(preferences.profileFrame, 'gold');
-  assert.equal(preferences.usernameColor, 'gold');
+  }, 403, 'PUT');
   const profile = await api(`/profiles/${userId}`, user.token);
   assert.equal(profile.premium, false, 'Free access must not fabricate a paid Premium badge');
-  assert.equal(profile.premiumNameColor, 'gold', 'Free styling must appear in other users’ profile data');
+  assert.equal(profile.premiumNameColor, 'default', 'An unowned paid style must not appear in profile data');
 
   await api('/premium/applications', user.token, {
     packageIdentifier: 'unused',
@@ -117,7 +125,11 @@ try {
   await pool.query('DELETE FROM social_notifications WHERE recipient_id=ANY($1::text[]) OR actor_id=ANY($1::text[])', [ids]);
   await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[]) OR target_id=ANY($1::text[])', [ids]);
   await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1::text[])', [ids]);
+  await pool.query('DELETE FROM afilli_auth_codes WHERE user_id=ANY($1::text[])', [ids]);
   await pool.query('DELETE FROM account_appeals WHERE user_id=ANY($1::text[])', [ids]);
+  await pool.query('DELETE FROM afilli_wallet_owned_items WHERE user_id=ANY($1::text[])', [ids]);
+  await pool.query('DELETE FROM afilli_wallet_ledger WHERE user_id=ANY($1::text[])', [ids]);
+  await pool.query('DELETE FROM afilli_wallets WHERE user_id=ANY($1::text[])', [ids]);
   await pool.query('DELETE FROM premium_style_preferences WHERE user_id=ANY($1::text[])', [ids]);
   await pool.query('DELETE FROM afilli_auth_accounts WHERE user_id=ANY($1::text[])', [ids]);
   await pool.query('DELETE FROM community_users WHERE id=ANY($1::text[])', [ids]);

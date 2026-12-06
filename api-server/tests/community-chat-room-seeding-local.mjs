@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { pool, COMMUNITY_CHAT_WRITER_ROOM_ID } from '@workspace/db';
+import { ensureStaffRoleSchema } from '../src/lib/staff-role-schema.ts';
+import {
+  ensureCommunityChatGuestSessionsSchema, ensureCommunityChatPreferencesSchema, ensureWriterChatRoom, getCommunityChatMessages,
+  getCommunityChatOnline, getCommunityChatRooms, getCommunityChatSettings, getCommunityChatState,
+} from '../src/lib/community-chat-read.ts';
+
+if (process.env.NODE_ENV === 'production' || process.env.REPLIT_DEPLOYMENT === '1' || !process.env.REPLIT_DEV_DOMAIN) {
+  throw new Error('System room seeding test must not run against production.');
+}
+
+try {
+  await ensureCommunityChatGuestSessionsSchema();
+  await ensureCommunityChatGuestSessionsSchema();
+  await ensureStaffRoleSchema();
+  const before = (await pool.query(
+    'SELECT id,title,description,is_system FROM community_chat_rooms WHERE id=$1',
+    [COMMUNITY_CHAT_WRITER_ROOM_ID],
+  )).rows[0] ?? null;
+  await ensureCommunityChatPreferencesSchema();
+  await ensureWriterChatRoom();
+  await ensureWriterChatRoom();
+  const after = (await pool.query(
+    'SELECT id,title,description,is_system FROM community_chat_rooms WHERE id=$1',
+    [COMMUNITY_CHAT_WRITER_ROOM_ID],
+  )).rows[0];
+  assert.ok(after, 'the dedicated writer room must exist after initialization');
+  assert.equal(after.id, COMMUNITY_CHAT_WRITER_ROOM_ID);
+  assert.equal(after.is_system, true);
+  if (before) assert.deepEqual(after, before, 'reinitializing must preserve existing room settings');
+  else {
+    assert.equal(after.title, 'Yazar Sohbeti');
+    assert.equal(after.description, 'Afilli içinden açılan ortak yazar sohbeti.');
+  }
+  const rooms = await getCommunityChatRooms('room-seeding-test');
+  assert.ok(rooms.rooms.some((room) => room.id === COMMUNITY_CHAT_WRITER_ROOM_ID));
+  const [state, online, messages, settings] = await Promise.all([
+    getCommunityChatState('room-seeding-test', COMMUNITY_CHAT_WRITER_ROOM_ID),
+    getCommunityChatOnline(COMMUNITY_CHAT_WRITER_ROOM_ID),
+    getCommunityChatMessages(undefined, 'room-seeding-test', COMMUNITY_CHAT_WRITER_ROOM_ID),
+    getCommunityChatSettings(),
+  ]);
+  assert.equal(state.roomId, COMMUNITY_CHAT_WRITER_ROOM_ID);
+  assert.ok(Array.isArray(online.items));
+  assert.ok(Array.isArray(messages.items));
+  assert.match(settings.backgroundColor, /^#[0-9a-f]{6}$/i);
+  const styleColumns = (await pool.query(`SELECT column_name FROM information_schema.columns
+    WHERE table_schema=current_schema() AND table_name='community_chat_user_preferences'
+      AND column_name IN ('staff_text_color','staff_bubble_color') ORDER BY column_name`)).rows.map(row => row.column_name);
+  assert.deepEqual(styleColumns, ['staff_bubble_color', 'staff_text_color']);
+  const guestColumns = (await pool.query(`SELECT column_name FROM information_schema.columns
+    WHERE table_schema=current_schema() AND table_name='community_chat_guest_sessions'
+    ORDER BY ordinal_position`)).rows.map(row => row.column_name);
+  assert.deepEqual(guestColumns, ['token_hash', 'user_id', 'created_at', 'expires_at']);
+  const guestIndexes = (await pool.query(`SELECT indexname FROM pg_indexes
+    WHERE schemaname=current_schema() AND tablename='community_chat_guest_sessions'
+    ORDER BY indexname`)).rows.map(row => row.indexname);
+  assert.deepEqual(guestIndexes, ['community_chat_guest_session_expiry', 'community_chat_guest_session_user', 'community_chat_guest_sessions_pkey']);
+  const roleConstraint = (await pool.query(`SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint
+    WHERE conrelid='afilli_auth_accounts'::regclass AND conname='afilli_auth_accounts_supported_role_v3'`)).rows[0]?.definition ?? '';
+  assert.match(roleConstraint, /management/);
+  assert.match(roleConstraint, /vip/);
+  assert.match(roleConstraint, /master/);
+  console.log(`PASS additive role/style schema, idempotent room seed, and room/state/online/message/settings reads; writer room existed before test: ${Boolean(before)}.`);
+} finally {
+  await pool.end();
+}

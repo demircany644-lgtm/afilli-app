@@ -19,6 +19,7 @@ import { useApp } from '@/context/AppContext';
 import { useWriterPalette, writerPalette, WriterCover, useCoverUri, Banner, Skeleton, FadeIn } from '@/components/writer/parts';
 import { HtmlView } from '@/components/writer/HtmlView';
 import { StyledNickname } from '@/components/profile/StyledNickname';
+import { writerBadgeLabel } from '@/components/profile/writer-badges';
 import { BookComments, DiscussionLive } from '@/components/writer/BookComments';
 import { useChapterDiscussion, useReaderLike, ParagraphBar, ParagraphThread, ChapterEnd, StaleChapterBanner, HashErrorBanner } from '@/components/writer/ReaderDiscussion';
 import { CopyGuard, CopyProtectionHint } from '@/components/writer/CopyGuard';
@@ -312,7 +313,7 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
               <View style={[st.hero, reading && { display: 'none' }]}>
                 <WriterCover uri={cover} title={meta.title} author={draft ? undefined : book?.author.nickname} w={150} adult={meta.age === '18'} completed={meta.completion === 'completed'} copyrighted={!!book?.published && !draft} />
                 <Text style={[st.title, nightInk]} accessibilityRole="header">{meta.title || 'Adsız kitap'}</Text>
-                {book && !draft ? <Pressable accessibilityRole="link" accessibilityLabel={book.author.nickname + ' profilini aç'} onPress={() => router.push(('/people/' + book.author.id) as never)} style={st.byline}><Avatar person={book.author} size={26} /><StyledNickname style={[st.author, nightInk]} color={book.author.premiumNameColor} effect={book.author.premiumNameEffect}>{book.author.nickname}{book.author.writerBadges?.length ? ' · ' + book.author.writerBadges.map((badge) => ({ successful: 'Afilli Başarılı Yazar', master: 'Afilli Usta Yazar', popular: 'Afilli Popüler Yazar' })[badge]).join(' · ') : ''}</StyledNickname></Pressable> : null}
+                {book && !draft ? <Pressable accessibilityRole="link" accessibilityLabel={book.author.nickname + ' profilini aç'} onPress={() => router.push(('/people/' + book.author.id) as never)} style={st.byline}><Avatar person={book.author} size={26} /><StyledNickname style={[st.author, nightInk]} color={book.author.premiumNameColor} effect={book.author.premiumNameEffect} staff={book.author.staff} usernameColor={book.author.usernameColor}>{book.author.nickname}{writerBadgeLabel(book.author.writerBadges, book.author.purchasedWriterBadges) ? ' · ' + writerBadgeLabel(book.author.writerBadges, book.author.purchasedWriterBadges) : ''}</StyledNickname></Pressable> : null}
                 {book?.published && !draft ? <View testID="book-copyright-notice" style={st.copyrightNotice}>
                   <Text style={st.copyrightMark}>©</Text>
                   <Text style={[st.copyrightText, nightInk]}>Bu eser telif hakları kapsamında korunmaktadır.</Text>

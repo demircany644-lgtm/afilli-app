@@ -5,9 +5,11 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AccountRestrictionNotice } from './accountRestrictionNotice';
 import type { AccountUser } from './accountUser';
 
 export interface AccountSession {
   user: AccountUser | null;
   token?: string;
+  restriction?: AccountRestrictionNotice | null;
 }

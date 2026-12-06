@@ -1,5 +1,6 @@
-/** Route-only exceptions; ordinary screens must retain the five-button menu. */
+/** Immersive media and chat routes hide the persistent five-button menu. */
 export function isFullscreenChatPath(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, '');
-  return path === '/writer-chat' || /^\/chat\/[^/?#]+$/.test(path);
+  return path === '/writer-chat' || path === '/community-chat' || path === '/ozel'
+    || /^\/chat\/[^/?#]+$/.test(path) || /^\/video\/[^/?#]+$/.test(path);
 }

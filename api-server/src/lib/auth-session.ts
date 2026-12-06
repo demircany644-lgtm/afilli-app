@@ -1,15 +1,23 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { pool } from '@workspace/db';
+import type { AccountRestrictionNotice } from '@workspace/api-zod';
 import { digest, sessionSecret } from './auth-crypto';
+import { PLATFORM_OWNER_IDENTIFIER_HASH } from './platform-owner';
 
 type AccessMode = 'normal' | 'appeal' | 'contact';
-type AuthRequest = Request & { afilliUserId?: string | null; afilliAccessMode?: AccessMode | null };
+type AuthRequest = Request & {
+  afilliUserId?: string | null;
+  afilliAccessMode?: AccessMode | null;
+  afilliRestriction?: AccountRestrictionNotice | null;
+};
 export const authenticatedUserId = (req: Request) => (req as AuthRequest).afilliUserId ?? null;
 export const authenticatedAccessMode = (req: Request) => (req as AuthRequest).afilliAccessMode ?? null;
+export const authenticatedRestriction = (req: Request) => (req as AuthRequest).afilliRestriction ?? null;
 const cookieName = 'afilli_session';
 export function isAppealRouteAllowed(method: string, path: string) {
   if (method === 'GET' && ['/api/auth/session', '/api/account-appeals/config', '/api/account-appeals/me', '/api/book-notifications'].includes(path)) return true;
   if (method === 'POST' && ['/api/auth/logout', '/api/account-appeals/verify', '/api/account-appeals/free'].includes(path)) return true;
+  if (method === 'PATCH' && path === '/api/book-notifications/read-all') return true;
   return method === 'PATCH' && /^\/api\/book-notifications\/[0-9a-f-]{36}$/i.test(path);
 }
 export function isContactRouteAllowed(method: string, path: string) {
@@ -46,14 +54,51 @@ export const authMiddleware: RequestHandler = async (req, res, next) => {
   }
   (req as AuthRequest).afilliUserId = null;
   (req as AuthRequest).afilliAccessMode = null;
+  (req as AuthRequest).afilliRestriction = null;
   const token = requestToken(req);
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) { next(); return; }
   try {
-    const found = await pool.query<{ user_id: string; access_mode: AccessMode; disabled: boolean; email_verified: boolean }>(`SELECT s.user_id,s.access_mode,a.disabled,a.email_verified FROM afilli_auth_sessions s
+    const found = await pool.query<{
+      user_id: string; access_mode: AccessMode; disabled: boolean; email_verified: boolean;
+      banReason: string | null; banCreatedAt: Date | null; banExpiresAt: Date | null;
+    }>(`SELECT s.user_id,s.access_mode,a.disabled,a.email_verified,
+        ban.reason AS "banReason",ban.created_at AS "banCreatedAt",ban.expires_at AS "banExpiresAt"
+      FROM afilli_auth_sessions s
       JOIN afilli_auth_accounts a ON a.user_id=s.user_id
+      LEFT JOIN LATERAL (
+        SELECT reason,created_at,expires_at FROM afilli_account_restrictions r
+        WHERE r.user_id=s.user_id AND r.restriction_type='ban' AND r.ended_at IS NULL
+          AND (r.expires_at IS NULL OR r.expires_at>clock_timestamp())
+          AND NOT EXISTS(SELECT 1 FROM admin_bootstrap_grants owner
+            WHERE owner.identifier_hash=$2 AND owner.user_id=s.user_id)
+        ORDER BY r.created_at DESC,r.id DESC LIMIT 1
+      ) ban ON true
       WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
-        AND (NOT a.disabled OR s.access_mode IN ('appeal','contact'))`, [digest(token)]);
+        AND (NOT a.disabled OR s.access_mode IN ('appeal','contact'))`,
+    [digest(token), PLATFORM_OWNER_IDENTIFIER_HASH]);
     const session = found.rows[0];
+    if (session?.banReason) {
+      const restriction: AccountRestrictionNotice = {
+        type: 'ban',
+        reason: session.banReason,
+        createdAt: new Date(session.banCreatedAt!),
+        expiresAt: session.banExpiresAt ? new Date(session.banExpiresAt) : null,
+      };
+      if (req.method === 'GET' && req.path === '/api/auth/session') {
+        (req as AuthRequest).afilliRestriction = restriction;
+        next();
+        return;
+      }
+      if (req.method === 'POST' && req.path === '/api/auth/logout') { next(); return; }
+      res.status(403).json({
+        error: restriction.expiresAt
+          ? 'Hesabın geçici olarak engellendi. Süre dolunca yeniden giriş yapabilirsin.'
+          : 'Hesabın süresiz olarak engellendi.',
+        code: 'account_banned',
+        restriction,
+      });
+      return;
+    }
     if (session?.access_mode === 'appeal' && !isAppealRouteAllowed(req.method, req.path)) {
       res.status(403).json({ error: 'Bu hesap şu anda yalnızca Afilli Kuralları ve engel itirazı ekranlarını kullanabilir.' });
       return;

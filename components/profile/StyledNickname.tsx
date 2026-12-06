@@ -1,15 +1,18 @@
 import React from 'react';
 import { Text, type TextProps } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
+import type { StaffIdentity } from '@workspace/api-client-react';
 
 type StyledNicknameProps = Omit<TextProps, 'children'> & {
   children: React.ReactNode;
   color?: string | null;
   effect?: string | null;
+  staff?: StaffIdentity | null;
+  usernameColor?: string | null;
 };
 
 /** Applies account-owned Premium name styling without changing default text styles. */
-export function StyledNickname({ children, color, effect, style, ...props }: StyledNicknameProps) {
+export function StyledNickname({ children, color, effect, staff, usernameColor, style, ...props }: StyledNicknameProps) {
   const { light: L, social: S } = useTheme();
   const colors: Record<string, string> = {
     gold: L.gold,
@@ -23,11 +26,13 @@ export function StyledNickname({ children, color, effect, style, ...props }: Sty
     violet: S.igPurple,
   };
   const emphasis = effect && effect !== 'none' ? effects[effect] : null;
+  const roleColor = staff?.color ?? usernameColor ?? null;
   return (
     <Text {...props}
-      style={[style, color && color !== 'default' && colors[color] ? { color: colors[color] } : null,
-        emphasis ? { textShadowColor: emphasis, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : null]}>
-      {children}
+      style={[style, roleColor ? { color: roleColor } : color && color !== 'default' && colors[color] ? { color: colors[color] } : null,
+        !staff && !usernameColor && emphasis ? { textShadowColor: emphasis, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : null]}>
+      {staff ? <Text>@</Text> : null}{children}
+      {staff ? <Text style={{ color: staff.badgeTextColor, backgroundColor: staff.color, fontSize: 9, fontWeight: '700' }}>{` ${staff.label} `}</Text> : null}
     </Text>
   );
 }

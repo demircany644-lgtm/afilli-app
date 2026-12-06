@@ -1,35 +1,65 @@
-import React from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useColors } from '@/hooks/useColors';
-import { tap } from '@/components/ui';
-import { WriterChatFrame } from '@/components/WriterChatFrame';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Platform, View } from 'react-native';
+import { useCommunity } from '@/context/CommunityContext';
+import { useAuth } from '@/context/AuthContext';
+import { StateCard } from '@/components/profile/kit';
+import { getWriterChatGuestSession, type WriterChatGuestSession } from '@/lib/writer-chat-guest';
+import { setWriterChatGuestCredential } from '@/components/profile/hooks';
+import { CommunityChatScreen } from './community-chat';
 
 export default function WriterChat() {
-  const c = useColors();
-  const insets = useSafeAreaInsets();
-  const back = () => {
-    tap();
-    if (router.canGoBack()) router.back();
-    else router.replace('/messages');
-  };
-  return (
-    <View testID="writer-chat-screen" style={[s.screen, { backgroundColor: c.background, paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom }]}>
-      <View style={[s.header, { paddingTop: Platform.OS === 'web' ? 67 : insets.top, borderBottomColor: c.border }]}>
-        <Pressable testID="writer-chat-back" accessibilityRole="button" accessibilityLabel="Geri"
-          onPress={back} style={({ pressed }) => [s.back, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="chevron-left" size={26} color={c.brown} />
-        </Pressable>
-      </View>
-      <WriterChatFrame />
-    </View>
-  );
-}
+  const auth = useAuth();
+  const { ready, userId } = useCommunity();
+  const [guest, setGuest] = useState<WriterChatGuestSession | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [credentialReady, setCredentialReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-const s = StyleSheet.create({
-  screen: { flex: 1, minHeight: 0 },
-  header: { paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  back: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center' },
-});
+  useEffect(() => {
+    if (!auth.isLoaded || !ready || userId || Platform.OS !== 'android') {
+      setGuest(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setError(null);
+    getWriterChatGuestSession().then(session => {
+      if (active) setGuest(session);
+    }).catch(() => {
+      if (active) setError('Misafir sohbet oturumu açılamadı. İnternetini kontrol edip yeniden dene.');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [auth.isLoaded, ready, userId, attempt]);
+
+  useEffect(() => {
+    if (guest && !userId && Platform.OS === 'android') {
+      setWriterChatGuestCredential({ userId: guest.userId, token: guest.token });
+      setCredentialReady(true);
+    } else {
+      setWriterChatGuestCredential(null);
+      setCredentialReady(true);
+    }
+    return () => setWriterChatGuestCredential(null);
+  }, [guest, userId]);
+
+  if (Platform.OS !== 'android') {
+    return <View style={{ flex: 1 }}><StateCard icon="smartphone" title="Yazar Sohbeti Android için"
+      text="Yazar Sohbeti Afilli’nin Android uygulamasından açılır." /></View>;
+  }
+  if (!auth.isLoaded || !ready || loading || (!userId && guest && !credentialReady)) {
+    return <View testID="writer-chat-loading" style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
+  }
+  if (error && !userId) {
+    return <View style={{ flex: 1 }}><StateCard icon="wifi-off" title="Yazar Sohbeti açılamadı" text={error}
+      action={{ label: 'Tekrar dene', testID: 'writer-chat-retry', onPress: () => setAttempt(value => value + 1) }} /></View>;
+  }
+  if (!userId && !guest) {
+    return <View testID="writer-chat-loading" style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
+  }
+  return <CommunityChatScreen writerOnly guestSession={guest} />;
+}

@@ -1,9 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { pool } from '@workspace/db';
+import { assertDevelopmentDatabaseTarget } from './development-db-guard';
 
-if (process.env.NODE_ENV === 'production' || process.env.REPLIT_DEPLOYMENT === '1' || !process.env.REPLIT_DEV_DOMAIN) {
-  throw new Error('Development schema setup only; production requires the reviewed additive migration.');
-}
+assertDevelopmentDatabaseTarget('Account-appeal schema setup');
 
 const client = await pool.connect();
 try {

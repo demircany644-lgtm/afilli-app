@@ -16,6 +16,8 @@ import { GifMessage } from '@/components/profile/GifMessage';
 import { PhotoMessage, LocalPhotoPreview } from '@/components/profile/PhotoMessage';
 import { go, goBack, useIdentityKey } from '@/components/profile/hooks';
 import { StyledNickname } from '@/components/profile/StyledNickname';
+import { writerBadgeLabel } from '@/components/profile/writer-badges';
+import { SharedVideoMessage } from '@/components/video/VideoScreens';
 
 type Pending = ReturnType<typeof useDirectThread>['pending'][number];
 type Item = { kind: 'server'; m: DirectMessage } | { kind: 'pending'; p: Pending };
@@ -27,14 +29,14 @@ export default function ChatRoute() {
   return <Chat key={key} id={id} />;
 }
 
-function Quote({ q, mine, peerId }: { q: Pick<MessageQuote, 'available' | 'sender' | 'body' | 'gif' | 'photo' | 'mediaExpired'>; mine: boolean; peerId?: string }) {
+function Quote({ q, mine, peerId }: { q: Pick<MessageQuote, 'available' | 'sender' | 'body' | 'gif' | 'photo' | 'sharedVideo' | 'mediaExpired'>; mine: boolean; peerId?: string }) {
   const st = useStStyles();
   const who = q.sender ? (q.sender.id === peerId ? q.sender.nickname : 'Sen') : null;
   return (
     <View style={[st.quote, mine ? st.quoteMine : st.quoteTheirs]}>
       {!q.available ? <Text style={[st.quoteBody, mine && st.onMine, { fontStyle: 'italic' }]}>Bu mesaj artık görüntülenemiyor.</Text> : (<>
         {who ? <Text style={[st.quoteWho, mine && st.onMine]} numberOfLines={1}>{who}</Text> : null}
-        <Text style={[st.quoteBody, mine && st.onMine]} numberOfLines={2}>{q.body || (q.mediaExpired ? 'Bu medya süresi dolduğu için silindi' : q.photo ? 'Fotoğraf' : q.gif ? 'GIF' + (q.gif.title ? ': ' + q.gif.title : '') : '')}</Text>
+        <Text style={[st.quoteBody, mine && st.onMine]} numberOfLines={2}>{q.body || (q.mediaExpired ? 'Bu medya süresi dolduğu için silindi' : q.sharedVideo ? `Video: ${q.sharedVideo.caption || q.sharedVideo.author.nickname}` : q.photo ? 'Fotoğraf' : q.gif ? 'GIF' + (q.gif.title ? ': ' + q.gif.title : '') : '')}</Text>
       </>)}
     </View>
   );
@@ -46,11 +48,14 @@ function Chat({ id }: { id: string }) {
   const ins = useSafeAreaInsets();
   const webTop = Platform.OS === 'web' ? 67 : ins.top;
   const bottomPad = Platform.OS === 'web' ? 34 : ins.bottom;
-  const { ready, userId } = useCommunity();
+  const { ready, userId, person } = useCommunity();
   const { connection, mediaCleanupError } = useDirectMessages();
   const t = useDirectThread(id);
   const { conv, messages, pending } = t;
   const [replyTo, setReplyTo] = useState<DirectMessage | null>(null);
+  const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
+  const [blockError, setBlockError] = useState<string | null>(null);
+  const [blockBusy, setBlockBusy] = useState(false);
   const peer = conv.data?.peer;
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const [mediaTick, setMediaTick] = useState(0);
@@ -68,16 +73,34 @@ function Chat({ id }: { id: string }) {
     if (Platform.OS === 'web') { if (window.confirm(explanation)) remove(); }
     else Alert.alert('Mesaj silinsin mi?', explanation, [{ text: 'Vazgeç', style: 'cancel' }, { text: 'Sil', style: 'destructive', onPress: remove }]);
   };
+  const setPeerBlock = (blocked: boolean) => {
+    if (!conv.data || blockBusy) return;
+    const prompt = blocked
+      ? `${peer?.nickname ?? 'Bu kullanıcı'} artık sana özel mesaj gönderemez. İstediğinde engeli kaldırabilirsin.`
+      : `${peer?.nickname ?? 'Bu kullanıcı'} sana yeniden özel mesaj gönderebilsin mi?`;
+    const apply = () => {
+      setBlockBusy(true); setBlockError(null); setActiveMessageId(null);
+      void t.setBlocked(blocked).catch(() => setBlockError('Mesaj engeli güncellenemedi. Bağlantını kontrol edip yeniden dene.'))
+        .finally(() => setBlockBusy(false));
+    };
+    if (Platform.OS === 'web') { if (window.confirm(prompt)) apply(); }
+    else Alert.alert(blocked ? 'Mesaj almayı engelle' : 'Engeli kaldır', prompt, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: blocked ? 'Engelle' : 'İzin ver', style: blocked ? 'destructive' : 'default', onPress: apply },
+    ]);
+  };
 
   const data: Item[] = [...pending.map((p) => ({ kind: 'pending' as const, p })), ...messages.map((m) => ({ kind: 'server' as const, m }))];
+  const conversationBlocked = !!conv.data?.blockedByMe || !!conv.data?.blockedMe;
   const lastMine = messages.find((m) => peer && m.sender.id !== peer.id);
   const status = (conv.error as { status?: number } | null)?.status;
   const localQuote = (rid?: string | null): MessageQuote | null => {
     if (!rid) return null;
     const m = byId.get(rid);
     return m && !m.deletedAt ? { id: m.id, available: true, sender: m.sender, body: m.body,
-      gif: mediaExpired(m) ? null : m.gif, photo: mediaExpired(m) ? null : m.photo, mediaExpired: mediaExpired(m) }
-      : { id: rid, available: false, sender: null, body: null, gif: null };
+      gif: mediaExpired(m) ? null : m.gif, photo: mediaExpired(m) ? null : m.photo,
+      sharedVideo: mediaExpired(m) ? null : m.sharedVideo, mediaExpired: mediaExpired(m) }
+      : { id: rid, available: false, sender: null, body: null, gif: null, sharedVideo: null };
   };
 
   let body: React.ReactNode;
@@ -90,6 +113,7 @@ function Chat({ id }: { id: string }) {
       {t.error ? <Notice tone="error" text="Yeni mesajlar alınamıyor. İnternet bağlantısı yok, tekrar dene." action={{ label: 'Tekrar dene', onPress: t.retry }} />
         : connection === 'reconnecting' || connection === 'offline' ? <Text testID="chat-connection" style={st.meta}>{connection === 'offline' ? 'Çevrimdışı; doğrulanamayan gönderimleri Tekrar dene ile gönderebilirsin.' : 'Yeniden bağlanılıyor...'}</Text> : null}
       {t.deleteError ? <Notice tone="error" testID="chat-delete-error" text={t.deleteError} /> : null}
+      {blockError ? <Notice tone="error" testID="chat-block-error" text={blockError} /> : null}
       {mediaCleanupError ? <Text testID="chat-media-cleanup-status" style={st.meta}>{mediaCleanupError}</Text> : null}
       <FlatList
         testID="chat-list" inverted data={data} style={{ flex: 1, minHeight: 0 }}
@@ -106,48 +130,76 @@ function Chat({ id }: { id: string }) {
             const p = item.p;
             const q = localQuote(p.replyToId);
             return (
-              <View style={[st.bubble, st.mine, { opacity: p.status === 'sending' ? 0.7 : 1 }]}>
+              <View style={[st.bubble, st.mine, person?.staffStyle?.bubbleColor ? { backgroundColor: person.staffStyle.bubbleColor } : null, { opacity: p.status === 'sending' ? 0.7 : 1 }]}>
+                <StyledNickname style={{ fontFamily: F.semi, fontSize: 12, color: person?.staff?.color ?? S.bubbleMineText }}
+                  staff={person?.staff} usernameColor={person?.usernameColor}>{person?.nickname ?? 'Sen'}</StyledNickname>
                 {q ? <Quote q={q} mine peerId={peer?.id} /> : null}
                 {p.gif ? <GifMessage gif={p.gif} /> : null}
                 {p.photo && userId ? <LocalPhotoPreview owner={userId} photo={p.photo} /> : null}
-                {p.body ? <Text style={st.mineText}>{p.body}</Text> : null}
+                {p.body ? <Text style={[st.mineText, person?.staffStyle?.textColor ? { color: person.staffStyle.textColor } : null]}>{p.body}</Text> : null}
                 {p.status !== 'sending' ? (
+                  !conversationBlocked ? (
                   <Pressable testID={'chat-retry-' + p.clientId} accessibilityRole="button" accessibilityLabel={p.replyUnavailable ? 'Alıntıyı kaldırarak gönder' : 'Tekrar gönder'} onPress={() => { tap(); if (p.replyUnavailable) void t.withoutReply(p); else t.deliver(p); }} style={st.retry}>
                     <MaterialCommunityIcons name="alert-circle-outline" size={14} color={S.igYellow} />
                     <Text style={st.retryText}>{p.status === 'unconfirmed' ? 'Son gönderim doğrulanamadı' : p.error ?? 'Gönderilemedi'} · {p.replyUnavailable ? 'Alıntısız gönder' : 'Tekrar dene'}</Text>
                   </Pressable>
+                  ) : <Text style={st.retryText}>Mesajlaşma engelli; gönderim bekliyor.</Text>
                 ) : <Text style={st.mineMeta}>Gönderiliyor...</Text>}
               </View>
             );
           }
           const m = item.m; const mine = !!peer && m.sender.id !== peer.id;
           const time = new Date(m.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+          const staffStyle = m.sender.staffStyle;
+          const messageTextColor = staffStyle?.textColor ?? (mine ? S.bubbleMineText : P.text);
           return (
             <View style={[st.row, mine ? { justifyContent: 'flex-end' } : null]}>
               {mine && !m.deletedAt ? <ReplyBtn m={m} onReply={setReplyTo} /> : null}
               <View testID={'chat-message-' + m.id} style={[
                 st.bubble, mine ? st.mine : st.theirs,
+                staffStyle?.bubbleColor ? { backgroundColor: staffStyle.bubbleColor } : null,
                 m.sender.premiumChatEffect === 'gold' ? { borderColor: S.foilMid, borderWidth: 1.5 } : null,
                 m.sender.premiumChatEffect === 'rose' ? { borderColor: '#B86678', borderWidth: 1.5 } : null,
                 m.sender.premiumChatEffect === 'violet' ? { borderColor: '#8071A6', borderWidth: 1.5 } : null,
               ]}>
-                {m.deletedAt ? <Text testID={'chat-deleted-' + m.id} style={[mine ? st.mineText : st.theirText, { fontStyle: 'italic', opacity: 0.8 }]}>Bu mesaj silindi</Text> : <>
+                <StyledNickname style={{ fontFamily: F.semi, fontSize: 12, color: m.sender.staff?.color ?? m.sender.usernameColor ?? (mine ? S.bubbleMineText : P.text) }}
+                  staff={m.sender.staff} usernameColor={m.sender.usernameColor}>{m.sender.nickname}</StyledNickname>
+                {m.deletedAt ? <Text testID={'chat-deleted-' + m.id} style={[mine ? st.mineText : st.theirText, { color: messageTextColor, fontStyle: 'italic', opacity: 0.8 }]}>Bu mesaj silindi</Text> : <>
                   {m.reply ? <Quote q={m.reply} mine={mine} peerId={peer?.id} /> : null}
-                  {mediaExpired(m) ? <Text testID={'chat-expired-' + m.id} style={[mine ? st.mineText : st.theirText, { fontStyle: 'italic', opacity: 0.8 }]}>Bu medya süresi dolduğu için silindi</Text> : <>
+                    {mediaExpired(m) ? <Text testID={'chat-expired-' + m.id} style={[mine ? st.mineText : st.theirText, { color: messageTextColor, fontStyle: 'italic', opacity: 0.8 }]}>Bu medya süresi dolduğu için silindi</Text> : <>
                     {m.gif ? <GifMessage gif={m.gif} /> : null}
                     {m.photo ? <PhotoMessage key={m.photo.id} photo={m.photo} expiresAt={m.mediaExpiresAt} /> : null}
+                    {m.sharedVideo ? <SharedVideoMessage video={m.sharedVideo} /> : null}
+                    {!m.body && !m.gif && !m.photo && !m.sharedVideo ? <Text style={[mine ? st.mineText : st.theirText, { color: messageTextColor, fontStyle: 'italic', opacity: 0.8 }]}>Bu video artık görüntülenemiyor.</Text> : null}
                   </>}
-                  {m.body ? <Text style={mine ? st.mineText : st.theirText}>{m.body}</Text> : null}
+                  {m.body ? <Text style={[mine ? st.mineText : st.theirText, { color: messageTextColor }]}>{m.body}</Text> : null}
                 </>}
                 <View style={st.metaRow}>
-                  <Text style={mine ? st.mineMeta : st.theirMeta}>{time}</Text>
+                  <Text style={[mine ? st.mineMeta : st.theirMeta, { color: messageTextColor }]}>{time}</Text>
                   {mine ? <MaterialCommunityIcons name={m.readAt ? 'check-all' : 'check'} size={14} color={m.readAt ? S.foilLight : S.bubbleMineText} accessibilityLabel={m.readAt ? 'Okundu' : 'İletildi'} /> : null}
-                  {mine && !m.deletedAt ? <Pressable testID={'chat-delete-' + m.id} accessibilityRole="button" accessibilityLabel="Mesajı herkesten sil"
-                    hitSlop={8} onPress={() => confirmDelete(m)} style={{ minWidth: 30, minHeight: 28, alignItems: 'center', justifyContent: 'center' }}>
-                    <Feather name="trash-2" size={14} color={S.bubbleMineText} />
-                  </Pressable> : null}
+                  <Pressable testID={'chat-message-options-' + m.id} accessibilityRole="button" accessibilityLabel="Mesaj seçenekleri"
+                    accessibilityState={{ expanded: activeMessageId === m.id }} hitSlop={8}
+                    onPress={() => { tap(); setActiveMessageId(activeMessageId === m.id ? null : m.id); }}
+                    style={{ minWidth: 30, minHeight: 28, alignItems: 'center', justifyContent: 'center' }}>
+                    <Feather name="more-horizontal" size={16} color={mine ? S.bubbleMineText : P.muted} />
+                  </Pressable>
                 </View>
                 {mine && lastMine?.id === m.id ? <Text testID="chat-read-status" style={st.mineMeta}>{m.readAt ? 'Okundu' : 'İletildi'}</Text> : null}
+                {activeMessageId === m.id ? <View testID={'chat-message-actions-' + m.id} style={st.messageActions}>
+                  {mine ? (
+                    <Pressable testID={'chat-action-delete-' + m.id} accessibilityRole="button" disabled={!!m.deletedAt || blockBusy}
+                      onPress={() => { setActiveMessageId(null); confirmDelete(m); }} style={st.messageAction}>
+                      <Feather name="trash-2" size={15} color={m.deletedAt ? P.muted : P.danger} />
+                      <Text style={[st.messageActionText, m.deletedAt && { color: P.muted }]}>{m.deletedAt ? 'Mesaj silindi' : 'Mesajı sil'}</Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable testID={'chat-action-block-' + m.id} accessibilityRole="button" disabled={blockBusy}
+                      onPress={() => setPeerBlock(!conv.data?.blockedByMe)} style={st.messageAction}>
+                      <Feather name={conv.data?.blockedByMe ? 'user-check' : 'user-x'} size={15} color={conv.data?.blockedByMe ? S.foilDeep : P.danger} />
+                      <Text style={st.messageActionText}>{conv.data?.blockedByMe ? 'Engeli kaldır' : 'Mesaj yazmasını engelle'}</Text>
+                    </Pressable>
+                  )}
+                </View> : null}
               </View>
               {!mine && !m.deletedAt ? <ReplyBtn m={m} onReply={setReplyTo} /> : null}
             </View>
@@ -156,8 +208,13 @@ function Chat({ id }: { id: string }) {
       />
       {conv.data.peerTyping ? <Text testID="chat-typing" style={[st.meta, { color: S.typing, textAlign: 'left', paddingHorizontal: 18 }]}>{peer?.nickname} yazıyor...</Text> : null}
       {t.outboxErr ? <Notice tone="error" testID="chat-outbox-error" text="Bekleyen gönderimlerin okunamadı; silinmedi." action={{ label: 'Tekrar dene', onPress: t.reloadOutbox }} /> : null}
-      <ChatComposer userId={userId} threadId={id} onQueued={t.deliver} replyTo={replyTo} onCancelReply={() => setReplyTo(null)}
-        findMessage={(mid) => byId.get(mid)} peerName={peer?.nickname} bottomInset={bottomPad} />
+      {conversationBlocked ? <View testID="chat-blocked-composer" style={st.blockedComposer}>
+        <Feather name="slash" size={16} color={P.muted} />
+        <Text style={[st.blockedText, { color: P.muted }]}>{conv.data?.blockedByMe ? 'Bu kullanıcıya mesaj göndermeyi engelledin.' : 'Bu kullanıcı sana mesaj göndermeyi engelledi.'}</Text>
+        {conv.data?.blockedByMe ? <Pressable testID="chat-unblock-peer" accessibilityRole="button" disabled={blockBusy}
+          onPress={() => setPeerBlock(false)}><Text style={[st.unblockText, { color: S.foilDeep }]}>{blockBusy ? 'Güncelleniyor…' : 'Engeli kaldır'}</Text></Pressable> : null}
+      </View> : <ChatComposer userId={userId} threadId={id} onQueued={t.deliver} replyTo={replyTo} onCancelReply={() => setReplyTo(null)}
+        findMessage={(mid) => byId.get(mid)} peerName={peer?.nickname} bottomInset={bottomPad} />}
     </>
   );
 
@@ -171,12 +228,13 @@ function Chat({ id }: { id: string }) {
           </Pressable>
           <View style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
             <StyledNickname testID="chat-peer-name" accessibilityRole="header" numberOfLines={1} style={st.headerTitle}
-              color={peer?.premiumNameColor} effect={peer?.premiumNameEffect}>{ready && conv.data && peer ? peer.nickname : ''}</StyledNickname>
-            {peer && ((peer.writerBadges?.length ?? 0) > 0 || (peer.premiumChatEffect && peer.premiumChatEffect !== 'none')) ? (
+              color={peer?.premiumNameColor} effect={peer?.premiumNameEffect} staff={peer?.staff}
+              usernameColor={peer?.usernameColor}>{ready && conv.data && peer ? peer.nickname : ''}</StyledNickname>
+            {peer && ((peer.writerBadges?.length ?? 0) > 0 || (peer.purchasedWriterBadges?.length ?? 0) > 0 || (peer.premiumChatEffect && peer.premiumChatEffect !== 'none')) ? (
               <Pressable testID="chat-peer-benefits" accessibilityRole="link" accessibilityLabel="Yazar başarıları ve Premium hakkında" onPress={() => go('/premium')} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 2 }}>
                 <Feather name="award" size={12} color={P.gold} />
                 <Text numberOfLines={1} style={[st.meta, { paddingVertical: 0, color: P.gold }]}>
-                  {[...(peer.writerBadges ?? []).map((b) => ({ successful: 'Afilli Başarılı Yazar', master: 'Afilli Usta Yazar', popular: 'Afilli Popüler Yazar' })[b]), peer.premiumChatEffect && peer.premiumChatEffect !== 'none' ? 'Premium sohbet' : ''].filter(Boolean).join(' · ')}
+                  {[writerBadgeLabel(peer.writerBadges, peer.purchasedWriterBadges), peer.premiumChatEffect && peer.premiumChatEffect !== 'none' ? 'Premium sohbet' : ''].filter(Boolean).join(' · ')}
                 </Text>
               </Pressable>
             ) : null}
@@ -223,5 +281,11 @@ const useStStyles = makeStyles((t) => {
   retry: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 },
   retryText: { fontFamily: F.semi, fontSize: 12, color: S.igYellow },
   meta: { fontFamily: F.body, fontSize: 12, color: P.muted, textAlign: 'center', paddingVertical: 8 },
+  messageActions: { alignSelf: 'flex-end', marginTop: 4, minWidth: 184, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: P.border, backgroundColor: P.card, paddingVertical: 2 },
+  messageAction: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 11 },
+  messageActionText: { fontFamily: F.semi, fontSize: 12, color: P.text },
+  blockedComposer: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 18, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: P.border },
+  blockedText: { flexShrink: 1, fontFamily: F.body, fontSize: 12, textAlign: 'center' },
+  unblockText: { fontFamily: F.semi, fontSize: 12 },
   });
 });

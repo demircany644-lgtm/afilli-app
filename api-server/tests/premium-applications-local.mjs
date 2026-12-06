@@ -29,7 +29,7 @@ async function seed(role, index) {
   const id = `premium_${marker}_${index}`, email = `premium-${marker}-${index}@example.com`;
   users.push(id);
   await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `Premium${index}`]);
-  await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role) VALUES($1,$2,$3,$4)',
+  await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,email_verified) VALUES($1,$2,$3,$4,true)',
     [id, email, await hashPassword(password), role]);
   const login = await api('/auth/login', null, { email, password }, 200);
   return { id, email, token: login.token };
@@ -64,13 +64,16 @@ try {
       productIdentifier: 'unused', platform: 'android',
     }, 503);
     await api('/premium/preferences', freeUser.token,
-      { profileFrame: 'gold', profileBackground: 'wine', chatEffect: 'rose', storeDesign: 'night',
-        usernameColor: 'gold', usernameEffect: 'rose' }, 200, 'PUT');
+      { profileFrame: 'classic', profileBackground: 'classic', chatEffect: 'none', storeDesign: 'classic',
+        usernameColor: 'default', usernameEffect: 'none' }, 200, 'PUT');
     const freeProfile = await api(`/profiles/${freeUser.id}`, freeUser.token);
     assert.equal(freeProfile.premium, false);
-    assert.equal(freeProfile.premiumPreferences.profileFrame, 'gold');
-    assert.equal(freeProfile.premiumPreferences.usernameColor, 'gold');
-    console.log(`PASS ${checks} billing-off checks: no purchases, no paid badge, free appearance preferences.`);
+    assert.equal(freeProfile.premiumPreferences.profileFrame, 'classic');
+    assert.equal(freeProfile.premiumPreferences.usernameColor, 'default');
+    await api('/premium/preferences', freeUser.token,
+      { profileFrame: 'gold', profileBackground: 'wine', chatEffect: 'rose', storeDesign: 'night',
+        usernameColor: 'gold', usernameEffect: 'rose' }, 403, 'PUT');
+    console.log(`PASS ${checks} billing-off checks: no purchases or paid badge; free defaults and coin-owned appearance gating remain available.`);
     return;
   }
   assert.equal(config.configured, config.packages.length > 0);

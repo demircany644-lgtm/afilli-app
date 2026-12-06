@@ -1,8 +1,8 @@
-# 1.2.5 (Android sürüm kodu 10) — yerel kaynak hazırlığı
+# 1.2.5 (Android version code 10) — local release preparation
 
-Android sürümü 1.2.4 (9)'dan 1.2.5 (10)'a yükseltildi ve mevcut
-`com.afilli.app` paket adı korundu. Bu yalnızca kaynak/yapılandırma değişikliğidir:
-imzalı AAB oluşturulmadı, mağazaya gönderim veya yayın yapılmadı.
+The Android version was advanced from 1.2.4 (9) to 1.2.5 (10), preserving the
+existing package name `com.afilli.app`. This is a local source/configuration
+change only: no signed AAB was built and nothing was uploaded or published.
 
 # 1.2.1 — kapalı test için yerel kaynak hazırlığı
 

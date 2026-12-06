@@ -6,12 +6,13 @@ import { useCommunity } from '@/context/CommunityContext';
 import { F, tap } from '@/components/ui';
 import { apiError } from '@/components/bulletins/common';
 import { MarbleBackground, Notice, SectionLabel, TopBar, useKitStyles, FoilButton } from '@/components/profile/kit';
-import { actorRequest, scoped, goBack } from '@/components/profile/hooks';
+import { actorRequest, scoped, goBack, useFocusedForeground, withIdentity } from '@/components/profile/hooks';
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import {
   useGetPremiumConfig, getGetPremiumConfigQueryKey, useGetMyPremium, getGetMyPremiumQueryKey,
   useGetMyProfile, getGetMyProfileQueryKey,
   useGetMyWriterPopularityHistory, getGetMyWriterPopularityHistoryQueryKey,
+  useGetWalletMe, getGetWalletMeQueryKey, useGetWalletCatalog, getGetWalletCatalogQueryKey,
   useCreatePremiumApplication, useVerifyPremiumPurchase, useRestorePremiumPurchase, useUpdatePremiumPreferences,
   useGetPremiumFeatures, getGetPremiumFeaturesQueryKey, useGetMyPremiumFeatureRequests,
   getGetMyPremiumFeatureRequestsQueryKey, useCreatePremiumFeatureRequest, useUpdatePremiumFeatureEntitlement,
@@ -74,10 +75,11 @@ function WriterBadgeProgress({ badgeKey, publishedBookCount, lifetimeReadCount, 
   );
 }
 
-export default function Premium() {
+function PremiumScreen() {
   const { magazine: P, social: S } = useTheme();
   const k = useKitStyles();
   const { ready, userId } = useCommunity();
+  const focusedForeground = useFocusedForeground();
   const qc = useQueryClient();
   const config = useGetPremiumConfig({ query: {
     enabled: ready && !!userId,
@@ -102,6 +104,21 @@ export default function Premium() {
     enabled: ready && !!userId, queryKey: scoped(getGetMyPremiumFeatureRequestsQueryKey(), userId),
     staleTime: 0, refetchOnMount: 'always', refetchInterval: 20_000,
   }, request: actorRequest(userId) });
+  const wallet = useGetWalletMe({ offset: 0 }, { request: actorRequest(userId), query: {
+    enabled: ready && !!userId, queryKey: scoped(getGetWalletMeQueryKey({ offset: 0 }), userId),
+    staleTime: 0, refetchOnMount: false, refetchOnReconnect: true, retry: 1,
+    refetchInterval: focusedForeground ? 30_000 : false,
+  } });
+  // Read-only ownership lookup preserves previously acquired appearance rights.
+  // No balances, prices or transaction controls are rendered by this screen.
+  useEffect(() => {
+    if (focusedForeground && ready && userId) {
+      void Promise.all([wallet.refetch(), account.refetch()]);
+    }
+  }, [focusedForeground, ready, userId, wallet.refetch, account.refetch]);
+  const walletCatalog = useGetWalletCatalog({ request: actorRequest(userId), query: {
+    enabled: ready && !!userId, queryKey: scoped(getGetWalletCatalogQueryKey(), userId), staleTime: 60_000,
+  } });
   const create = useCreatePremiumApplication({ request: actorRequest(userId) });
   const createFeatureRequest = useCreatePremiumFeatureRequest({ request: actorRequest(userId) });
   const updateFeatureEntitlement = useUpdatePremiumFeatureEntitlement({ request: actorRequest(userId) });
@@ -121,13 +138,24 @@ export default function Premium() {
   const billingActive = config.data?.billingEnabled === true;
   const freeAccess = config.data?.billingEnabled === false;
   const premiumActive = !!account.data?.active;
-  const activePaidPremium = premiumActive && account.data?.source === 'paid';
+  const activePaidPremium = premiumActive && ['paid', 'coin'].includes(account.data?.source ?? '');
   const entitlements = featureAccount.data?.entitlements ?? [];
   const entitlementById = new Map(entitlements.map((item) => [item.featureId, item]));
   const hasFeature = (id: PremiumFeatureId) => {
     if (freeAccess) return true;
     const owned = entitlementById.get(id);
     return owned ? owned.enabled && (owned.source === 'free' || premiumActive) : premiumActive;
+  };
+  const ownedItems = new Set(wallet.data?.ownedItems ?? []);
+  const hasGrantedFeature = (id: PremiumFeatureId) => {
+    const entitlement = entitlementById.get(id);
+    return entitlement ? entitlement.enabled && (entitlement.source === 'free' || premiumActive) : premiumActive;
+  };
+  const walletOption = (featureId: PremiumFeatureId, value: string) =>
+    walletCatalog.data?.items.find((item) => item.category === featureId && item.styleValue === value);
+  const canUseOption = (featureId: PremiumFeatureId, value: string) => {
+    const item = walletOption(featureId, value);
+    return !!item && (item.price === 0 || ownedItems.has(item.id) || hasGrantedFeature(featureId));
   };
   const openFeatureRequest = featureAccount.data?.requests.find((request) => ['pending', 'payment_pending'].includes(request.status));
   const packages = config.data?.packages ?? [];
@@ -223,7 +251,7 @@ export default function Premium() {
 
   const savePreference = async (key: keyof PremiumPreferencesInput, value: string) => {
     const option = OPTIONS.find((item) => item.key === key);
-    if (!preferences || !option || !hasFeature(option.featureId)) return;
+    if (!preferences || !option || !canUseOption(option.featureId, value)) return;
     const next = { ...preferences, [key]: value } as PremiumPreferencesInput;
     setError(''); setMessage('');
     try {
@@ -297,7 +325,7 @@ export default function Premium() {
         {error ? <Notice tone="error" text={error} /> : null}
         {message ? <Notice text={message} /> : null}
         {freeAccess ? <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
-          <Notice text="Ücretsiz erişim açık. Premium görünüm seçeneklerini ve mevcut özel özellikleri ücret ödemeden kullanabilirsin. Abonelik ve satın alma geçici olarak kapalı." />
+          <Notice text="Gerçek para, abonelik ve mağaza ödemeleri kapalı. Mevcut görünüm hakların hesabında korunur." />
         </View> : null}
         {billingActive ? <>
         <SectionLabel>Planlar</SectionLabel>
@@ -420,22 +448,47 @@ export default function Premium() {
         {billingActive && (!currentApp || ['rejected', 'expired'].includes(currentApp.status)) ? <View style={{ paddingHorizontal: 20, marginTop: 12 }}>
           <FoilButton label={create.isPending ? 'Başvuru gönderiliyor…' : 'Premium için başvur'} icon="arrow-right" testID="premium-apply" busy={create.isPending} disabled={!userId || !canApply} onPress={() => void apply()} style={{ flex: 0 }} />
         </View> : null}
-        {OPTIONS.some((option) => hasFeature(option.featureId)) ? <>
-          <SectionLabel>Görünüm tercihleri</SectionLabel>
-          {preferences ? OPTIONS.filter((option) => hasFeature(option.featureId)).map((option) => (
+        {wallet.isError ? <View style={{ paddingHorizontal: 20, marginTop: 8 }}>
+          <Notice tone="error"
+            text={wallet.data
+              ? 'Görünüm hakların yenilenemedi. Son doğrulanmış bilgiler korunuyor.'
+              : 'Görünüm hakların doğrulanamadı; seçenekleri sunucudan yükleyince güncelleyeceğiz.'}
+            action={{ label: 'Tekrar dene', onPress: () => void wallet.refetch() }} />
+        </View> : null}
+        <SectionLabel>Görünüm tercihleri</SectionLabel>
+        {preferences ? OPTIONS.map((option) => (
             <View key={option.key} style={[s.preference, { backgroundColor: P.card, borderColor: P.border }]}>
               <Text style={[s.planName, { color: P.text }]}>{option.title}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingTop: 9 }}>
-                {option.choices.map((choice) => {
+                {option.choices.filter((choice) => preferences[option.key] === choice || canUseOption(option.featureId, choice)).map((choice) => {
                   const selectedChoice = preferences[option.key] === choice;
-                  return <Pressable key={choice} testID={`premium-pref-${option.key}-${choice}`} accessibilityRole="radio" accessibilityState={{ selected: selectedChoice }} onPress={() => void savePreference(option.key, choice)}
-                    style={[s.choice, { borderColor: selectedChoice ? P.gold : P.border, backgroundColor: selectedChoice ? P.input : P.card }]}><Text style={[s.choiceText, { color: selectedChoice ? P.text : P.muted }]}>{LABELS[choice] ?? choice}</Text></Pressable>;
+                  return <Pressable key={choice} testID={`premium-pref-${option.key}-${choice}`} accessibilityRole="radio"
+                    accessibilityState={{ selected: selectedChoice }} onPress={() => {
+                      if (selectedChoice) return;
+                      void savePreference(option.key, choice);
+                    }}
+                    style={[s.choice, { borderColor: selectedChoice ? P.gold : P.border, backgroundColor: selectedChoice ? P.input : P.card }]}>
+                    <Text style={[s.choiceText, { color: selectedChoice ? P.text : P.muted }]}>
+                      {LABELS[choice] ?? choice}
+                    </Text>
+                  </Pressable>;
                 })}
               </ScrollView>
               {update.isPending ? <ActivityIndicator size="small" color={P.gold} style={{ alignSelf: 'flex-start', marginTop: 8 }} /> : null}
             </View>
-          )) : null}
-        </> : null}
+          )) : <Notice text="Görünüm tercihleri yükleniyor…" />}
+        {(walletCatalog.data?.items ?? []).some((item) => item.category === 'writer_badge' && ownedItems.has(item.id)) ? <SectionLabel>Yazar rozetlerin</SectionLabel> : null}
+        {(walletCatalog.data?.items ?? []).filter((item) => item.category === 'writer_badge' && ownedItems.has(item.id)).map((item) => {
+          const badgeIcon = item.id.endsWith('_popular') ? 'trending-up' : item.id.endsWith('_master') ? 'award' : 'edit-3';
+          return <View key={item.id} testID={`premium-owned-badge-${item.id}`} style={[s.badge, { backgroundColor: P.card, borderColor: P.border }]}>
+            <View style={[s.badgeIcon, { backgroundColor: P.input }]}><Feather name={badgeIcon} size={17} color={P.gold} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.planName, { color: P.text }]}>{item.name}</Text>
+              <Text style={[s.meta, { color: P.muted }]}>{item.description}</Text>
+              <Text style={[s.featureStatus, { color: P.gold }]}>Hesabında</Text>
+            </View>
+          </View>;
+        })}
         <SectionLabel>Yazar başarıları</SectionLabel>
         <Text style={[s.note, { color: P.muted, marginHorizontal: 20, marginTop: -5, marginBottom: 10 }]}>Bu rozetler sistem tarafından otomatik verilir. Başvuru veya manuel onay gerekmez.</Text>
         {BADGES.map((badge) => {
@@ -521,7 +574,7 @@ const s = StyleSheet.create({
   requestList: { paddingHorizontal: 20, gap: 8 },
   requestCard: { borderWidth: 1, borderRadius: 15, padding: 13, gap: 7 },
   preference: { marginHorizontal: 20, marginBottom: 9, borderWidth: 1, borderRadius: 16, padding: 14 },
-  choice: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 7 },
+  choice: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 4 },
   choiceText: { fontFamily: F.med, fontSize: 12 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginBottom: 8, borderRadius: 15, borderWidth: 1, padding: 13 },
   badgeIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
@@ -532,3 +585,5 @@ const s = StyleSheet.create({
   backLink: { alignSelf: 'center', padding: 18, marginTop: 4 },
   linkText: { fontFamily: F.semi, fontSize: 14 },
 });
+
+export default withIdentity(PremiumScreen);

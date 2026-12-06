@@ -16,4 +16,6 @@ export interface MessageInput {
   gif?: MessageGif | null;
   /** @nullable */
   photoId?: string | null;
+  /** @nullable */
+  sharedVideoId?: string | null;
 }

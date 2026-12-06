@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { pool } from '@workspace/db';
 import { RequestDirectPhotoUploadBody } from '@workspace/api-zod';
 import { route, requirePerson, parse, fail, uuid, transaction } from '../lib/community';
-import { member } from '../lib/direct-messages';
+import { assertDirectContactOpen, member } from '../lib/direct-messages';
 import { directPhotoObject, directPhotoUploadUrl } from '../lib/bulletin-storage';
 import { expireDirectMedia, purgeDirectPhotoQueue } from '../lib/direct-media';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
@@ -14,7 +14,8 @@ router.post('/conversations/:id/photo-uploads', route(async (req, res) => {
   const actor = await requirePerson(req), thread = uuid(req.params.id), input = parse(RequestDirectPhotoUploadBody, req.body);
   const upload = await transaction(async client => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['direct-photo-upload:' + actor.id]);
-    await member(thread, actor.id, client, true);
+    const pair = await member(thread, actor.id, client, true);
+    await assertDirectContactOpen(client, actor.id, pair.user_low === actor.id ? pair.user_high : pair.user_low);
     const previous = (await client.query<{ id: string; ready: boolean; size: number; delete_requested_at: Date | null }>(
       'SELECT * FROM direct_message_uploads WHERE thread_id=$1 AND owner_id=$2 AND client_id=$3 FOR UPDATE', [thread, actor.id, input.clientId])).rows[0];
     if (previous) {
@@ -64,7 +65,7 @@ router.get('/direct-media/:id', route(async (req, res) => {
   const permitted = await pool.query(`SELECT 1 FROM direct_message_uploads p
     JOIN direct_messages m ON m.photo_id=p.id JOIN conversations c ON c.id=m.thread_id
     WHERE p.id=$1 AND p.ready AND p.delete_requested_at IS NULL AND p.purged_at IS NULL
-    AND m.deleted_at IS NULL AND m.media_expired_at IS NULL AND m.created_at>now()-interval '7 days'
+    AND m.deleted_at IS NULL AND m.media_expired_at IS NULL AND m.created_at>now()-interval '30 days'
     AND (c.user_low=$2 OR c.user_high=$2)`, [id, actor.id]);
   if (!permitted.rowCount) return fail(404, 'Fotoğraf bulunamadı veya süresi doldu.');
   res.setHeader('Content-Type', 'image/jpeg'); res.setHeader('X-Content-Type-Options', 'nosniff');

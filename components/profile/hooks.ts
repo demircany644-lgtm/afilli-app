@@ -64,8 +64,19 @@ export function useOwnerGuard(owner: string | null) {
   return useCallback(() => mounted.current && !!owner && live.current === owner, [owner]);
 }
 
+let writerChatGuest: { userId: string; token: string } | null = null;
+
+export function setWriterChatGuestCredential(session: { userId: string; token: string } | null) {
+  writerChatGuest = session;
+}
+
 export function actorRequest(userId: string | null): { headers: Record<string, string> } {
-  return { headers: userId ? { 'X-Afilli-Actor': userId } : {} };
+  const headers: Record<string, string> = {};
+  if (userId) headers['X-Afilli-Actor'] = userId;
+  if (userId && writerChatGuest?.userId === userId) {
+    return { headers: { ...headers, 'X-Afilli-Chat-Guest': writerChatGuest.token } };
+  }
+  return { headers };
 }
 
 export function compactCount(n: number): string {

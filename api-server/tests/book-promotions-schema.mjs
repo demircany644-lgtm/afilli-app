@@ -11,6 +11,6 @@ test('book promotion migration only adds isolated tables and guards production s
   assert.match(sql, /status IN \('pending','active'\)/);
   assert.doesNotMatch(sql, /(?:^|;)\s*(DROP|TRUNCATE|DELETE|UPDATE|ALTER)\b/i);
   const runner = await readFile(new URL('../tools/apply-book-promotions.ts', import.meta.url), 'utf8');
-  assert.match(runner, /NODE_ENV === 'production'/);
-  assert.match(runner, /!process\.env\.REPLIT_DEV_DOMAIN/);
+  assert.match(runner, /assertDevelopmentDatabaseTarget\(/);
+  assert.match(runner, /development-db-guard/);
 });

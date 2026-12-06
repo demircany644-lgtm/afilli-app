@@ -20,7 +20,7 @@ function imageType(value: string) {
 }
 
 router.get('/admin/prohibited-images', route(async (req, res) => {
-  await adminActor(req, pool, true);
+  await adminActor(req);
   const rows = await pool.query<{ id: string; ready: boolean; createdAt: Date }>(
     `SELECT id,ready,created_at AS "createdAt" FROM prohibited_image_references ORDER BY created_at,id`,
   );
@@ -37,7 +37,7 @@ router.post('/admin/prohibited-image-uploads', route(async (req, res) => {
   if (!imageType(input.contentType) || input.size < 1 || input.size > 10 * 1024 * 1024) {
     return fail(400, 'JPEG, PNG veya WebP fotoğrafı seç; dosya en fazla 10 MB olabilir.');
   }
-  const upload = await adminWrite(req, true, async (db, actor) => {
+  const upload = await adminWrite(req, false, async (db, actor) => {
     const count = Number((await db.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM prohibited_image_references',
     )).rows[0]?.count ?? 0);
@@ -51,7 +51,7 @@ router.post('/admin/prohibited-image-uploads', route(async (req, res) => {
 }));
 
 router.post('/admin/prohibited-image-uploads/:id/complete', route(async (req, res) => {
-  const actor = await adminActor(req, pool, true), id = uuid(req.params.id);
+  const actor = await adminActor(req), id = uuid(req.params.id);
   const row = (await pool.query<{ created_by: string | null; content_type: string; size: number; ready: boolean }>(
     'SELECT created_by,content_type,size,ready FROM prohibited_image_references WHERE id=$1', [id],
   )).rows[0];
@@ -99,7 +99,7 @@ router.post('/admin/prohibited-image-uploads/:id/complete', route(async (req, re
 
 router.delete('/admin/prohibited-images/:id', route(async (req, res) => {
   const id = uuid(req.params.id);
-  await adminWrite(req, true, async (db, actor) => {
+  await adminWrite(req, false, async (db, actor) => {
     const row = (await db.query<{ ready: boolean }>(
       'SELECT ready FROM prohibited_image_references WHERE id=$1 FOR UPDATE', [id],
     )).rows[0];
@@ -121,7 +121,7 @@ router.delete('/admin/prohibited-images/:id', route(async (req, res) => {
 }));
 
 router.get('/admin/prohibited-image-attempts', route(async (req, res) => {
-  await adminActor(req, pool, true);
+  await adminActor(req);
   const raw = req.query.offset ?? '0';
   if (!/^\d{1,7}$/.test(String(raw)) || Number(raw) > 1_000_000) return fail(400, 'Geçersiz sayfa.');
   const offset = Number(raw);
@@ -155,7 +155,7 @@ router.get('/admin/prohibited-image-attempts', route(async (req, res) => {
 router.patch('/admin/prohibited-image-attempts/:id/decision', route(async (req, res) => {
   const id = uuid(req.params.id), input = parse(DecideProhibitedImageAttemptBody, req.body);
   const reason = reasonText(input.reason);
-  const result = await adminWrite(req, true, async (db, actor) => {
+  const result = await adminWrite(req, false, async (db, actor) => {
     const row = (await db.query<{
       user_id: string | null; status: 'pending' | 'confirmed' | 'released'; created_at: Date; auto_block_applied: boolean;
     }>(

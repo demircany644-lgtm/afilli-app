@@ -9,15 +9,23 @@ import {
 } from './writer-achievements';
 import { premiumNameAvailabilitySql } from './premium-features';
 import { billingEnabled } from './billing';
+import { purchasedWriterBadgesSql } from './wallet-queries';
+import { coinPremiumActiveSql } from './coin-premium-shared';
+import { staffIdentitySql } from './staff-styling';
 
 // The only default official handle. All clients receive it from this configuration.
 export const DEFAULT_SOCIAL_SETTINGS: SocialSettings = { instagramUrl: null, popularDays: 30, popularLimit: 10 };
-const personJson = (includeWriterBadges: boolean) => `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+const personJson = (includeWriterBadges: boolean) => {
+  const identity = staffIdentitySql('u.id');
+  return `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
+  'staff',${identity.staff},'usernameColor',${identity.usernameColor},'isGuest',${identity.isGuest},'staffStyle',${identity.staffStyle},
   ${includeWriterBadges ? `'writerBadges',${writerBadgesSql('u.id')},` : ''}
+  'purchasedWriterBadges',${purchasedWriterBadgesSql('u.id')},
   'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
     AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
   'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
     AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1))`;
+};
 export const PERSON = personJson(false);
 export const PERSON_WITH_WRITER_BADGES = personJson(true);
 export { writerBadgesSql } from './writer-achievements';
@@ -55,7 +63,7 @@ export async function getSettings(): Promise<SocialSettings> {
   return result.rows[0];
 }
 export async function isAdministrator(id: string) {
-  const found = await pool.query(`SELECT 1 FROM afilli_auth_accounts WHERE user_id=$1 AND role IN ('admin','superadmin') AND NOT disabled`, [id]);
+  const found = await pool.query(`SELECT 1 FROM afilli_auth_accounts WHERE user_id=$1 AND role IN ('admin','management','superadmin') AND NOT disabled`, [id]);
   return !!found.rowCount;
 }
 export async function requireAdministrator(id: string) {
@@ -68,8 +76,11 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
     catch (error) { if ((error as { code?: string }).code !== '23505' || attempt === 2) throw error; }
   }
   const settings = await getSettings();
+  const identity = staffIdentitySql('u.id');
   const result = await pool.query<ReaderProfile>(`SELECT u.id,u.nickname,coalesce(u.handle,'okur_'||substr(md5(u.id),1,12)) AS handle,
     u.avatar,u.cover,u.bio,u.quote,
+    ${identity.staff} AS staff,${identity.usernameColor} AS "usernameColor",
+    ${identity.isGuest} AS "isGuest",${identity.staffStyle} AS "staffStyle",
     (SELECT count(*)::int FROM authored_books b WHERE b.author_id=u.id AND
       (u.id=$2 OR ${publicBook()})) AS "bookCount",
     (SELECT count(*)::int FROM profile_follows WHERE followed_id=u.id) AS "followersCount",
@@ -82,6 +93,7 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
       ((c.user_low=u.id AND c.user_high=$2) OR (c.user_high=u.id AND c.user_low=$2))
       AND (CASE WHEN c.user_low=u.id THEN c.low_typing_until ELSE c.high_typing_until END)>now())) AS typing,
     ${writerBadgesSql('u.id')} AS "writerBadges",
+    ${purchasedWriterBadgesSql('u.id')} AS "purchasedWriterBadges",
     CASE WHEN u.id=$2 THEN ${writerRecentReadCountSql('u.id')} ELSE NULL END AS "popularReadCount",
     CASE WHEN u.id=$2 THEN ${writerRecentReadRankSql('u.id')} ELSE NULL END AS "popularReadRank",
     CASE WHEN u.id=$2 THEN ${writerPublishedBookCountSql('u.id')} ELSE NULL END AS "publishedBookCount",
@@ -98,11 +110,11 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
   const isAdmin = row.isMe ? await isAdministrator(id) : false;
   const preference = isAdmin ? (await pool.query<{ online_visible: boolean }>(
     'SELECT online_visible FROM community_users WHERE id=$1', [id])).rows[0]?.online_visible ?? null : null;
-  const premiumState = await pool.query<{ source: 'free' | 'paid'; expiresAt: Date | null }>(`SELECT source,expires_at AS "expiresAt"
-    FROM premium_memberships WHERE user_id=$1 AND status='active'
-      AND (source='free' OR expires_at>now())`, [id]);
-  const premium = !!premiumState.rows[0];
-  const [styleRow, featureRows] = await Promise.all([pool.query<{
+  const premiumState = await pool.query<{ active: boolean }>(`SELECT
+    EXISTS(SELECT 1 FROM premium_memberships WHERE user_id=$1 AND status='active'
+      AND (source='free' OR expires_at>now())) OR ${coinPremiumActiveSql('$1')} AS active`, [id]);
+  const premium = premiumState.rows[0]?.active ?? false;
+  const [styleRow, featureRows, walletItems] = await Promise.all([pool.query<{
     profileFrame: import('@workspace/api-zod').PremiumPreferences['profileFrame'];
     profileBackground: import('@workspace/api-zod').PremiumPreferences['profileBackground'];
     chatEffect: import('@workspace/api-zod').PremiumPreferences['chatEffect'];
@@ -114,28 +126,35 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
       username_effect AS "usernameEffect",updated_at AS "updatedAt"
     FROM premium_style_preferences WHERE user_id=$1`, [id]), pool.query<{
       featureId: string; source: 'free' | 'paid'; enabled: boolean;
-    }>(`SELECT feature_id AS "featureId",source,enabled FROM premium_feature_entitlements WHERE user_id=$1`, [id])]);
+    }>(`SELECT feature_id AS "featureId",source,enabled FROM premium_feature_entitlements WHERE user_id=$1`, [id]),
+    pool.query<{ itemId: string }>('SELECT item_id AS "itemId" FROM afilli_wallet_owned_items WHERE user_id=$1', [id])]);
   const preferenceRow = styleRow.rows[0] ?? null;
   const featureState = new Map(featureRows.rows.map((row) => [row.featureId, row]));
-  const hasFeature = (key: string) => {
+  const walletOwned = new Set(walletItems.rows.map((row) => row.itemId));
+  const hasFeature = (key: string, value: string) => {
     if (!billingEnabled()) return true;
     const entitlement = featureState.get(key);
-    return entitlement ? entitlement.source === 'free' && entitlement.enabled
+    const granted = entitlement ? entitlement.source === 'free' && entitlement.enabled
       || premium && entitlement.enabled
       : premium;
+    const freeValue: Record<string, string> = {
+      profile_frame: 'classic', profile_background: 'classic', chat_effect: 'none',
+      store_design: 'classic', username_color: 'default', username_effect: 'none',
+    };
+    const itemValue = key === 'store_design' && value === 'night' ? 'midnight' : value;
+    return granted || value === freeValue[key] || walletOwned.has(`${key}_${itemValue}`);
   };
-  const styles = preferenceRow && ['profile_frame', 'profile_background', 'chat_effect', 'store_design',
-    'username_color', 'username_effect'].some(hasFeature) ? {
-    profileFrame: hasFeature('profile_frame') ? preferenceRow.profileFrame : 'classic',
-    profileBackground: hasFeature('profile_background') ? preferenceRow.profileBackground : 'classic',
-    chatEffect: hasFeature('chat_effect') ? preferenceRow.chatEffect : 'none',
-    storeDesign: hasFeature('store_design') ? preferenceRow.storeDesign : 'classic',
-    usernameColor: hasFeature('username_color') ? preferenceRow.usernameColor : 'default',
-    usernameEffect: hasFeature('username_effect') ? preferenceRow.usernameEffect : 'none',
+  const styles = preferenceRow ? {
+    profileFrame: hasFeature('profile_frame', preferenceRow.profileFrame) ? preferenceRow.profileFrame : 'classic',
+    profileBackground: hasFeature('profile_background', preferenceRow.profileBackground) ? preferenceRow.profileBackground : 'classic',
+    chatEffect: hasFeature('chat_effect', preferenceRow.chatEffect) ? preferenceRow.chatEffect : 'none',
+    storeDesign: hasFeature('store_design', preferenceRow.storeDesign) ? preferenceRow.storeDesign : 'classic',
+    usernameColor: hasFeature('username_color', preferenceRow.usernameColor) ? preferenceRow.usernameColor : 'default',
+    usernameEffect: hasFeature('username_effect', preferenceRow.usernameEffect) ? preferenceRow.usernameEffect : 'none',
     updatedAt: new Date(preferenceRow.updatedAt),
   } : null;
   return { ...row, online: !!row.online, lastSeen: row.lastSeen ? new Date(row.lastSeen).toISOString() : null,
-    premium, writerBadges: row.writerBadges ?? [],
+    premium, writerBadges: row.writerBadges ?? [], purchasedWriterBadges: row.purchasedWriterBadges ?? [],
     premiumPreferences: styles,
     isAdmin, onlineVisible: preference };
 }

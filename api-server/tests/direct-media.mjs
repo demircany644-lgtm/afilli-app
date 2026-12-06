@@ -91,7 +91,7 @@ try {
   assert.ok(inaccessible.error);
   const quotedPhoto = await send('Retain quoted photo caption', { replyToId: sentPhoto.id }, b);
   const beforeExpiry = (await head()).changeCursor;
-  await pool.query("UPDATE direct_messages SET created_at=now()-interval '7 days' WHERE id=$1", [sentPhoto.id]);
+  await pool.query("UPDATE direct_messages SET created_at=now()-interval '30 days' WHERE id=$1", [sentPhoto.id]);
   await photoResponse(photo.id, a, 404); // denied before cleanup, at the server deadline
   let expired = (await head()).items.find(m => m.id === sentPhoto.id);
   assert.equal(expired.photo, null); assert.equal(expired.body, sentPhoto.body); assert.ok(expired.mediaExpired);
@@ -124,9 +124,9 @@ try {
     url: 'https://static.klipy.com/ii/5d/9c/5d9c7caad7f44581e0e29f1ee3a8c6c3/42/95/hello-hi.gif',
     sourceUrl: 'https://klipy.com/gifs/hello-hi-662', attribution: 'Powered by KLIPY', license: null };
   const oldGif = await send('Keep the GIF caption', { gif }), youngGif = await send('', { gif });
-  const textOnly = await send('Seven-day text is NOT ephemeral');
-  await pool.query("UPDATE direct_messages SET created_at=now()-interval '8 days' WHERE id=ANY($1::uuid[])", [[oldGif.id, textOnly.id]]);
-  await pool.query("UPDATE direct_messages SET created_at=now()-interval '7 days'+interval '1 minute' WHERE id=$1", [youngGif.id]);
+  const textOnly = await send('Thirty-day text is NOT ephemeral');
+  await pool.query("UPDATE direct_messages SET created_at=now()-interval '31 days' WHERE id=ANY($1::uuid[])", [[oldGif.id, textOnly.id]]);
+  await pool.query("UPDATE direct_messages SET created_at=now()-interval '29 days' WHERE id=$1", [youngGif.id]);
   // Exercise the server-side sweep on only this synthetic thread. No user
   // needs to open the app for the expired GIF metadata to be cleared.
   let storedOldGif;

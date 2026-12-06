@@ -114,7 +114,8 @@ export async function recordProhibitedImageAttempt(
         'SELECT role,disabled FROM afilli_auth_accounts WHERE user_id=$1 FOR UPDATE', [userId],
       );
       if (!account.rows[0]) return fail(404, 'Hesap bulunamadı.');
-      const restricted = account.rows[0].role === 'user' && !account.rows[0].disabled;
+      const restricted = !['operator', 'admin', 'management', 'superadmin'].includes(account.rows[0].role)
+        && !account.rows[0].disabled;
       await db.query(`INSERT INTO prohibited_image_attempts(
           id,user_id,reference_id,area,evidence_path,distance,threshold,auto_block_applied,status)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending')`,
