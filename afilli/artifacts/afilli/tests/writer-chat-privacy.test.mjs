@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import * as privacy from '../lib/writer-chat-privacy.ts';
+import { AFILLI_CHAT_URL } from '../lib/writer-chat.ts';
 import { isFullscreenChatPath } from '../lib/fullscreen-chat.ts';
 
 const require = createRequire(import.meta.url);
@@ -13,22 +14,24 @@ const ts = require('typescript');
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-test('official links and disclosures distinguish Minnit from Afilli private messages', () => {
-  assert.equal(privacy.MINNIT_PRIVACY_URL, 'https://minnit.chat/privacy.html');
-  assert.equal(privacy.MINNIT_COOKIE_INFO_URL, 'https://docs.minnit.chat/third-party-cookies');
+test('AFILLI home URL and disclosures explain guest, registration and existing-account access', () => {
+  assert.equal(AFILLI_CHAT_URL, 'https://afili-sohbet.replit.app/');
   const copy = [privacy.WRITER_CHAT_PRIVACY_SUMMARY,
     ...privacy.WRITER_CHAT_PRIVACY_SECTIONS.map(s => s.text)].join(' ');
-  assert.match(copy, /Minnit oturumu Afilli hesabından ayrıdır/);
-  assert.match(copy, /mesajlar Minnit hizmetinde işlenir/);
-  assert.match(copy, /çerezler veya yerel depolama/);
-  assert.match(copy, /otomatik aktarmaz/);
-  assert.match(copy, /silmek Minnit hesabını otomatik silmez/);
-  assert.doesNotMatch(copy, /\b\d+\s*(gün|ay|yıl|saat)\b/);
+  assert.match(copy, /misafir girişi/);
+  assert.match(copy, /kayıt olma/);
+  assert.match(copy, /mevcut AFILLI hesabıyla giriş/);
+  assert.match(copy, /Kitabevi oturumu otomatik aktarılmaz/);
+  assert.doesNotMatch(copy, /Minnit/i);
 });
 
-test('both existing entry points expose information without altering full-screen chat', () => {
-  assert.match(read('app/messages.tsx'), /testID="messages-writer-chat-info"[\s\S]*?go\('\/writer-chat-info'\)/);
-  assert.match(read('app/profile-settings.tsx'), /testID="settings-writer-chat-info"[\s\S]*?go\('\/writer-chat-info'\)/);
+test('Messages opens the AFILLI home in the existing full-screen route', () => {
+  const messages = read('app/messages.tsx');
+  assert.match(messages, /testID="messages-writer-chat" accessibilityRole="button" accessibilityLabel="AFILLI sohbeti"/);
+  assert.match(messages, /accessibilityHint="AFILLI ana sayfasını tam ekran açar\."/);
+  assert.match(messages, /go\('\/writer-chat'\)/);
+  assert.match(messages, /testID="messages-writer-chat-info"[\s\S]*?go\('\/writer-chat-info'\)/);
+  assert.match(read('app/profile-settings.tsx'), /label="AFILLI sohbeti bilgisi"[\s\S]*?go\('\/writer-chat-info'\)/);
   const chat = read('app/writer-chat.tsx');
   assert.equal((chat.match(/<Pressable\b/g) ?? []).length, 1, 'writer chat still has only its back action');
   assert.doesNotMatch(chat, /writer-chat-privacy|WRITER_CHAT_PRIVACY|writer-chat-info/);
@@ -37,19 +40,20 @@ test('both existing entry points expose information without altering full-screen
   assert.equal(isFullscreenChatPath('/messages'), false);
 });
 
-test('embedded room remains static and does not accept Afilli account credentials', () => {
-  const config = read('lib/writer-chat.ts');
-  assert.doesNotMatch(config, /useAuth|useCommunity|getToken|process\.env|ssoToken|jwt|Bearer|encodeURIComponent/);
-  for (const filename of ['components/WriterChatFrame.tsx', 'components/WriterChatFrame.web.tsx']) {
-    const frame = read(filename);
-    assert.doesNotMatch(frame, /useAuth|useCommunity|getToken|injectedJavaScript|Authorization|sharedCookiesEnabled/);
-    assert.match(frame, /WRITER_CHAT_(HTML|URL)/);
+test('native and web embeds load AFILLI directly without forwarding Kitabevi credentials', () => {
+  const native = read('components/WriterChatFrame.tsx');
+  const web = read('components/WriterChatFrame.web.tsx');
+  assert.match(native, /const source = \{ uri: AFILLI_CHAT_URL \}/);
+  assert.match(native, /source=\{source\}/);
+  assert.match(web, /src=\{AFILLI_CHAT_URL\}/);
+  for (const source of [native, web]) {
+    assert.doesNotMatch(source, /useAuth|useCommunity|getToken|injectedJavaScript|Authorization|sharedCookiesEnabled/);
+    assert.match(source, /AFILLI_CHAT_URL/);
   }
 });
 
-test('real info screen renders without loading Minnit and opens only explicit official links', async () => {
-  const opened = [];
-  let failOpen = false;
+test('real info screen explains the AFILLI entry flow and opens the embedded route', async () => {
+  const routes = [];
   const host = name => ({ children, ...props }) => React.createElement(name, props, children);
   const palette = { text: 'black', background: 'white', muted: 'gray', border: 'gray', card: 'white' };
   const mocks = {
@@ -57,7 +61,6 @@ test('real info screen renders without loading Minnit and opens only explicit of
     'react-native': {
       View: host('View'), Text: host('Text'), ScrollView: host('ScrollView'),
       StyleSheet: { create: styles => styles },
-      Linking: { openURL: async url => { opened.push(url); if (failOpen) throw new Error('synthetic failure'); } },
     },
     '@/hooks/useTheme': {
       useTheme: () => ({ magazine: palette }),
@@ -66,8 +69,9 @@ test('real info screen renders without loading Minnit and opens only explicit of
     '@/components/ui': { F: { body: 'body', semi: 'semi' } },
     '@/components/profile/kit': {
       FoilButton: host('Button'), MarbleBackground: () => null,
-      Notice: host('Notice'), TopBar: host('Header'),
+      TopBar: host('Header'),
     },
+    '@/components/profile/hooks': { go: route => routes.push(route) },
     '@/lib/writer-chat-privacy': privacy,
   };
   const module = { exports: {} };
@@ -82,17 +86,12 @@ test('real info screen renders without loading Minnit and opens only explicit of
   let renderer;
   await act(async () => { renderer = TestRenderer.create(React.createElement(module.exports.default)); });
   try {
-    assert.deepEqual(opened, [], 'no provider request before user opens a link');
-    assert.match(JSON.stringify(renderer.toJSON()), /Minnit oturumu Afilli hesabından ayrıdır/);
-    const policy = renderer.root.findByProps({ testID: 'writer-chat-policy' });
-    await act(async () => { policy.props.onPress(); });
-    assert.deepEqual(opened, [privacy.MINNIT_PRIVACY_URL]);
+    const rendered = JSON.stringify(renderer.toJSON());
+    assert.match(rendered, /Misafir girişi, kayıt ve mevcut AFILLI hesabıyla giriş/);
+    assert.doesNotMatch(rendered, /Minnit/);
     await act(async () => {
-      renderer.root.findByProps({ testID: 'writer-chat-cookies' }).props.onPress();
+      renderer.root.findByProps({ testID: 'writer-chat-open' }).props.onPress();
     });
-    assert.deepEqual(opened, [privacy.MINNIT_PRIVACY_URL, privacy.MINNIT_COOKIE_INFO_URL]);
-    failOpen = true;
-    await act(async () => { policy.props.onPress(); });
-    assert.match(renderer.root.findByType('Notice').props.text, /Bağlantı açılamadı/);
+    assert.deepEqual(routes, ['/writer-chat']);
   } finally { await act(async () => renderer.unmount()); }
 });
