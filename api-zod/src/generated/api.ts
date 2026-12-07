@@ -851,9 +851,7 @@ export const GetPremiumConfigResponse = zod.object({
   "productIdentifier": zod.string(),
   "productName": zod.string(),
   "platform": zod.enum(['ios', 'android'])
-})),
-  "coinPassPrice": zod.literal(700),
-  "coinPassDurationDays": zod.literal(30)
+}))
 })
 
 
@@ -1075,6 +1073,10 @@ export const GetMyPremiumResponse = zod.object({
 })
 
 
+/**
+ * Retired. Requests return HTTP 410 with COIN_FEATURE_RETIRED; existing passes stay valid until expiry.
+ * @deprecated
+ */
 export const purchaseCoinPremiumPassBodyIdempotencyKeyMax = 120;
 
 
@@ -1083,22 +1085,7 @@ export const PurchaseCoinPremiumPassBody = zod.object({
   "idempotencyKey": zod.string().min(1).max(purchaseCoinPremiumPassBodyIdempotencyKeyMax)
 })
 
-export const purchaseCoinPremiumPassResponseBalanceMin = 0;
-
-
-
-export const PurchaseCoinPremiumPassResponse = zod.object({
-  "purchase": zod.object({
-  "id": zod.uuid(),
-  "price": zod.literal(700),
-  "startedAt": zod.coerce.date(),
-  "expiresAt": zod.coerce.date(),
-  "createdAt": zod.coerce.date(),
-  "status": zod.enum(['active', 'expired', 'revoked'])
-}),
-  "balance": zod.int().min(purchaseCoinPremiumPassResponseBalanceMin),
-  "replayed": zod.boolean()
-})
+export const PurchaseCoinPremiumPassResponse = zod.void()
 
 
 export const createPremiumApplicationBodyPackageIdentifierMax = 200;
@@ -1219,22 +1206,17 @@ export const UpdatePremiumPreferencesResponse = zod.object({
 })
 
 
-export const getWalletCatalogResponseItemsItemPriceMin = 0;
+/**
+ * Retired. Requests return HTTP 410; previously acquired items remain preserved.
+ * @deprecated
+ */
+export const GetWalletCatalogResponse = zod.void()
 
 
-
-export const GetWalletCatalogResponse = zod.object({
-  "items": zod.array(zod.object({
-  "id": zod.string(),
-  "category": zod.enum(['writer_badge', 'profile_frame', 'profile_background', 'chat_effect', 'store_design', 'username_color', 'username_effect']),
-  "name": zod.string(),
-  "description": zod.string(),
-  "price": zod.int().min(getWalletCatalogResponseItemsItemPriceMin),
-  "styleValue": zod.string().nullable()
-}))
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; historical balances and ledger rows remain preserved.
+ * @deprecated
+ */
 export const getWalletMeQueryOffsetDefault = 0;
 export const getWalletMeQueryOffsetMin = 0;
 export const getWalletMeQueryOffsetMax = 1000000;
@@ -1245,32 +1227,13 @@ export const GetWalletMeQueryParams = zod.object({
   "offset": zod.coerce.number().int().min(getWalletMeQueryOffsetMin).max(getWalletMeQueryOffsetMax).default(getWalletMeQueryOffsetDefault)
 })
 
-export const getWalletMeResponseBalanceMin = 0;
-
-export const getWalletMeResponseItemsItemBalanceAfterMin = 0;
+export const GetWalletMeResponse = zod.void()
 
 
-
-export const GetWalletMeResponse = zod.object({
-  "balance": zod.int().min(getWalletMeResponseBalanceMin),
-  "dailyRewardDay": zod.coerce.date(),
-  "dailyRewardClaimed": zod.boolean(),
-  "items": zod.array(zod.object({
-  "id": zod.uuid(),
-  "entryType": zod.enum(['daily_reward', 'purchase', 'coin_premium_purchase', 'wallet_transfer_out', 'wallet_transfer_in', 'wallet_transfer_correction_in', 'wallet_transfer_correction_out', 'admin_credit', 'admin_debit', 'refund']),
-  "delta": zod.int(),
-  "balanceAfter": zod.int().min(getWalletMeResponseItemsItemBalanceAfterMin),
-  "itemId": zod.string().nullable(),
-  "description": zod.string(),
-  "reason": zod.string().nullable(),
-  "createdAt": zod.coerce.date()
-})),
-  "total": zod.int(),
-  "nextOffset": zod.int().nullable(),
-  "ownedItems": zod.array(zod.string())
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; no new Coin requests or notifications are created.
+ * @deprecated
+ */
 export const getMyWalletCoinCreditRequestsQueryOffsetDefault = 0;
 export const getMyWalletCoinCreditRequestsQueryOffsetMin = 0;
 export const getMyWalletCoinCreditRequestsQueryOffsetMax = 1000000;
@@ -1281,32 +1244,13 @@ export const GetMyWalletCoinCreditRequestsQueryParams = zod.object({
   "offset": zod.coerce.number().int().min(getMyWalletCoinCreditRequestsQueryOffsetMin).max(getMyWalletCoinCreditRequestsQueryOffsetMax).default(getMyWalletCoinCreditRequestsQueryOffsetDefault)
 })
 
-
-export const getMyWalletCoinCreditRequestsResponseItemsItemRequestedAmountMax = 100000;
-
-export const getMyWalletCoinCreditRequestsResponseTotalMin = 0;
+export const GetMyWalletCoinCreditRequestsResponse = zod.void()
 
 
-
-export const GetMyWalletCoinCreditRequestsResponse = zod.object({
-  "items": zod.array(zod.object({
-  "id": zod.uuid(),
-  "userId": zod.string(),
-  "emailSnapshot": zod.email(),
-  "userNickname": zod.string().min(1).nullable(),
-  "requestedAmount": zod.int().min(1).max(getMyWalletCoinCreditRequestsResponseItemsItemRequestedAmountMax),
-  "status": zod.enum(['pending', 'approved', 'rejected']),
-  "createdAt": zod.coerce.date(),
-  "decidedAt": zod.coerce.date().nullable(),
-  "decidedBy": zod.string().nullable(),
-  "decisionReason": zod.string().nullable(),
-  "ledgerId": zod.uuid().nullable()
-})),
-  "total": zod.int().min(getMyWalletCoinCreditRequestsResponseTotalMin),
-  "nextOffset": zod.int().nullable()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; no new Coin requests or notifications are created.
+ * @deprecated
+ */
 export const createWalletCoinCreditRequestBodyRequestedAmountMax = 100000;
 
 
@@ -1316,49 +1260,20 @@ export const CreateWalletCoinCreditRequestBody = zod.object({
   "idempotencyKey": zod.uuid()
 })
 
-
-export const createWalletCoinCreditRequestResponseOneRequestedAmountMax = 100000;
-
+export const CreateWalletCoinCreditRequestResponse = zod.void()
 
 
-export const CreateWalletCoinCreditRequestResponse = zod.object({
-  "id": zod.uuid(),
-  "userId": zod.string(),
-  "emailSnapshot": zod.email(),
-  "userNickname": zod.string().min(1).nullable(),
-  "requestedAmount": zod.int().min(1).max(createWalletCoinCreditRequestResponseOneRequestedAmountMax),
-  "status": zod.enum(['pending', 'approved', 'rejected']),
-  "createdAt": zod.coerce.date(),
-  "decidedAt": zod.coerce.date().nullable(),
-  "decidedBy": zod.string().nullable(),
-  "decisionReason": zod.string().nullable(),
-  "ledgerId": zod.uuid().nullable()
-}).and(zod.object({
-  "replayed": zod.boolean()
-}))
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
+export const GetWalletCoinCreditRequestNotificationsResponse = zod.void()
 
 
-export const getWalletCoinCreditRequestNotificationsResponseItemsItemRequestedAmountMax = 100000;
-
-export const getWalletCoinCreditRequestNotificationsResponseItemsItemBodyMax = 300;
-
-export const getWalletCoinCreditRequestNotificationsResponseUnreadCountMin = 0;
-
-
-
-export const GetWalletCoinCreditRequestNotificationsResponse = zod.object({
-  "items": zod.array(zod.object({
-  "id": zod.uuid(),
-  "decision": zod.enum(['approved', 'rejected']),
-  "requestedAmount": zod.int().min(1).max(getWalletCoinCreditRequestNotificationsResponseItemsItemRequestedAmountMax),
-  "body": zod.string().min(1).max(getWalletCoinCreditRequestNotificationsResponseItemsItemBodyMax),
-  "read": zod.boolean(),
-  "createdAt": zod.coerce.date()
-})),
-  "unreadCount": zod.int().min(getWalletCoinCreditRequestNotificationsResponseUnreadCountMin)
-})
-
-
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
 export const MarkWalletCoinCreditRequestNotificationReadParams = zod.object({
   "id": zod.uuid()
 })
@@ -1366,6 +1281,10 @@ export const MarkWalletCoinCreditRequestNotificationReadParams = zod.object({
 export const MarkWalletCoinCreditRequestNotificationReadResponse = zod.void()
 
 
+/**
+ * Retired. Requests return HTTP 410; no Coin balances can be changed.
+ * @deprecated
+ */
 export const getAdminWalletCoinCreditRequestsQueryStatusDefault = `pending`;
 export const getAdminWalletCoinCreditRequestsQueryOffsetDefault = 0;
 export const getAdminWalletCoinCreditRequestsQueryOffsetMin = 0;
@@ -1378,58 +1297,24 @@ export const GetAdminWalletCoinCreditRequestsQueryParams = zod.object({
   "offset": zod.coerce.number().int().min(getAdminWalletCoinCreditRequestsQueryOffsetMin).max(getAdminWalletCoinCreditRequestsQueryOffsetMax).default(getAdminWalletCoinCreditRequestsQueryOffsetDefault)
 })
 
-
-export const getAdminWalletCoinCreditRequestsResponseItemsItemRequestedAmountMax = 100000;
-
-export const getAdminWalletCoinCreditRequestsResponseTotalMin = 0;
+export const GetAdminWalletCoinCreditRequestsResponse = zod.void()
 
 
-
-export const GetAdminWalletCoinCreditRequestsResponse = zod.object({
-  "items": zod.array(zod.object({
-  "id": zod.uuid(),
-  "userId": zod.string(),
-  "emailSnapshot": zod.email(),
-  "userNickname": zod.string().min(1).nullable(),
-  "requestedAmount": zod.int().min(1).max(getAdminWalletCoinCreditRequestsResponseItemsItemRequestedAmountMax),
-  "status": zod.enum(['pending', 'approved', 'rejected']),
-  "createdAt": zod.coerce.date(),
-  "decidedAt": zod.coerce.date().nullable(),
-  "decidedBy": zod.string().nullable(),
-  "decisionReason": zod.string().nullable(),
-  "ledgerId": zod.uuid().nullable()
-})),
-  "total": zod.int().min(getAdminWalletCoinCreditRequestsResponseTotalMin),
-  "nextOffset": zod.int().nullable()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; no Coin balances can be changed.
+ * @deprecated
+ */
 export const ApproveAdminWalletCoinCreditRequestParams = zod.object({
   "requestId": zod.uuid()
 })
 
-
-export const approveAdminWalletCoinCreditRequestResponseOneRequestedAmountMax = 100000;
-
+export const ApproveAdminWalletCoinCreditRequestResponse = zod.void()
 
 
-export const ApproveAdminWalletCoinCreditRequestResponse = zod.object({
-  "id": zod.uuid(),
-  "userId": zod.string(),
-  "emailSnapshot": zod.email(),
-  "userNickname": zod.string().min(1).nullable(),
-  "requestedAmount": zod.int().min(1).max(approveAdminWalletCoinCreditRequestResponseOneRequestedAmountMax),
-  "status": zod.enum(['pending', 'approved', 'rejected']),
-  "createdAt": zod.coerce.date(),
-  "decidedAt": zod.coerce.date().nullable(),
-  "decidedBy": zod.string().nullable(),
-  "decisionReason": zod.string().nullable(),
-  "ledgerId": zod.uuid().nullable()
-}).and(zod.object({
-  "replayed": zod.boolean()
-}))
-
-
+/**
+ * Retired. Requests return HTTP 410; no Coin balances can be changed.
+ * @deprecated
+ */
 export const RejectAdminWalletCoinCreditRequestParams = zod.object({
   "requestId": zod.uuid()
 })
@@ -1443,41 +1328,20 @@ export const RejectAdminWalletCoinCreditRequestBody = zod.object({
   "reason": zod.string().min(rejectAdminWalletCoinCreditRequestBodyReasonMin).max(rejectAdminWalletCoinCreditRequestBodyReasonMax).optional()
 })
 
-
-export const rejectAdminWalletCoinCreditRequestResponseOneRequestedAmountMax = 100000;
-
+export const RejectAdminWalletCoinCreditRequestResponse = zod.void()
 
 
-export const RejectAdminWalletCoinCreditRequestResponse = zod.object({
-  "id": zod.uuid(),
-  "userId": zod.string(),
-  "emailSnapshot": zod.email(),
-  "userNickname": zod.string().min(1).nullable(),
-  "requestedAmount": zod.int().min(1).max(rejectAdminWalletCoinCreditRequestResponseOneRequestedAmountMax),
-  "status": zod.enum(['pending', 'approved', 'rejected']),
-  "createdAt": zod.coerce.date(),
-  "decidedAt": zod.coerce.date().nullable(),
-  "decidedBy": zod.string().nullable(),
-  "decisionReason": zod.string().nullable(),
-  "ledgerId": zod.uuid().nullable()
-}).and(zod.object({
-  "replayed": zod.boolean()
-}))
+/**
+ * Retired. Requests return HTTP 410; no new rewards are issued.
+ * @deprecated
+ */
+export const ClaimWalletDailyRewardResponse = zod.void()
 
 
-export const claimWalletDailyRewardResponseBalanceMin = 0;
-
-
-
-export const ClaimWalletDailyRewardResponse = zod.object({
-  "balance": zod.int().min(claimWalletDailyRewardResponseBalanceMin),
-  "dailyRewardDay": zod.coerce.date(),
-  "awarded": zod.union([zod.literal(0),zod.literal(1)]),
-  "claimedToday": zod.boolean(),
-  "replayed": zod.boolean()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; existing ownership is preserved.
+ * @deprecated
+ */
 export const purchaseWalletItemBodyItemIdMax = 80;
 
 
@@ -1487,19 +1351,13 @@ export const PurchaseWalletItemBody = zod.object({
   "idempotencyKey": zod.uuid()
 })
 
-export const purchaseWalletItemResponseBalanceMin = 0;
+export const PurchaseWalletItemResponse = zod.void()
 
 
-
-export const PurchaseWalletItemResponse = zod.object({
-  "itemId": zod.string(),
-  "itemName": zod.string(),
-  "price": zod.int(),
-  "balance": zod.int().min(purchaseWalletItemResponseBalanceMin),
-  "replayed": zod.boolean()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
 export const resolveWalletTransferRecipientBodyUsernameMin = 3;
 export const resolveWalletTransferRecipientBodyUsernameMax = 30;
 
@@ -1509,13 +1367,13 @@ export const ResolveWalletTransferRecipientBody = zod.object({
   "username": zod.string().min(resolveWalletTransferRecipientBodyUsernameMin).max(resolveWalletTransferRecipientBodyUsernameMax)
 })
 
-export const ResolveWalletTransferRecipientResponse = zod.object({
-  "id": zod.string(),
-  "username": zod.string(),
-  "avatar": zod.string().nullable()
-})
+export const ResolveWalletTransferRecipientResponse = zod.void()
 
 
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
 export const getWalletTransferAllowanceQueryRecipientIdMax = 120;
 
 
@@ -1524,26 +1382,13 @@ export const GetWalletTransferAllowanceQueryParams = zod.object({
   "recipientId": zod.coerce.string().min(1).max(getWalletTransferAllowanceQueryRecipientIdMax)
 })
 
-
-export const getWalletTransferAllowanceResponseRemainingMin = 0;
-
-
-export const getWalletTransferAllowanceResponseTotalRemainingMin = 0;
+export const GetWalletTransferAllowanceResponse = zod.void()
 
 
-
-export const GetWalletTransferAllowanceResponse = zod.object({
-  "senderId": zod.string(),
-  "recipientId": zod.string(),
-  "limit": zod.int().min(1),
-  "remaining": zod.int().min(getWalletTransferAllowanceResponseRemainingMin),
-  "nextSlotOpensAt": zod.coerce.date().nullable(),
-  "totalLimit": zod.int().min(1),
-  "totalRemaining": zod.int().min(getWalletTransferAllowanceResponseTotalRemainingMin),
-  "totalNextSlotOpensAt": zod.coerce.date().nullable()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; no transfer or notification is created.
+ * @deprecated
+ */
 export const createWalletTransferBodyRecipientIdMax = 120;
 
 export const createWalletTransferBodyAmountMax = 2147483647;
@@ -1561,42 +1406,20 @@ export const CreateWalletTransferBody = zod.object({
   "idempotencyKey": zod.uuid()
 })
 
-
-export const createWalletTransferResponseBalanceMin = 0;
-
+export const CreateWalletTransferResponse = zod.void()
 
 
-export const CreateWalletTransferResponse = zod.object({
-  "transferId": zod.uuid(),
-  "recipientId": zod.string(),
-  "recipientUsername": zod.string(),
-  "amount": zod.int().min(1),
-  "balance": zod.int().min(createWalletTransferResponseBalanceMin),
-  "createdAt": zod.coerce.date(),
-  "replayed": zod.boolean()
-})
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
+export const GetWalletTransferNotificationsResponse = zod.void()
 
 
-
-export const getWalletTransferNotificationsResponseUnreadCountMin = 0;
-
-
-
-export const GetWalletTransferNotificationsResponse = zod.object({
-  "items": zod.array(zod.object({
-  "id": zod.uuid(),
-  "transferId": zod.uuid(),
-  "direction": zod.enum(['sent', 'received']),
-  "username": zod.string(),
-  "amount": zod.int().min(1),
-  "correction": zod.boolean(),
-  "read": zod.boolean(),
-  "createdAt": zod.coerce.date()
-})),
-  "unreadCount": zod.int().min(getWalletTransferNotificationsResponseUnreadCountMin)
-})
-
-
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
 export const MarkWalletTransferNotificationReadParams = zod.object({
   "id": zod.uuid()
 })
@@ -1604,6 +1427,10 @@ export const MarkWalletTransferNotificationReadParams = zod.object({
 export const MarkWalletTransferNotificationReadResponse = zod.void()
 
 
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
 export const getAdminWalletsQueryQMax = 100;
 
 export const getAdminWalletsQueryOffsetDefault = 0;
@@ -1617,22 +1444,13 @@ export const GetAdminWalletsQueryParams = zod.object({
   "offset": zod.coerce.number().int().min(getAdminWalletsQueryOffsetMin).max(getAdminWalletsQueryOffsetMax).default(getAdminWalletsQueryOffsetDefault)
 })
 
-export const getAdminWalletsResponseItemsItemBalanceMin = 0;
+export const GetAdminWalletsResponse = zod.void()
 
 
-
-export const GetAdminWalletsResponse = zod.object({
-  "items": zod.array(zod.object({
-  "id": zod.string(),
-  "nickname": zod.string(),
-  "email": zod.string(),
-  "balance": zod.int().min(getAdminWalletsResponseItemsItemBalanceMin)
-})),
-  "total": zod.int(),
-  "nextOffset": zod.int().nullable()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; no balance correction is possible.
+ * @deprecated
+ */
 export const getAdminWalletTransfersQueryOffsetDefault = 0;
 export const getAdminWalletTransfersQueryOffsetMin = 0;
 export const getAdminWalletTransfersQueryOffsetMax = 1000000;
@@ -1643,32 +1461,13 @@ export const GetAdminWalletTransfersQueryParams = zod.object({
   "offset": zod.coerce.number().int().min(getAdminWalletTransfersQueryOffsetMin).max(getAdminWalletTransfersQueryOffsetMax).default(getAdminWalletTransfersQueryOffsetDefault)
 })
 
-
-export const getAdminWalletTransfersResponseTotalMin = 0;
-
+export const GetAdminWalletTransfersResponse = zod.void()
 
 
-export const GetAdminWalletTransfersResponse = zod.object({
-  "items": zod.array(zod.object({
-  "transferId": zod.uuid(),
-  "senderId": zod.string(),
-  "senderUsername": zod.string(),
-  "senderNickname": zod.string(),
-  "recipientId": zod.string(),
-  "recipientUsername": zod.string(),
-  "recipientNickname": zod.string(),
-  "amount": zod.int().min(1),
-  "createdAt": zod.coerce.date(),
-  "outcome": zod.enum(['completed']),
-  "correctionId": zod.uuid().nullable(),
-  "correctionReason": zod.string().nullable(),
-  "correctedAt": zod.coerce.date().nullable()
-})),
-  "total": zod.int().min(getAdminWalletTransfersResponseTotalMin),
-  "nextOffset": zod.int().nullable()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; no balance correction is possible.
+ * @deprecated
+ */
 export const CorrectAdminWalletTransferParams = zod.object({
   "transferId": zod.uuid()
 })
@@ -1682,24 +1481,13 @@ export const CorrectAdminWalletTransferBody = zod.object({
   "reason": zod.string().min(correctAdminWalletTransferBodyReasonMin).max(correctAdminWalletTransferBodyReasonMax)
 })
 
-
-export const correctAdminWalletTransferResponseSenderBalanceMin = 0;
-
-export const correctAdminWalletTransferResponseRecipientBalanceMin = 0;
+export const CorrectAdminWalletTransferResponse = zod.void()
 
 
-
-export const CorrectAdminWalletTransferResponse = zod.object({
-  "correctionId": zod.uuid(),
-  "transferId": zod.uuid(),
-  "amount": zod.int().min(1),
-  "senderBalance": zod.int().min(correctAdminWalletTransferResponseSenderBalanceMin),
-  "recipientBalance": zod.int().min(correctAdminWalletTransferResponseRecipientBalanceMin),
-  "correctedAt": zod.coerce.date(),
-  "replayed": zod.boolean()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; active historical passes remain honored.
+ * @deprecated
+ */
 export const getAdminCoinPremiumPassesQueryOffsetDefault = 0;
 export const getAdminCoinPremiumPassesQueryOffsetMin = 0;
 export const getAdminCoinPremiumPassesQueryOffsetMax = 1000000;
@@ -1710,25 +1498,13 @@ export const GetAdminCoinPremiumPassesQueryParams = zod.object({
   "offset": zod.coerce.number().int().min(getAdminCoinPremiumPassesQueryOffsetMin).max(getAdminCoinPremiumPassesQueryOffsetMax).default(getAdminCoinPremiumPassesQueryOffsetDefault)
 })
 
-export const GetAdminCoinPremiumPassesResponse = zod.object({
-  "items": zod.array(zod.object({
-  "id": zod.uuid(),
-  "price": zod.literal(700),
-  "startedAt": zod.coerce.date(),
-  "expiresAt": zod.coerce.date(),
-  "createdAt": zod.coerce.date(),
-  "status": zod.enum(['active', 'expired', 'revoked'])
-}).and(zod.object({
-  "userId": zod.string(),
-  "nickname": zod.string(),
-  "email": zod.string(),
-  "ledgerId": zod.uuid()
-}))),
-  "total": zod.int(),
-  "nextOffset": zod.int().nullable()
-})
+export const GetAdminCoinPremiumPassesResponse = zod.void()
 
 
+/**
+ * Retired. Requests return HTTP 410; historical balances and ledger rows remain preserved.
+ * @deprecated
+ */
 export const getAdminWalletLedgerPathUserIdMax = 120;
 
 
@@ -1747,35 +1523,13 @@ export const GetAdminWalletLedgerQueryParams = zod.object({
   "offset": zod.coerce.number().int().min(getAdminWalletLedgerQueryOffsetMin).max(getAdminWalletLedgerQueryOffsetMax).default(getAdminWalletLedgerQueryOffsetDefault)
 })
 
-export const getAdminWalletLedgerResponseUserOneBalanceMin = 0;
-
-export const getAdminWalletLedgerResponseItemsItemBalanceAfterMin = 0;
+export const GetAdminWalletLedgerResponse = zod.void()
 
 
-
-export const GetAdminWalletLedgerResponse = zod.object({
-  "user": zod.object({
-  "id": zod.string(),
-  "nickname": zod.string(),
-  "email": zod.string(),
-  "balance": zod.int().min(getAdminWalletLedgerResponseUserOneBalanceMin)
-}),
-  "items": zod.array(zod.object({
-  "id": zod.uuid(),
-  "entryType": zod.enum(['daily_reward', 'purchase', 'coin_premium_purchase', 'wallet_transfer_out', 'wallet_transfer_in', 'wallet_transfer_correction_in', 'wallet_transfer_correction_out', 'admin_credit', 'admin_debit', 'refund']),
-  "delta": zod.int(),
-  "balanceAfter": zod.int().min(getAdminWalletLedgerResponseItemsItemBalanceAfterMin),
-  "itemId": zod.string().nullable(),
-  "description": zod.string(),
-  "reason": zod.string().nullable(),
-  "createdAt": zod.coerce.date()
-})),
-  "total": zod.int(),
-  "nextOffset": zod.int().nullable(),
-  "ownedItems": zod.array(zod.string())
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; balances cannot be altered.
+ * @deprecated
+ */
 export const adjustAdminWalletPathUserIdMax = 120;
 
 
@@ -1798,17 +1552,13 @@ export const AdjustAdminWalletBody = zod.object({
   "idempotencyKey": zod.uuid()
 })
 
-export const adjustAdminWalletResponseBalanceMin = 0;
+export const AdjustAdminWalletResponse = zod.void()
 
 
-
-export const AdjustAdminWalletResponse = zod.object({
-  "balance": zod.int().min(adjustAdminWalletResponseBalanceMin),
-  "amount": zod.int(),
-  "replayed": zod.boolean()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; historical reserve records remain preserved.
+ * @deprecated
+ */
 export const getAdminTreasuryQueryOffsetDefault = 0;
 export const getAdminTreasuryQueryOffsetMin = 0;
 export const getAdminTreasuryQueryOffsetMax = 1000000;
@@ -1819,37 +1569,13 @@ export const GetAdminTreasuryQueryParams = zod.object({
   "offset": zod.coerce.number().int().min(getAdminTreasuryQueryOffsetMin).max(getAdminTreasuryQueryOffsetMax).default(getAdminTreasuryQueryOffsetDefault)
 })
 
-export const getAdminTreasuryResponseBalanceMin = 0;
-
-export const getAdminTreasuryResponseAvailableBalanceMin = 0;
-
-export const getAdminTreasuryResponseItemsItemBalanceAfterMin = 0;
-
-export const getAdminTreasuryResponseItemsItemRecipientBalanceAfterMin = 0;
+export const GetAdminTreasuryResponse = zod.void()
 
 
-
-export const GetAdminTreasuryResponse = zod.object({
-  "balance": zod.int().min(getAdminTreasuryResponseBalanceMin),
-  "availableBalance": zod.int().min(getAdminTreasuryResponseAvailableBalanceMin),
-  "items": zod.array(zod.object({
-  "id": zod.uuid(),
-  "entryType": zod.enum(['reserve_credit', 'reserve_debit', 'transfer']),
-  "delta": zod.int(),
-  "balanceAfter": zod.int().min(getAdminTreasuryResponseItemsItemBalanceAfterMin),
-  "recipientBalanceAfter": zod.int().min(getAdminTreasuryResponseItemsItemRecipientBalanceAfterMin).nullable(),
-  "actorId": zod.string(),
-  "actorNickname": zod.string(),
-  "recipientId": zod.string().nullable(),
-  "recipientNickname": zod.string().nullable(),
-  "reason": zod.string(),
-  "createdAt": zod.coerce.date()
-})),
-  "total": zod.int(),
-  "nextOffset": zod.int().nullable()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
 export const searchAdminTreasuryRecipientsQueryQMax = 100;
 
 export const searchAdminTreasuryRecipientsQueryOffsetDefault = 0;
@@ -1863,23 +1589,13 @@ export const SearchAdminTreasuryRecipientsQueryParams = zod.object({
   "offset": zod.coerce.number().int().min(searchAdminTreasuryRecipientsQueryOffsetMin).max(searchAdminTreasuryRecipientsQueryOffsetMax).default(searchAdminTreasuryRecipientsQueryOffsetDefault)
 })
 
-export const searchAdminTreasuryRecipientsResponseItemsItemBalanceMin = 0;
+export const SearchAdminTreasuryRecipientsResponse = zod.void()
 
 
-
-export const SearchAdminTreasuryRecipientsResponse = zod.object({
-  "items": zod.array(zod.object({
-  "id": zod.string(),
-  "nickname": zod.string(),
-  "email": zod.string(),
-  "balance": zod.int().min(searchAdminTreasuryRecipientsResponseItemsItemBalanceMin),
-  "disabled": zod.boolean()
-})),
-  "total": zod.int(),
-  "nextOffset": zod.int().nullable()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; reserve balances cannot be altered.
+ * @deprecated
+ */
 export const adjustAdminTreasuryBodyAmountMin = -100000;
 export const adjustAdminTreasuryBodyAmountMax = 100000;
 
@@ -1894,17 +1610,13 @@ export const AdjustAdminTreasuryBody = zod.object({
   "idempotencyKey": zod.uuid()
 })
 
-export const adjustAdminTreasuryResponseBalanceMin = 0;
+export const AdjustAdminTreasuryResponse = zod.void()
 
 
-
-export const AdjustAdminTreasuryResponse = zod.object({
-  "balance": zod.int().min(adjustAdminTreasuryResponseBalanceMin),
-  "amount": zod.int(),
-  "replayed": zod.boolean()
-})
-
-
+/**
+ * Retired. Requests return HTTP 410; no reserve transfer or notification is created.
+ * @deprecated
+ */
 export const transferAdminTreasuryBodyRecipientIdMax = 120;
 
 export const transferAdminTreasuryBodyAmountMax = 100000;
@@ -1921,17 +1633,7 @@ export const TransferAdminTreasuryBody = zod.object({
   "idempotencyKey": zod.uuid()
 })
 
-export const transferAdminTreasuryResponseBalanceMin = 0;
-
-export const transferAdminTreasuryResponseRecipientBalanceMin = 0;
-
-
-
-export const TransferAdminTreasuryResponse = zod.object({
-  "balance": zod.int().min(transferAdminTreasuryResponseBalanceMin),
-  "recipientBalance": zod.int().min(transferAdminTreasuryResponseRecipientBalanceMin),
-  "replayed": zod.boolean()
-})
+export const TransferAdminTreasuryResponse = zod.void()
 
 
 export const getAdminTasksQueryOffsetDefault = 0;
@@ -2424,7 +2126,7 @@ export const decideAdminStoreOrderBodyReasonMax = 300;
 
 
 export const DecideAdminStoreOrderBody = zod.object({
-  "decision": zod.enum(['paid', 'free', 'reject', 'pending']),
+  "decision": zod.enum(['free', 'reject']),
   "reason": zod.string().min(decideAdminStoreOrderBodyReasonMin).max(decideAdminStoreOrderBodyReasonMax)
 })
 
@@ -2694,6 +2396,7 @@ export const GetDiscoveryBooksResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -2742,6 +2445,7 @@ export const GetPromotedBooksResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -2792,6 +2496,7 @@ export const GetReaderReadBooksResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -2844,6 +2549,7 @@ export const GetBookCardsResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -3773,6 +3479,7 @@ export const GetMyProfileResponse = zod.object({
   "nickname": zod.string(),
   "handle": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "cover": zod.string().nullable(),
   "bio": zod.string(),
   "quote": zod.string(),
@@ -3852,6 +3559,7 @@ export const UpdateMyProfileResponse = zod.object({
   "nickname": zod.string(),
   "handle": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "cover": zod.string().nullable(),
   "bio": zod.string(),
   "quote": zod.string(),
@@ -3915,6 +3623,7 @@ export const UpdateMyVisibilityResponse = zod.object({
   "nickname": zod.string(),
   "handle": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "cover": zod.string().nullable(),
   "bio": zod.string(),
   "quote": zod.string(),
@@ -3979,6 +3688,7 @@ export const GetPeopleResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -4017,6 +3727,7 @@ export const GetReaderProfileResponse = zod.object({
   "nickname": zod.string(),
   "handle": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "cover": zod.string().nullable(),
   "bio": zod.string(),
   "quote": zod.string(),
@@ -4084,6 +3795,7 @@ export const SetProfileFollowResponse = zod.object({
   "nickname": zod.string(),
   "handle": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "cover": zod.string().nullable(),
   "bio": zod.string(),
   "quote": zod.string(),
@@ -4152,6 +3864,7 @@ export const GetProfileConnectionsResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -4212,6 +3925,7 @@ export const GetProfileContentResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -4242,6 +3956,7 @@ export const GetProfileContentResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -4273,6 +3988,7 @@ export const GetProfileContentResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -4394,6 +4110,7 @@ export const CreateCommunityChatGuestSessionResponse = zod.object({
 })
 
 
+export const getCommunityChatRoomsResponseMyRequestOneFeeTryMin = 0;
 
 export const getCommunityChatRoomsResponseMyRequestOneDurationDaysMax = 365;
 
@@ -4418,7 +4135,7 @@ export const GetCommunityChatRoomsResponse = zod.object({
   "description": zod.string(),
   "status": zod.enum(['pending', 'approved', 'rejected']),
   "roomId": zod.uuid().nullable(),
-  "feeTry": zod.int().min(1),
+  "feeTry": zod.int().min(getCommunityChatRoomsResponseMyRequestOneFeeTryMin),
   "durationDays": zod.int().min(1).max(getCommunityChatRoomsResponseMyRequestOneDurationDaysMax),
   "receiptClientId": zod.uuid().nullable(),
   "receiptReady": zod.boolean(),
@@ -4512,6 +4229,7 @@ export const RequestCommunityChatRoomBody = zod.object({
   "description": zod.string().max(requestCommunityChatRoomBodyDescriptionMax)
 })
 
+export const requestCommunityChatRoomResponseFeeTryMin = 0;
 
 export const requestCommunityChatRoomResponseDurationDaysMax = 365;
 
@@ -4523,7 +4241,7 @@ export const RequestCommunityChatRoomResponse = zod.object({
   "description": zod.string(),
   "status": zod.enum(['pending', 'approved', 'rejected']),
   "roomId": zod.uuid().nullable(),
-  "feeTry": zod.int().min(1),
+  "feeTry": zod.int().min(requestCommunityChatRoomResponseFeeTryMin),
   "durationDays": zod.int().min(1).max(requestCommunityChatRoomResponseDurationDaysMax),
   "receiptClientId": zod.uuid().nullable(),
   "receiptReady": zod.boolean(),
@@ -4567,6 +4285,7 @@ export const GetChatRoomWorkspaceResponse = zod.object({
   "archivedAt": zod.string().nullable(),
   "isSystem": zod.boolean(),
   "isAdmin": zod.boolean(),
+  "isSuperAdmin": zod.boolean(),
   "isOperator": zod.boolean(),
   "members": zod.array(zod.object({
   "id": zod.string(),
@@ -4761,6 +4480,7 @@ export const GetCommunityChatOnlineResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -4836,6 +4556,7 @@ export const GetCommunityChatMessagesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -4875,6 +4596,7 @@ export const GetCommunityChatMessagesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -4896,6 +4618,7 @@ export const GetCommunityChatMessagesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5020,6 +4743,7 @@ export const SendCommunityChatMessageResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5059,6 +4783,7 @@ export const SendCommunityChatMessageResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5080,6 +4805,7 @@ export const SendCommunityChatMessageResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5171,6 +4897,7 @@ export const GetCommunityChatChangesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5210,6 +4937,7 @@ export const GetCommunityChatChangesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5231,6 +4959,7 @@ export const GetCommunityChatChangesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5264,6 +4993,162 @@ export const GetCommunityChatChangesResponse = zod.object({
 })),
   "nextAfter": zod.string().regex(getCommunityChatChangesResponseNextAfterRegExp),
   "hasMore": zod.boolean()
+})
+
+
+export const EditCommunityChatMessageParams = zod.object({
+  "id": zod.string()
+})
+
+export const editCommunityChatMessageBodyBodyMax = 4000;
+
+
+
+export const EditCommunityChatMessageBody = zod.object({
+  "body": zod.string().max(editCommunityChatMessageBodyBodyMax)
+})
+
+export const editCommunityChatMessageResponseSenderStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseSenderStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseSenderUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseSenderStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseSenderStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseSequenceRegExp = new RegExp('^[0-9]{1,19}$');
+export const editCommunityChatMessageResponseChangeSequenceRegExp = new RegExp('^[0-9]{1,19}$');
+export const editCommunityChatMessageResponseGifOneIdMax = 250;
+
+export const editCommunityChatMessageResponseGifOneTitleMax = 250;
+
+export const editCommunityChatMessageResponseGifOneUrlMax = 2048;
+
+export const editCommunityChatMessageResponseGifOneWidthMax = 4000;
+
+export const editCommunityChatMessageResponseGifOneHeightMax = 4000;
+
+export const editCommunityChatMessageResponseGifOneSourceUrlMax = 2048;
+
+export const editCommunityChatMessageResponseGifOneAttributionMax = 500;
+
+export const editCommunityChatMessageResponseGifOneLicenseMax = 100;
+
+export const editCommunityChatMessageResponseSharedBookOneAuthorStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseSharedBookOneAuthorStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseSharedBookOneAuthorUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseSharedBookOneAuthorStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseSharedBookOneAuthorStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseReplyToOneSenderStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseReplyToOneSenderStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseReplyToOneSenderUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseReplyToOneSenderStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseReplyToOneSenderStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const editCommunityChatMessageResponseDurationMsMin = 0;
+
+export const editCommunityChatMessageResponseLikeCountMin = 0;
+
+
+export const editCommunityChatMessageResponseReplyCountMin = 0;
+
+
+
+export const EditCommunityChatMessageResponse = zod.object({
+  "id": zod.uuid(),
+  "sender": zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
+  "staff": zod.union([zod.object({
+  "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
+  "label": zod.string(),
+  "color": zod.string().regex(editCommunityChatMessageResponseSenderStaffOneColorRegExp),
+  "badgeTextColor": zod.string().regex(editCommunityChatMessageResponseSenderStaffOneBadgeTextColorRegExp)
+}),zod.null()]),
+  "usernameColor": zod.string().regex(editCommunityChatMessageResponseSenderUsernameColorRegExp).nullable(),
+  "isGuest": zod.boolean(),
+  "staffStyle": zod.union([zod.object({
+  "textColor": zod.string().regex(editCommunityChatMessageResponseSenderStaffStyleOneTextColorRegExp).nullable(),
+  "bubbleColor": zod.string().regex(editCommunityChatMessageResponseSenderStaffStyleOneBubbleColorRegExp).nullable()
+}),zod.null()]),
+  "isRoomOperator": zod.boolean().optional()
+}),
+  "clientId": zod.uuid(),
+  "sequence": zod.string().regex(editCommunityChatMessageResponseSequenceRegExp),
+  "changeSequence": zod.string().regex(editCommunityChatMessageResponseChangeSequenceRegExp),
+  "body": zod.string(),
+  "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book', 'system']),
+  "gif": zod.union([zod.object({
+  "provider": zod.enum(['klipy', 'afilli']),
+  "id": zod.string().min(1).max(editCommunityChatMessageResponseGifOneIdMax),
+  "title": zod.string().max(editCommunityChatMessageResponseGifOneTitleMax),
+  "url": zod.url().max(editCommunityChatMessageResponseGifOneUrlMax),
+  "width": zod.int().min(1).max(editCommunityChatMessageResponseGifOneWidthMax),
+  "height": zod.int().min(1).max(editCommunityChatMessageResponseGifOneHeightMax),
+  "sourceUrl": zod.url().max(editCommunityChatMessageResponseGifOneSourceUrlMax),
+  "attribution": zod.string().max(editCommunityChatMessageResponseGifOneAttributionMax),
+  "license": zod.string().max(editCommunityChatMessageResponseGifOneLicenseMax).nullable()
+}),zod.null()]),
+  "mediaId": zod.uuid().nullable(),
+  "sharedBook": zod.union([zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "coverUrl": zod.string().nullable(),
+  "author": zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
+  "staff": zod.union([zod.object({
+  "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
+  "label": zod.string(),
+  "color": zod.string().regex(editCommunityChatMessageResponseSharedBookOneAuthorStaffOneColorRegExp),
+  "badgeTextColor": zod.string().regex(editCommunityChatMessageResponseSharedBookOneAuthorStaffOneBadgeTextColorRegExp)
+}),zod.null()]),
+  "usernameColor": zod.string().regex(editCommunityChatMessageResponseSharedBookOneAuthorUsernameColorRegExp).nullable(),
+  "isGuest": zod.boolean(),
+  "staffStyle": zod.union([zod.object({
+  "textColor": zod.string().regex(editCommunityChatMessageResponseSharedBookOneAuthorStaffStyleOneTextColorRegExp).nullable(),
+  "bubbleColor": zod.string().regex(editCommunityChatMessageResponseSharedBookOneAuthorStaffStyleOneBubbleColorRegExp).nullable()
+}),zod.null()]),
+  "isRoomOperator": zod.boolean().optional()
+})
+}),zod.null()]),
+  "replyTo": zod.union([zod.object({
+  "id": zod.uuid(),
+  "sender": zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
+  "staff": zod.union([zod.object({
+  "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
+  "label": zod.string(),
+  "color": zod.string().regex(editCommunityChatMessageResponseReplyToOneSenderStaffOneColorRegExp),
+  "badgeTextColor": zod.string().regex(editCommunityChatMessageResponseReplyToOneSenderStaffOneBadgeTextColorRegExp)
+}),zod.null()]),
+  "usernameColor": zod.string().regex(editCommunityChatMessageResponseReplyToOneSenderUsernameColorRegExp).nullable(),
+  "isGuest": zod.boolean(),
+  "staffStyle": zod.union([zod.object({
+  "textColor": zod.string().regex(editCommunityChatMessageResponseReplyToOneSenderStaffStyleOneTextColorRegExp).nullable(),
+  "bubbleColor": zod.string().regex(editCommunityChatMessageResponseReplyToOneSenderStaffStyleOneBubbleColorRegExp).nullable()
+}),zod.null()]),
+  "isRoomOperator": zod.boolean().optional()
+}),
+  "body": zod.string(),
+  "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book'])
+}),zod.null()]),
+  "durationMs": zod.int().min(editCommunityChatMessageResponseDurationMsMin).nullable(),
+  "createdAt": zod.coerce.date(),
+  "deletedAt": zod.coerce.date().nullable(),
+  "mediaExpiresAt": zod.coerce.date().nullable(),
+  "mediaExpired": zod.boolean(),
+  "likeCount": zod.int().min(editCommunityChatMessageResponseLikeCountMin),
+  "likedByMe": zod.boolean(),
+  "reactions": zod.array(zod.object({
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "count": zod.int().min(1),
+  "selected": zod.boolean()
+})),
+  "replyCount": zod.int().min(editCommunityChatMessageResponseReplyCountMin)
 })
 
 
@@ -5319,6 +5204,7 @@ export const DeleteCommunityChatMessageResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5358,6 +5244,7 @@ export const DeleteCommunityChatMessageResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5379,6 +5266,7 @@ export const DeleteCommunityChatMessageResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5468,6 +5356,7 @@ export const SetCommunityChatMessageLikeResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5507,6 +5396,7 @@ export const SetCommunityChatMessageLikeResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5528,6 +5418,7 @@ export const SetCommunityChatMessageLikeResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5617,6 +5508,7 @@ export const SetCommunityChatMessageReactionResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5656,6 +5548,7 @@ export const SetCommunityChatMessageReactionResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5677,6 +5570,7 @@ export const SetCommunityChatMessageReactionResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -5914,6 +5808,105 @@ export const GetAdminCommunityChatMutesResponseItem = zod.object({
 export const GetAdminCommunityChatMutesResponse = zod.array(GetAdminCommunityChatMutesResponseItem)
 
 
+export const getAdminCommunityChatModerationResponseTermsItemTermMin = 2;
+export const getAdminCommunityChatModerationResponseTermsItemTermMax = 80;
+
+
+
+export const GetAdminCommunityChatModerationResponse = zod.object({
+  "terms": zod.array(zod.object({
+  "id": zod.uuid(),
+  "term": zod.string().min(getAdminCommunityChatModerationResponseTermsItemTermMin).max(getAdminCommunityChatModerationResponseTermsItemTermMax),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "violations": zod.array(zod.object({
+  "id": zod.uuid(),
+  "userId": zod.string(),
+  "nickname": zod.string(),
+  "term": zod.string().nullable(),
+  "roomId": zod.uuid(),
+  "roomTitle": zod.string(),
+  "violationNumber": zod.union([zod.literal(1),zod.literal(2)]),
+  "createdAt": zod.coerce.date(),
+  "mutedUntil": zod.coerce.date().nullable()
+})),
+  "mutes": zod.array(zod.object({
+  "userId": zod.string(),
+  "nickname": zod.string(),
+  "mutedUntil": zod.coerce.date(),
+  "reason": zod.string(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+export const createAdminCommunityChatBannedTermBodyTermMin = 2;
+export const createAdminCommunityChatBannedTermBodyTermMax = 80;
+
+
+
+export const CreateAdminCommunityChatBannedTermBody = zod.object({
+  "term": zod.string().min(createAdminCommunityChatBannedTermBodyTermMin).max(createAdminCommunityChatBannedTermBodyTermMax)
+})
+
+export const createAdminCommunityChatBannedTermResponseTermMin = 2;
+export const createAdminCommunityChatBannedTermResponseTermMax = 80;
+
+
+
+export const CreateAdminCommunityChatBannedTermResponse = zod.object({
+  "id": zod.uuid(),
+  "term": zod.string().min(createAdminCommunityChatBannedTermResponseTermMin).max(createAdminCommunityChatBannedTermResponseTermMax),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const UpdateAdminCommunityChatBannedTermParams = zod.object({
+  "termId": zod.uuid()
+})
+
+export const updateAdminCommunityChatBannedTermBodyTermMin = 2;
+export const updateAdminCommunityChatBannedTermBodyTermMax = 80;
+
+
+
+export const UpdateAdminCommunityChatBannedTermBody = zod.object({
+  "term": zod.string().min(updateAdminCommunityChatBannedTermBodyTermMin).max(updateAdminCommunityChatBannedTermBodyTermMax)
+})
+
+export const updateAdminCommunityChatBannedTermResponseTermMin = 2;
+export const updateAdminCommunityChatBannedTermResponseTermMax = 80;
+
+
+
+export const UpdateAdminCommunityChatBannedTermResponse = zod.object({
+  "id": zod.uuid(),
+  "term": zod.string().min(updateAdminCommunityChatBannedTermResponseTermMin).max(updateAdminCommunityChatBannedTermResponseTermMax),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const DeleteAdminCommunityChatBannedTermParams = zod.object({
+  "termId": zod.uuid()
+})
+
+export const DeleteAdminCommunityChatBannedTermResponse = zod.void()
+
+
+export const unmuteAdminCommunityChatTermViolationPathUserIdMax = 160;
+
+
+
+export const UnmuteAdminCommunityChatTermViolationParams = zod.object({
+  "userId": zod.string().min(1).max(unmuteAdminCommunityChatTermViolationPathUserIdMax)
+})
+
+export const UnmuteAdminCommunityChatTermViolationResponse = zod.void()
+
+
 export const muteCommunityChatUserPathUserIdMax = 160;
 
 
@@ -5952,6 +5945,7 @@ export const UnmuteCommunityChatUserParams = zod.object({
 export const UnmuteCommunityChatUserResponse = zod.void()
 
 
+export const getAdminCommunityChatRoomRequestsResponseOneFeeTryMin = 0;
 
 export const getAdminCommunityChatRoomRequestsResponseOneDurationDaysMax = 365;
 
@@ -5963,7 +5957,7 @@ export const GetAdminCommunityChatRoomRequestsResponseItem = zod.object({
   "description": zod.string(),
   "status": zod.enum(['pending', 'approved', 'rejected']),
   "roomId": zod.uuid().nullable(),
-  "feeTry": zod.int().min(1),
+  "feeTry": zod.int().min(getAdminCommunityChatRoomRequestsResponseOneFeeTryMin),
   "durationDays": zod.int().min(1).max(getAdminCommunityChatRoomRequestsResponseOneDurationDaysMax),
   "receiptClientId": zod.uuid().nullable(),
   "receiptReady": zod.boolean(),
@@ -5990,6 +5984,7 @@ export const DecideAdminCommunityChatRoomRequestBody = zod.object({
   "reason": zod.string().max(decideAdminCommunityChatRoomRequestBodyReasonMax)
 })
 
+export const decideAdminCommunityChatRoomRequestResponseOneFeeTryMin = 0;
 
 export const decideAdminCommunityChatRoomRequestResponseOneDurationDaysMax = 365;
 
@@ -6001,7 +5996,7 @@ export const DecideAdminCommunityChatRoomRequestResponse = zod.object({
   "description": zod.string(),
   "status": zod.enum(['pending', 'approved', 'rejected']),
   "roomId": zod.uuid().nullable(),
-  "feeTry": zod.int().min(1),
+  "feeTry": zod.int().min(decideAdminCommunityChatRoomRequestResponseOneFeeTryMin),
   "durationDays": zod.int().min(1).max(decideAdminCommunityChatRoomRequestResponseOneDurationDaysMax),
   "receiptClientId": zod.uuid().nullable(),
   "receiptReady": zod.boolean(),
@@ -6031,6 +6026,61 @@ export const GetAdminCommunityChatRoomsResponseItem = zod.object({
   "expiresAt": zod.coerce.date().nullable()
 })
 export const GetAdminCommunityChatRoomsResponse = zod.array(GetAdminCommunityChatRoomsResponseItem)
+
+
+export const createAdminCommunityChatRoomBodyTitleMax = 60;
+
+export const createAdminCommunityChatRoomBodyDescriptionMax = 500;
+
+
+
+export const CreateAdminCommunityChatRoomBody = zod.object({
+  "clientId": zod.uuid(),
+  "title": zod.string().min(1).max(createAdminCommunityChatRoomBodyTitleMax),
+  "description": zod.string().max(createAdminCommunityChatRoomBodyDescriptionMax)
+})
+
+export const CreateAdminCommunityChatRoomResponse = zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "isSystem": zod.boolean(),
+  "operatorId": zod.string().nullable(),
+  "operatorNickname": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "closedAt": zod.coerce.date().nullable(),
+  "archivedAt": zod.coerce.date().nullish(),
+  "expiresAt": zod.coerce.date().nullable()
+})
+
+
+export const UpdateAdminCommunityChatRoomParams = zod.object({
+  "roomId": zod.uuid()
+})
+
+export const updateAdminCommunityChatRoomBodyTitleMax = 60;
+
+export const updateAdminCommunityChatRoomBodyDescriptionMax = 500;
+
+
+
+export const UpdateAdminCommunityChatRoomBody = zod.object({
+  "title": zod.string().min(1).max(updateAdminCommunityChatRoomBodyTitleMax),
+  "description": zod.string().max(updateAdminCommunityChatRoomBodyDescriptionMax)
+})
+
+export const UpdateAdminCommunityChatRoomResponse = zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "isSystem": zod.boolean(),
+  "operatorId": zod.string().nullable(),
+  "operatorNickname": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "closedAt": zod.coerce.date().nullable(),
+  "archivedAt": zod.coerce.date().nullish(),
+  "expiresAt": zod.coerce.date().nullable()
+})
 
 
 export const CloseAdminCommunityChatRoomParams = zod.object({
@@ -6073,6 +6123,125 @@ export const ReopenAdminCommunityChatRoomResponse = zod.object({
 })
 
 
+export const getAfilliBotHistoryQueryCursorMax = 120;
+
+
+
+export const GetAfilliBotHistoryQueryParams = zod.object({
+  "cursor": zod.coerce.string().max(getAfilliBotHistoryQueryCursorMax).optional()
+})
+
+export const getAfilliBotHistoryResponseItemsItemContentMax = 8000;
+
+
+
+export const GetAfilliBotHistoryResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "role": zod.enum(['user', 'assistant']),
+  "content": zod.string().min(1).max(getAfilliBotHistoryResponseItemsItemContentMax),
+  "createdAt": zod.coerce.date()
+})),
+  "nextCursor": zod.string().nullable(),
+  "greeting": zod.string()
+})
+
+
+export const sendAfilliBotMessageBodyContentMax = 4000;
+
+
+
+export const SendAfilliBotMessageBody = zod.object({
+  "clientId": zod.uuid(),
+  "content": zod.string().min(1).max(sendAfilliBotMessageBodyContentMax)
+})
+
+export const SendAfilliBotMessageResponse = zod.unknown()
+
+
+export const DeleteAfilliBotHistoryResponse = zod.void()
+
+
+export const GetAdminAfilliBotSettingsResponse = zod.object({
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "greeting": zod.string(),
+  "personality": zod.string(),
+  "model": zod.string(),
+  "configured": zod.boolean(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const updateAdminAfilliBotSettingsBodyNicknameMax = 40;
+
+export const updateAdminAfilliBotSettingsBodyGreetingMax = 500;
+
+export const updateAdminAfilliBotSettingsBodyPersonalityMax = 2000;
+
+
+
+export const UpdateAdminAfilliBotSettingsBody = zod.object({
+  "nickname": zod.string().min(1).max(updateAdminAfilliBotSettingsBodyNicknameMax),
+  "greeting": zod.string().min(1).max(updateAdminAfilliBotSettingsBodyGreetingMax),
+  "personality": zod.string().min(1).max(updateAdminAfilliBotSettingsBodyPersonalityMax),
+  "avatarUploadId": zod.uuid().nullish()
+})
+
+export const UpdateAdminAfilliBotSettingsResponse = zod.object({
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "greeting": zod.string(),
+  "personality": zod.string(),
+  "model": zod.string(),
+  "configured": zod.boolean(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const getAdminAfilliBotDiagnosticsResponseRequestsMin = 0;
+
+export const getAdminAfilliBotDiagnosticsResponseSuccessesMin = 0;
+
+export const getAdminAfilliBotDiagnosticsResponseErrorsMin = 0;
+
+export const getAdminAfilliBotDiagnosticsResponsePromptTokensMin = 0;
+
+export const getAdminAfilliBotDiagnosticsResponseCompletionTokensMin = 0;
+
+export const getAdminAfilliBotDiagnosticsResponseTotalTokensMin = 0;
+
+export const getAdminAfilliBotDiagnosticsResponseEventsItemPromptTokensMin = 0;
+
+export const getAdminAfilliBotDiagnosticsResponseEventsItemCompletionTokensMin = 0;
+
+export const getAdminAfilliBotDiagnosticsResponseEventsItemLatencyMsMin = 0;
+
+
+
+export const GetAdminAfilliBotDiagnosticsResponse = zod.object({
+  "configured": zod.boolean(),
+  "model": zod.string(),
+  "requests": zod.int().min(getAdminAfilliBotDiagnosticsResponseRequestsMin),
+  "successes": zod.int().min(getAdminAfilliBotDiagnosticsResponseSuccessesMin),
+  "errors": zod.int().min(getAdminAfilliBotDiagnosticsResponseErrorsMin),
+  "promptTokens": zod.int().min(getAdminAfilliBotDiagnosticsResponsePromptTokensMin),
+  "completionTokens": zod.int().min(getAdminAfilliBotDiagnosticsResponseCompletionTokensMin),
+  "totalTokens": zod.int().min(getAdminAfilliBotDiagnosticsResponseTotalTokensMin),
+  "events": zod.array(zod.object({
+  "id": zod.uuid(),
+  "scope": zod.enum(['private', 'group']),
+  "outcome": zod.enum(['success', 'error']),
+  "model": zod.string(),
+  "promptTokens": zod.int().min(getAdminAfilliBotDiagnosticsResponseEventsItemPromptTokensMin),
+  "completionTokens": zod.int().min(getAdminAfilliBotDiagnosticsResponseEventsItemCompletionTokensMin),
+  "latencyMs": zod.int().min(getAdminAfilliBotDiagnosticsResponseEventsItemLatencyMsMin),
+  "errorCode": zod.string().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
 export const getConversationsResponsePeerStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getConversationsResponsePeerStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getConversationsResponsePeerUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
@@ -6086,6 +6255,7 @@ export const GetConversationsResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6133,6 +6303,7 @@ export const StartConversationResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6179,6 +6350,7 @@ export const GetConversationResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6236,6 +6408,7 @@ export const SetConversationBlockResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6325,6 +6498,7 @@ export const GetConversationMessagesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6355,6 +6529,7 @@ export const GetConversationMessagesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6530,6 +6705,7 @@ export const SendConversationMessageResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6560,6 +6736,7 @@ export const SendConversationMessageResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6701,6 +6878,7 @@ export const SyncConversationMessagesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6731,6 +6909,7 @@ export const SyncConversationMessagesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6875,6 +7054,7 @@ export const GetConversationChangesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -6905,6 +7085,7 @@ export const GetConversationChangesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7042,6 +7223,7 @@ export const DeleteConversationMessageResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7072,6 +7254,7 @@ export const DeleteConversationMessageResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7269,6 +7452,7 @@ export const SaveCommunityProfileResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7316,6 +7500,7 @@ export const GetBulletinsResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7347,6 +7532,7 @@ export const GetBulletinsResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7437,6 +7623,7 @@ export const CreateBulletinResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7468,6 +7655,7 @@ export const CreateBulletinResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7547,6 +7735,7 @@ export const GetBulletinResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7578,6 +7767,7 @@ export const GetBulletinResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7670,6 +7860,7 @@ export const UpdateBulletinResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7701,6 +7892,7 @@ export const UpdateBulletinResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7791,6 +7983,7 @@ export const SetBulletinLikeResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7822,6 +8015,7 @@ export const SetBulletinLikeResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7890,6 +8084,7 @@ export const GetBulletinLikesResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7931,6 +8126,7 @@ export const GetBulletinCommentsResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -7994,6 +8190,7 @@ export const CreateBulletinCommentResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -8056,6 +8253,7 @@ export const UpdateBulletinCommentResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -8113,6 +8311,7 @@ export const GetBulletinReactionPeopleResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -8169,6 +8368,7 @@ export const GetAuthoredBooksResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -8242,6 +8442,7 @@ export const SaveAuthoredBookResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -8306,6 +8507,7 @@ export const GetAuthoredBookResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -8798,6 +9000,7 @@ export const GetPublishedBooksResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -8976,6 +9179,7 @@ export const SetAuthoredBookLikeResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9112,6 +9316,7 @@ export const GetBookCommentThreadsResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9173,6 +9378,7 @@ export const EditWriterCommentResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9224,6 +9430,7 @@ export const DeleteWriterCommentResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9275,6 +9482,7 @@ export const GetWriterCommentPathResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9332,6 +9540,7 @@ export const GetWriterCommentRepliesResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9389,6 +9598,7 @@ export const SetWriterCommentReactionResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9561,6 +9771,7 @@ export const ReportWriterCommentResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9583,6 +9794,7 @@ export const ReportWriterCommentResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9637,6 +9849,7 @@ export const GetReaderReportsResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9659,6 +9872,7 @@ export const GetReaderReportsResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9717,6 +9931,7 @@ export const ResolveReaderReportResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9739,6 +9954,7 @@ export const ResolveReaderReportResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9792,6 +10008,7 @@ export const GetAuthoredBookCommentsResponseItem = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9856,6 +10073,7 @@ export const AddAuthoredBookCommentResponse = zod.object({
   "id": zod.string(),
   "nickname": zod.string(),
   "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
   "staff": zod.union([zod.object({
   "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
   "label": zod.string(),
@@ -9877,6 +10095,50 @@ export const AddAuthoredBookCommentResponse = zod.object({
   "body": zod.string(),
   "chapterId": zod.string().nullable(),
   "createdAt": zod.string()
+})
+
+
+export const reportKlipyDiagnosticBodyStatusCodeMin = 100;
+export const reportKlipyDiagnosticBodyStatusCodeMax = 599;
+
+export const reportKlipyDiagnosticBodyAppVersionMax = 32;
+
+
+
+export const ReportKlipyDiagnosticBody = zod.object({
+  "operation": zod.enum(['trending', 'search', 'media', 'share']),
+  "errorCode": zod.enum(['APP_KEY_MISSING', 'NETWORK', 'HTTP_ERROR', 'INVALID_RESPONSE', 'INVALID_RESULT', 'SHARE_FAILED', 'MEDIA_LOAD_FAILED']),
+  "statusCode": zod.int().min(reportKlipyDiagnosticBodyStatusCodeMin).max(reportKlipyDiagnosticBodyStatusCodeMax).nullish(),
+  "appVersion": zod.string().min(1).max(reportKlipyDiagnosticBodyAppVersionMax),
+  "platform": zod.enum(['android', 'ios', 'web', 'other'])
+})
+
+export const ReportKlipyDiagnosticResponse = zod.object({
+  "accepted": zod.literal(true)
+})
+
+
+export const getAdminKlipyDiagnosticsQueryOffsetDefault = 0;
+export const getAdminKlipyDiagnosticsQueryOffsetMin = 0;
+
+
+
+export const GetAdminKlipyDiagnosticsQueryParams = zod.object({
+  "offset": zod.coerce.number().int().min(getAdminKlipyDiagnosticsQueryOffsetMin).default(getAdminKlipyDiagnosticsQueryOffsetDefault)
+})
+
+export const GetAdminKlipyDiagnosticsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "operation": zod.enum(['trending', 'search', 'media', 'share']),
+  "errorCode": zod.enum(['APP_KEY_MISSING', 'NETWORK', 'HTTP_ERROR', 'INVALID_RESPONSE', 'INVALID_RESULT', 'SHARE_FAILED', 'MEDIA_LOAD_FAILED']),
+  "statusCode": zod.int().nullable(),
+  "appVersion": zod.string(),
+  "platform": zod.enum(['android', 'ios', 'web', 'other']),
+  "createdAt": zod.coerce.date()
+})),
+  "total": zod.int(),
+  "nextOffset": zod.int().nullable()
 })
 
 

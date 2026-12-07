@@ -58,7 +58,7 @@ export const communityChatRoomRequests = pgTable('community_chat_room_requests',
   description: text('description').notNull().default(''),
   status: text('status').notNull().default('pending'),
   roomId: uuid('room_id').references(() => communityChatRooms.id, { onDelete: 'set null' }),
-  feeTry: integer('fee_try').notNull().default(100),
+  feeTry: integer('fee_try').notNull().default(0),
   durationDays: integer('duration_days').notNull().default(30),
   receiptClientId: uuid('receipt_client_id'),
   receiptContentType: text('receipt_content_type'),
@@ -75,7 +75,7 @@ export const communityChatRoomRequests = pgTable('community_chat_room_requests',
   check('community_chat_room_request_status', sql`${t.status} IN ('pending','approved','rejected')`),
   check('community_chat_room_request_title_length', sql`length(trim(${t.title})) BETWEEN 1 AND 60`),
   check('community_chat_room_request_description_length', sql`length(${t.description}) <= 500`),
-  check('community_chat_room_request_fee', sql`${t.feeTry} BETWEEN 1 AND 1000000`),
+  check('community_chat_room_request_fee', sql`${t.feeTry} BETWEEN 0 AND 1000000`),
   check('community_chat_room_request_duration', sql`${t.durationDays} BETWEEN 1 AND 365`),
   check('community_chat_room_request_receipt_size', sql`${t.receiptSize} IS NULL OR ${t.receiptSize} BETWEEN 1 AND 5242880`),
   check('community_chat_room_request_receipt_ready', sql`NOT ${t.receiptReady} OR (${t.receiptClientId} IS NOT NULL AND ${t.receiptContentType} IS NOT NULL AND ${t.receiptContentType} IN ('image/jpeg','image/png','image/webp') AND ${t.receiptSize} IS NOT NULL AND ${t.receiptSize} BETWEEN 1 AND 5242880)`),
@@ -189,9 +189,53 @@ export const communityChatMutes = pgTable('community_chat_mutes', {
   index('community_chat_mutes_until').on(t.mutedUntil),
 ]);
 
+export const communityChatBannedTerms = pgTable('community_chat_banned_terms', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  term: text('term').notNull(),
+  normalizedTerm: text('normalized_term').notNull(),
+  createdBy: text('created_by').references(() => communityUsers.id, { onDelete: 'set null' }),
+  updatedBy: text('updated_by').references(() => communityUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('community_chat_banned_terms_normalized').on(t.normalizedTerm),
+  index('community_chat_banned_terms_created').on(t.createdAt, t.id),
+  check('community_chat_banned_terms_term_length', sql`length(trim(${t.term})) BETWEEN 2 AND 80`),
+  check('community_chat_banned_terms_normalized_length', sql`length(${t.normalizedTerm}) BETWEEN 2 AND 80`),
+]);
+
+export const communityChatTermStates = pgTable('community_chat_term_states', {
+  userId: text('user_id').primaryKey().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  violationCount: integer('violation_count').notNull().default(0),
+  resetAt: timestamp('reset_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('community_chat_term_states_reset').on(t.resetAt),
+  check('community_chat_term_states_count', sql`${t.violationCount} BETWEEN 0 AND 2`),
+]);
+
+export const communityChatTermViolations = pgTable('community_chat_term_violations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  clientId: uuid('client_id').notNull(),
+  payloadHash: text('payload_hash').notNull(),
+  roomId: uuid('room_id').notNull().references(() => communityChatRooms.id, { onDelete: 'cascade' }),
+  bannedTermId: uuid('banned_term_id').references(() => communityChatBannedTerms.id, { onDelete: 'set null' }),
+  matchedTerm: text('matched_term').notNull(),
+  violationNumber: integer('violation_number').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('community_chat_term_violations_user_client').on(t.userId, t.clientId),
+  index('community_chat_term_violations_recent').on(t.createdAt, t.id),
+  index('community_chat_term_violations_user_recent').on(t.userId, t.createdAt),
+  check('community_chat_term_violations_payload_hash', sql`length(${t.payloadHash}) = 64`),
+  check('community_chat_term_violations_matched_term_length', sql`length(${t.matchedTerm}) BETWEEN 2 AND 80`),
+  check('community_chat_term_violations_number', sql`${t.violationNumber} IN (1,2)`),
+]);
+
 export const communityChatSettings = pgTable('community_chat_settings', {
   id: boolean('id').primaryKey().notNull().default(true),
-  backgroundColor: text('background_color').notNull().default('#130b23'),
+  backgroundColor: text('background_color').notNull().default('#808080'),
   backgroundUploadId: uuid('background_upload_id').references(() => communityChatUploads.id, { onDelete: 'set null' }),
   updatedBy: text('updated_by').references(() => communityUsers.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

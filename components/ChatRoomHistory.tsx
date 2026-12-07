@@ -52,17 +52,22 @@ export function ChatRoomHistory({ owner, roomId }: { owner: string; roomId: stri
   const appliedLabel = choices.find(choice => choice.action === applied.filters.action)?.label ?? 'Tümü';
   return <View testID="chat-room-management-history" style={styles.container}>
     <Text accessibilityRole="header" style={{ ...text, fontFamily: F.semi }}>Yönetim geçmişi</Text>
-    <Text style={{ ...text, color: P.muted, marginVertical: 8 }}>
+    <Text allowFontScaling style={{ ...text, color: P.muted, marginVertical: 8 }}>
       En yeni işlem en üsttedir. Yalnızca kayıtta saklanan yönetici kimliği gösterilir.
     </Text>
     <Text style={text}>İşlem türü</Text>
-    <View style={styles.choices}>
-      {choices.map(choice => <Pressable key={choice.label} accessibilityRole="radio"
-        accessibilityLabel={choice.label} accessibilityState={{ checked: action === choice.action }}
-        testID={`history-action-${choice.action ?? 'all'}`} onPress={() => setAction(choice.action)}
-        style={[styles.control, { borderColor: P.border, backgroundColor: action === choice.action ? P.border : P.background }]}>
-        <Text style={text}>{choice.label}</Text>
-      </Pressable>)}
+    <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel="İşlem türü filtresi">
+      {choices.map(choice => {
+        const selected = action === choice.action;
+        return (
+          <Pressable key={choice.label} accessibilityRole="radio"
+            accessibilityLabel={choice.label} accessibilityState={{ checked: selected, selected }} aria-checked={selected}
+            testID={`history-action-${choice.action ?? 'all'}`} onPress={() => setAction(choice.action)}
+            style={[styles.control, { borderColor: P.border, backgroundColor: selected ? P.border : P.background }]}>
+            <Text style={text}>{choice.label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
     <Text style={{ ...text, color: P.muted }}>
       Tarihler YYYY-AA-GG biçimindedir. Türkiye saati kullanılır; iki sınır günü de dahildir. Boş alan sınır koymaz.
@@ -94,6 +99,7 @@ function HistoryResults({ owner, roomId, filters, revision }: {
   owner: string; roomId: string; filters: Filters; revision: number;
 }) {
   const P = useTheme().magazine;
+  const [refreshPending, setRefreshPending] = useState(false);
   const history = useInfiniteQuery({
     queryKey: [...scoped(getGetChatRoomHistoryQueryKey(roomId, filters), owner), revision],
     initialPageParam: undefined as string | undefined,
@@ -108,6 +114,14 @@ function HistoryResults({ owner, roomId, filters, revision }: {
   // A failed authorization/refetch must not keep cached administrative data visible.
   const entries = history.isError ? [] : history.data?.pages.flatMap(page => page.items) ?? [];
   const busy = history.isFetching;
+  const refresh = async () => {
+    setRefreshPending(true);
+    try {
+      await history.refetch();
+    } finally {
+      setRefreshPending(false);
+    }
+  };
   const control = (label: string, onPress: () => void) => <Pressable accessibilityRole="button" testID={`history-${label}`}
     accessibilityLabel={label} accessibilityState={{ disabled: busy }} disabled={busy} onPress={onPress}
     style={{ padding: 12, marginVertical: 5, borderWidth: 1, borderColor: P.border, borderRadius: 12, opacity: busy ? .45 : 1 }}>
@@ -123,15 +137,27 @@ function HistoryResults({ owner, roomId, filters, revision }: {
     </Text> : null}
     {entries.map(entry => <View key={entry.id} testID={`chat-room-history-${entry.id}`}
       style={{ paddingVertical: 14, borderBottomWidth: 1, borderColor: P.border, gap: 6 }}>
-      <Text style={{ ...text, fontFamily: F.semi }}>{labels[entry.action]}</Text>
-      <Text style={text}>İşlem tarihi: {new Date(entry.createdAt).toLocaleString('tr-TR')}</Text>
-      <Text selectable style={text}>Kayıtlı yönetici kimliği: {entry.actorId || 'Kaydedilmemiş'}</Text>
-      <Text selectable style={{ ...text, color: P.muted }}>
+      <Text allowFontScaling accessibilityRole="text" style={{ ...text, fontFamily: F.semi }}>{labels[entry.action]}</Text>
+      <Text allowFontScaling accessibilityRole="text" style={text}>İşlem tarihi: {new Date(entry.createdAt).toLocaleString('tr-TR')}</Text>
+      <Text allowFontScaling accessibilityRole="text" accessibilityLabel={`Kayıtlı yönetici kimliği: ${entry.actorId || 'Kaydedilmemiş'}`}
+        selectable textBreakStrategy="simple" style={{ ...text, flexShrink: 1 }}>
+        Kayıtlı yönetici kimliği: {entry.actorId || 'Kaydedilmemiş'}
+      </Text>
+      <Text allowFontScaling accessibilityRole="text" selectable style={{ ...text, color: P.muted, flexShrink: 1 }}>
         {entry.reason?.trim() ? `Açıklama: ${entry.reason}` : 'Açıklama kaydedilmemiş.'}
       </Text>
     </View>)}
-    {history.isFetching && !history.isPending ? <ActivityIndicator color={P.text} /> : null}
-    {control('Geçmişi yenile', () => { void history.refetch(); })}
+    <Text testID="history-result-count" allowFontScaling accessibilityLiveRegion="polite" style={{ ...text, color: P.muted }}>
+      Gösterilen kayıt sayısı: {entries.length}
+    </Text>
+    {refreshPending || history.isFetchingNextPage ? <Text testID="history-loading-status"
+      accessibilityRole="text" accessibilityLiveRegion="polite" style={{ ...text, color: P.muted }}>
+      {history.isFetchingNextPage ? 'Önceki işlemler yükleniyor.' : 'Yönetim geçmişi yenileniyor.'}
+    </Text> : null}
+    {history.isFetching && !history.isPending ? <ActivityIndicator
+      accessibilityLabel={history.isFetchingNextPage ? 'Önceki işlemler yükleniyor' : 'Yönetim geçmişi güncelleniyor'}
+      color={P.text} /> : null}
+    {control('Geçmişi yenile', () => { void refresh(); })}
     {!history.isError && history.hasNextPage ? control('Önceki işlemleri yükle', () => { void history.fetchNextPage(); }) : null}
   </View>;
 }

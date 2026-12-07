@@ -12,6 +12,7 @@ import { billingEnabled } from './billing';
 import { purchasedWriterBadgesSql } from './wallet-queries';
 import { coinPremiumActiveSql } from './coin-premium-shared';
 import { staffIdentitySql } from './staff-styling';
+import { AFILLI_BOT_ID } from './afilli-bot-identity';
 
 // The only default official handle. All clients receive it from this configuration.
 export const DEFAULT_SOCIAL_SETTINGS: SocialSettings = { instagramUrl: null, popularDays: 30, popularLimit: 10 };
@@ -87,7 +88,7 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
     (SELECT count(*)::int FROM profile_follows WHERE follower_id=u.id) AS "followingCount",
     EXISTS(SELECT 1 FROM profile_follows WHERE followed_id=u.id AND follower_id=$2) AS following,
     (u.id=$2) IS TRUE AS "isMe",
-    (u.online_visible AND u.presence_active AND u.last_seen>now()-interval '60 seconds') AS online,
+    (u.id=$1 OR u.online_visible AND u.presence_active AND u.last_seen>now()-interval '60 seconds') AS online,
     CASE WHEN u.online_visible THEN u.last_seen ELSE NULL END AS "lastSeen",
     (u.online_visible AND EXISTS(SELECT 1 FROM conversations c WHERE
       ((c.user_low=u.id AND c.user_high=$2) OR (c.user_high=u.id AND c.user_low=$2))
@@ -153,7 +154,7 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
     usernameEffect: hasFeature('username_effect', preferenceRow.usernameEffect) ? preferenceRow.usernameEffect : 'none',
     updatedAt: new Date(preferenceRow.updatedAt),
   } : null;
-  return { ...row, online: !!row.online, lastSeen: row.lastSeen ? new Date(row.lastSeen).toISOString() : null,
+  return { ...row, isBot: id === AFILLI_BOT_ID, online: id === AFILLI_BOT_ID || !!row.online, lastSeen: row.lastSeen ? new Date(row.lastSeen).toISOString() : null,
     premium, writerBadges: row.writerBadges ?? [], purchasedWriterBadges: row.purchasedWriterBadges ?? [],
     premiumPreferences: styles,
     isAdmin, onlineVisible: preference };

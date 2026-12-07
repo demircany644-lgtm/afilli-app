@@ -59,18 +59,27 @@ test('ORM preserves password reset as the default purpose for pre-existing codes
 const releaseSource = readFileSync(new URL('../src/lib/auth-release.ts', import.meta.url), 'utf8');
 const compiledRelease = transformSync(releaseSource, { loader: 'ts', format: 'cjs' }).code;
 function releaseHarness({ mode = 'production', mailReady = true, schemaReady = true,
-  senderReady = true, users = true, migrated = true, unmapped = false } = {}) {
+  senderReady = true, users = true, migrated = true, unmapped = false, systemBot = false } = {}) {
   const calls = [];
   const dependencies = {
-    '@workspace/db': { pool: { query: async sql => {
+    '@workspace/db': { pool: { query: async (sql, params) => {
       calls.push('query');
       assert.match(sql, /^SELECT\b/);
       assert.doesNotMatch(sql, /\b(INSERT|UPDATE|DELETE|ALTER|CREATE|DROP|TRUNCATE)\b/i);
       if (sql.includes('afilli_auth_migration')) return { rowCount: migrated ? 1 : 0 };
-      if (sql.includes('LEFT JOIN')) return { rowCount: unmapped ? 1 : 0 };
-      if (sql.includes('community_users LIMIT 1')) return { rowCount: users ? 1 : 0 };
+      if (sql.includes('LEFT JOIN')) {
+        assert.match(sql, /a\.user_id IS NULL AND u\.id <> \$1/);
+        assert.equal(params?.[0], 'afilli_system_bot');
+        return { rowCount: unmapped || (systemBot && !sql.includes('u.id <> $1')) ? 1 : 0 };
+      }
+      if (sql.includes('FROM community_users WHERE')) {
+        assert.match(sql, /WHERE id <> \$1 LIMIT 1/);
+        assert.equal(params?.[0], 'afilli_system_bot');
+        return { rowCount: users ? 1 : 0 };
+      }
       throw new Error('Unexpected readiness query');
     } } },
+    './afilli-bot-identity': { AFILLI_BOT_ID: 'afilli_system_bot' },
     './auth-schema': { assertAuthSchemaReady: async () => {
       calls.push('schema');
       if (!schemaReady) throw new Error('Synthetic schema blocked');
@@ -130,6 +139,19 @@ test('mapped accounts pass without rewriting or automatically verifying existing
   const h = releaseHarness();
   await h.run();
   assert.deepEqual(h.calls, ['mail-config', 'schema', 'sender', 'query', 'query', 'query']);
+});
+
+test('a system bot without a login does not block fully mapped real accounts', async () => {
+  await releaseHarness({ systemBot: true }).run();
+});
+
+test('the system bot exception never permits an unmapped real user', async () => {
+  await assert.rejects(releaseHarness({ systemBot: true, unmapped: true }).run,
+    /identities must be safely migrated/);
+});
+
+test('a bot-only database does not require a legacy human migration', async () => {
+  await releaseHarness({ systemBot: true, users: false, migrated: false }).run();
 });
 
 test('release assertions finish before the API starts listening', () => {

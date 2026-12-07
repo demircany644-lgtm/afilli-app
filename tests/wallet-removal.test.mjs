@@ -48,12 +48,12 @@ test('profile no longer requests balances and retains its existing content and a
   }
 });
 
-test('Premium preserves ownership without exposing balance, price, purchase, or locked-wallet offers', async () => {
+test('Premium leaves appearance choices free and displays previously acquired writer badges', async () => {
   const premium = await read('app/premium.tsx');
-  assert.match(premium, /ownedItems\.has\(item\.id\)/);
-  assert.match(premium, /option\.choices\.filter/);
-  assert.match(premium, /item\.category === 'writer_badge' && ownedItems\.has\(item\.id\)/);
-  assert.doesNotMatch(premium, /\.balance\b|coinPass|priceLabel|Cüzdanda|usePurchase/i);
+  assert.match(premium, /option\.choices\.map/);
+  assert.match(premium, /purchasedWriterBadges\.includes\(badge\.key\)/);
+  assert.match(premium, /Tüm profil, sohbet ve mağaza görünüm seçenekleri ücretsizdir/);
+  assert.doesNotMatch(premium, /useGetWallet|walletCatalog|\.balance\b|coinPass|priceLabel|Cüzdanda|usePurchase/i);
   assert.match(premium, /useVerifyPremiumPurchase/);
   assert.match(premium, /useRestorePremiumPurchase/);
   assert.match(premium, /<SectionLabel>Yazar başarıları<\/SectionLabel>/);

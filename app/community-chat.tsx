@@ -13,7 +13,7 @@ import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, RecordingPreset
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { getCommunityChatChanges, getCommunityChatEvents, getCommunityChatMedia, getCommunityChatMessages, getCommunityChatRoomRequestReceipt, getGetCommunityChatChangesQueryKey, getGetCommunityChatMessagesQueryKey, getGetCommunityChatOnlineQueryKey, getGetCommunityChatSettingsQueryKey, getGetCommunityChatPreferencesQueryKey, getGetCommunityChatRoomPaymentSettingsQueryKey, getGetCommunityChatStateQueryKey, getGetAdminCommunityChatMutesQueryKey, getGetCommunityChatRoomsQueryKey, getGetCommunityChatRoomMutesQueryKey, getGetAdminCommunityChatRoomRequestsQueryKey, getGetAdminCommunityChatRoomsQueryKey, useGetCommunityChatMessages, useGetCommunityChatOnline, useGetCommunityChatSettings, useGetCommunityChatPreferences, useGetCommunityChatRoomPaymentSettings, useSetCommunityChatPreferences, useGetCommunityChatState, useGetCommunityChatRooms, useRequestCommunityChatRoom, useRequestCommunityChatRoomReceiptUpload, useCompleteCommunityChatRoomReceiptUpload, useUpdateCommunityChatRoomPaymentSettings, useSendCommunityChatMessage, useRequestCommunityChatUpload, useCompleteCommunityChatUpload, useUpdateCommunityChatSettings, useDeleteCommunityChatMessage, useClearCommunityChat, useGetAdminCommunityChatMutes, useGetAdminCommunityChatRoomRequests, useGetAdminCommunityChatRooms, useCloseAdminCommunityChatRoom, useReopenAdminCommunityChatRoom, useReadCommunityChatRoomNotices, useDecideAdminCommunityChatRoomRequest, useGetCommunityChatRoomMutes, useMuteCommunityChatRoomUser, useUnmuteCommunityChatRoomUser, useMuteCommunityChatUser, useUnmuteCommunityChatUser, useStartConversation, useSetCommunityChatMessageLike, useSetCommunityChatMessageReaction, type CommunityChatChangePage, type CommunityChatMessage, type CommunityChatMessagePage, type CommunityChatMessageReactionInputEmoji, type CommunityChatRoom, type CommunityChatRoomColor, type MessageGif } from '@workspace/api-client-react';
+import { getCommunityChatChanges, getCommunityChatEvents, getCommunityChatMedia, getCommunityChatMessages, getCommunityChatRoomRequestReceipt, getGetCommunityChatChangesQueryKey, getGetCommunityChatMessagesQueryKey, getGetCommunityChatOnlineQueryKey, getGetCommunityChatSettingsQueryKey, getGetCommunityChatPreferencesQueryKey, getGetCommunityChatStateQueryKey, getGetAdminCommunityChatMutesQueryKey, getGetCommunityChatRoomsQueryKey, getGetCommunityChatRoomMutesQueryKey, getGetAdminCommunityChatRoomRequestsQueryKey, getGetAdminCommunityChatRoomsQueryKey, useGetCommunityChatMessages, useGetCommunityChatOnline, useGetCommunityChatSettings, useGetCommunityChatPreferences, useSetCommunityChatPreferences, useGetCommunityChatState, useGetCommunityChatRooms, useRequestCommunityChatRoom, useSendCommunityChatMessage, useRequestCommunityChatUpload, useCompleteCommunityChatUpload, useUpdateCommunityChatSettings, useDeleteCommunityChatMessage, useEditCommunityChatMessage, useClearCommunityChat, useGetAdminCommunityChatMutes, useGetAdminCommunityChatRoomRequests, useGetAdminCommunityChatRooms, useCloseAdminCommunityChatRoom, useReopenAdminCommunityChatRoom, useCreateAdminCommunityChatRoom, useUpdateAdminCommunityChatRoom, useReadCommunityChatRoomNotices, useDecideAdminCommunityChatRoomRequest, useGetCommunityChatRoomMutes, useMuteCommunityChatRoomUser, useUnmuteCommunityChatRoomUser, useMuteCommunityChatUser, useUnmuteCommunityChatUser, useStartConversation, useSetCommunityChatMessageLike, useSetCommunityChatMessageReaction, type CommunityChatChangePage, type CommunityChatMessage, type CommunityChatMessagePage, type CommunityChatMessageReactionInputEmoji, type CommunityChatRoom, type CommunityChatRoomColor, type MessageGif } from '@workspace/api-client-react';
 import { actorRequest, scoped } from '@/components/profile/hooks';
 import { useCommunity } from '@/context/CommunityContext';
 import { useAuth } from '@/context/AuthContext';
@@ -34,7 +34,7 @@ import type { WriterChatGuestSession } from '@/lib/writer-chat-guest';
 import type { StaffMessageBubbleColor, StaffMessageTextColor } from '@workspace/api-client-react';
 
 const RADIO_URL = 'https://trkvz-radyolar.ercdn.net/radyoturkuvaz/playlist.m3u8';
-const PALETTE = ['#20143B', '#251A35', '#2D1B45', '#35204F', '#3D255C', '#4A2D66', '#553777', '#624184'];
+const PALETTE = ['#808080', '#20143B', '#251A35', '#2D1B45', '#35204F', '#3D255C', '#4A2D66', '#553777', '#624184'];
 const ROOM_COLOR_OPTIONS = [
   { key: 'blue', label: 'Mavi', color: '#D9E8FC' },
   { key: 'green', label: 'Yeşil', color: '#D9EDDF' },
@@ -331,19 +331,18 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const selectedRoomIdRef = useRef(selectedRoomId);
   selectedRoomIdRef.current = selectedRoomId;
   const [roomRequestOpen, setRoomRequestOpen] = useState(false);
-  const [roomPaymentOpen, setRoomPaymentOpen] = useState(false);
-  const [roomPaymentRequestId, setRoomPaymentRequestId] = useState<string | null>(null);
-  const [roomReceiptClientId, setRoomReceiptClientId] = useState<string | null>(null);
+  const [roomRequestNotice, setRoomRequestNotice] = useState('');
   const [receiptViewRequestId, setReceiptViewRequestId] = useState<string | null>(null);
   const [receiptViewUri, setReceiptViewUri] = useState<string | null>(null);
   const [receiptViewError, setReceiptViewError] = useState(false);
   const [roomTitle, setRoomTitle] = useState('');
   const [roomDescription, setRoomDescription] = useState('');
-  const [roomFeeDraft, setRoomFeeDraft] = useState('100');
-  const [roomDurationDraft, setRoomDurationDraft] = useState('30');
-  const [roomPaymentInDraft, setRoomPaymentInDraft] = useState('');
-  const [roomPayeeNameDraft, setRoomPayeeNameDraft] = useState('');
-  const [roomPaymentDescriptionDraft, setRoomPaymentDescriptionDraft] = useState('');
+  const [newRoomTitle, setNewRoomTitle] = useState('');
+  const [newRoomDescription, setNewRoomDescription] = useState('');
+  const roomCreateClientId = useRef<string | null>(null);
+  const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
+  const [editingRoomTitle, setEditingRoomTitle] = useState('');
+  const [editingRoomDescription, setEditingRoomDescription] = useState('');
   const [moderateScope, setModerateScope] = useState<'global' | 'room'>('global');
   const messagesKey = useMemo(() => scoped(getGetCommunityChatMessagesQueryKey({ roomId: selectedRoomId }), owner), [owner, selectedRoomId]);
   const stateKey = useMemo(() => scoped(getGetCommunityChatStateQueryKey({ roomId: selectedRoomId }), owner), [owner, selectedRoomId]);
@@ -351,17 +350,13 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const settingsKey = useMemo(() => scoped(getGetCommunityChatSettingsQueryKey({ roomId: selectedRoomId }), owner), [owner, selectedRoomId]);
   const preferencesKey = useMemo(() => scoped(getGetCommunityChatPreferencesQueryKey(), owner), [owner]);
   const roomsKey = useMemo(() => scoped(getGetCommunityChatRoomsQueryKey(), owner), [owner]);
-  const roomPaymentSettingsKey = useMemo(() => scoped(getGetCommunityChatRoomPaymentSettingsQueryKey(), owner), [owner]);
   const adminRoomRequestsKey = useMemo(() => scoped(getGetAdminCommunityChatRoomRequestsQueryKey(), owner), [owner]);
-  const adminRoomsKey = useMemo(() => scoped(getGetAdminCommunityChatRoomsQueryKey(), owner), [owner]);
+  const adminRoomsParams = useMemo(() => ({ includeAll: true }), []);
+  const adminRoomsKey = useMemo(() => scoped(getGetAdminCommunityChatRoomsQueryKey(adminRoomsParams), owner), [adminRoomsParams, owner]);
   const state = useGetCommunityChatState({ roomId: selectedRoomId }, { query: { queryKey: stateKey, staleTime: 20000, refetchInterval: 30000 }, request: actorRequest(owner) });
   const settings = useGetCommunityChatSettings({ roomId: selectedRoomId }, { query: { queryKey: settingsKey, staleTime: 60000 }, request: actorRequest(owner) });
   const preferences = useGetCommunityChatPreferences({ query: { queryKey: preferencesKey, staleTime: 60000 }, request: actorRequest(owner) });
   const rooms = useGetCommunityChatRooms({ query: { queryKey: roomsKey, staleTime: 20000, refetchInterval: 30000 }, request: actorRequest(owner) });
-  const roomPaymentSettings = useGetCommunityChatRoomPaymentSettings({
-    query: { queryKey: roomPaymentSettingsKey, staleTime: 60000 },
-    request: actorRequest(owner),
-  });
   const online = useGetCommunityChatOnline({ roomId: selectedRoomId }, { query: { queryKey: onlineKey, refetchInterval: 20000 }, request: actorRequest(owner) });
   const page = useGetCommunityChatMessages({ roomId: selectedRoomId }, {
     query: { queryKey: messagesKey, refetchInterval: guestMode ? 5000 : 45000, staleTime: 0 },
@@ -369,14 +364,12 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   });
   const sendMessage = useSendCommunityChatMessage({ request: actorRequest(owner) });
   const requestRoom = useRequestCommunityChatRoom({ request: actorRequest(owner) });
-  const requestRoomReceipt = useRequestCommunityChatRoomReceiptUpload({ request: actorRequest(owner) });
-  const completeRoomReceipt = useCompleteCommunityChatRoomReceiptUpload({ request: actorRequest(owner) });
-  const updateRoomPaymentSettings = useUpdateCommunityChatRoomPaymentSettings({ request: actorRequest(owner) });
   const requestUpload = useRequestCommunityChatUpload({ request: actorRequest(owner) });
   const completeUpload = useCompleteCommunityChatUpload({ request: actorRequest(owner) });
   const updateSettings = useUpdateCommunityChatSettings({ request: actorRequest(owner) });
   const updatePreferences = useSetCommunityChatPreferences({ request: actorRequest(owner) });
   const deleteMessage = useDeleteCommunityChatMessage({ request: actorRequest(owner) });
+  const editMessage = useEditCommunityChatMessage({ request: actorRequest(owner) });
   const setMessageLike = useSetCommunityChatMessageLike({ request: actorRequest(owner) });
   const setMessageReaction = useSetCommunityChatMessageReaction({ request: actorRequest(owner) });
   const clearRoom = useClearCommunityChat({ request: actorRequest(owner) });
@@ -397,8 +390,8 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
     query: { enabled: !!state.data?.isAdmin, queryKey: adminRoomRequestsKey, refetchInterval: 30000 },
     request: actorRequest(owner),
   });
-  const adminRooms = useGetAdminCommunityChatRooms(undefined, {
-    query: { enabled: !!state.data?.isAdmin, queryKey: adminRoomsKey, refetchInterval: 30000 },
+  const adminRooms = useGetAdminCommunityChatRooms(adminRoomsParams, {
+    query: { enabled: !!state.data?.isSuperAdmin, queryKey: adminRoomsKey, refetchInterval: 30000 },
     request: actorRequest(owner),
   });
   useEffect(() => {
@@ -415,6 +408,8 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   }, [state.error, settings.error, rooms.error, online.error, page.error]);
   const closeAdminRoom = useCloseAdminCommunityChatRoom({ request: actorRequest(owner) });
   const reopenAdminRoom = useReopenAdminCommunityChatRoom({ request: actorRequest(owner) });
+  const createAdminRoom = useCreateAdminCommunityChatRoom({ request: actorRequest(owner) });
+  const updateAdminRoom = useUpdateAdminCommunityChatRoom({ request: actorRequest(owner) });
   const lifecycleAttempts = useRef(new RoomLifecycleAttempts(randomUUID));
   const lifecycleOwner = useRef(owner);
   lifecycleOwner.current = owner;
@@ -428,6 +423,8 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const [guestMessagesOpen, setGuestMessagesOpen] = useState(false), [guestConversationId, setGuestConversationId] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [activeMessage, setActiveMessage] = useState<CommunityChatMessage | null>(null);
+  const [editingMessage, setEditingMessage] = useState<CommunityChatMessage | null>(null);
+  const [editMessageDraft, setEditMessageDraft] = useState('');
   const [replyTarget, setReplyTarget] = useState<CommunityChatMessage | null>(null);
   const [bookPickerOpen, setBookPickerOpen] = useState(false);
   const [adminPanel, setAdminPanel] = useState(entry.settings === '1'), [clearConfirmOpen, setClearConfirmOpen] = useState(false);
@@ -447,7 +444,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const [recording, setRecording] = useState(false), [recordSeconds, setRecordSeconds] = useState(0), [clipUri, setClipUri] = useState<string | null>(null), [clipMs, setClipMs] = useState(0);
   const [clipError, setClipError] = useState<string | null>(null);
   const [micPermissionAction, setMicPermissionAction] = useState<'request' | 'settings' | null>(null);
-  const [bgColor, setBgColor] = useState('#181323'), [bgUpload, setBgUpload] = useState<string | null>(null), [panelError, setPanelError] = useState<string | null>(null);
+  const [bgColor, setBgColor] = useState('#808080'), [bgUpload, setBgUpload] = useState<string | null>(null), [panelError, setPanelError] = useState<string | null>(null);
   const [backgroundDraftRoom, setBackgroundDraftRoom] = useState(selectedRoomId);
   const [panelSaved, setPanelSaved] = useState(false);
   const [roomColorDraft, setRoomColorDraft] = useState<CommunityChatRoomColor | null>(null);
@@ -489,7 +486,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const newestMessage = rows[rows.length - 1];
   const selectedRoom = rooms.data?.rooms.find(room => room.id === selectedRoomId);
   const myRoomRequest = rooms.data?.myRequest;
-  const requestRoomDisabled = requestRoom.isPending;
+  const requestRoomDisabled = requestRoom.isPending || myRoomRequest?.status === 'pending';
 
   useEffect(() => {
     if (!newestMessage) return;
@@ -613,15 +610,6 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   useEffect(() => {
     if (settings.data) { setBgColor(settings.data.backgroundColor); setBgUpload(settings.data.backgroundUploadId); setBackgroundDraftRoom(selectedRoomId); }
   }, [settings.data?.backgroundColor, settings.data?.backgroundUploadId, selectedRoomId]);
-  useEffect(() => {
-    if (!roomPaymentSettings.data) return;
-    setRoomFeeDraft(String(roomPaymentSettings.data.feeTry));
-    setRoomDurationDraft(String(roomPaymentSettings.data.durationDays));
-    setRoomPaymentInDraft(roomPaymentSettings.data.paymentIn);
-    setRoomPayeeNameDraft(roomPaymentSettings.data.payeeName);
-    setRoomPaymentDescriptionDraft(roomPaymentSettings.data.paymentDescription);
-  }, [roomPaymentSettings.data?.feeTry, roomPaymentSettings.data?.durationDays, roomPaymentSettings.data?.paymentIn, roomPaymentSettings.data?.payeeName, roomPaymentSettings.data?.paymentDescription]);
-  useEffect(() => { setRoomReceiptClientId(null); }, [roomPaymentRequestId]);
   useEffect(() => {
     if (!receiptViewRequestId) { setReceiptViewUri(null); setReceiptViewError(false); return; }
     let alive = true, objectUrl: string | null = null, cacheFile: File | null = null;
@@ -808,9 +796,19 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
       await syncChanges();
       setRetryPayload(null);
       return true;
-    } catch {
-      setRetryPayload({ clientId, body: value, gif, uploadId, bookId, replyToId, roomId: targetRoomId });
-      setSendError('Mesaj gönderilemedi. İçeriğin duruyor; tekrar deneyebilirsin.');
+    } catch (error) {
+      const responseData = error && typeof error === 'object' && 'data' in error
+        ? (error as { data?: unknown }).data : null;
+      const responseCode = responseData && typeof responseData === 'object' && 'code' in responseData
+        ? String((responseData as { code?: unknown }).code ?? '') : '';
+      if (responseCode === 'COMMUNITY_CHAT_BANNED_TERM' || responseCode === 'COMMUNITY_CHAT_AUTO_MUTED') {
+        setRetryPayload(null);
+        setSendError(error instanceof Error ? error.message : 'Mesajın yasaklı bir ifade içeriyor.');
+        void queryClient.invalidateQueries({ queryKey: stateKey });
+      } else {
+        setRetryPayload({ clientId, body: value, gif, uploadId, bookId, replyToId, roomId: targetRoomId });
+        setSendError('Mesaj gönderilemedi. İçeriğin duruyor; tekrar deneyebilirsin.');
+      }
       return false;
     }
     finally { setBusy(false); }
@@ -907,6 +905,22 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
     { text: 'Vazgeç', style: 'cancel' },
     { text: 'Sil', style: 'destructive', onPress: () => deleteMessage.mutate({ id }, { onSuccess: () => { void syncChanges(); }, onError: () => setSendError('Mesaj silinemedi. Tekrar dene.') }) },
   ]);
+  const beginMessageEdit = (item: CommunityChatMessage) => {
+    setActiveMessage(null);
+    setEditingMessage(item);
+    setEditMessageDraft(item.body);
+  };
+  const saveMessageEdit = async () => {
+    if (!editingMessage || !editMessageDraft.trim() || editMessage.isPending) return;
+    try {
+      await editMessage.mutateAsync({ id: editingMessage.id, data: { body: editMessageDraft } });
+      setEditingMessage(null);
+      setEditMessageDraft('');
+      await syncChanges();
+    } catch {
+      Alert.alert('Düzenleme başarısız', 'Mesaj kaydedilemedi. Bağlantını kontrol edip tekrar dene.');
+    }
+  };
   const changeLike = async (item: CommunityChatMessage, liked: boolean) => {
     setActiveMessage(null);
     try {
@@ -1007,7 +1021,13 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
       }
     } catch (error) { setPanelError(error instanceof Error ? error.message : 'Arka plan fotoğrafı seçilemedi.'); }
   };
-  const openProfile = (id: string) => { setRoomToolsTarget(id); setRoomToolsOpen(true); };
+  const openProfile = (id: string) => {
+    if (online.data?.items.some(item => item.id === id && item.isBot)) {
+      router.push(('/people/' + id) as Href);
+      return;
+    }
+    setRoomToolsTarget(id); setRoomToolsOpen(true);
+  };
   const startPrivateMessage = async (id: string) => {
     setPeopleOpen(false);
     openProfile(id);
@@ -1044,14 +1064,14 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
     const title = roomTitle.trim();
     if (!title) { setPanelError('Oda adını yaz.'); return; }
     setPanelError(null);
+    setRoomRequestNotice('');
     try {
       const created = await requestRoom.mutateAsync({ data: { title, description: roomDescription.trim() } });
       setRoomTitle('');
       setRoomDescription('');
       setRoomRequestOpen(false);
       await queryClient.invalidateQueries({ queryKey: roomsKey });
-      setRoomPaymentRequestId(created.id);
-      setRoomPaymentOpen(true);
+      setRoomRequestNotice(`“${created.title}” ücretsiz oda isteğin yönetici onayına gönderildi.`);
     } catch (error) {
       const detail = error instanceof Error ? error.message.replace(/^HTTP \d+(?: [^:]+)?:\s*/, '') : '';
       setPanelError(detail || 'Oda isteği gönderilemedi. Tekrar dene.');
@@ -1059,68 +1079,8 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   };
   const openRoomRequestFlow = () => {
     setPanelError(null);
-    if (myRoomRequest?.status === 'pending') {
-      setRoomPaymentRequestId(myRoomRequest.id);
-      setRoomPaymentOpen(true);
-    } else {
-      setRoomRequestOpen(true);
-    }
-  };
-  const chooseRoomReceipt = async () => {
-    const requestId = roomPaymentRequestId ?? (myRoomRequest?.status === 'pending' ? myRoomRequest.id : null);
-    if (!requestId || (myRoomRequest?.id === requestId && myRoomRequest.receiptReady)) return;
-    setPanelError(null);
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: .9, allowsEditing: false });
-      const asset = result.assets?.[0];
-      if (result.canceled || !asset) return;
-      const normalized = await manipulateAsync(asset.uri, [
-        { resize: asset.width >= asset.height ? { width: Math.min(1400, asset.width) } : { height: Math.min(1800, asset.height) } },
-      ], { compress: .82, format: SaveFormat.JPEG });
-      const blob = await (await expoFetch(normalized.uri)).blob();
-      if (!blob.size || blob.size > 5 * 1024 * 1024) throw Error('Resim boyutu 5 MB sınırını aşamaz.');
-      const clientId = myRoomRequest?.id === requestId && myRoomRequest.receiptClientId
-        ? myRoomRequest.receiptClientId
-        : roomReceiptClientId ?? randomUUID();
-      setRoomReceiptClientId(clientId);
-      const target = await requestRoomReceipt.mutateAsync({
-        id: requestId,
-        data: { clientId, contentType: 'image/jpeg', size: blob.size },
-      });
-      if (!target.ready) {
-        if (!target.uploadUrl) throw Error('Resim yükleme bağlantısı oluşturulamadı.');
-        const response = await expoFetch(target.uploadUrl, {
-          method: 'PUT', credentials: 'omit', headers: { 'Content-Type': 'image/jpeg' }, body: blob,
-        });
-        if (!response.ok) throw Error('Resim yüklenemedi. Aynı resmi yeniden deneyebilirsin.');
-        await completeRoomReceipt.mutateAsync({ id: requestId, data: { clientId } });
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: roomsKey }),
-        queryClient.invalidateQueries({ queryKey: adminRoomRequestsKey }),
-      ]);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message.replace(/^HTTP \d+(?: [^:]+)?:\s*/, '') : '';
-      setPanelError(detail || 'Resim yüklenemedi. Tekrar dene.');
-    }
-  };
-  const saveRoomPaymentSettings = async () => {
-    const feeTry = Number(roomFeeDraft), durationDays = Number(roomDurationDraft);
-    if (!Number.isInteger(feeTry) || feeTry < 1 || feeTry > 1_000_000) { setPanelError('Ücret 1 ile 1.000.000 TL arasında tam sayı olmalı.'); return; }
-    if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 365) { setPanelError('Süre 1 ile 365 gün arasında tam sayı olmalı.'); return; }
-    setPanelError(null);
-    try {
-      const saved = await updateRoomPaymentSettings.mutateAsync({ data: {
-        feeTry, durationDays, paymentIn: roomPaymentInDraft.trim(),
-        payeeName: roomPayeeNameDraft.trim(), paymentDescription: roomPaymentDescriptionDraft.trim(),
-      } });
-      queryClient.setQueryData(roomPaymentSettingsKey, saved);
-      await queryClient.invalidateQueries({ queryKey: roomPaymentSettingsKey });
-      setPanelSaved(true);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message.replace(/^HTTP \d+(?: [^:]+)?:\s*/, '') : '';
-      setPanelError(detail || 'Ödeme bilgileri kaydedilemedi.');
-    }
+    if (myRoomRequest?.status === 'pending') return;
+    setRoomRequestOpen(true);
   };
   const decideRoom = (id: string, decision: 'approve' | 'reject') => {
     decideRoomRequest.mutate({ id, data: { decision, reason: decision === 'approve' ? 'Yönetici oda isteğini onayladı.' : 'Yönetici oda isteğini reddetti.' } }, {
@@ -1177,6 +1137,58 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
       onError: () => { if (lifecycleOwner.current === attempt.owner) setPanelError('Oda yeniden açılamadı. Aynı isteği tekrar deneyebilirsin.'); },
     });
   };
+  const createRoom = async () => {
+    const title = newRoomTitle.trim();
+    if (!isSuperAdmin || !title || createAdminRoom.isPending) {
+      if (!title) setPanelError('Oda adı boş olamaz.');
+      return;
+    }
+    const clientId = roomCreateClientId.current ??= randomUUID();
+    setPanelError(null);
+    try {
+      await createAdminRoom.mutateAsync({ data: {
+        clientId, title, description: newRoomDescription.trim(),
+      } });
+      roomCreateClientId.current = null;
+      setNewRoomTitle('');
+      setNewRoomDescription('');
+      setPanelSaved(true);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminRoomsKey }),
+        queryClient.invalidateQueries({ queryKey: roomsKey }),
+      ]);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message.replace(/^HTTP \d+(?: [^:]+)?:\s*/, '') : '';
+      setPanelError(detail || 'Oda oluşturulamadı. Aynı isteği tekrar deneyebilirsin.');
+    }
+  };
+  const beginRoomEdit = (room: CommunityChatRoom) => {
+    setEditingRoomId(room.id);
+    setEditingRoomTitle(room.title);
+    setEditingRoomDescription(room.description);
+    setPanelError(null);
+  };
+  const saveRoomEdit = async () => {
+    if (!isSuperAdmin || !editingRoomId || updateAdminRoom.isPending) return;
+    const title = editingRoomTitle.trim();
+    if (!title) { setPanelError('Oda adı boş olamaz.'); return; }
+    setPanelError(null);
+    try {
+      await updateAdminRoom.mutateAsync({
+        roomId: editingRoomId,
+        data: { title, description: editingRoomDescription.trim() },
+      });
+      setEditingRoomId(null);
+      setPanelSaved(true);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminRoomsKey }),
+        queryClient.invalidateQueries({ queryKey: roomsKey }),
+      ]);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message.replace(/^HTTP \d+(?: [^:]+)?:\s*/, '') : '';
+      setPanelError(detail || 'Oda bilgileri güncellenemedi.');
+    }
+  };
   const messagesLoading = page.isLoading || state.isLoading || settings.isLoading;
   const topSafeHeight = Platform.OS === 'web' ? 67 : insets.top;
   const bottomSafeHeight = Platform.OS === 'web' ? 34 : Math.max(10, insets.bottom);
@@ -1203,7 +1215,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
       style={[styles.backdrop, { backgroundColor: bubbleColor }]}
     >
       <SharedBackground id={roomBackgroundUpload} owner={owner} />
-      <View style={[styles.backdropWash, { backgroundColor: settings.data?.roomTheme ? roomBackground : selectedRoomColorOption?.color ?? P.background, opacity: roomBackgroundUpload ? .45 : .78 }]} />
+      <View style={[styles.backdropWash, { backgroundColor: bubbleColor, opacity: roomBackgroundUpload ? .45 : .78 }]} />
       <View style={[styles.topSafe, { height: Platform.OS === 'web' ? 67 : insets.top }]} />
       <View style={[styles.header, { borderBottomColor: P.border }]}>
         <Pressable testID="community-back" accessibilityRole="button" accessibilityLabel="Geri" onPress={() => router.back()} style={styles.iconButton}><Feather name="chevron-left" size={26} color={P.text} /></Pressable>
@@ -1238,15 +1250,21 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
           </Pressable>)}
         </ScrollView>
         <Pressable testID="community-room-request-open" accessibilityRole="button"
-          accessibilityLabel={myRoomRequest?.status === 'pending' ? 'Oda isteğinin ödeme bilgilerini aç' : 'Yeni ücretli oda isteği gönder'}
+          accessibilityLabel={myRoomRequest?.status === 'pending' ? 'Oda isteği yönetici onayını bekliyor' : 'Ücretsiz oda isteği gönder'}
           accessibilityState={{ disabled: requestRoomDisabled, busy: requestRoom.isPending }}
           disabled={requestRoomDisabled} onPress={openRoomRequestFlow}
           style={[styles.roomRequestHit, { opacity: requestRoomDisabled ? .65 : 1 }]}>
           <View style={[styles.roomRequestPill, { backgroundColor: P.card, borderColor: S.foilDeep }]}>
             <Feather name={myRoomRequest?.status === 'pending' ? 'clock' : 'plus'} size={11} color={S.foilDeep} />
-            <Text style={[styles.roomRequestText, { color: P.text }]}>{myRoomRequest?.status === 'pending' ? 'Ödeme' : 'Oda aç'}</Text>
+            <Text style={[styles.roomRequestText, { color: P.text }]}>{myRoomRequest?.status === 'pending' ? 'Beklemede' : 'Oda iste'}</Text>
           </View>
         </Pressable>
+      </View> : null}
+      {!writerOnly && roomRequestNotice ? <View testID="community-room-request-notice" style={[styles.infoBanner, { backgroundColor: P.card, borderColor: P.border }]}>
+        <Feather name="check-circle" size={15} color={S.foilDeep} /><Text style={[styles.infoText, { color: P.text }]}>{roomRequestNotice}</Text>
+      </View> : null}
+      {!writerOnly && myRoomRequest?.status === 'pending' ? <View testID="community-room-request-pending" style={[styles.infoBanner, { backgroundColor: P.card, borderColor: P.border }]}>
+        <Feather name="clock" size={15} color={S.foilDeep} /><Text style={[styles.infoText, { color: P.text }]}>Ücretsiz oda isteğin yönetici onayını bekliyor.</Text>
       </View> : null}
       {!writerOnly && myRoomRequest?.status === 'rejected' ? <View testID="community-room-request-rejected" style={[styles.infoBanner, { backgroundColor: P.card, borderColor: P.border }]}>
         <Feather name="info" size={15} color={S.foilDeep} /><Text style={[styles.infoText, { color: P.text }]}>{myRoomRequest.decisionReason || 'Oda isteğin reddedildi.'}</Text>
@@ -1338,12 +1356,14 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
         </View>
         <Pressable testID="community-send" accessibilityRole="button" accessibilityLabel="Mesaj gönder" disabled={(!draft.trim() && !pendingGif) || busy || muted || kickedFromCurrentRoom} onPress={() => void send(draft, pendingGif)} style={[styles.sendButton, { backgroundColor: S.bubbleMine, opacity: (!draft.trim() && !pendingGif) || busy || muted || kickedFromCurrentRoom ? .45 : 1 }]}>{busy ? <ActivityIndicator size="small" color={S.bubbleMineText} /> : <Feather name="send" size={19} color={S.bubbleMineText} />}</Pressable>
       </View>
-      {sendError ? <Pressable testID="community-retry-send" accessibilityRole="button" onPress={() => {
+      {sendError && (retryPayload || clipUri) ? <Pressable testID="community-retry-send" accessibilityRole="button" onPress={() => {
         setSendError(null);
         if (retryPayload) void send(retryPayload.body, retryPayload.gif, retryPayload.uploadId, false, retryPayload.clientId, retryPayload.bookId, retryPayload.replyToId, retryPayload.roomId).then((sent) => { if (sent && clipUri) discardClip(); });
         else if (clipUri) void sendClip();
         else void pickPhoto();
       }} style={[styles.retryStrip, { backgroundColor: P.card }]}><Text style={{ color: P.danger, fontFamily: F.semi }}>{sendError} · Tekrar gönder</Text></Pressable> : null}
+      {sendError && !retryPayload && !clipUri ? <View testID="community-send-error" accessibilityRole="alert"
+        style={[styles.retryStrip, { backgroundColor: P.card }]}><Text style={{ color: P.danger, fontFamily: F.semi }}>{sendError}</Text></View> : null}
 
       <Modal visible={!!activeMessage} transparent animationType="slide" onRequestClose={() => setActiveMessage(null)}>
         <Pressable style={styles.scrim} onPress={() => setActiveMessage(null)}><View style={[styles.sheet, { backgroundColor: P.background }]} onStartShouldSetResponder={() => true}>
@@ -1369,10 +1389,38 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
             <Pressable testID="community-message-reply" accessibilityRole="button" disabled={muted} onPress={() => beginReply(activeMessage)} style={styles.messageAction}>
               <Feather name="corner-up-left" size={18} color={S.foilDeep} /><Text style={[styles.messageActionText, { color: P.text }]}>Yanıt yaz{activeMessage.replyCount ? ` · ${activeMessage.replyCount}` : ''}</Text>
             </Pressable>
-            {activeMessage.sender.id === owner || isAdmin ? <Pressable testID="community-message-delete" accessibilityRole="button" onPress={() => { const id = activeMessage.id; setActiveMessage(null); showDelete(id); }} style={styles.messageAction}>
+            {activeMessage.sender.id === owner && activeMessage.type !== 'system' && !activeMessage.deletedAt ? <Pressable testID="community-message-edit" accessibilityRole="button" onPress={() => beginMessageEdit(activeMessage)} style={styles.messageAction}>
+              <Feather name="edit-3" size={18} color={S.foilDeep} /><Text style={[styles.messageActionText, { color: P.text }]}>Mesajı düzenle</Text>
+            </Pressable> : null}
+            {isAdmin ? <Pressable testID="community-message-delete" accessibilityRole="button" onPress={() => { const id = activeMessage.id; setActiveMessage(null); showDelete(id); }} style={styles.messageAction}>
               <Feather name="trash-2" size={18} color={P.danger} /><Text style={[styles.messageActionText, { color: P.danger }]}>Mesajı sil</Text>
             </Pressable> : null}
           </> : null}
+        </View></Pressable>
+      </Modal>
+      <Modal visible={!!editingMessage} transparent animationType="slide" onRequestClose={() => setEditingMessage(null)}>
+        <Pressable style={styles.scrim} onPress={() => setEditingMessage(null)}><View style={[styles.sheet, { backgroundColor: P.background }]} onStartShouldSetResponder={() => true}>
+          <View style={[styles.sheetHandle, { backgroundColor: P.border }]} />
+          <View style={styles.sheetHeading}>
+            <View><Text style={[styles.sheetTitle, { color: P.text }]}>Mesajı düzenle</Text><Text style={[styles.sheetSubtitle, { color: P.muted }]}>Kendi mesajının metnini değiştir; paylaşım ve medya korunur.</Text></View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Düzenlemeyi kapat" onPress={() => setEditingMessage(null)} style={styles.iconButton}><Feather name="x" size={21} color={P.text} /></Pressable>
+          </View>
+          <TextInput testID="community-message-edit-input" value={editMessageDraft} onChangeText={setEditMessageDraft}
+            multiline maxLength={4000} textAlignVertical="top" placeholder="Mesajını düzenle"
+            placeholderTextColor={P.muted} style={[styles.messageEditInput, { color: P.text, backgroundColor: P.card, borderColor: P.border }]} />
+          <View style={styles.messageEditActions}>
+            <Pressable accessibilityRole="button" onPress={() => setEditingMessage(null)} style={[styles.roomDecisionButton, { borderColor: P.border }]}>
+              <Text style={{ color: P.text, fontFamily: F.semi }}>Vazgeç</Text>
+            </Pressable>
+            <Pressable testID="community-message-edit-save" accessibilityRole="button"
+              disabled={editMessage.isPending || (!editMessageDraft.trim() && editingMessage?.type === 'text')}
+              onPress={() => void saveMessageEdit()}
+              style={[styles.roomDecisionButton, { borderColor: S.foilDeep, backgroundColor: S.bubbleMine,
+                opacity: editMessage.isPending || (!editMessageDraft.trim() && editingMessage?.type === 'text') ? .55 : 1 }]}>
+              {editMessage.isPending ? <ActivityIndicator size="small" color={S.bubbleMineText} /> :
+                <Text style={{ color: S.bubbleMineText, fontFamily: F.semi }}>Kaydet</Text>}
+            </Pressable>
+          </View>
         </View></Pressable>
       </Modal>
       <Modal visible={peopleOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setPeopleOpen(false)}>
@@ -1394,7 +1442,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
                 const isGuest = item.isGuest;
                 const itemNameColor = item.staff?.color ?? item.usernameColor ?? (item.isRoomOperator ? S.foilDeep : P.text);
                 const canOpenProfile = true;
-                const canKickTarget = item.id !== owner && (isAdmin
+                const canKickTarget = !item.isBot && item.id !== owner && (isAdmin
                   ? canManageChatAccount(auth.role, item.staff?.role)
                   : !!state.data?.isRoomOperator && canKickFromOwnedRoom(item.staff?.role));
                 return (
@@ -1410,14 +1458,17 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
                         usernameColor={item.usernameColor}>{item.nickname}</StyledNickname>
                       <Text style={[styles.personSub, { color: P.muted }]}>Afilli misafiri</Text>
                     </View>}
-                    {item.id !== owner ? <Pressable accessibilityLabel={`${item.nickname} kişisine bu odada özel mesaj gönder`}
+                    {item.isBot ? <Pressable accessibilityLabel="Afilli Bot ile özel sohbet aç"
+                      onPress={() => { setPeopleOpen(false); router.push('/ai-chat'); }} style={[styles.personAction, { borderColor: P.border }]}>
+                      <Feather name="message-circle" size={16} color={S.foilDeep} />
+                    </Pressable> : item.id !== owner ? <Pressable accessibilityLabel={`${item.nickname} kişisine bu odada özel mesaj gönder`}
                       onPress={() => void startPrivateMessage(item.id)} style={[styles.personAction, { borderColor: P.border }]}>
                       <Feather name="mail" size={16} color={S.foilDeep} />
                     </Pressable> : null}
-                    {state.data?.isRoomOperator && item.id !== owner ? <Pressable accessibilityLabel={`${item.nickname} kişisini yalnızca bu odada sessize al`}
+                    {!item.isBot && state.data?.isRoomOperator && item.id !== owner ? <Pressable accessibilityLabel={`${item.nickname} kişisini yalnızca bu odada sessize al`}
                       onPress={() => { setPeopleOpen(false); setModerateScope('room'); setModerate({ id: item.id, nickname: item.nickname, isGuest }); }}
                       style={styles.personAction}><Feather name="volume-x" size={17} color={P.danger} /></Pressable> : null}
-                    {isAdmin && item.id !== owner && (isGuest || canManageChatAccount(auth.role, item.staff?.role)) ? <Pressable accessibilityLabel={`${item.nickname} sohbet kısıtlamalarını yönet`}
+                    {!item.isBot && isAdmin && item.id !== owner && (isGuest || canManageChatAccount(auth.role, item.staff?.role)) ? <Pressable accessibilityLabel={`${item.nickname} sohbet kısıtlamalarını yönet`}
                       onPress={() => { setPeopleOpen(false); openProfile(item.id); }}
                       style={styles.personAction}><Feather name="shield" size={17} color={P.danger} /></Pressable> : null}
                     {canKickTarget ? <Pressable accessibilityLabel={`${item.nickname} kişisini bu odadan çıkar`}
@@ -1528,59 +1579,95 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
           {staffStyleSaved ? <Text accessibilityLiveRegion="polite" style={{ color: S.foilDeep, fontFamily: F.semi, paddingTop: 8 }}>Staff mesaj görünümü tüm cihazların için kaydedildi.</Text> : null}
           {staffStyleError ? <Text accessibilityLiveRegion="polite" style={{ color: P.danger, fontFamily: F.body, paddingTop: 8 }}>{staffStyleError}</Text> : null}
           {isAdmin ? <>
-          {isSuperAdmin ? <>
-          <Text style={[styles.sectionLabel, { color: P.muted }]}>ODA ÜCRETİ VE ÖDEME BİLGİLERİ</Text>
-          <TextInput testID="community-room-fee" value={roomFeeDraft} onChangeText={setRoomFeeDraft} keyboardType="number-pad" maxLength={7} placeholder="Ücret (TL)" placeholderTextColor={P.muted} style={[styles.formInput, { color: P.text, borderColor: P.border }]} />
-          <TextInput testID="community-room-duration" value={roomDurationDraft} onChangeText={setRoomDurationDraft} keyboardType="number-pad" maxLength={3} placeholder="Süre (gün)" placeholderTextColor={P.muted} style={[styles.formInput, { color: P.text, borderColor: P.border }]} />
-          <TextInput testID="community-room-payment-in" value={roomPaymentInDraft} onChangeText={setRoomPaymentInDraft} maxLength={200} placeholder="İn:" placeholderTextColor={P.muted} style={[styles.formInput, { color: P.text, borderColor: P.border }]} />
-          <TextInput testID="community-room-payee-name" value={roomPayeeNameDraft} onChangeText={setRoomPayeeNameDraft} maxLength={160} placeholder="İsim:" placeholderTextColor={P.muted} style={[styles.formInput, { color: P.text, borderColor: P.border }]} />
-          <TextInput testID="community-room-payment-description" value={roomPaymentDescriptionDraft} onChangeText={setRoomPaymentDescriptionDraft} maxLength={1000} multiline placeholder="Açıklama:" placeholderTextColor={P.muted} style={[styles.formInput, { color: P.text, borderColor: P.border }]} />
-          <Pressable testID="community-room-payment-save" accessibilityRole="button" disabled={updateRoomPaymentSettings.isPending}
-            onPress={() => void saveRoomPaymentSettings()} style={[styles.primaryAction, { backgroundColor: S.bubbleMine, opacity: updateRoomPaymentSettings.isPending ? .6 : 1 }]}>
-            {updateRoomPaymentSettings.isPending ? <ActivityIndicator size="small" color={S.bubbleMineText} /> : <Text style={[styles.primaryActionText, { color: S.bubbleMineText }]}>Ödeme bilgilerini kaydet</Text>}
-          </Pressable>
-          {updateRoomPaymentSettings.isSuccess ? <Text accessibilityLiveRegion="polite" style={{ color: S.foilDeep, fontFamily: F.semi, paddingTop: 8 }}>Ödeme bilgileri kaydedildi.</Text> : null}
-          </> : null}
-          <Text style={[styles.sectionLabel, { color: P.muted }]}>ÜCRETLİ ODA İSTEKLERİ</Text>
+          <Text style={[styles.sectionLabel, { color: P.muted }]}>ÜCRETSİZ ODA İSTEKLERİ</Text>
           {adminRoomRequests.isLoading ? <View style={styles.loadingLine}><ActivityIndicator size="small" color={S.foilDeep} /></View> :
             adminRoomRequests.isError ? <Pressable onPress={() => void adminRoomRequests.refetch()}><Text style={{ color: P.danger, fontFamily: F.body }}>İstekler yüklenemedi · tekrar dene</Text></Pressable> :
               (adminRoomRequests.data ?? []).length === 0 ? <Text style={[styles.personSub, { color: P.muted }]}>Bekleyen oda isteği yok.</Text> :
                 (adminRoomRequests.data ?? []).map(request => <View key={request.id} style={[styles.roomRequestCard, { borderColor: P.border, backgroundColor: P.card }]}>
                   <Text style={[styles.personName, { color: P.text }]}>{request.title}</Text>
                   <Text style={[styles.personSub, { color: P.muted }]}>{request.requesterNickname} · {request.description || 'Açıklama yok'}</Text>
-                  <Text style={[styles.personSub, { color: P.muted }]}>Ücret: {request.feeTry} TL · Süre: {request.durationDays} gün</Text>
-                  <Pressable testID={`community-room-receipt-${request.id}`} accessibilityRole="button"
-                    accessibilityState={{ disabled: !request.receiptReady }} disabled={!request.receiptReady}
+                  <Text style={[styles.personSub, { color: P.muted }]}>Ücretsiz · Süre: {request.durationDays} gün</Text>
+                  {request.receiptReady ? <Pressable testID={`community-room-receipt-${request.id}`} accessibilityRole="button"
                     onPress={() => setReceiptViewRequestId(request.id)} style={{ paddingVertical: 7 }}>
-                    <Text style={{ color: request.receiptReady ? S.foilDeep : P.muted, fontFamily: F.semi, fontSize: 12 }}>Resim: {request.receiptReady ? 'Görüntüle' : 'Bekleniyor'}</Text>
-                  </Pressable>
+                    <Text style={{ color: S.foilDeep, fontFamily: F.semi, fontSize: 12 }}>Eski ek dosyayı görüntüle</Text>
+                  </Pressable> : null}
                   <View style={styles.roomDecisionActions}>
                     <Pressable testID={`community-room-request-reject-${request.id}`} accessibilityRole="button" disabled={decideRoomRequest.isPending} onPress={() => decideRoom(request.id, 'reject')} style={[styles.roomDecisionButton, { borderColor: P.danger }]}><Text style={{ color: P.danger, fontFamily: F.semi, fontSize: 11 }}>Reddet</Text></Pressable>
-                    <Pressable testID={`community-room-request-approve-${request.id}`} accessibilityRole="button" disabled={!request.receiptReady || decideRoomRequest.isPending} onPress={() => decideRoom(request.id, 'approve')} style={[styles.roomDecisionButton, { backgroundColor: S.bubbleMine, borderColor: S.bubbleMine, opacity: request.receiptReady ? 1 : .55 }]}><Text style={{ color: S.bubbleMineText, fontFamily: F.semi, fontSize: 11 }}>Onayla</Text></Pressable>
+                    <Pressable testID={`community-room-request-approve-${request.id}`} accessibilityRole="button" disabled={decideRoomRequest.isPending} onPress={() => decideRoom(request.id, 'approve')} style={[styles.roomDecisionButton, { backgroundColor: S.bubbleMine, borderColor: S.bubbleMine }]}><Text style={{ color: S.bubbleMineText, fontFamily: F.semi, fontSize: 11 }}>Onayla</Text></Pressable>
                   </View>
                 </View>)}
-          <Text style={[styles.sectionLabel, { color: P.muted }]}>KULLANICI ODALARI</Text>
+          {isSuperAdmin ? <>
+          <Text style={[styles.sectionLabel, { color: P.muted }]}>TÜM SOHBET ODALARI</Text>
+          <TextInput testID="community-admin-room-create-title" value={newRoomTitle}
+            onChangeText={value => { roomCreateClientId.current = null; setNewRoomTitle(value); setPanelSaved(false); }}
+            maxLength={60} placeholder="Yeni oda adı" placeholderTextColor={P.muted}
+            style={[styles.formInput, { color: P.text, borderColor: P.border }]} />
+          <TextInput testID="community-admin-room-create-description" value={newRoomDescription}
+            onChangeText={value => { roomCreateClientId.current = null; setNewRoomDescription(value); setPanelSaved(false); }}
+            maxLength={500} placeholder="Oda açıklaması" placeholderTextColor={P.muted}
+            style={[styles.formInput, { color: P.text, borderColor: P.border }]} />
+          <Pressable testID="community-admin-room-create" accessibilityRole="button"
+            accessibilityState={{ busy: createAdminRoom.isPending, disabled: !newRoomTitle.trim() || createAdminRoom.isPending }}
+            disabled={!newRoomTitle.trim() || createAdminRoom.isPending} onPress={() => void createRoom()}
+            style={[styles.primaryAction, { backgroundColor: S.bubbleMine, opacity: !newRoomTitle.trim() || createAdminRoom.isPending ? .55 : 1 }]}>
+            {createAdminRoom.isPending ? <ActivityIndicator size="small" color={S.bubbleMineText} /> :
+              <Text style={[styles.primaryActionText, { color: S.bubbleMineText }]}>Yeni oda oluştur</Text>}
+          </Pressable>
           {adminRooms.isLoading ? <View style={styles.loadingLine}><ActivityIndicator size="small" color={S.foilDeep} /></View> :
             adminRooms.isError ? <Pressable onPress={() => void adminRooms.refetch()}><Text style={{ color: P.danger, fontFamily: F.body }}>Odalar yüklenemedi · tekrar dene</Text></Pressable> :
-              (adminRooms.data ?? []).length === 0 ? <Text style={[styles.personSub, { color: P.muted }]}>Kullanıcı odası yok.</Text> :
+              (adminRooms.data ?? []).length === 0 ? <Text style={[styles.personSub, { color: P.muted }]}>Sohbet odası yok.</Text> :
                 (adminRooms.data ?? []).map(room => {
                   const expired = !!room.expiresAt && Date.parse(room.expiresAt) <= Date.now();
+                  const statusLabel = room.archivedAt ? 'Kalıcı arşiv'
+                    : room.isSystem ? 'Sistem odası'
+                      : room.closedAt ? expired ? 'Süresi doldu' : 'Kapalı' : 'Açık';
+                  const editing = editingRoomId === room.id;
                   return <View key={room.id} testID={`community-admin-room-${room.id}`} style={[styles.roomRequestCard, { borderColor: P.border, backgroundColor: P.card }]}>
-                  <Text style={[styles.personName, { color: P.text }]}>{room.title}</Text>
-                  <Text style={[styles.personSub, { color: P.muted }]}>{room.operatorNickname ?? 'Oda sahibi yok'} · {room.description || 'Açıklama yok'}{room.closedAt ? expired ? ' · Süresi doldu' : ' · Kapalı' : ''}</Text>
-                  {room.closedAt ? expired ? null : <Pressable testID={`community-room-reopen-${room.id}`} accessibilityRole="button"
-                    accessibilityLabel={`${room.title} odasını yeniden aç`} disabled={reopenAdminRoom.isPending}
-                    onPress={() => reopenRoom(room)}
-                    style={[styles.roomDecisionButton, { borderColor: S.foilDeep, alignSelf: 'flex-end', marginTop: 8 }]}>
-                    <Text style={{ color: S.foilDeep, fontFamily: F.semi, fontSize: 11 }}>Odayı yeniden aç</Text>
-                  </Pressable> : <Pressable testID={`community-room-close-${room.id}`} accessibilityRole="button"
-                    accessibilityLabel={`${room.title} odasını kapat`} disabled={closeAdminRoom.isPending}
-                    onPress={() => { lifecycleAttempts.current.reset(owner, room.id, 'close'); setPanelError(null); setRoomToClose(room); }}
-                    style={[styles.roomDecisionButton, { borderColor: P.danger, alignSelf: 'flex-end', marginTop: 8 }]}>
-                    <Text style={{ color: P.danger, fontFamily: F.semi, fontSize: 11 }}>Odayı kapat</Text>
-                  </Pressable>}
-                </View>;
+                    {editing ? <>
+                      <TextInput testID={`community-admin-room-edit-title-${room.id}`} value={editingRoomTitle}
+                        onChangeText={setEditingRoomTitle} maxLength={60} placeholder="Oda adı"
+                        placeholderTextColor={P.muted} style={[styles.formInput, { color: P.text, borderColor: P.border }]} />
+                      <TextInput testID={`community-admin-room-edit-description-${room.id}`} value={editingRoomDescription}
+                        onChangeText={setEditingRoomDescription} maxLength={500} placeholder="Oda açıklaması"
+                        placeholderTextColor={P.muted} style={[styles.formInput, { color: P.text, borderColor: P.border }]} />
+                      <View style={styles.roomDecisionActions}>
+                        <Pressable testID={`community-admin-room-edit-cancel-${room.id}`} accessibilityRole="button"
+                          onPress={() => setEditingRoomId(null)} style={[styles.roomDecisionButton, { borderColor: P.border }]}>
+                          <Text style={{ color: P.text, fontFamily: F.semi, fontSize: 11 }}>Vazgeç</Text>
+                        </Pressable>
+                        <Pressable testID={`community-admin-room-edit-save-${room.id}`} accessibilityRole="button"
+                          disabled={!editingRoomTitle.trim() || updateAdminRoom.isPending} onPress={() => void saveRoomEdit()}
+                          style={[styles.roomDecisionButton, { borderColor: S.foilDeep, opacity: !editingRoomTitle.trim() || updateAdminRoom.isPending ? .55 : 1 }]}>
+                          <Text style={{ color: S.foilDeep, fontFamily: F.semi, fontSize: 11 }}>{updateAdminRoom.isPending ? 'Kaydediliyor…' : 'Kaydet'}</Text>
+                        </Pressable>
+                      </View>
+                    </> : <>
+                      <Text style={[styles.personName, { color: P.text }]}>{room.title}</Text>
+                      <Text style={[styles.personSub, { color: P.muted }]}>{room.operatorNickname ?? 'Oda sahibi yok'} · {room.description || 'Açıklama yok'} · {statusLabel}</Text>
+                      <View style={styles.roomDecisionActions}>
+                        <Pressable testID={`community-admin-room-edit-${room.id}`} accessibilityRole="button"
+                          onPress={() => beginRoomEdit(room)} style={[styles.roomDecisionButton, { borderColor: P.border }]}>
+                          <Text style={{ color: P.text, fontFamily: F.semi, fontSize: 11 }}>Adı düzenle</Text>
+                        </Pressable>
+                        {!room.isSystem && !room.archivedAt && room.closedAt && !expired
+                          ? <Pressable testID={`community-room-reopen-${room.id}`} accessibilityRole="button"
+                            accessibilityLabel={`${room.title} odasını yeniden aç`} disabled={reopenAdminRoom.isPending}
+                            onPress={() => reopenRoom(room)}
+                            style={[styles.roomDecisionButton, { borderColor: S.foilDeep, opacity: reopenAdminRoom.isPending ? .55 : 1 }]}>
+                            <Text style={{ color: S.foilDeep, fontFamily: F.semi, fontSize: 11 }}>Odayı yeniden aç</Text>
+                          </Pressable> : null}
+                        {!room.isSystem && !room.archivedAt && !room.closedAt
+                          ? <Pressable testID={`community-room-close-${room.id}`} accessibilityRole="button"
+                            accessibilityLabel={`${room.title} odasını kapat`} disabled={closeAdminRoom.isPending}
+                            onPress={() => { lifecycleAttempts.current.reset(owner, room.id, 'close'); setPanelError(null); setRoomToClose(room); }}
+                            style={[styles.roomDecisionButton, { borderColor: P.danger, opacity: closeAdminRoom.isPending ? .55 : 1 }]}>
+                            <Text style={{ color: P.danger, fontFamily: F.semi, fontSize: 11 }}>Odayı kapat</Text>
+                          </Pressable> : null}
+                      </View>
+                    </>}
+                  </View>;
                 })}
+          </> : null}
           <Text style={[styles.sectionLabel, { color: P.muted }]}>ORTAK ARKA PLAN</Text><View style={styles.swatches}>{PALETTE.map(color => <Pressable key={color} testID={`community-background-${color}`} accessibilityRole="radio" accessibilityState={{ selected: bgColor === color }} accessibilityLabel={`Arka plan ${color}`} onPress={() => { setBgColor(color); setPanelSaved(false); setPanelError(null); }} style={[styles.swatch, { backgroundColor: color, borderColor: bgColor === color ? S.foilDeep : P.border }]} />)}</View>
           <Pressable onPress={() => void chooseBackground()} style={[styles.settingButton, { borderColor: P.border }]}><Feather name="image" size={17} color={S.foilDeep} /><Text style={[styles.settingText, { color: P.text }]}>{bgUpload ? 'Arka plan fotoğrafını değiştir' : 'Ortak arka plan fotoğrafı seç'}</Text></Pressable>
           {bgUpload ? <Pressable onPress={() => { setBgUpload(null); setPanelSaved(false); setPanelError(null); }} style={styles.clearPhoto}><Feather name="x" size={14} color={P.muted} /><Text style={[styles.personSub, { color: P.muted }]}>Fotoğrafı kaldır, renk kullan</Text></Pressable> : null}
@@ -1643,8 +1730,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
       <Modal visible={roomRequestOpen} transparent animationType="fade" onRequestClose={() => { if (!requestRoom.isPending) setRoomRequestOpen(false); }}>
         <View style={styles.scrim}><View style={[styles.dialog, { backgroundColor: P.background }]}>
           <Text style={[styles.sheetTitle, { color: P.text }]}>Yeni oda isteği</Text>
-          <Text style={[styles.personSub, { color: P.muted, marginTop: 5 }]}>Yönetici onaylarsa oda tüm kullanıcılara açılır ve sen operatör olursun.</Text>
-          <Text style={[styles.personSub, { color: P.muted, marginTop: 6 }]}>Ücret: {roomPaymentSettings.data?.feeTry ?? 100} TL · Süre: {roomPaymentSettings.data?.durationDays ?? 30} gün</Text>
+          <Text style={[styles.personSub, { color: P.muted, marginTop: 5 }]}>İstek ücretsizdir. Yönetici açıkça onaylamadan oda oluşturulmaz.</Text>
           <TextInput testID="community-room-request-title" value={roomTitle} onChangeText={setRoomTitle} maxLength={60} placeholder="Oda adı" placeholderTextColor={P.muted} style={[styles.formInput, { color: P.text, borderColor: P.border }]} />
           <TextInput testID="community-room-request-description" value={roomDescription} onChangeText={setRoomDescription} maxLength={500} multiline placeholder="Odanın konusu (isteğe bağlı)" placeholderTextColor={P.muted} style={[styles.formInput, styles.roomDescriptionInput, { color: P.text, borderColor: P.border }]} />
           {panelError ? <Text accessibilityRole="alert" style={{ color: P.danger, fontFamily: F.body, marginBottom: 10 }}>{panelError}</Text> : null}
@@ -1656,42 +1742,9 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
           </View>
         </View></View>
       </Modal>
-      <Modal visible={roomPaymentOpen} transparent animationType="slide" onRequestClose={() => setRoomPaymentOpen(false)}>
-        <Pressable style={styles.scrim} onPress={() => setRoomPaymentOpen(false)}>
-          <View style={[styles.sheet, { backgroundColor: P.background }]} onStartShouldSetResponder={() => true}>
-            <View style={[styles.sheetHandle, { backgroundColor: P.border }]} />
-            <View style={styles.sheetHeading}>
-              <View><Text style={[styles.sheetTitle, { color: P.text }]}>Oda ödeme bilgileri</Text><Text style={[styles.sheetSubtitle, { color: P.muted }]}>Ücretli oda isteğin</Text></View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Ödeme bilgilerini kapat" onPress={() => setRoomPaymentOpen(false)} style={styles.iconButton}><Feather name="x" size={21} color={P.text} /></Pressable>
-            </View>
-            <ScrollView>
-              <Text style={[styles.personName, { color: P.text, marginBottom: 5 }]}>
-                Ücret: {(myRoomRequest?.id === roomPaymentRequestId ? myRoomRequest.feeTry : roomPaymentSettings.data?.feeTry ?? 100)} TL · Süre: {(myRoomRequest?.id === roomPaymentRequestId ? myRoomRequest.durationDays : roomPaymentSettings.data?.durationDays ?? 30)} gün
-              </Text>
-              <Text style={[styles.personSub, { color: P.muted, marginBottom: 8 }]}>Ödemeyi yaptıktan sonra resmini paylaş. Yönetici onaylayınca oda açılır.</Text>
-              {roomPaymentSettings.isLoading ? <ActivityIndicator color={S.foilDeep} /> : roomPaymentSettings.isError ? <Pressable onPress={() => void roomPaymentSettings.refetch()}><Text style={{ color: P.danger, fontFamily: F.body }}>Ödeme bilgileri yüklenemedi · tekrar dene</Text></Pressable> : <>
-                <Text testID="community-room-payment-in" style={[styles.personSub, { color: P.text, paddingVertical: 5 }]}>İn: {roomPaymentSettings.data?.paymentIn || 'Henüz belirtilmedi'}</Text>
-                <Text testID="community-room-payment-name" style={[styles.personSub, { color: P.text, paddingVertical: 5 }]}>İsim: {roomPaymentSettings.data?.payeeName || 'Henüz belirtilmedi'}</Text>
-                <Text testID="community-room-payment-description" style={[styles.personSub, { color: P.text, paddingVertical: 5 }]}>Açıklama: {roomPaymentSettings.data?.paymentDescription || 'Ödeme açıklaması belirtilmedi'}</Text>
-              </>}
-              {panelError ? <Text accessibilityRole="alert" style={{ color: P.danger, fontFamily: F.body, paddingVertical: 8 }}>{panelError}</Text> : null}
-              <Pressable testID="community-room-receipt-upload" accessibilityRole="button"
-                accessibilityState={{ busy: requestRoomReceipt.isPending || completeRoomReceipt.isPending, disabled: !roomPaymentRequestId || (myRoomRequest?.id === roomPaymentRequestId && (myRoomRequest.receiptReady || myRoomRequest.status !== 'pending')) }}
-                disabled={!roomPaymentRequestId || (myRoomRequest?.id === roomPaymentRequestId && (myRoomRequest.receiptReady || myRoomRequest.status !== 'pending')) || requestRoomReceipt.isPending || completeRoomReceipt.isPending}
-                onPress={() => void chooseRoomReceipt()}
-                style={[styles.settingButton, { borderColor: P.border, marginTop: 12 }]}>
-                {requestRoomReceipt.isPending || completeRoomReceipt.isPending ? <ActivityIndicator size="small" color={S.foilDeep} /> : <Feather name={myRoomRequest?.id === roomPaymentRequestId && myRoomRequest.receiptReady ? 'check-circle' : 'image'} size={17} color={S.foilDeep} />}
-                <Text style={[styles.settingText, { color: P.text }]}>Resim paylaş</Text>
-              </Pressable>
-              {myRoomRequest?.id === roomPaymentRequestId && myRoomRequest.receiptReady ? <Text accessibilityLiveRegion="polite" style={{ color: S.foilDeep, fontFamily: F.semi, paddingTop: 8 }}>Resim: yüklendi · Yönetici onayı bekleniyor.</Text> : null}
-              {myRoomRequest?.status === 'approved' ? <Text style={[styles.personSub, { color: S.foilDeep, paddingTop: 10 }]}>Oda isteğin onaylandı.</Text> : null}
-            </ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
       <Modal visible={!!receiptViewRequestId} transparent animationType="fade" onRequestClose={() => setReceiptViewRequestId(null)}>
         <View style={styles.scrim}><View style={[styles.dialog, { backgroundColor: P.background, width: '92%', maxWidth: 430 }]}>
-          <View style={styles.sheetHeading}><Text style={[styles.sheetTitle, { color: P.text }]}>Resim:</Text><Pressable accessibilityRole="button" accessibilityLabel="Resmi kapat" onPress={() => setReceiptViewRequestId(null)} style={styles.iconButton}><Feather name="x" size={21} color={P.text} /></Pressable></View>
+          <View style={styles.sheetHeading}><Text style={[styles.sheetTitle, { color: P.text }]}>Eski talep eki</Text><Pressable accessibilityRole="button" accessibilityLabel="Resmi kapat" onPress={() => setReceiptViewRequestId(null)} style={styles.iconButton}><Feather name="x" size={21} color={P.text} /></Pressable></View>
           {receiptViewError ? <Text accessibilityRole="alert" style={{ color: P.danger, fontFamily: F.body }}>Resim açılamadı. İstek listesini yenileyip tekrar dene.</Text> : receiptViewUri ? <Image source={{ uri: receiptViewUri }} resizeMode="contain" style={{ width: '100%', height: 420, borderRadius: 12 }} /> : <View style={{ height: 180, justifyContent: 'center' }}><ActivityIndicator color={S.foilDeep} /></View>}
         </View></View>
       </Modal>
@@ -1795,6 +1848,8 @@ const styles = StyleSheet.create({
   replyCount: { fontFamily: F.body, fontSize: 10, paddingHorizontal: 4 },
   messageAction: { minHeight: 43, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(120,100,140,.2)' },
   messageActionText: { fontFamily: F.semi, fontSize: 13 },
+  messageEditInput: { minHeight: 140, maxHeight: 260, borderWidth: 1, borderRadius: 14, padding: 12, fontFamily: F.body, fontSize: 14, lineHeight: 20, marginTop: 12 },
+  messageEditActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 12 },
   reactionChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingBottom: 10 },
   reactionChoice: { minWidth: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, borderWidth: 1 },
   replyComposerPreview: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 14, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth },

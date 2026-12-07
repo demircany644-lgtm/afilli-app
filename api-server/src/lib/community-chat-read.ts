@@ -6,6 +6,8 @@ import type {
 import { COMMUNITY_CHAT_SHARED_ROOM_ID, COMMUNITY_CHAT_WRITER_ROOM_ID } from '@workspace/db';
 import { publicBook } from './book-access';
 import { staffIdentitySql } from './staff-styling';
+import { AFILLI_BOT_ID } from './afilli-bot-identity';
+import { assertCommunityChatTermModerationSchema } from './community-chat-term-moderation';
 
 export const COMMUNITY_CHAT_RADIO_URL = 'https://trkvz-radyolar.ercdn.net/radyoturkuvaz/playlist.m3u8';
 
@@ -61,7 +63,7 @@ export async function ensureWriterChatRoom(db: typeof pool | PoolClient = pool) 
 export async function assertCommunityChatSchema() {
   await ensureCommunityChatGuestSessionsSchema();
   const result = await pool.query<{ missing: string[] }>(`SELECT array_agg(name) FILTER (WHERE to_regclass(name) IS NULL) AS missing
-    FROM unnest(ARRAY['community_chat_uploads','community_chat_messages','community_chat_message_reactions','community_chat_mutes','community_chat_settings','community_chat_user_preferences','community_chat_rooms','community_chat_room_requests','community_chat_room_mutes','community_chat_room_notices','community_chat_room_payment_settings','community_chat_guest_sessions','chat_room_presence','chat_room_bans','chat_room_themes','chat_room_private_messages']) AS t(name)`);
+    FROM unnest(ARRAY['community_chat_uploads','community_chat_messages','community_chat_message_reactions','community_chat_mutes','community_chat_settings','community_chat_user_preferences','community_chat_rooms','community_chat_room_requests','community_chat_room_mutes','community_chat_room_notices','community_chat_room_payment_settings','community_chat_guest_sessions','community_chat_banned_terms','community_chat_term_states','community_chat_term_violations','chat_room_presence','chat_room_bans','chat_room_themes','chat_room_private_messages']) AS t(name)`);
   if (result.rows[0]?.missing?.length) {
     throw new Error(`Community chat schema is incomplete: ${result.rows[0].missing.join(', ')}`);
   }
@@ -99,6 +101,7 @@ export async function assertCommunityChatSchema() {
   }
   await ensureCommunityChatPreferencesSchema();
   await ensureWriterChatRoom();
+  await assertCommunityChatTermModerationSchema();
 }
 
 type MessageRow = {
@@ -368,13 +371,15 @@ export async function getCommunityChatRoomPaymentSettings(): Promise<CommunityCh
 export async function getCommunityChatSettings(roomId = COMMUNITY_CHAT_SHARED_ROOM_ID): Promise<CommunityChatSettings> {
   const result = await pool.query<{ background_color: string; background_upload_id: string | null; room_theme: boolean }>(
     `SELECT background_color,background_upload_id,true AS room_theme FROM chat_room_themes WHERE room_id=$1
-     UNION ALL SELECT background_color,background_upload_id,updated_by IS NOT NULL AS room_theme FROM community_chat_settings
+     UNION ALL SELECT CASE WHEN updated_by IS NOT NULL THEN background_color ELSE '#808080' END AS background_color,
+       CASE WHEN updated_by IS NOT NULL THEN background_upload_id ELSE NULL END AS background_upload_id,
+       updated_by IS NOT NULL AS room_theme FROM community_chat_settings
        WHERE id=true AND $1='00000000-0000-0000-0000-000000000000'
        AND NOT EXISTS(SELECT 1 FROM chat_room_themes WHERE room_id=$1) LIMIT 1`, [roomId],
   );
   return {
     roomTheme: result.rows[0]?.room_theme ?? false,
-    backgroundColor: result.rows[0]?.background_color ?? '#130b23',
+    backgroundColor: result.rows[0]?.background_color ?? '#808080',
     backgroundUploadId: result.rows[0]?.background_upload_id ?? null,
     radioStreamUrl: COMMUNITY_CHAT_RADIO_URL,
   };
@@ -393,11 +398,23 @@ export async function getCommunityChatOnline(roomId = COMMUNITY_CHAT_SHARED_ROOM
     WHERE u.online_visible AND EXISTS(SELECT 1 FROM chat_room_presence p
       WHERE p.room_id=$1 AND p.user_id=u.id AND p.expires_at>clock_timestamp())
     ORDER BY u.last_seen DESC,u.id LIMIT 100`, [roomId]);
+  const items: Array<CommunityChatOnline['items'][number] & { isBot?: boolean }> = result.rows.map(({ id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, isRoomOperator }) => ({
+    id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, ...(isRoomOperator ? { isRoomOperator: true } : {}),
+  }));
+  const hasBot = roomId === COMMUNITY_CHAT_SHARED_ROOM_ID;
+  let botAdded = false;
+  if (hasBot && !items.some(item => item.id === AFILLI_BOT_ID)) {
+    const bot = (await pool.query<{ id: string; nickname: string; avatar: string | null }>(
+      'SELECT id,nickname,avatar FROM community_users WHERE id=$1', [AFILLI_BOT_ID],
+    )).rows[0];
+    if (bot) {
+      items.unshift({ ...bot, staff: null, usernameColor: null, isGuest: false, staffStyle: null, isBot: true });
+      botAdded = true;
+    }
+  }
   return {
-    count: Number(result.rows[0]?.total ?? 0),
-    items: result.rows.map(({ id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, isRoomOperator }) => ({
-      id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, ...(isRoomOperator ? { isRoomOperator: true } : {}),
-    })),
+    count: Number(result.rows[0]?.total ?? 0) + (botAdded ? 1 : 0),
+    items,
   };
 }
 

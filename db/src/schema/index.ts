@@ -43,3 +43,5 @@ export * from './admin-tasks';
 export * from './account-restrictions';
 export * from './videos';
 export * from './chat-room-lifecycle';
+export * from './klipy-diagnostics';
+export * from './ai-bot';

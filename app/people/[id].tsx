@@ -75,14 +75,17 @@ function PublicProfile({ id }: { id: string }) {
           onBooks={() => { setTab('books'); scroll.current?.scrollTo({ y: tabsY.current, animated: true }); }}
           actions={p.isMe ? (
             <FoilButton variant="outline" label="Profili Düzenle" icon="edit-2" testID="public-profile-edit" onPress={() => go('/profile-edit')} />
+          ) : p.isBot ? (
+            <FoilButton variant="foil" label="Afilli Bot’a sor" icon="message-circle" testID="public-profile-bot-chat"
+              onPress={() => userId ? go('/ai-chat') : goSignIn()} />
           ) : (<>
             <FoilButton variant={p.following ? 'outline' : 'foil'} label={p.following ? 'Takibi Bırak' : 'Takip Et'} icon={p.following ? 'user-check' : 'user-plus'}
               testID="public-profile-follow" busy={follow.isPending} onPress={toggleFollow} />
             <FoilButton variant="outline" label="Mesaj" icon="message-circle" testID="public-profile-message" busy={start.isPending} onPress={message} />
           </>)} />
-        <View onLayout={(e) => { tabsY.current = e.nativeEvent.layout.y; }}>
+        {!p.isBot ? <View onLayout={(e) => { tabsY.current = e.nativeEvent.layout.y; }}>
           <ProfileTabs profileId={p.id} isMe={p.isMe} tab={tab} onTab={setTab} onRules={() => go('/afilli-rules')} />
-        </View>
+        </View> : null}
       </>
     );
   }

@@ -70,10 +70,12 @@ try {
     assert.equal(freeProfile.premium, false);
     assert.equal(freeProfile.premiumPreferences.profileFrame, 'classic');
     assert.equal(freeProfile.premiumPreferences.usernameColor, 'default');
-    await api('/premium/preferences', freeUser.token,
+    const freeStyled = await api('/premium/preferences', freeUser.token,
       { profileFrame: 'gold', profileBackground: 'wine', chatEffect: 'rose', storeDesign: 'night',
-        usernameColor: 'gold', usernameEffect: 'rose' }, 403, 'PUT');
-    console.log(`PASS ${checks} billing-off checks: no purchases or paid badge; free defaults and coin-owned appearance gating remain available.`);
+        usernameColor: 'gold', usernameEffect: 'rose' }, 200, 'PUT');
+    assert.equal(freeStyled.profileFrame, 'gold');
+    assert.equal((await api(`/profiles/${freeUser.id}`, freeUser.token)).premiumPreferences.usernameColor, 'gold');
+    console.log(`PASS ${checks} billing-off checks: subscriptions remain disabled, while every appearance choice saves without payment.`);
     return;
   }
   assert.equal(config.configured, config.packages.length > 0);
@@ -122,10 +124,12 @@ try {
     const styledProfile = await api(`/profiles/${featureUser.id}`, featureUser.token);
     assert.equal(styledProfile.premiumNameColor, 'gold');
     await api('/premium/feature-entitlements/username_color', featureUser.token, { enabled: false }, 200, 'PUT');
-    await api('/premium/preferences', featureUser.token, {
+    const freelyChanged = await api('/premium/preferences', featureUser.token, {
       profileFrame: 'classic', profileBackground: 'classic', chatEffect: 'none',
       storeDesign: 'classic', usernameColor: 'rose', usernameEffect: 'none',
-    }, 403, 'PUT');
+    }, 200, 'PUT');
+    assert.equal(freelyChanged.usernameColor, 'rose');
+    assert.equal((await api(`/profiles/${featureUser.id}`, featureUser.token)).premiumNameColor, 'rose');
     await api('/premium/feature-entitlements/username_color', featureUser.token, { enabled: true }, 200, 'PUT');
     const featureInbox = await api('/book-notifications', featureUser.token);
     assert.ok(featureInbox.items.some((item) => item.body.includes('özellikleri talebin onaylandı')));
@@ -235,7 +239,7 @@ try {
   assert.equal(expiredAccount.application.status, 'expired');
   await api('/premium/preferences', expiredUser.token,
     { profileFrame: 'gold', profileBackground: 'wine', chatEffect: 'rose', storeDesign: 'night',
-      usernameColor: 'gold', usernameEffect: 'rose' }, 403, 'PUT');
+      usernameColor: 'gold', usernameEffect: 'rose' }, 200, 'PUT');
   const expiredInbox = await api('/book-notifications', expiredUser.token);
   assert.ok(expiredInbox.items.some((item) => item.applicationId === expiredId
     && item.kind === 'premium_status' && item.body.includes('süren sona erdi')),
@@ -267,7 +271,7 @@ try {
 
   const history = await api('/admin/history', admin.token);
   assert.ok(history.items.some((item) => item.targetType === 'premium_application' && applicationIds.includes(item.targetId)));
-  console.log(`PASS ${checks} premium API checks: access control, admin decisions, free activation, failed payment denial, preference gate, notifications, and audit.`);
+  console.log(`PASS ${checks} premium API checks: access control, admin decisions, subscription flow, free appearance changes, notifications, and audit.`);
 } finally {
   await pool.query('DELETE FROM social_notifications WHERE recipient_id=ANY($1::text[]) OR actor_id=ANY($1::text[])', [users]);
   await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[]) OR (target_type=$2 AND target_id=ANY($3::text[]))',

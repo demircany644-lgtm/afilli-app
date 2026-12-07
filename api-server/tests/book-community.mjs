@@ -19,6 +19,7 @@ async function api(path, token = null, method = 'GET', data, expected = 200, ext
 }
 const comment = (token, body, parentId = null, chapterId = chapter, clientId = randomUUID(), expected = 200, targetBook = book) =>
   api(`/authored-books/${targetBook}/comments`, token, 'POST', { body, parentId, chapterId, clientId }, expected);
+const deletedAuthor = { id: 'deleted', nickname: '', avatar: null, staff: null, usernameColor: null, isGuest: false, staffStyle: null };
 const inbox = token => api('/book-notifications', token);
 try {
   const hash = await hashPassword(password);
@@ -121,7 +122,7 @@ try {
   await api(`/writer-comments/${leaf.id}/path`, r, 'GET', undefined, 404);
   const removed = await api(`/writer-comments/${root.id}`, r, 'DELETE');
   assert.equal(removed.deleted, true); assert.equal(removed.body, ''); assert.equal(removed.replyCount, 2);
-  assert.deepEqual(removed.author, { id: 'deleted', nickname: '', avatar: null });
+  assert.deepEqual(removed.author, deletedAuthor);
   assert.ok(removed.reactions.every(reaction => reaction.count === 0 && !reaction.selected));
   assert.equal((await pool.query('SELECT id FROM writer_comments WHERE id=$1', [root.id])).rowCount, 0);
   assert.equal((await pool.query('SELECT comment_id FROM writer_comment_reactions WHERE comment_id=$1', [root.id])).rowCount, 0);
@@ -129,7 +130,7 @@ try {
   assert.equal((await pool.query('SELECT id FROM writer_comments WHERE id=ANY($1::uuid[])', [[reply.id, nested.id, self.id]])).rowCount, 3);
   const ghost = (await api(`/authored-books/${book}/comment-threads`, r)).items[0];
   assert.equal(ghost.id, root.id); assert.equal(ghost.deleted, true); assert.equal(ghost.replyCount, 2);
-  assert.ok(!JSON.stringify(ghost).includes('Kök yorum')); assert.deepEqual(ghost.author, { id: 'deleted', nickname: '', avatar: null });
+  assert.ok(!JSON.stringify(ghost).includes('Kök yorum')); assert.deepEqual(ghost.author, deletedAuthor);
   assert.equal((await api(`/writer-comments/${root.id}/replies`, r)).items.length, 2);
   await comment(o, 'Deleted parent', root.id, chapter, randomUUID(), 404);
   await react(o, 'like', 404);

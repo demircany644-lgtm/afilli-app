@@ -48,12 +48,12 @@ try {
 
   const shared = await getCommunityChatMessageById(createdId, client);
   assert.equal(shared.type, 'book');
-  assert.deepEqual(shared.sharedBook, {
-    id: bookId,
-    title: 'Synthetic published',
-    coverUrl: '/api/synthetic-cover.jpg',
-    author: { id: ownerId, nickname: 'Synthetic CHT author', avatar: null },
-  });
+  assert.equal(shared.sharedBook.id, bookId);
+  assert.equal(shared.sharedBook.title, 'Synthetic published');
+  assert.equal(shared.sharedBook.coverUrl, '/api/synthetic-cover.jpg');
+  assert.equal(shared.sharedBook.author.id, ownerId);
+  assert.equal(shared.sharedBook.author.nickname, 'Synthetic CHT author');
+  assert.equal(shared.sharedBook.author.avatar, null);
 
   await assert.rejects(
     persistCommunityChatMessage(client, ownerId, input(randomUUID(), otherBookId)),

@@ -89,6 +89,9 @@ try {
       await act(one, tokens[name], { action, userId: ids.a, reason: 'Fixture action' }, 403);
     }
   }
+  for (const action of ['close','reopen','archive']) {
+    await act(one, tokens.admin, { action }, 403);
+  }
   await act(one,tokens.a,{ action:'ban',userId:ids.b,reason:'Owner cannot ban' },403);
   await act(one,tokens.admin,{ action:'ban',userId:ids.upper,reason:'Cannot ban superior' },403);
   const a1 = await stream(tokens.a,one), b1 = await stream(tokens.b,one);
@@ -173,7 +176,7 @@ try {
   eq(media.status,200,'Authorized room background served'); ok((await media.arrayBuffer()).byteLength>0,'Background bytes exist');
   const onlyRoom = (await api(work(one),tokens.admin)).conversations;
   ok(onlyRoom.every(c => c.peerId!==ids.c),'Private thread list belongs to caller');
-  await act(one,tokens.admin,{action:'close'});
+  await act(one,tokens.upper,{action:'close'});
   await until(() => a1.done && a1.events.includes(`room_closed:${one}`),'Closing disconnects room streams');
   ok(!a2.done && !b2.done && !c2.done,'Other room streams stay connected');
   await api(`/community-chat/messages?roomId=${one}`,tokens.a,'GET',undefined,404);
@@ -181,7 +184,7 @@ try {
   const unavailableMedia = await fetch(base+`/community-chat/media/${upload.id}`,{headers:{Authorization:`Bearer ${tokens.a}`}});
   eq(unavailableMedia.status,404,'Closed room media denies access'); await unavailableMedia.arrayBuffer();
   ok(!(await api('/community-chat/rooms',tokens.a)).rooms.some(r=>r.id===one),'Closed room hidden');
-  await act(one,tokens.admin,{action:'reopen'});
+  await act(one,tokens.upper,{action:'reopen'});
   await api(`/community-chat/messages?roomId=${one}`,tokens.a);
   eq((await api(settings(one),tokens.a)).backgroundUploadId,upload.id,'Reopen preserves theme');
   await api('/admin/community-chat/settings',tokens.admin,'PUT',{roomId:one,backgroundColor:'#112233',backgroundUploadId:null});
@@ -191,14 +194,16 @@ try {
   await api(`/community-chat/rooms/${one}/kicks/${ids.b}`,tokens.a,'POST',{},403);
   await api(`/community-chat/messages?roomId=${two}`,tokens.a);
   await act(one,tokens.admin,{action:'unban',userId:ids.a});
-  const adminRooms = await api('/admin/community-chat/rooms?includeAll=true',tokens.admin);
-  ok(adminRooms.some(room=>room.id===one),'Main admin room-management list includes custom rooms');
+  await api('/admin/community-chat/rooms?includeAll=true',tokens.admin,'GET',undefined,403);
+  const adminRooms = await api('/admin/community-chat/rooms?includeAll=true',tokens.upper);
+  ok(adminRooms.some(room=>room.id===one),'Superadmin room-management list includes custom rooms');
   await api('/admin/community-chat/rooms?includeAll=true',tokens.operator,'GET',undefined,403);
-  await act(archive,tokens.admin,{action:'archive'});
-  await act(archive,tokens.admin,{action:'reopen'},409);
+  await act(archive,tokens.admin,{action:'archive'},403);
+  await act(archive,tokens.upper,{action:'archive'});
+  await act(archive,tokens.upper,{action:'reopen'},409);
   ok((await pool.query('SELECT archived_at FROM community_chat_rooms WHERE id=$1',[archive])).rows[0].archived_at,'Permanent archive preserves row');
-  ok((await api('/admin/community-chat/rooms?includeAll=true',tokens.admin)).some(room=>room.id===archive && room.archivedAt),
-    'Archived room history remains reachable in main admin panel');
+  ok((await api('/admin/community-chat/rooms?includeAll=true',tokens.upper)).some(room=>room.id===archive && room.archivedAt),
+    'Archived room history remains reachable in superadmin panel');
   eq((await pool.query('SELECT count(*)::int AS n FROM direct_messages WHERE thread_id=$1',[global.id])).rows[0].n,
     globalBefore,'Existing global private message store untouched');
   eq(await snapshot(),original,'Existing books, requests and public messages preserved');

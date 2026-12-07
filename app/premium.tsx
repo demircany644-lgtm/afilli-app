@@ -6,13 +6,12 @@ import { useCommunity } from '@/context/CommunityContext';
 import { F, tap } from '@/components/ui';
 import { apiError } from '@/components/bulletins/common';
 import { MarbleBackground, Notice, SectionLabel, TopBar, useKitStyles, FoilButton } from '@/components/profile/kit';
-import { actorRequest, scoped, goBack, useFocusedForeground, withIdentity } from '@/components/profile/hooks';
+import { actorRequest, scoped, goBack, withIdentity } from '@/components/profile/hooks';
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import {
   useGetPremiumConfig, getGetPremiumConfigQueryKey, useGetMyPremium, getGetMyPremiumQueryKey,
   useGetMyProfile, getGetMyProfileQueryKey,
   useGetMyWriterPopularityHistory, getGetMyWriterPopularityHistoryQueryKey,
-  useGetWalletMe, getGetWalletMeQueryKey, useGetWalletCatalog, getGetWalletCatalogQueryKey,
   useCreatePremiumApplication, useVerifyPremiumPurchase, useRestorePremiumPurchase, useUpdatePremiumPreferences,
   useGetPremiumFeatures, getGetPremiumFeaturesQueryKey, useGetMyPremiumFeatureRequests,
   getGetMyPremiumFeatureRequestsQueryKey, useCreatePremiumFeatureRequest, useUpdatePremiumFeatureEntitlement,
@@ -26,6 +25,11 @@ const BADGES = [
   { key: 'master', name: 'Afilli Usta Yazar', rule: 'En az 3 yayımlanmış kitap ve toplam 50.000 okuma.', icon: 'award' as const },
   { key: 'popular', name: 'Afilli Popüler Yazar', rule: 'Son 30 günde en çok okunan ilk 10 yazar arasında olmak.', icon: 'trending-up' as const },
 ];
+const OWNED_WRITER_BADGES = [
+  { key: 'writer', id: 'writer_badge_writer', name: 'Yazar rozeti', description: 'Önceden kazanılmış kalıcı yazar rozeti.', icon: 'edit-3' as const },
+  { key: 'master', id: 'writer_badge_master', name: 'Usta yazar rozeti', description: 'Önceden kazanılmış kalıcı usta yazar rozeti.', icon: 'award' as const },
+  { key: 'popular', id: 'writer_badge_popular', name: 'Popüler yazar rozeti', description: 'Önceden kazanılmış kalıcı popüler yazar rozeti.', icon: 'trending-up' as const },
+] as const;
 const OPTIONS: { key: keyof PremiumPreferencesInput; featureId: PremiumFeatureId; title: string; choices: string[] }[] = [
   { key: 'profileFrame', featureId: 'profile_frame', title: 'Profil çerçevesi', choices: ['classic', 'gold', 'rose', 'midnight'] },
   { key: 'profileBackground', featureId: 'profile_background', title: 'Profil arka planı', choices: ['classic', 'linen', 'wine', 'starlight'] },
@@ -79,7 +83,6 @@ function PremiumScreen() {
   const { magazine: P, social: S } = useTheme();
   const k = useKitStyles();
   const { ready, userId } = useCommunity();
-  const focusedForeground = useFocusedForeground();
   const qc = useQueryClient();
   const config = useGetPremiumConfig({ query: {
     enabled: ready && !!userId,
@@ -104,21 +107,6 @@ function PremiumScreen() {
     enabled: ready && !!userId, queryKey: scoped(getGetMyPremiumFeatureRequestsQueryKey(), userId),
     staleTime: 0, refetchOnMount: 'always', refetchInterval: 20_000,
   }, request: actorRequest(userId) });
-  const wallet = useGetWalletMe({ offset: 0 }, { request: actorRequest(userId), query: {
-    enabled: ready && !!userId, queryKey: scoped(getGetWalletMeQueryKey({ offset: 0 }), userId),
-    staleTime: 0, refetchOnMount: false, refetchOnReconnect: true, retry: 1,
-    refetchInterval: focusedForeground ? 30_000 : false,
-  } });
-  // Read-only ownership lookup preserves previously acquired appearance rights.
-  // No balances, prices or transaction controls are rendered by this screen.
-  useEffect(() => {
-    if (focusedForeground && ready && userId) {
-      void Promise.all([wallet.refetch(), account.refetch()]);
-    }
-  }, [focusedForeground, ready, userId, wallet.refetch, account.refetch]);
-  const walletCatalog = useGetWalletCatalog({ request: actorRequest(userId), query: {
-    enabled: ready && !!userId, queryKey: scoped(getGetWalletCatalogQueryKey(), userId), staleTime: 60_000,
-  } });
   const create = useCreatePremiumApplication({ request: actorRequest(userId) });
   const createFeatureRequest = useCreatePremiumFeatureRequest({ request: actorRequest(userId) });
   const updateFeatureEntitlement = useUpdatePremiumFeatureEntitlement({ request: actorRequest(userId) });
@@ -146,17 +134,7 @@ function PremiumScreen() {
     const owned = entitlementById.get(id);
     return owned ? owned.enabled && (owned.source === 'free' || premiumActive) : premiumActive;
   };
-  const ownedItems = new Set(wallet.data?.ownedItems ?? []);
-  const hasGrantedFeature = (id: PremiumFeatureId) => {
-    const entitlement = entitlementById.get(id);
-    return entitlement ? entitlement.enabled && (entitlement.source === 'free' || premiumActive) : premiumActive;
-  };
-  const walletOption = (featureId: PremiumFeatureId, value: string) =>
-    walletCatalog.data?.items.find((item) => item.category === featureId && item.styleValue === value);
-  const canUseOption = (featureId: PremiumFeatureId, value: string) => {
-    const item = walletOption(featureId, value);
-    return !!item && (item.price === 0 || ownedItems.has(item.id) || hasGrantedFeature(featureId));
-  };
+  const purchasedWriterBadges = ownProfile?.purchasedWriterBadges ?? [];
   const openFeatureRequest = featureAccount.data?.requests.find((request) => ['pending', 'payment_pending'].includes(request.status));
   const packages = config.data?.packages ?? [];
   const previewColor = (token: string) => token === 'gold' ? P.gold
@@ -251,7 +229,7 @@ function PremiumScreen() {
 
   const savePreference = async (key: keyof PremiumPreferencesInput, value: string) => {
     const option = OPTIONS.find((item) => item.key === key);
-    if (!preferences || !option || !canUseOption(option.featureId, value)) return;
+    if (!preferences || !option) return;
     const next = { ...preferences, [key]: value } as PremiumPreferencesInput;
     setError(''); setMessage('');
     try {
@@ -324,8 +302,9 @@ function PremiumScreen() {
           </View>}
         {error ? <Notice tone="error" text={error} /> : null}
         {message ? <Notice text={message} /> : null}
+        <Notice text="Tüm profil, sohbet ve mağaza görünüm seçenekleri ücretsizdir." />
         {freeAccess ? <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
-          <Notice text="Gerçek para, abonelik ve mağaza ödemeleri kapalı. Mevcut görünüm hakların hesabında korunur." />
+          <Notice text="Premium mağaza ödemeleri geçici olarak kapalı. Görünüm seçenekleri herkes için ücretsizdir." />
         </View> : null}
         {billingActive ? <>
         <SectionLabel>Planlar</SectionLabel>
@@ -448,19 +427,12 @@ function PremiumScreen() {
         {billingActive && (!currentApp || ['rejected', 'expired'].includes(currentApp.status)) ? <View style={{ paddingHorizontal: 20, marginTop: 12 }}>
           <FoilButton label={create.isPending ? 'Başvuru gönderiliyor…' : 'Premium için başvur'} icon="arrow-right" testID="premium-apply" busy={create.isPending} disabled={!userId || !canApply} onPress={() => void apply()} style={{ flex: 0 }} />
         </View> : null}
-        {wallet.isError ? <View style={{ paddingHorizontal: 20, marginTop: 8 }}>
-          <Notice tone="error"
-            text={wallet.data
-              ? 'Görünüm hakların yenilenemedi. Son doğrulanmış bilgiler korunuyor.'
-              : 'Görünüm hakların doğrulanamadı; seçenekleri sunucudan yükleyince güncelleyeceğiz.'}
-            action={{ label: 'Tekrar dene', onPress: () => void wallet.refetch() }} />
-        </View> : null}
         <SectionLabel>Görünüm tercihleri</SectionLabel>
         {preferences ? OPTIONS.map((option) => (
             <View key={option.key} style={[s.preference, { backgroundColor: P.card, borderColor: P.border }]}>
               <Text style={[s.planName, { color: P.text }]}>{option.title}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingTop: 9 }}>
-                {option.choices.filter((choice) => preferences[option.key] === choice || canUseOption(option.featureId, choice)).map((choice) => {
+                {option.choices.map((choice) => {
                   const selectedChoice = preferences[option.key] === choice;
                   return <Pressable key={choice} testID={`premium-pref-${option.key}-${choice}`} accessibilityRole="radio"
                     accessibilityState={{ selected: selectedChoice }} onPress={() => {
@@ -477,18 +449,17 @@ function PremiumScreen() {
               {update.isPending ? <ActivityIndicator size="small" color={P.gold} style={{ alignSelf: 'flex-start', marginTop: 8 }} /> : null}
             </View>
           )) : <Notice text="Görünüm tercihleri yükleniyor…" />}
-        {(walletCatalog.data?.items ?? []).some((item) => item.category === 'writer_badge' && ownedItems.has(item.id)) ? <SectionLabel>Yazar rozetlerin</SectionLabel> : null}
-        {(walletCatalog.data?.items ?? []).filter((item) => item.category === 'writer_badge' && ownedItems.has(item.id)).map((item) => {
-          const badgeIcon = item.id.endsWith('_popular') ? 'trending-up' : item.id.endsWith('_master') ? 'award' : 'edit-3';
-          return <View key={item.id} testID={`premium-owned-badge-${item.id}`} style={[s.badge, { backgroundColor: P.card, borderColor: P.border }]}>
-            <View style={[s.badgeIcon, { backgroundColor: P.input }]}><Feather name={badgeIcon} size={17} color={P.gold} /></View>
+        {OWNED_WRITER_BADGES.some((badge) => purchasedWriterBadges.includes(badge.key)) ? <SectionLabel>Yazar rozetlerin</SectionLabel> : null}
+        {OWNED_WRITER_BADGES.filter((badge) => purchasedWriterBadges.includes(badge.key)).map((badge) => (
+          <View key={badge.id} testID={`premium-owned-badge-${badge.id}`} style={[s.badge, { backgroundColor: P.card, borderColor: P.border }]}>
+            <View style={[s.badgeIcon, { backgroundColor: P.input }]}><Feather name={badge.icon} size={17} color={P.gold} /></View>
             <View style={{ flex: 1 }}>
-              <Text style={[s.planName, { color: P.text }]}>{item.name}</Text>
-              <Text style={[s.meta, { color: P.muted }]}>{item.description}</Text>
+              <Text style={[s.planName, { color: P.text }]}>{badge.name}</Text>
+              <Text style={[s.meta, { color: P.muted }]}>{badge.description}</Text>
               <Text style={[s.featureStatus, { color: P.gold }]}>Hesabında</Text>
             </View>
-          </View>;
-        })}
+          </View>
+        ))}
         <SectionLabel>Yazar başarıları</SectionLabel>
         <Text style={[s.note, { color: P.muted, marginHorizontal: 20, marginTop: -5, marginBottom: 10 }]}>Bu rozetler sistem tarafından otomatik verilir. Başvuru veya manuel onay gerekmez.</Text>
         {BADGES.map((badge) => {

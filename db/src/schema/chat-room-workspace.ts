@@ -26,7 +26,7 @@ export const chatRoomBans = pgTable('chat_room_bans', {
 
 export const chatRoomThemes = pgTable('chat_room_themes', {
   roomId: uuid('room_id').primaryKey().references(() => communityChatRooms.id),
-  backgroundColor: text('background_color').notNull().default('#130b23'),
+  backgroundColor: text('background_color').notNull().default('#808080'),
   backgroundUploadId: uuid('background_upload_id').references(() => communityChatUploads.id),
   updatedBy: text('updated_by').notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

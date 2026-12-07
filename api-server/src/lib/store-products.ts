@@ -126,8 +126,7 @@ export async function createStoreProduct(db: PoolClient, adminId: string, input:
     FROM store_products WHERE image_key=$1`, [input.imageKey])).rows[0];
   if (existing) {
     const same = existing.name === name && existing.category === input.category
-      && existing.productType === productType && existing.sizeLabel === sizeLabel
-      && Number(existing.priceKurus) === input.priceKurus;
+      && existing.productType === productType && existing.sizeLabel === sizeLabel;
     if (!same) return fail(409, 'Bu görsel daha önce başka bir ürün kaydında kullanılmış.');
     return publicStoreProduct(existing);
   }
@@ -139,7 +138,7 @@ export async function createStoreProduct(db: PoolClient, adminId: string, input:
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
     RETURNING id,name,category,product_type AS "productType",size_label AS "sizeLabel",
       price_kurus AS "priceKurus",image_key AS "imageKey"`,
-  [id, name, input.category, productType, sizeLabel, input.priceKurus, input.imageKey, displayOrder, adminId]);
+  [id, name, input.category, productType, sizeLabel, 0, input.imageKey, displayOrder, adminId]);
   return publicStoreProduct(result.rows[0]);
 }
 

@@ -8,7 +8,7 @@ import { GetStoreCatalogResponse, GetMyStoreCartResponse, AddStoreCartItemBody,
 import { route, requirePerson, parse, uuid, fail } from '../lib/community';
 import { adminActor, adminPage, adminWrite, audit, reasonText } from '../lib/admin';
 import { addCartItem, adminOrders, adminStoreSettings, cartFor, catalog, createOrder, decideOrder,
-  myOrders, removeCartItem, setStoreActive, setStoreSalesEnabled, updateCartItem } from '../lib/store-orders';
+  myOrders, removeCartItem, setStoreActive, updateCartItem } from '../lib/store-orders';
 
 const router: IRouter = Router();
 
@@ -71,15 +71,8 @@ router.put('/admin/store-settings', route(async (req, res) => {
   res.json(UpdateAdminStoreSettingsResponse.parse(result));
 }));
 router.put('/admin/store-settings/sales', route(async (req, res) => {
-  const input = parse(UpdateAdminStoreSalesSettingsBody, req.body), reason = reasonText(input.reason);
-  const result = await adminWrite(req, false, async (db, actor) => {
-    const before = await adminStoreSettings(db);
-    const after = await setStoreSalesEnabled(db, actor.id, input.salesEnabled);
-    await audit(db, actor.id, 'store.sales.update', 'store_settings', 'sales', reason,
-      { before: before.salesEnabled, after: after.salesEnabled });
-    return after;
-  });
-  res.json(UpdateAdminStoreSalesSettingsResponse.parse(result));
+  await adminActor(req);
+  return fail(410, 'Mağaza satışı ve ödeme kapalıdır; yalnızca ücretsiz ürün istekleri kullanılabilir.');
 }));
 
 export default router;

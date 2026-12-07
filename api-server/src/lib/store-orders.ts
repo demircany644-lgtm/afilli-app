@@ -10,7 +10,7 @@ const CATEGORY_LABEL: Record<StoreProduct['category'], string> = {
 };
 const PRODUCT_COLUMNS = `id,name,category,product_type AS "productType",size_label AS "sizeLabel",
   price_kurus AS "priceKurus",image_key AS "imageKey"`;
-const STORE_SALES_CLOSED_MESSAGE = 'Mağaza satın alımları henüz aktif değil.';
+const STORE_REQUESTS_CLOSED_MESSAGE = 'Mağaza ürün isteği şu anda kapalı.';
 
 // Physical products need a real physical-goods checkout provider. RevenueCat and
 // Apple/Google in-app billing are not a checkout path for this catalog.
@@ -25,16 +25,15 @@ async function readStoreSettings(db: Db = pool) {
   return result.rows[0] ?? null;
 }
 
-async function requireStoreSales(db: Db) {
-  if (!storeCheckoutConfigured()) return fail(409, STORE_SALES_CLOSED_MESSAGE);
-  const result = await db.query<{ salesEnabled: boolean }>(
-    'SELECT sales_enabled AS "salesEnabled" FROM store_settings WHERE id=true FOR SHARE');
-  if (!result.rows[0]?.salesEnabled) return fail(409, STORE_SALES_CLOSED_MESSAGE);
+async function requireStoreRequests(db: Db) {
+  const result = await db.query<{ active: boolean }>(
+    'SELECT active FROM store_settings WHERE id=true FOR SHARE');
+  if (!result.rows[0]?.active) return fail(409, STORE_REQUESTS_CLOSED_MESSAGE);
 }
 
 export function publicStoreProduct(row: ProductRow): StoreProduct {
   return { ...row, category: row.category as StoreProduct['category'], categoryLabel: CATEGORY_LABEL[row.category as StoreProduct['category']],
-    priceKurus: Number(row.priceKurus), currency: 'TRY' };
+    priceKurus: 0, currency: 'TRY' };
 }
 
 export async function assertStoreSchema(db: Pick<Db, 'query'> = pool) {
@@ -80,7 +79,7 @@ export async function addCartItem(userId: string, productId: string) {
   await assertStoreSchema();
   if (!(await pool.query('SELECT 1 FROM store_products WHERE id=$1', [productId])).rowCount) return fail(404, 'Ürün artık mevcut değil.');
   await transaction(async (db) => {
-    await requireStoreSales(db);
+    await requireStoreRequests(db);
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`store-cart:${userId}`]);
     const result = await db.query<{ quantity: number }>(`INSERT INTO store_cart_items(user_id,product_id,quantity)
       VALUES($1,$2,1) ON CONFLICT(user_id,product_id) DO UPDATE
@@ -95,7 +94,7 @@ export async function updateCartItem(userId: string, productId: string, quantity
   await assertStoreSchema();
   if (!(await pool.query('SELECT 1 FROM store_products WHERE id=$1', [productId])).rowCount) return fail(404, 'Ürün artık mevcut değil.');
   await transaction(async (db) => {
-    await requireStoreSales(db);
+    await requireStoreRequests(db);
     const result = await db.query(`UPDATE store_cart_items SET quantity=$3,updated_at=clock_timestamp()
       WHERE user_id=$1 AND product_id=$2`, [userId, productId, quantity]);
     if (!result.rowCount) return fail(404, 'Ürün sepetinde bulunamadı.');
@@ -135,21 +134,21 @@ export async function myOrders(userId: string): Promise<{ items: StoreOrder[] }>
 export async function createOrder(userId: string): Promise<StoreOrder> {
   await assertStoreSchema();
   return transaction(async (db) => {
-    await requireStoreSales(db);
+    await requireStoreRequests(db);
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`store-cart:${userId}`]);
     const rows = await db.query<ProductRow & { quantity: number }>(`SELECT ${PRODUCT_COLUMNS},c.quantity
       FROM store_cart_items c JOIN store_products p ON p.id=c.product_id
       WHERE c.user_id=$1 FOR UPDATE OF c`, [userId]);
     const items = rows.rows.map((row) => ({ product: publicStoreProduct(row), quantity: Number(row.quantity) }));
     if (!items.length) return fail(409, 'Sipariş talebi için önce sepete ürün ekle.');
-    const totalKurus = items.reduce((sum, item) => sum + item.product.priceKurus * item.quantity, 0);
+    const totalKurus = 0;
     const order = (await db.query<OrderRow>(`INSERT INTO store_orders(user_id,status,total_kurus)
       VALUES($1,'pending',$2) RETURNING id,status,total_kurus AS "totalKurus",decision_note AS "decisionNote",
         created_at AS "createdAt",updated_at AS "updatedAt"`, [userId, totalKurus])).rows[0];
     for (const { product, quantity } of items) {
       await db.query(`INSERT INTO store_order_items(order_id,product_id,name,category,product_type,size_label,price_kurus,image_key,quantity)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [order.id, product.id, product.name, product.category, product.productType, product.sizeLabel, product.priceKurus, product.imageKey, quantity]);
+      [order.id, product.id, product.name, product.category, product.productType, product.sizeLabel, 0, product.imageKey, quantity]);
     }
     await db.query('DELETE FROM store_cart_items WHERE user_id=$1', [userId]);
     const inserted = (await db.query<OrderRow>(`${orderRows}
@@ -169,20 +168,18 @@ export async function adminOrders(offset: number): Promise<{ items: AdminStoreOr
 }
 
 export async function decideOrder(db: PoolClient, adminId: string, id: string,
-  decision: 'paid' | 'free' | 'reject' | 'pending', reason: string) {
+  decision: 'free' | 'reject', reason: string) {
   await assertStoreSchema(db);
   const before = (await db.query<{ id: string; userId: string; status: StoreOrderStatus }>(
     'SELECT id,user_id AS "userId",status FROM store_orders WHERE id=$1 FOR UPDATE', [id])).rows[0];
   if (!before) return fail(404, 'Sipariş talebi bulunamadı.');
   if (before.status !== 'pending') return fail(409, 'Bu sipariş artık beklemede değil.');
-  const status: StoreOrderStatus = decision === 'paid' ? 'payment_pending'
-    : decision === 'free' ? 'approved_free' : decision === 'reject' ? 'rejected' : 'pending';
+  const status: StoreOrderStatus = decision === 'free' ? 'approved_free' : 'rejected';
   await db.query(`UPDATE store_orders SET status=$2,decision=$3,decision_note=$4,
     decided_by=$5,updated_at=clock_timestamp() WHERE id=$1`, [id, status, decision, reason, adminId]);
-  const message = decision === 'paid'
-    ? 'Mağaza sipariş talebin ücretli işlem için onaylandı. Ödeme alınmadı; ödeme sağlayıcısı henüz bağlı değil.'
-    : decision === 'free' ? 'Mağaza sipariş talebin ücretsiz olarak onaylandı. Ödeme alınmadı.'
-      : decision === 'reject' ? 'Mağaza sipariş talebin reddedildi.' : 'Mağaza sipariş talebin beklemede bırakıldı.';
+  const message = decision === 'free'
+    ? 'Mağaza ürün isteğin yönetici tarafından onaylandı. Ödeme alınmadı.'
+    : 'Mağaza ürün isteğin reddedildi.';
   await db.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,notification_body)
     VALUES($1,$2,'store_order',$3,$4) ON CONFLICT(recipient_id,event_key) DO NOTHING`,
   [before.userId, adminId, `store:${id}:${decision}`, message]);
@@ -210,11 +207,7 @@ export async function setStoreActive(db: PoolClient, adminId: string, active: bo
 
 export async function setStoreSalesEnabled(db: PoolClient, adminId: string, salesEnabled: boolean) {
   await assertStoreSchema(db);
-  if (salesEnabled && !storeCheckoutConfigured()) {
-    return fail(503, 'Mağaza satışları açılamıyor; gerçek ödeme altyapısı henüz yapılandırılmadı.');
-  }
-  await db.query(`INSERT INTO store_settings(id,active,sales_enabled,updated_at,updated_by)
-    VALUES(true,false,$1,clock_timestamp(),$2) ON CONFLICT(id) DO UPDATE SET sales_enabled=excluded.sales_enabled,
-    updated_at=excluded.updated_at,updated_by=excluded.updated_by`, [salesEnabled, adminId]);
+  void adminId;
+  if (salesEnabled) return fail(410, 'Mağaza satışı ve ödeme kapalıdır; yalnızca ücretsiz ürün istekleri kullanılabilir.');
   return adminStoreSettings(db);
 }

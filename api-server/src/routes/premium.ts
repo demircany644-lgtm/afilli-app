@@ -5,8 +5,8 @@ import {
   GetMyPremiumResponse, VerifyPremiumPurchaseResponse, UpdatePremiumPreferencesBody,
   UpdatePremiumPreferencesResponse, GetPremiumFeaturesResponse, GetMyPremiumFeatureRequestsResponse,
   CreatePremiumFeatureRequestBody, CreatePremiumFeatureRequestResponse, UpdatePremiumFeatureEntitlementBody,
-  UpdatePremiumFeatureEntitlementResponse, PurchaseCoinPremiumPassBody, PurchaseCoinPremiumPassResponse,
-  type PremiumFeatureId, type PremiumPreferences,
+  UpdatePremiumFeatureEntitlementResponse,
+  type PremiumFeatureId,
 } from '@workspace/api-zod';
 import { route, requirePerson, parse, fail, transaction, uuid } from '../lib/community';
 import {
@@ -17,28 +17,12 @@ import {
   premiumAccount, refreshPremiumEntitlement, notifyPremiumStatus, applicationRecord,
   processRevenueCatPremiumEvent,
 } from '../lib/premium';
-import { PREMIUM_FEATURES, isPremiumFeatureId, hasPremiumFeatureAccess,
+import { PREMIUM_FEATURES, isPremiumFeatureId,
   grantPremiumFeatures, notifyPremiumFeatureRequest } from '../lib/premium-features';
 import { billingEnabled } from '../lib/billing';
-import { itemById, styleItemId } from '../lib/wallet';
-import {
-  COIN_PREMIUM_PASS_DURATION_DAYS, COIN_PREMIUM_PASS_PRICE, purchaseCoinPremiumPass,
-} from '../lib/coin-premium';
 import { coinPremiumActiveSql } from '../lib/coin-premium-shared';
 
 const router: IRouter = Router();
-const DEFAULT_PREFERENCES: Omit<PremiumPreferences, 'updatedAt'> = {
-  profileFrame: 'classic', profileBackground: 'classic', chatEffect: 'none', storeDesign: 'classic',
-  usernameColor: 'default', usernameEffect: 'none',
-};
-const FEATURE_PREFERENCE_KEY: Record<PremiumFeatureId, keyof Omit<PremiumPreferences, 'updatedAt'>> = {
-  profile_frame: 'profileFrame',
-  profile_background: 'profileBackground',
-  chat_effect: 'chatEffect',
-  store_design: 'storeDesign',
-  username_color: 'usernameColor',
-  username_effect: 'usernameEffect',
-};
 
 router.post('/premium/revenuecat/webhook', route(async (req, res) => {
   const expectedAuthorization = process.env.REVENUECAT_WEBHOOK_AUTHORIZATION;
@@ -87,8 +71,6 @@ router.get('/premium/config', route(async (req, res) => {
     androidPublicKey: config.androidPublicKey,
     packages: config.packages.map(({ packageIdentifier, productIdentifier, productName, platform }) =>
       ({ packageIdentifier, productIdentifier, productName, platform })),
-    coinPassPrice: COIN_PREMIUM_PASS_PRICE,
-    coinPassDurationDays: COIN_PREMIUM_PASS_DURATION_DAYS,
   }));
 }));
 
@@ -103,12 +85,11 @@ router.get('/premium/me', route(async (req, res) => {
   res.json(GetMyPremiumResponse.parse(await premiumAccount(actor.id)));
 }));
 
-router.post('/premium/coin-pass/purchase', route(async (req, res) => {
-  const actor = await requirePerson(req);
-  const input = parse(PurchaseCoinPremiumPassBody, req.body);
-  const result = await purchaseCoinPremiumPass(actor.id, input.idempotencyKey);
-  res.json(PurchaseCoinPremiumPassResponse.parse(result));
-}));
+router.post('/premium/coin-pass/purchase', route(async () => fail(
+  410,
+  'Coin Premium kartı kullanımdan kaldırıldı. Mevcut Premium süreleri bitiş tarihine kadar geçerlidir.',
+  'COIN_FEATURE_RETIRED',
+)));
 
 router.get('/premium/feature-requests/me', route(async (req, res) => {
   const actor = await requirePerson(req);
@@ -374,33 +355,6 @@ router.post('/premium/restore', route(async (req, res) => {
 router.put('/premium/preferences', route(async (req, res) => {
   const actor = await requirePerson(req), input = parse(UpdatePremiumPreferencesBody, req.body);
   const preferences = await transaction(async (db) => {
-    const current = (await db.query<PremiumPreferences>(`SELECT profile_frame AS "profileFrame",
-        profile_background AS "profileBackground",chat_effect AS "chatEffect",store_design AS "storeDesign",
-        username_color AS "usernameColor",username_effect AS "usernameEffect",updated_at AS "updatedAt"
-      FROM premium_style_preferences WHERE user_id=$1 FOR UPDATE`, [actor.id])).rows[0] ?? DEFAULT_PREFERENCES;
-    for (const featureId of Object.keys(FEATURE_PREFERENCE_KEY) as PremiumFeatureId[]) {
-      const key = FEATURE_PREFERENCE_KEY[featureId];
-      if (input[key] !== current[key]) {
-        const itemId = styleItemId(featureId, String(input[key]));
-        const item = itemId ? itemById(itemId) : undefined;
-        if (!item || item.price > 0) {
-          const owned = itemId ? await db.query(
-            'SELECT 1 FROM afilli_wallet_owned_items WHERE user_id=$1 AND item_id=$2', [actor.id, itemId],
-          ) : { rowCount: 0 };
-          const granted = billingEnabled()
-            ? await hasPremiumFeatureAccess(actor.id, featureId, db)
-            : !!(await db.query(`SELECT
-                EXISTS(SELECT 1 FROM premium_memberships WHERE user_id=$1 AND status='active'
-                  AND (source='free' OR expires_at>now()))
-                OR ${coinPremiumActiveSql('$1')}
-                OR EXISTS(SELECT 1 FROM premium_feature_entitlements WHERE user_id=$1 AND feature_id=$2
-                  AND source='free' AND enabled) AS allowed`, [actor.id, featureId])).rows[0]?.allowed;
-          if (!owned.rowCount && !granted) {
-            return fail(403, item ? `Bu görünüm için ${item.price} Afilli karşılığında satın alma gerekiyor.` : 'Bu görünüm kullanılamıyor.');
-          }
-        }
-      }
-    }
     return (await db.query(`INSERT INTO premium_style_preferences
       (user_id,profile_frame,profile_background,chat_effect,store_design,username_color,username_effect,updated_at)
       VALUES($1,$2,$3,$4,$5,$6,$7,clock_timestamp())

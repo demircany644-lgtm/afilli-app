@@ -7,6 +7,7 @@ import { cleanDeletedAccountMedia } from './lib/admin-account-delete';
 import { assertBookCommunitySchema } from './lib/book-community-schema';
 import { assertDirectMessageSchema } from './lib/direct-messages';
 import { assertGifLibrarySchema } from './lib/gif-library';
+import { assertKlipyDiagnosticsSchema } from './lib/klipy-diagnostics';
 import { assertPremiumSchema, schedulePremiumExpiryReminders } from './lib/premium';
 import { assertAccountAppealsSchema } from './lib/account-appeals';
 import { purgeDirectPhotoQueue, sweepExpiredDirectMedia } from './lib/direct-media';
@@ -20,9 +21,16 @@ import { sweepExpiredCommunityChatRooms, sweepExpiringCommunityChatRoomWarnings,
 import { assertVideoSchema, sweepVideoMedia } from './lib/video-cleanup';
 import { sweepScheduledBookRemovals } from './lib/book-publication';
 import { bookRemovalWorkerHealth } from './lib/book-removal-worker-health';
+import { assertAfilliBotSchema, ensureAfilliBotIdentity } from './lib/afilli-bot-identity';
+import {
+  ensureCommunityChatTermModerationSchema, sweepExpiredCommunityChatTermMutes,
+} from './lib/community-chat-term-moderation';
 
 // Do not accept production traffic with an incomplete legacy-account transition.
 await assertAuthReleaseReady();
+await assertKlipyDiagnosticsSchema();
+await assertAfilliBotSchema();
+await ensureAfilliBotIdentity();
 await ensureStaffRoleSchema();
 await bootstrapAdministrator().catch((error: unknown) => {
   logger.error({ errorType: error instanceof Error ? error.name : 'Unknown' },
@@ -42,6 +50,7 @@ if (process.env.NODE_ENV !== 'production') {
   // The dev database can be older than the checked-in schema after a project merge.
   await ensureCommunityChatGuestSessionsSchema();
   await ensureCommunityChatPreferencesSchema();
+  await ensureCommunityChatTermModerationSchema();
   await ensureWriterChatRoom();
 }
 
@@ -93,6 +102,16 @@ app.listen(port, (err) => {
   };
   void cleanAccountMedia();
   setInterval(() => { void cleanAccountMedia(); }, 60_000).unref();
+  let sweepingChatTermMutes = false;
+  const sweepChatTermMutes = async () => {
+    if (sweepingChatTermMutes) return;
+    sweepingChatTermMutes = true;
+    try { await sweepExpiredCommunityChatTermMutes(); }
+    catch (error) { logger.error({ err: error }, 'Yasaklı kelime susturmalarının süresi temizlenemedi; yeniden denenecek'); }
+    finally { sweepingChatTermMutes = false; }
+  };
+  void sweepChatTermMutes();
+  setInterval(() => { void sweepChatTermMutes(); }, 30_000).unref();
   let cleaningDirectMedia = false;
   const cleanDirectMessageMedia = async () => {
     if (cleaningDirectMedia) return;

@@ -18,7 +18,6 @@ import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { actorRequest, scoped, useOwnerGuard } from '@/components/profile/hooks';
 import { pickStoreProductImage, storeProductImageBody, type PickedStoreProductImage } from '@/lib/store-product-images';
 import { StoreProductImage } from '@/components/store/StoreProductImage';
-import { storeMoney } from '@/components/store/store-format';
 
 const CATEGORIES: { value: StoreProduct['category']; label: string }[] = [
   { value: 'perfume', label: 'Parfüm' },
@@ -26,16 +25,6 @@ const CATEGORIES: { value: StoreProduct['category']; label: string }[] = [
   { value: 'gift', label: 'Hediyeler' },
   { value: 'other', label: 'Diğer Ürünler' },
 ];
-
-function priceToKurus(text: string) {
-  const input = text.trim().replace(/\s/g, '');
-  const raw = input.includes(',')
-    ? input.replace(/\./g, '').replace(',', '.')
-    : /^\d{1,3}(?:\.\d{3})+$/.test(input) ? input.replace(/\./g, '') : input;
-  if (!/^\d+(\.\d{1,2})?$/.test(raw)) return null;
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 && value <= 1_000_000 ? Math.round(value * 100) : null;
-}
 
 export function AdminStoreProducts({ userId }: { userId: string }) {
   const { magazine: P } = useTheme();
@@ -53,7 +42,6 @@ export function AdminStoreProducts({ userId }: { userId: string }) {
   const [category, setCategory] = useState<StoreProduct['category']>('accessory');
   const [productType, setProductType] = useState('');
   const [sizeLabel, setSizeLabel] = useState('');
-  const [price, setPrice] = useState('');
   const [picked, setPicked] = useState<PickedStoreProductImage | null>(null);
   const [uploadClientId, setUploadClientId] = useState('');
   const [uploadedImageKey, setUploadedImageKey] = useState('');
@@ -77,11 +65,9 @@ export function AdminStoreProducts({ userId }: { userId: string }) {
   const submit = async () => {
     if (lock.current || saving) return;
     const cleanName = name.trim(), cleanType = productType.trim(), cleanSize = sizeLabel.trim();
-    const priceKurus = priceToKurus(price);
     if (cleanName.length < 2 || cleanName.length > 120) { setError('Ürün adı 2–120 karakter olmalı.'); return; }
     if (!cleanType || cleanType.length > 80) { setError('Ürün türünü gir.'); return; }
     if (!cleanSize || cleanSize.length > 60) { setError('Boyut veya ürün ölçüsünü gir.'); return; }
-    if (priceKurus == null) { setError('Fiyatı TL olarak gir. Örnek: 2499,90'); return; }
     if (!picked) { setError('Ürün için bir fotoğraf seç.'); return; }
     lock.current = true; setSaving(true); setError(''); setNotice('');
     try {
@@ -103,7 +89,7 @@ export function AdminStoreProducts({ userId }: { userId: string }) {
       }
       await createProduct.mutateAsync({ data: {
         name: cleanName, category, productType: cleanType, sizeLabel: cleanSize,
-        priceKurus, imageKey,
+        priceKurus: 0, imageKey,
       } });
       if (!alive()) return;
       await Promise.all([
@@ -111,7 +97,7 @@ export function AdminStoreProducts({ userId }: { userId: string }) {
         qc.invalidateQueries({ queryKey: getGetAdminStoreProductsQueryKey() }),
         qc.invalidateQueries({ queryKey: getGetStoreCatalogQueryKey() }),
       ]);
-      setName(''); setProductType(''); setSizeLabel(''); setPrice(''); setPicked(null); setUploadClientId(''); setUploadedImageKey('');
+      setName(''); setProductType(''); setSizeLabel(''); setPicked(null); setUploadClientId(''); setUploadedImageKey('');
       setNotice('Ürün mağaza kataloğuna eklendi.');
     } catch (e) { if (alive()) setError(apiError(e, 'Ürün eklenemedi. Bilgileri ve bağlantıyı kontrol et.')); }
     finally { lock.current = false; if (alive()) setSaving(false); }
@@ -121,7 +107,7 @@ export function AdminStoreProducts({ userId }: { userId: string }) {
     <View style={{ gap: 12 }}>
       <View style={[k.card, st.card]}>
         <Text accessibilityRole="header" style={st.heading}>Kataloğa ürün ekle</Text>
-        <Text style={st.sub}>Gerçek ürün bilgilerini gir. Görsel yüklenmeden ve doğrulanmadan ürün yayımlanmaz.</Text>
+        <Text style={st.sub}>Ürün bilgilerini gir. Katalog ücretsiz istekler içindir; ürün ve istek için ödeme alınmaz.</Text>
         <View style={st.form}>
           <Text style={st.label}>Ürün kategorisi</Text>
           <View style={st.categories}>
@@ -138,7 +124,6 @@ export function AdminStoreProducts({ userId }: { userId: string }) {
           <Field label="Ürün adı" value={name} onChangeText={setName} placeholder="Örnek: El yapımı kitap ayracı" testID="admin-store-product-name" />
           <Field label="Tür" value={productType} onChangeText={setProductType} placeholder="Örnek: Metal aksesuar" testID="admin-store-product-type" />
           <Field label="Boyut veya ölçü" value={sizeLabel} onChangeText={setSizeLabel} placeholder="Örnek: 12 cm" testID="admin-store-product-size" />
-          <Field label="Fiyat (₺)" value={price} onChangeText={setPrice} placeholder="0,00" keyboardType="decimal-pad" testID="admin-store-product-price" />
           <View style={st.photoRow}>
             {picked ? <Image source={{ uri: picked.uri }} contentFit="cover" accessibilityLabel="Ürün görseli önizlemesi" style={st.preview} /> :
               <View style={[st.preview, st.photoEmpty, { borderColor: P.border }]}><Feather name="image" size={22} color={P.muted} /></View>}
@@ -149,7 +134,7 @@ export function AdminStoreProducts({ userId }: { userId: string }) {
                 testID="admin-store-product-image-pick" busy={picking} disabled={saving} onPress={() => void chooseImage()} />
             </View>
           </View>
-          <Text style={st.sub}>Fiyat sunucuya doğrulanmış biçimde kaydedilir. Ürün eklemek ödeme veya satış başlatmaz.</Text>
+          <Text style={st.sub}>Ürün yönetici onayıyla sağlanır; ödeme veya satış başlatılmaz.</Text>
           {error ? <Notice tone="error" text={error} testID="admin-store-product-error" /> : null}
           {notice ? <Notice text={notice} testID="admin-store-product-notice" /> : null}
           <FoilButton icon="plus" label={saving ? 'Ürün ekleniyor…' : 'Ürünü kataloğa ekle'}
@@ -170,7 +155,6 @@ export function AdminStoreProducts({ userId }: { userId: string }) {
                 <Text numberOfLines={2} style={st.productName}>{product.name}</Text>
                 <Text style={st.sub}>{product.categoryLabel} · {product.productType} · {product.sizeLabel}</Text>
               </View>
-              <Text style={st.productPrice}>{storeMoney(product.priceKurus)}</Text>
             </View>) : <StateCard icon="shopping-bag" title="Katalog boş" text="Yeni ürün eklediğinde burada görünür." testID="admin-store-products-empty" />}
       </View>
     </View>
@@ -216,6 +200,5 @@ const useStyles = makeStyles((t) => {
     productRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: P.border, paddingVertical: 10 },
     productPhoto: { width: 52, height: 62, overflow: 'hidden', borderRadius: 8, backgroundColor: P.input },
     productName: { fontFamily: F.semi, fontSize: 13, lineHeight: 17, color: P.text },
-    productPrice: { fontFamily: F.serifBold, fontSize: 14, color: P.gold, textAlign: 'right' },
   });
 });

@@ -1,6 +1,5 @@
 /**
- * Billing stays off unless explicitly re-enabled by the project owner.
- * This leaves store products and RevenueCat records untouched and makes the
- * app-side pause reversible without changing user data.
+ * Purchases are retired for this product. Keep historical store entitlements
+ * and webhook records intact, but never expose or accept a new payment flow.
  */
-export const billingEnabled = () => process.env.AFILLI_BILLING_ENABLED === 'true';
+export const billingEnabled = () => false;

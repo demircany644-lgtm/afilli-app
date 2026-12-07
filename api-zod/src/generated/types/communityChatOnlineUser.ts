@@ -13,6 +13,7 @@ export interface CommunityChatOnlineUser {
   nickname: string;
   /** @nullable */
   avatar: string | null;
+  isBot?: boolean;
   staff: StaffIdentity | null;
   /**
      * @nullable

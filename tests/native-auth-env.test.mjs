@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url';
 import checker from '../scripts/check-native-auth-env.cjs';
 
 const { validateNativeAuthEnvironment: validate } = checker;
-test('native builds require only the API hostname, not an external auth key', () => {
-  assert.equal(validate({}).length, 1);
-  assert.deepEqual(validate({ EXPO_PUBLIC_DOMAIN: 'api.example.invalid' }), []);
+test('native builds require the API hostname and KLIPY App Key without exposing either value', () => {
+  assert.equal(validate({}).length, 2);
+  assert.deepEqual(validate({ EXPO_PUBLIC_DOMAIN: 'api.example.invalid', EXPO_PUBLIC_KLIPY_APP_KEY: 'fake-build-test-key' }), []);
+  assert.ok(validate({ EXPO_PUBLIC_DOMAIN: 'api.example.invalid', EXPO_PUBLIC_KLIPY_APP_KEY: '  ' }).some((problem) => problem.includes('EXPO_PUBLIC_KLIPY_APP_KEY')));
 });
 test('API domain rejects schemes, paths, ports and credentials', () => {
   for (const domain of ['https://api.example.invalid', 'api.example.invalid/api', 'user@api.example.invalid', 'api.example.invalid:443', 'api.example.invalid?x=1', 'localhost', '127.0.0.1', ' api.example.invalid ']) {
@@ -18,10 +19,12 @@ test('API domain rejects schemes, paths, ports and credentials', () => {
 test('invalid build configuration fails without printing values', () => {
   const script = fileURLToPath(new URL('../scripts/check-native-auth-env.cjs', import.meta.url));
   const domain = 'https://private.example.invalid';
-  const result = spawnSync(process.execPath, [script], { env: { EXPO_PUBLIC_DOMAIN: domain }, encoding: 'utf8' });
+  const key = 'fake-private-klipy-build-test-key';
+  const result = spawnSync(process.execPath, [script], { env: { EXPO_PUBLIC_DOMAIN: domain, EXPO_PUBLIC_KLIPY_APP_KEY: key }, encoding: 'utf8' });
   assert.equal(result.status, 1);
   assert.ok(!(result.stdout + result.stderr).includes(domain));
-  assert.equal(spawnSync(process.execPath, [script], { env: { EXPO_PUBLIC_DOMAIN: 'api.example.invalid' } }).status, 0);
+  assert.ok(!(result.stdout + result.stderr).includes(key));
+  assert.equal(spawnSync(process.execPath, [script], { env: { EXPO_PUBLIC_DOMAIN: 'api.example.invalid', EXPO_PUBLIC_KLIPY_APP_KEY: key } }).status, 0);
 });
 test('the root keeps its error boundary, secure local auth and permanent bottom bar', () => {
   const layout = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');

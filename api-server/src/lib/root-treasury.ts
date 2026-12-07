@@ -7,12 +7,12 @@ import { adjustWallet } from './wallet';
 
 type Actor = { id: string; nickname: string };
 
-async function ensureTreasury(db: PoolClient | typeof pool = pool) {
+export async function ensureRootTreasury(db: PoolClient | typeof pool = pool) {
   await db.query('INSERT INTO afilli_root_treasury(singleton,balance) VALUES(true,0) ON CONFLICT(singleton) DO NOTHING');
 }
 
 export async function getAdminTreasury(offset: number) {
-  await ensureTreasury();
+  await ensureRootTreasury();
   const [balanceResult, rows, count] = await Promise.all([
     pool.query<{ balance: number }>('SELECT balance FROM afilli_root_treasury WHERE singleton=true'),
     pool.query<AdminTreasuryLedgerEntry & { createdAt: Date }>(`SELECT id,entry_type AS "entryType",delta,balance_after AS "balanceAfter",
@@ -49,7 +49,7 @@ export async function searchAdminTreasuryRecipients(offset: number, q: string) {
 }
 
 async function treasuryBalance(db: PoolClient) {
-  await ensureTreasury(db);
+  await ensureRootTreasury(db);
   const row = (await db.query<{ balance: number }>(
     'SELECT balance FROM afilli_root_treasury WHERE singleton=true FOR UPDATE',
   )).rows[0];

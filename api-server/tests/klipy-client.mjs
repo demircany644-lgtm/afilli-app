@@ -29,8 +29,8 @@ response.body={result:true,data:{data:[{...item,type:'ad'}],has_next:false}};
 await assert.rejects(searchGifs('',1,signal,'opaque-customer'),/reklam/);
 response.body={result:true,data:{data:[{...item,file:{sm:{gif:{...item.file.sm.gif,url:'https://tracker.example/hidden.gif'}}}}],has_next:false}};
 await assert.rejects(searchGifs('',1,signal,'opaque-customer'),/desteklenmiyor/);
-response.status=429;await assert.rejects(searchGifs('',1,signal,'opaque-customer'),/kotası/);
-response.status=403;await assert.rejects(searchGifs('',1,signal,'opaque-customer'),/Anahtarı/);
+response.status=429;await assert.rejects(searchGifs('',1,signal,'opaque-customer'),error=>error.statusCode===429);
+response.status=403;await assert.rejects(searchGifs('',1,signal,'opaque-customer'),error=>error.statusCode===403);
 const networkFailModule={exports:{}};
 const networkFailCode=(await transform(source,{loader:'ts',format:'cjs',define:{'process.env.EXPO_PUBLIC_KLIPY_APP_KEY':'"test-only-app-key"'}})).code;
 new Function('module','exports','require',networkFailCode)(networkFailModule,networkFailModule.exports,()=>({fetch:async()=>{throw new TypeError('network');}}));
@@ -38,5 +38,5 @@ await assert.rejects(networkFailModule.exports.searchGifs('',1,signal,'opaque-cu
 const missingKeyModule={exports:{}};
 const missingKeyCode=(await transform(source,{loader:'ts',format:'cjs',define:{'process.env.EXPO_PUBLIC_KLIPY_APP_KEY':'""'}})).code;
 new Function('module','exports','require',missingKeyCode)(missingKeyModule,missingKeyModule.exports,()=>({fetch:async()=>{throw new Error('should not be called');}}));
-await assert.rejects(missingKeyModule.exports.searchGifs('',1,signal,'opaque-customer'),/yapılandırılmamış/);
+await assert.rejects(missingKeyModule.exports.searchGifs('',1,signal,'opaque-customer'),error=>error.errorCode==='APP_KEY_MISSING');
 console.log('PASS KLIPY client: Expo-compatible direct requests, unchanged media URLs/order, opt-out transport, network vs missing-key errors; no real key or network used');

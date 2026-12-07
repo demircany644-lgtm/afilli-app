@@ -195,6 +195,7 @@ export interface CommunityPerson {
   nickname: string;
   /** @nullable */
   avatar: string | null;
+  isBot?: boolean;
   staff: StaffIdentity | null;
   /**
      * @nullable
@@ -409,20 +410,6 @@ export interface SocialSettings {
   popularLimit: number;
 }
 
-export type PremiumConfigCoinPassPrice = typeof PremiumConfigCoinPassPrice[keyof typeof PremiumConfigCoinPassPrice];
-
-
-export const PremiumConfigCoinPassPrice = {
-  NUMBER_700: 700,
-} as const;
-
-export type PremiumConfigCoinPassDurationDays = typeof PremiumConfigCoinPassDurationDays[keyof typeof PremiumConfigCoinPassDurationDays];
-
-
-export const PremiumConfigCoinPassDurationDays = {
-  NUMBER_30: 30,
-} as const;
-
 export type PremiumPackagePlatform = typeof PremiumPackagePlatform[keyof typeof PremiumPackagePlatform];
 
 
@@ -448,8 +435,6 @@ export interface PremiumConfig {
   /** @nullable */
   androidPublicKey: string | null;
   packages: PremiumPackage[];
-  coinPassPrice: PremiumConfigCoinPassPrice;
-  coinPassDurationDays: PremiumConfigCoinPassDurationDays;
 }
 
 export type PremiumApplicationStatus = typeof PremiumApplicationStatus[keyof typeof PremiumApplicationStatus];
@@ -1056,10 +1041,8 @@ export type AdminStoreOrderDecisionInputDecision = typeof AdminStoreOrderDecisio
 
 
 export const AdminStoreOrderDecisionInputDecision = {
-  paid: 'paid',
   free: 'free',
   reject: 'reject',
-  pending: 'pending',
 } as const;
 
 export interface AdminStoreOrderDecisionInput {
@@ -1136,6 +1119,7 @@ export interface ReaderProfile {
   handle: string;
   /** @nullable */
   avatar: string | null;
+  isBot?: boolean;
   /** @nullable */
   cover: string | null;
   bio: string;
@@ -1643,6 +1627,7 @@ export interface ChatRoomWorkspace {
   archivedAt: string | null;
   isSystem: boolean;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
   isOperator: boolean;
   members: ChatRoomMember[];
   target: ChatRoomMember | null;
@@ -1790,6 +1775,7 @@ export interface CommunityChatOnlineUser {
   nickname: string;
   /** @nullable */
   avatar: string | null;
+  isBot?: boolean;
   staff: StaffIdentity | null;
   /**
      * @nullable
@@ -1827,6 +1813,11 @@ export interface CommunityChatMessageInput {
   bookId?: string | null;
   /** @nullable */
   replyToId?: string | null;
+}
+
+export interface CommunityChatMessageEditInput {
+  /** @maxLength 4000 */
+  body: string;
 }
 
 export interface CommunityChatMessageLikeInput {
@@ -2037,6 +2028,61 @@ export interface CommunityChatMute {
   createdAt: string;
 }
 
+export interface CommunityChatBannedTermInput {
+  /**
+     * @minLength 2
+     * @maxLength 80
+     */
+  term: string;
+}
+
+export interface CommunityChatBannedTerm {
+  id: string;
+  /**
+     * @minLength 2
+     * @maxLength 80
+     */
+  term: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AdminCommunityChatTermViolationViolationNumber = typeof AdminCommunityChatTermViolationViolationNumber[keyof typeof AdminCommunityChatTermViolationViolationNumber];
+
+
+export const AdminCommunityChatTermViolationViolationNumber = {
+  NUMBER_1: 1,
+  NUMBER_2: 2,
+} as const;
+
+export interface AdminCommunityChatTermViolation {
+  id: string;
+  userId: string;
+  nickname: string;
+  /** @nullable */
+  term: string | null;
+  roomId: string;
+  roomTitle: string;
+  violationNumber: AdminCommunityChatTermViolationViolationNumber;
+  createdAt: string;
+  /** @nullable */
+  mutedUntil: string | null;
+}
+
+export interface AdminCommunityChatAutomaticMute {
+  userId: string;
+  nickname: string;
+  mutedUntil: string;
+  reason: string;
+  createdAt: string;
+}
+
+export interface AdminCommunityChatModeration {
+  terms: CommunityChatBannedTerm[];
+  violations: AdminCommunityChatTermViolation[];
+  mutes: AdminCommunityChatAutomaticMute[];
+}
+
 export interface CommunityChatRoom {
   id: string;
   title: string;
@@ -2093,7 +2139,7 @@ export interface CommunityChatRoomRequest {
   status: CommunityChatRoomRequestStatus;
   /** @nullable */
   roomId: string | null;
-  /** @minimum 1 */
+  /** @minimum 0 */
   feeTry: number;
   /**
      * @minimum 1
@@ -2184,6 +2230,27 @@ export type AdminCommunityChatRoomRequest = CommunityChatRoomRequest & {
   requesterId: string;
   requesterNickname: string;
 };
+
+export interface AdminCommunityChatRoomInput {
+  clientId: string;
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  title: string;
+  /** @maxLength 500 */
+  description: string;
+}
+
+export interface AdminCommunityChatRoomUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 60
+     */
+  title: string;
+  /** @maxLength 500 */
+  description: string;
+}
 
 export interface ClosedCommunityChatRoomResult {
   id: string;
@@ -2732,6 +2799,122 @@ export interface BulletinUploadInput {
      * @maximum 10485760
      */
   size: number;
+}
+
+export interface AfilliBotMessageInput {
+  clientId: string;
+  /**
+     * @minLength 1
+     * @maxLength 4000
+     */
+  content: string;
+}
+
+export type AfilliBotMessageRole = typeof AfilliBotMessageRole[keyof typeof AfilliBotMessageRole];
+
+
+export const AfilliBotMessageRole = {
+  user: 'user',
+  assistant: 'assistant',
+} as const;
+
+export interface AfilliBotMessage {
+  id: string;
+  role: AfilliBotMessageRole;
+  /**
+     * @minLength 1
+     * @maxLength 8000
+     */
+  content: string;
+  createdAt: string;
+}
+
+export interface AfilliBotHistoryPage {
+  items: AfilliBotMessage[];
+  /** @nullable */
+  nextCursor: string | null;
+  greeting: string;
+}
+
+export interface AfilliBotSettings {
+  nickname: string;
+  /** @nullable */
+  avatar: string | null;
+  greeting: string;
+  personality: string;
+  model: string;
+  configured: boolean;
+  updatedAt: string;
+}
+
+export interface AfilliBotSettingsInput {
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  nickname: string;
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  greeting: string;
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  personality: string;
+  /** @nullable */
+  avatarUploadId?: string | null;
+}
+
+export type AfilliBotDiagnosticEventScope = typeof AfilliBotDiagnosticEventScope[keyof typeof AfilliBotDiagnosticEventScope];
+
+
+export const AfilliBotDiagnosticEventScope = {
+  private: 'private',
+  group: 'group',
+} as const;
+
+export type AfilliBotDiagnosticEventOutcome = typeof AfilliBotDiagnosticEventOutcome[keyof typeof AfilliBotDiagnosticEventOutcome];
+
+
+export const AfilliBotDiagnosticEventOutcome = {
+  success: 'success',
+  error: 'error',
+} as const;
+
+export interface AfilliBotDiagnosticEvent {
+  id: string;
+  scope: AfilliBotDiagnosticEventScope;
+  outcome: AfilliBotDiagnosticEventOutcome;
+  model: string;
+  /** @minimum 0 */
+  promptTokens: number;
+  /** @minimum 0 */
+  completionTokens: number;
+  /** @minimum 0 */
+  latencyMs: number;
+  /** @nullable */
+  errorCode: string | null;
+  createdAt: string;
+}
+
+export interface AfilliBotDiagnostics {
+  configured: boolean;
+  model: string;
+  /** @minimum 0 */
+  requests: number;
+  /** @minimum 0 */
+  successes: number;
+  /** @minimum 0 */
+  errors: number;
+  /** @minimum 0 */
+  promptTokens: number;
+  /** @minimum 0 */
+  completionTokens: number;
+  /** @minimum 0 */
+  totalTokens: number;
+  events: AfilliBotDiagnosticEvent[];
 }
 
 export type WalletCatalogItemCategory = typeof WalletCatalogItemCategory[keyof typeof WalletCatalogItemCategory];
@@ -4577,6 +4760,111 @@ export interface PasswordCodeInput {
   email: string;
 }
 
+export type KlipyClientDiagnosticInputOperation = typeof KlipyClientDiagnosticInputOperation[keyof typeof KlipyClientDiagnosticInputOperation];
+
+
+export const KlipyClientDiagnosticInputOperation = {
+  trending: 'trending',
+  search: 'search',
+  media: 'media',
+  share: 'share',
+} as const;
+
+export type KlipyClientDiagnosticInputErrorCode = typeof KlipyClientDiagnosticInputErrorCode[keyof typeof KlipyClientDiagnosticInputErrorCode];
+
+
+export const KlipyClientDiagnosticInputErrorCode = {
+  APP_KEY_MISSING: 'APP_KEY_MISSING',
+  NETWORK: 'NETWORK',
+  HTTP_ERROR: 'HTTP_ERROR',
+  INVALID_RESPONSE: 'INVALID_RESPONSE',
+  INVALID_RESULT: 'INVALID_RESULT',
+  SHARE_FAILED: 'SHARE_FAILED',
+  MEDIA_LOAD_FAILED: 'MEDIA_LOAD_FAILED',
+} as const;
+
+export type KlipyClientDiagnosticInputPlatform = typeof KlipyClientDiagnosticInputPlatform[keyof typeof KlipyClientDiagnosticInputPlatform];
+
+
+export const KlipyClientDiagnosticInputPlatform = {
+  android: 'android',
+  ios: 'ios',
+  web: 'web',
+  other: 'other',
+} as const;
+
+export interface KlipyClientDiagnosticInput {
+  operation: KlipyClientDiagnosticInputOperation;
+  errorCode: KlipyClientDiagnosticInputErrorCode;
+  /**
+     * @minimum 100
+     * @maximum 599
+     * @nullable
+     */
+  statusCode?: number | null;
+  /**
+     * @minLength 1
+     * @maxLength 32
+     */
+  appVersion: string;
+  platform: KlipyClientDiagnosticInputPlatform;
+}
+
+export interface KlipyClientDiagnosticAcceptedResponse {
+  accepted: true;
+}
+
+export type AdminKlipyDiagnosticOperation = typeof AdminKlipyDiagnosticOperation[keyof typeof AdminKlipyDiagnosticOperation];
+
+
+export const AdminKlipyDiagnosticOperation = {
+  trending: 'trending',
+  search: 'search',
+  media: 'media',
+  share: 'share',
+} as const;
+
+export type AdminKlipyDiagnosticErrorCode = typeof AdminKlipyDiagnosticErrorCode[keyof typeof AdminKlipyDiagnosticErrorCode];
+
+
+export const AdminKlipyDiagnosticErrorCode = {
+  APP_KEY_MISSING: 'APP_KEY_MISSING',
+  NETWORK: 'NETWORK',
+  HTTP_ERROR: 'HTTP_ERROR',
+  INVALID_RESPONSE: 'INVALID_RESPONSE',
+  INVALID_RESULT: 'INVALID_RESULT',
+  SHARE_FAILED: 'SHARE_FAILED',
+  MEDIA_LOAD_FAILED: 'MEDIA_LOAD_FAILED',
+} as const;
+
+export type AdminKlipyDiagnosticPlatform = typeof AdminKlipyDiagnosticPlatform[keyof typeof AdminKlipyDiagnosticPlatform];
+
+
+export const AdminKlipyDiagnosticPlatform = {
+  android: 'android',
+  ios: 'ios',
+  web: 'web',
+  other: 'other',
+} as const;
+
+export interface AdminKlipyDiagnostic {
+  id: string;
+  operation: AdminKlipyDiagnosticOperation;
+  errorCode: AdminKlipyDiagnosticErrorCode;
+  /** @nullable */
+  statusCode: number | null;
+  appVersion: string;
+  platform: AdminKlipyDiagnosticPlatform;
+  createdAt: string;
+}
+
+export interface AdminKlipyDiagnosticPage {
+  items: AdminKlipyDiagnostic[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
 export interface EmailVerificationChallenge {
   challengeId: string;
   message: string;
@@ -5075,6 +5363,13 @@ export type GetAdminCommunityChatRoomsParams = {
 includeAll?: boolean;
 };
 
+export type GetAfilliBotHistoryParams = {
+/**
+ * @maxLength 120
+ */
+cursor?: string;
+};
+
 export type GetConversationMessagesParams = {
 cursor?: string;
 };
@@ -5152,4 +5447,11 @@ export const GetReaderReportsStatus = {
   dismissed: 'dismissed',
   hidden: 'hidden',
 } as const;
+
+export type GetAdminKlipyDiagnosticsParams = {
+/**
+ * @minimum 0
+ */
+offset?: number;
+};
 

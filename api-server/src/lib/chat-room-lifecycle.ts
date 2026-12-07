@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { COMMUNITY_CHAT_SHARED_ROOM_ID, COMMUNITY_CHAT_WRITER_ROOM_ID, type PoolClient } from '@workspace/db';
 import { fail } from './community';
-import { roomAdmin } from './chat-room-access';
 import { notifyCommunityChat } from './community-chat-events';
 
 type Action = 'close' | 'reopen' | 'archive';
@@ -26,7 +25,10 @@ export async function changeChatRoomLifecycle(db: PoolClient, roomId: string, ac
   const room = (await db.query<Room>('SELECT * FROM community_chat_rooms WHERE id=$1 FOR UPDATE', [roomId])).rows[0];
   if (!room) return fail(404, 'Oda bulunamadı.');
   // Recheck after waiting for the room, including on retries of previously successful requests.
-  if (!await roomAdmin(db, actorId)) return fail(403, 'Bu işlem yalnızca yöneticilere açık.');
+  if (!(await db.query(`SELECT 1 FROM afilli_auth_accounts
+    WHERE user_id=$1 AND NOT disabled AND role='superadmin'`, [actorId])).rowCount) {
+    return fail(403, 'Bu işlem yalnızca en üst yöneticiye açık.');
+  }
   if (input.clientId) {
     const previous = (await db.query<{ room_id: string; action: Action; reason: string; result: Result }>(
       'SELECT room_id,action,reason,result FROM chat_room_lifecycle_requests WHERE actor_id=$1 AND client_id=$2',

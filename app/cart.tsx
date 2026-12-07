@@ -12,14 +12,13 @@ import colors from '@/constants/colors';
 import { F, tap } from '@/components/ui';
 import { StoreProductImage } from '@/components/store/StoreProductImage';
 import { StoreHeader } from '@/components/store/StoreHeader';
-import { storeMoney } from '@/components/store/store-format';
 import { actorRequest, scoped, useOwnerGuard, withIdentity } from '@/components/profile/hooks';
 import { apiError } from '@/components/bulletins/common';
 import type { StoreOrderStatus } from '@workspace/api-client-react';
 
 const statusLabel: Record<StoreOrderStatus, string> = {
   pending: 'Beklemede',
-  payment_pending: 'Ödeme bekleniyor',
+  payment_pending: 'Eski ödeme kaydı',
   approved_free: 'Ücretsiz onaylandı',
   rejected: 'Reddedildi',
 };
@@ -44,11 +43,11 @@ function CartScreen() {
   const update = useUpdateStoreCartItem({ request });
   const remove = useRemoveStoreCartItem({ request });
   const create = useCreateStoreOrder({ request });
-  const salesOpen = catalog.data?.salesEnabled === true;
+  const requestsOpen = catalog.data?.active === true;
 
   const refreshCart = async () => { if (userId) await qc.invalidateQueries({ queryKey: cartKey }); };
   const quantity = async (productId: string, amount: number) => {
-    if (!userId || busyProduct || (!salesOpen && amount >= 0)) return;
+    if (!userId || busyProduct || (!requestsOpen && amount >= 0)) return;
     setBusyProduct(productId); setError('');
     try {
       const row = cart.data?.items.find((item) => item.product.id === productId);
@@ -59,7 +58,7 @@ function CartScreen() {
     finally { if (alive()) setBusyProduct(null); }
   };
   const submitOrder = async () => {
-    if (!userId || !cart.data?.items.length || submitting || !salesOpen) return;
+    if (!userId || !cart.data?.items.length || submitting || !requestsOpen) return;
     setSubmitting(true); setError(''); setNotice('');
     try {
       await create.mutateAsync();
@@ -77,9 +76,9 @@ function CartScreen() {
       <StoreHeader title="Sepetim" backFallback="/store" />
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <Text style={[s.caption, { color: P.muted }]}>Sepetindeki ürünler ve yöneticinin yanıtladığı sipariş talepleri.</Text>
-        {!salesOpen ? <View testID="cart-store-sales-closed" style={[s.notice, { borderColor: P.gold }]}>
+        {!requestsOpen ? <View testID="cart-store-requests-closed" style={[s.notice, { borderColor: P.gold }]}>
           <Feather name="lock" color={P.gold} size={17} />
-          <Text style={[s.noticeText, { color: P.goldLight }]}>Mağaza satın alımları henüz aktif değil.</Text>
+          <Text style={[s.noticeText, { color: P.goldLight }]}>Mağaza ürün istekleri şu anda kapalı.</Text>
         </View> : null}
         {notice ? <View style={[s.notice, { borderColor: P.gold }]}><Feather name="check-circle" color={P.gold} size={17} /><Text style={[s.noticeText, { color: P.goldLight }]}>{notice}</Text></View> : null}
         {error ? <Text accessibilityRole="alert" style={[s.error, { color: P.danger }]}>{error}</Text> : null}
@@ -100,31 +99,26 @@ function CartScreen() {
                     <View style={s.image}><StoreProductImage imageKey={item.product.imageKey} /></View>
                     <View style={{ flex: 1, gap: 4 }}>
                       <Text style={[s.productName, { color: P.text }]} numberOfLines={2}>{item.product.name}</Text>
-                      <Text style={[s.productMeta, { color: P.muted }]}>{storeMoney(item.product.priceKurus)} · {item.product.sizeLabel}</Text>
+                      <Text style={[s.productMeta, { color: P.muted }]}>{item.product.sizeLabel} · Ücretsiz istek</Text>
                       <View style={s.counter}>
-                        <Pressable testID={`cart-minus-${item.product.id}`} accessibilityLabel="Adedi azalt" accessibilityState={{ disabled: !salesOpen || busyProduct === item.product.id }} disabled={!salesOpen || busyProduct === item.product.id} onPress={() => void quantity(item.product.id, -1)} style={[s.countButton, { borderColor: P.border, opacity: salesOpen ? 1 : 0.45 }]}><Feather name="minus" size={14} color={P.goldLight} /></Pressable>
+                        <Pressable testID={`cart-minus-${item.product.id}`} accessibilityLabel="Adedi azalt" accessibilityState={{ disabled: busyProduct === item.product.id }} disabled={busyProduct === item.product.id} onPress={() => void quantity(item.product.id, -1)} style={[s.countButton, { borderColor: P.border }]}><Feather name="minus" size={14} color={P.goldLight} /></Pressable>
                         <Text style={[s.count, { color: P.text }]}>{item.quantity}</Text>
-                        <Pressable testID={`cart-plus-${item.product.id}`} accessibilityLabel="Adedi artır" accessibilityState={{ disabled: !salesOpen || busyProduct === item.product.id || item.quantity >= 99 }} disabled={!salesOpen || busyProduct === item.product.id || item.quantity >= 99} onPress={() => void quantity(item.product.id, 1)} style={[s.countButton, { borderColor: P.border, opacity: salesOpen ? 1 : 0.45 }]}><Feather name="plus" size={14} color={P.goldLight} /></Pressable>
+                        <Pressable testID={`cart-plus-${item.product.id}`} accessibilityLabel="Adedi artır" accessibilityState={{ disabled: !requestsOpen || busyProduct === item.product.id || item.quantity >= 99 }} disabled={!requestsOpen || busyProduct === item.product.id || item.quantity >= 99} onPress={() => void quantity(item.product.id, 1)} style={[s.countButton, { borderColor: P.border, opacity: requestsOpen ? 1 : 0.45 }]}><Feather name="plus" size={14} color={P.goldLight} /></Pressable>
                         {busyProduct === item.product.id ? <ActivityIndicator size="small" color={P.gold} /> : null}
                       </View>
                     </View>
                     <View style={{ alignItems: 'flex-end', gap: 10 }}>
-                      <Text style={[s.subtotal, { color: P.goldLight }]}>{storeMoney(item.subtotalKurus)}</Text>
                       <Pressable testID={`cart-remove-${item.product.id}`} accessibilityLabel="Ürünü kaldır" disabled={busyProduct === item.product.id} onPress={() => void quantity(item.product.id, -item.quantity)} hitSlop={8}>
                         <Feather name="trash-2" size={17} color={P.danger} />
                       </Pressable>
                     </View>
                   </View>
                 ))}
-                <View style={[s.totalRow, { borderColor: P.border }]}>
-                  <Text style={[s.totalLabel, { color: P.text }]}>Toplam</Text>
-                  <Text testID="cart-total" style={[s.total, { color: P.goldLight }]}>{storeMoney(cart.data.totalKurus)}</Text>
-                </View>
-                <Text style={[s.caption, { color: P.muted }]}>Sipariş talebi oluşturulur; bu aşamada ödeme veya satın alma yapılmaz.</Text>
-                <Pressable testID="cart-submit-order" accessibilityRole="button" accessibilityState={{ busy: submitting, disabled: submitting || !userId || !salesOpen }}
-                  disabled={submitting || !userId || !salesOpen} onPress={() => void submitOrder()} style={[s.submit, { backgroundColor: P.gold, opacity: salesOpen ? 1 : 0.5 }]}>
+                <Text style={[s.caption, { color: P.muted }]}>İstek ücretsizdir ve yönetici onayına gider. Ödeme veya satın alma yapılmaz.</Text>
+                <Pressable testID="cart-submit-order" accessibilityRole="button" accessibilityState={{ busy: submitting, disabled: submitting || !userId || !requestsOpen }}
+                  disabled={submitting || !userId || !requestsOpen} onPress={() => void submitOrder()} style={[s.submit, { backgroundColor: P.gold, opacity: requestsOpen ? 1 : 0.5 }]}>
                   {submitting ? <ActivityIndicator color={P.bg} /> : <Feather name="send" size={16} color={P.bg} />}
-                  <Text style={[s.submitText, { color: P.bg }]}>{submitting ? 'Gönderiliyor…' : salesOpen ? 'Sipariş talebi gönder' : 'Satın alma kapalı'}</Text>
+                  <Text style={[s.submitText, { color: P.bg }]}>{submitting ? 'Gönderiliyor…' : requestsOpen ? 'Ücretsiz isteği yöneticiye gönder' : 'İstekler kapalı'}</Text>
                 </Pressable>
               </View>}
 
@@ -140,11 +134,9 @@ function CartScreen() {
                       <Text style={[s.productMeta, { color: P.muted }]}>{new Date(order.createdAt).toLocaleDateString('tr-TR')}</Text>
                     </View>
                     {order.items.map((item) => <View key={item.productId} style={s.orderItem}>
-                      <Text style={[s.productMeta, { color: P.text, flex: 1 }]}>{item.name} × {item.quantity}</Text>
-                      <Text style={[s.productMeta, { color: P.goldLight }]}>{storeMoney(item.priceKurus * item.quantity)}</Text>
+                      <Text style={[s.productMeta, { color: P.text, flex: 1 }]}>{item.name} × {item.quantity} · Ücretsiz istek</Text>
                     </View>)}
-                    <View style={s.orderTop}><Text style={[s.productMeta, { color: P.muted }]}>Toplam</Text><Text style={[s.orderStatus, { color: P.goldLight }]}>{storeMoney(order.totalKurus)}</Text></View>
-                    {order.status === 'payment_pending' ? <Text style={[s.caption, { color: P.muted }]}>Ödeme alınmadı; ödeme sağlayıcısı henüz bağlı değil.</Text> : null}
+                    {order.status === 'payment_pending' ? <Text style={[s.caption, { color: P.muted }]}>Bu eski bir kayıttır. Yeni ödeme alınmaz.</Text> : null}
                     {order.decisionNote ? <Text style={[s.caption, { color: P.muted }]}>Yönetici notu: {order.decisionNote}</Text> : null}
                   </View>
                 ))}
