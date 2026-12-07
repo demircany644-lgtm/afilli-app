@@ -3,12 +3,17 @@ ALTER TABLE community_chat_rooms
   ADD COLUMN IF NOT EXISTS expires_at timestamptz;
 
 ALTER TABLE community_chat_room_requests
-  ADD COLUMN IF NOT EXISTS fee_try integer NOT NULL DEFAULT 100,
+  ADD COLUMN IF NOT EXISTS fee_try integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS duration_days integer NOT NULL DEFAULT 30,
   ADD COLUMN IF NOT EXISTS receipt_client_id uuid,
   ADD COLUMN IF NOT EXISTS receipt_content_type text,
   ADD COLUMN IF NOT EXISTS receipt_size integer,
   ADD COLUMN IF NOT EXISTS receipt_ready boolean NOT NULL DEFAULT false;
+
+ALTER TABLE community_chat_room_requests
+  ALTER COLUMN fee_try SET DEFAULT 0,
+  DROP CONSTRAINT IF EXISTS community_chat_room_request_fee,
+  ADD CONSTRAINT community_chat_room_request_fee CHECK (fee_try BETWEEN 0 AND 1000000);
 
 CREATE TABLE IF NOT EXISTS community_chat_room_notices (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -62,7 +67,7 @@ DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='community_chat_room_requests'::regclass AND conname='community_chat_room_request_fee') THEN
     ALTER TABLE community_chat_room_requests ADD CONSTRAINT community_chat_room_request_fee
-      CHECK (fee_try BETWEEN 1 AND 1000000);
+      CHECK (fee_try BETWEEN 0 AND 1000000);
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='community_chat_room_requests'::regclass AND conname='community_chat_room_request_duration') THEN
     ALTER TABLE community_chat_room_requests ADD CONSTRAINT community_chat_room_request_duration

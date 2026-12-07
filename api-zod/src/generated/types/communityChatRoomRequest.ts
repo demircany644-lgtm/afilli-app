@@ -14,7 +14,7 @@ export interface CommunityChatRoomRequest {
   status: CommunityChatRoomRequestStatus;
   /** @nullable */
   roomId: string | null;
-  /** @minimum 1 */
+  /** @minimum 0 */
   feeTry: number;
   /**
      * @minimum 1

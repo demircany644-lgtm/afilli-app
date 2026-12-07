@@ -114,7 +114,7 @@ async function fingerprint() {
 }
 try {
   const original = await fingerprint(), password = `Temporary ${randomUUID()}`, hash = await hashPassword(password);
-  for (const [name,role] of [['admin','admin'],['upper','superadmin'],['owner','user']]) {
+  for (const [name,role] of [['admin','admin'],['upper','superadmin'],['upper2','superadmin'],['owner','user']]) {
     const id = `${prefix}_${name}`, email = `${prefix}-${name}@example.com`;
     await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)',[id,`${prefix.slice(0,15)}_${name}`]);
     users.push(id); ids[name]=id;
@@ -125,74 +125,78 @@ try {
     ok(typeof tokens[name]==='string',`${name}: token received without auth bypass`);
   }
   for (const [closed,action] of [[false,'close'],[true,'reopen']]) {
-    const {id} = await race(closed,{actor:'admin',input:{action,clientId:randomUUID()}},{actor:'upper',input:{action,clientId:randomUUID()}});
-    const s = await checkEffects(id,[action],['admin']);
+    const {id} = await race(closed,{actor:'upper',input:{action,clientId:randomUUID()}},{actor:'upper2',input:{action,clientId:randomUUID()}});
+    const s = await checkEffects(id,[action],['upper']);
     eq(!!s.room.closed_at,action==='close','Same-direction race has the intended final state');
     eq(s.cache.length,2,'Two distinct accepted requests cache their results, but only one changes state');
   }
   for (const [closed,first,second] of [[false,'close','reopen'],[true,'reopen','close']]) {
-    const {id} = await race(closed,{actor:'admin',input:{action:first,clientId:randomUUID()}},{actor:'upper',input:{action:second,clientId:randomUUID()}});
-    const s = await checkEffects(id,[first,second],['admin','upper']);
+    const {id} = await race(closed,{actor:'upper',input:{action:first,clientId:randomUUID()}},{actor:'upper2',input:{action:second,clientId:randomUUID()}});
+    const s = await checkEffects(id,[first,second],['upper','upper2']);
     eq(!!s.room.closed_at,second==='close','Opposite commands are serialized; the last executed command determines final state');
   }
   const duplicateId=randomUUID();
-  const duplicate=await race(false,{actor:'admin',input:{action:'close',clientId:duplicateId}},{actor:'admin',input:{action:'close',clientId:duplicateId}});
-  const duplicateState=await checkEffects(duplicate.id,['close'],['admin']);
+  const duplicate=await race(false,{actor:'upper',input:{action:'close',clientId:duplicateId}},{actor:'upper',input:{action:'close',clientId:duplicateId}});
+  const duplicateState=await checkEffects(duplicate.id,['close'],['upper']);
   eq(duplicateState.cache.length,1,'Concurrent replay stores one request result');
   eq(duplicate.result[0],duplicate.result[1],'Concurrent replay returns the identical original result');
 
   const http=await makeRoom();
-  await Promise.all([api(http,'admin','close',randomUUID()),api(http,'upper','close',randomUUID(),'admin')]);
+  await api(http,'admin','close',randomUUID(),'workspace',403);
+  await api(http,'admin','close',randomUUID(),'admin',403);
+  await Promise.all([api(http,'upper','close',randomUUID()),api(http,'upper2','close',randomUUID(),'admin')]);
   await checkEffects(http,['close']);
-  await Promise.all([api(http,'upper','reopen',randomUUID()),api(http,'admin','reopen',randomUUID(),'admin')]);
+  await Promise.all([api(http,'upper','reopen',randomUUID()),api(http,'upper2','reopen',randomUUID(),'admin')]);
   await checkEffects(http,['close','reopen']);
   const legacyWithoutKey=await makeRoom();
-  await Promise.all([api(legacyWithoutKey,'admin','close',undefined,'admin'),api(legacyWithoutKey,'upper','close',undefined)]);
+  await Promise.all([api(legacyWithoutKey,'upper','close',undefined,'admin'),api(legacyWithoutKey,'upper2','close',undefined)]);
   await checkEffects(legacyWithoutKey,['close']);
-  await Promise.all([api(legacyWithoutKey,'admin','reopen',undefined),api(legacyWithoutKey,'upper','reopen',undefined,'admin')]);
+  await Promise.all([api(legacyWithoutKey,'upper','reopen',undefined),api(legacyWithoutKey,'upper2','reopen',undefined,'admin')]);
   const fallback=await checkEffects(legacyWithoutKey,['close','reopen']);
   eq(fallback.cache.length,0,'Legacy clients without IDs retain state-based duplicate protection');
-  const key=randomUUID(), first=await api(http,'admin','close',key,'admin');
+  const key=randomUUID(), first=await api(http,'upper','close',key,'admin');
   await api(http,'upper','reopen',randomUUID());
   const beforeReplay=await state(http);
-  for (let i=0;i<3;i++) eq(await api(http,'admin','close',key,'admin'),first,'Repeated request replays its original response');
-  await api(http,'admin','close',key); // Same operation ID through the other API entry point.
+  for (let i=0;i<3;i++) eq(await api(http,'upper','close',key,'admin'),first,'Repeated request replays its original response');
+  await api(http,'upper','close',key); // Same operation ID through the other API entry point.
   eq(await state(http),beforeReplay,'Delayed retry cannot undo an intervening opposite operation');
-  await api(http,'admin','reopen',key,'admin',409);
+  await api(http,'upper','reopen',key,'admin',409);
   const other=await makeRoom();
   const otherBefore=await state(other);
-  await api(other,'admin','close',key,'admin',409);
+  await api(other,'upper','close',key,'admin',409);
   eq(await state(other),otherBefore,'Reusing a key for another room cannot change that room');
   const reasonKey=randomUUID();
-  await api(other,'admin','close',reasonKey,'admin',200,'First reason');
+  await api(other,'upper','close',reasonKey,'admin',200,'First reason');
   const reasonState=await state(other);
-  await api(other,'admin','close',reasonKey,'admin',409,'Different reason');
+  await api(other,'upper','close',reasonKey,'admin',409,'Different reason');
   eq(await state(other),reasonState,'Conflicting reason cannot rewrite an accepted request');
 
   const noop=await makeRoom(), noopKey=randomUUID();
-  await api(noop,'admin','reopen',noopKey,'admin');
+  await api(noop,'upper','reopen',noopKey,'admin');
   await api(noop,'upper','close',randomUUID());
   const afterClose=await state(noop);
-  await api(noop,'admin','reopen',noopKey);
+  await api(noop,'upper','reopen',noopKey);
   eq(await state(noop),afterClose,'Replaying an accepted no-op does not become a new opposite transition');
+  await api(noop,'admin','reopen',randomUUID(),'workspace',403);
+  await api(noop,'admin','reopen',randomUUID(),'admin',403);
   await api(noop,'owner','reopen',randomUUID(),'workspace',403);
   await api(noop,'owner','reopen',randomUUID(),'admin',403);
-  await pool.query(`UPDATE afilli_auth_accounts SET role='user' WHERE user_id=$1`,[ids.admin]);
-  await api(http,'admin','close',key,'admin',403);
-  await api(http,'admin','close',key,'workspace',403);
-  await pool.query(`UPDATE afilli_auth_accounts SET role='admin' WHERE user_id=$1`,[ids.admin]);
-  eq(await state(http),beforeReplay,'Even a cached result cannot bypass revoked administrator rights');
+  await pool.query(`UPDATE afilli_auth_accounts SET role='user' WHERE user_id=$1`,[ids.upper]);
+  await api(http,'upper','close',key,'admin',403);
+  await api(http,'upper','close',key,'workspace',403);
+  await pool.query(`UPDATE afilli_auth_accounts SET role='superadmin' WHERE user_id=$1`,[ids.upper]);
+  eq(await state(http),beforeReplay,'Even a cached result cannot bypass revoked superadmin rights');
 
   const rollbackRoom=await makeRoom(), rollbackKey=randomUUID(), rollbackBefore=await state(rollbackRoom), db=await pool.connect();
-  try { await invoke(db,rollbackRoom,'admin',{action:'close',clientId:rollbackKey},true); }
+  try { await invoke(db,rollbackRoom,'upper',{action:'close',clientId:rollbackKey},true); }
   finally { db.release(); }
   eq(await state(rollbackRoom),rollbackBefore,'Rollback preserves room, audit, notice and request cache atomically');
-  await api(rollbackRoom,'admin','close',rollbackKey);
-  await checkEffects(rollbackRoom,['close'],['admin']);
+  await api(rollbackRoom,'upper','close',rollbackKey);
+  await checkEffects(rollbackRoom,['close'],['upper']);
   const rapid=await makeRoom();
   for (let i=0;i<4;i++) {
-    await api(rapid,'admin','close',randomUUID(),i%2?'admin':'workspace');
-    await api(rapid,'upper','reopen',randomUUID(),i%2?'workspace':'admin');
+    await api(rapid,'upper','close',randomUUID(),i%2?'admin':'workspace');
+    await api(rapid,'upper2','reopen',randomUUID(),i%2?'workspace':'admin');
   }
   await checkEffects(rapid,Array.from({length:8},(_,i)=>i%2?'reopen':'close'));
   eq(await fingerprint(),original,'No pre-existing rooms, messages, notifications, audit records or payment requests changed');

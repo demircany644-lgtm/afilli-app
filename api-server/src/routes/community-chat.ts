@@ -33,6 +33,8 @@ import {
   SetCommunityChatPreferencesBody,
   SetCommunityChatPreferencesResponse,
   DeleteCommunityChatMessageResponse,
+  EditCommunityChatMessageBody,
+  EditCommunityChatMessageResponse,
   SetCommunityChatMessageLikeBody,
   SetCommunityChatMessageReactionBody,
   UnmuteCommunityChatRoomUserParams,
@@ -68,6 +70,10 @@ import { completeCommunityChatRoomReceiptUpload } from '../lib/community-chat-ro
 import { isAccessibleStaffMessageStyle, isStaffRole } from '../lib/staff-styling';
 import { requireRoomAccess, requireRoomWrite } from '../lib/chat-room-access';
 import { CommunityError } from '../lib/community';
+import { maybeReplyToAfilliBotMention } from '../lib/afilli-bot-service';
+import {
+  checkAndRecordCommunityChatTermViolation, getCommunityChatTermViolationReplay,
+} from '../lib/community-chat-term-moderation';
 
 const router: IRouter = Router();
 const GUEST_TOKEN_HEADER = 'X-Afilli-Chat-Guest';
@@ -98,7 +104,7 @@ async function communityChatPreferences(userId: string) {
 
 async function adminRole(userId: string, db: typeof pool | PoolClient = pool) {
   const row = (await db.query<{ role: string }>(
-    'SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled', [userId],
+    'SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled FOR SHARE', [userId],
   )).rows[0];
   return row?.role === 'admin' || row?.role === 'management' || row?.role === 'superadmin';
 }
@@ -183,7 +189,7 @@ router.get('/community-chat/rooms', route(async (req, res) => {
 
 router.get('/community-chat/room-payment-settings', route(async (req, res) => {
   await requireChatPerson(req);
-  res.json(GetCommunityChatRoomPaymentSettingsResponse.parse(await getCommunityChatRoomPaymentSettings()));
+  return fail(410, 'Oda talepleri ücretsizdir; ödeme bilgileri artık kullanılmıyor.');
 }));
 
 router.patch('/community-chat/room-notices/read', route(async (req, res) => {
@@ -208,63 +214,27 @@ router.post('/community-chat/room-requests', route(async (req, res) => {
       FROM community_chat_room_requests WHERE requester_id=$1 AND status='pending'
       ORDER BY created_at DESC LIMIT 1`, [actor.id])).rows[0];
     if (pending) return pending;
-    const settings = (await db.query<{ fee_try: number; duration_days: number; payment_in: string; payee_name: string }>(
-      'SELECT fee_try,duration_days,payment_in,payee_name FROM community_chat_room_payment_settings WHERE id=true',
+    const settings = (await db.query<{ duration_days: number }>(
+      'SELECT duration_days FROM community_chat_room_payment_settings WHERE id=true',
     )).rows[0];
-    if (!settings?.payment_in.trim() || !settings.payee_name.trim()) return fail(503, 'Oda ödeme bilgileri henüz hazırlanmadı. Daha sonra tekrar dene.');
     return (await db.query(`INSERT INTO community_chat_room_requests(requester_id,title,description,fee_try,duration_days)
-      VALUES($1,$2,$3,$4,$5)
+      VALUES($1,$2,$3,0,$4)
       RETURNING id,title,description,status,room_id AS "roomId",fee_try AS "feeTry",
         duration_days AS "durationDays",receipt_client_id AS "receiptClientId",receipt_ready AS "receiptReady",decision_reason AS "decisionReason",
         created_at AS "createdAt",decided_at AS "decidedAt"`,
-    [actor.id, title, description, settings.fee_try, settings.duration_days])).rows[0];
+    [actor.id, title, description, settings?.duration_days ?? 30])).rows[0];
   });
   res.status(201).json(RequestCommunityChatRoomResponse.parse(request));
 }));
 
 router.post('/community-chat/room-requests/:id/receipt', route(async (req, res) => {
-  const actor = await requirePerson(req);
-  const requestId = uuid(req.params.id);
-  const input = parse(RequestCommunityChatRoomReceiptUploadBody, req.body);
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(input.contentType)) return fail(400, 'JPG, PNG veya WebP biçiminde resim seç.');
-  if (input.size < 1 || input.size > 5 * 1024 * 1024) return fail(400, 'Resim boyutu 5 MB sınırını aşamaz.');
-  const expiresAt = Date.now() + 900_000;
-  const upload = await transaction(async db => {
-    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`community-chat-room-receipt:${requestId}`]);
-    const request = (await db.query<{
-      requester_id: string; status: string; receipt_client_id: string | null; receipt_content_type: string | null;
-      receipt_size: number | null; receipt_ready: boolean;
-    }>(`SELECT requester_id,status,receipt_client_id,receipt_content_type,receipt_size,receipt_ready
-      FROM community_chat_room_requests WHERE id=$1 FOR UPDATE`, [requestId])).rows[0];
-    if (!request || request.requester_id !== actor.id) return fail(404, 'Oda isteği bulunamadı.');
-    if (request.status !== 'pending') return fail(409, 'Sonuçlandırılmış oda isteğine resim eklenemez.');
-    if (request.receipt_ready) {
-      if (request.receipt_client_id === input.clientId
-        && request.receipt_content_type === input.contentType && request.receipt_size === input.size) {
-        return { ready: true, clientId: request.receipt_client_id };
-      }
-      return fail(409, 'Resim zaten gönderildi. Yanlışsa yeni bir oda isteği oluştur.');
-    }
-    if (request.receipt_client_id && request.receipt_client_id !== input.clientId) return fail(409, 'Resim yüklemesi sürüyor. Aynı yüklemeyi yeniden dene.');
-    if (request.receipt_client_id && (request.receipt_content_type !== input.contentType || request.receipt_size !== input.size)) {
-      return fail(409, 'Bu yükleme kimliği başka bir resme ait.');
-    }
-    await db.query(`UPDATE community_chat_room_requests SET receipt_client_id=$2,receipt_content_type=$3,
-      receipt_size=$4 WHERE id=$1`, [requestId, input.clientId, input.contentType, input.size]);
-    return { ready: false, clientId: input.clientId };
-  });
-  res.json(RequestCommunityChatRoomReceiptUploadResponse.parse({
-    ready: upload.ready,
-    uploadUrl: upload.ready ? null : await communityChatRoomProofUploadUrl(`${requestId}/${upload.clientId}/source`, expiresAt),
-  }));
+  await requirePerson(req);
+  return fail(410, 'Oda talepleri ücretsizdir; resim veya ödeme belgesi gerekmiyor.');
 }));
 
 router.post('/community-chat/room-requests/:id/receipt/complete', route(async (req, res) => {
-  const actor = await requirePerson(req);
-  const requestId = uuid(req.params.id);
-  const input = parse(CompleteCommunityChatRoomReceiptUploadBody, req.body);
-  const result = await completeCommunityChatRoomReceiptUpload(requestId, actor.id, input.clientId);
-  res.json(CompleteCommunityChatRoomReceiptUploadResponse.parse(result));
+  await requirePerson(req);
+  return fail(410, 'Oda talepleri ücretsizdir; resim veya ödeme belgesi gerekmiyor.');
 }));
 
 router.get('/community-chat/room-requests/:id/receipt', route(async (req, res) => {
@@ -510,8 +480,12 @@ export async function persistCommunityChatMessage(db: Transaction, actorId: stri
     }
     return previous.id;
   }
+  const moderationReplay = await getCommunityChatTermViolationReplay(db, actorId, input.clientId, payloadHash);
+  if (moderationReplay) return moderationReplay;
   await assertNotMuted(actorId, db, roomId);
   await assertCanCommunicate(db, actorId);
+  const moderation = await checkAndRecordCommunityChatTermViolation(db, actorId, input, roomId, payloadHash);
+  if (moderation) return moderation;
   if (replyToId) {
     const clearEvent = await getLatestCommunityChatClearEvent(roomId, db);
     const target = (await db.query<{ id: string }>(
@@ -577,7 +551,23 @@ router.post('/community-chat/messages', route(async (req, res) => {
   if (roomId === COMMUNITY_CHAT_WRITER_ROOM_ID && (input.bookId || input.replyToId)) {
     return fail(403, 'Yazar Sohbeti odasında kitap paylaşımı ve yanıtlama kapalıdır.');
   }
-  const id = await transaction((db) => persistCommunityChatMessage(db, actor.id, input));
+  const outcome = await transaction((db) => persistCommunityChatMessage(db, actor.id, input));
+  if (typeof outcome !== 'string') {
+    if (outcome.kind === 'already-muted') {
+      return fail(403, 'Sohbet erişimin bir saatliğine kapatıldı.',
+        'COMMUNITY_CHAT_AUTO_MUTED', { mutedUntil: outcome.mutedUntil });
+    }
+    const message = outcome.violationNumber === 2
+      ? 'Yasaklı ifadeyi tekrar kullandığın için sohbet erişimin bir saatliğine kapatıldı.'
+      : 'Mesajın yasaklı bir ifade içerdiği için gönderilmedi. Tekrarında bir saatliğine susturulacaksın.';
+    return fail(outcome.violationNumber === 2 ? 403 : 422, message,
+      outcome.violationNumber === 2 ? 'COMMUNITY_CHAT_AUTO_MUTED' : 'COMMUNITY_CHAT_BANNED_TERM',
+      outcome.mutedUntil ? { mutedUntil: outcome.mutedUntil } : undefined);
+  }
+  const id = outcome;
+  if (roomId === COMMUNITY_CHAT_SHARED_ROOM_ID && /@AfilliBot\b/i.test(input.body)) {
+    await maybeReplyToAfilliBotMention(id, actor.id, roomId, input.body);
+  }
   const result = await getCommunityChatMessageById(id, actor.id);
   if (!result) return fail(500, 'Mesaj kaydedildi ancak okunamadı. Sohbeti yenile.');
   res.status(201).json(SendCommunityChatMessageResponse.parse(result));
@@ -640,16 +630,60 @@ router.put('/community-chat/messages/:id/reaction', route(async (req, res) => {
   res.json(SendCommunityChatMessageResponse.parse(result));
 }));
 
+router.patch('/community-chat/messages/:id', route(async (req, res) => {
+  const actor = await requireChatPerson(req), id = uuid(req.params.id);
+  const input = parse(EditCommunityChatMessageBody, req.body);
+  const body = input.body.trim();
+  await transaction(async db => {
+    const initial = (await db.query<{ room_id: string }>(
+      'SELECT room_id FROM community_chat_messages WHERE id=$1', [id],
+    )).rows[0];
+    if (!initial) return fail(404, 'Mesaj bulunamadı.');
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`community-chat-room-content:${initial.room_id}`]);
+    const row = (await db.query<{
+      sender_id: string; room_id: string; sequence: string; type: string; body: string; deleted_at: Date | null;
+    }>(`SELECT sender_id,room_id,sequence::text,type,body,deleted_at
+      FROM community_chat_messages WHERE id=$1 FOR UPDATE`, [id])).rows[0];
+    if (!row || row.deleted_at) return fail(404, 'Mesaj bulunamadı veya silindi.');
+    if (row.sender_id !== actor.id) return fail(403, 'Yalnızca kendi mesajını düzenleyebilirsin.');
+    if (row.type === 'system') return fail(409, 'Sistem mesajları düzenlenemez.');
+    if (!body && row.type === 'text') return fail(400, 'Metin mesajı boş olamaz.');
+    const clearEvent = await getLatestCommunityChatClearEvent(row.room_id, db);
+    if (clearEvent && BigInt(row.sequence) <= BigInt(clearEvent.sequence)) return fail(404, 'Mesaj bulunamadı veya silindi.');
+    await assertPublicRoom(db, row.room_id, actor.id);
+    await assertNotMuted(actor.id, db, row.room_id);
+    await assertCanCommunicate(db, actor.id);
+    if (row.body === body) return row.room_id;
+    await db.query(`UPDATE community_chat_messages
+      SET body=$2,change_sequence=nextval('community_chat_messages_change_sequence_seq')
+      WHERE id=$1`, [id, body]);
+    // Reply previews contain this message's text, so advance those rows too.
+    await db.query(`UPDATE community_chat_messages
+      SET change_sequence=nextval('community_chat_messages_change_sequence_seq')
+      WHERE reply_to_id=$1 AND deleted_at IS NULL`, [id]);
+    await notifyCommunityChat(db, 'sync', row.room_id);
+    return row.room_id;
+  });
+  const message = await getCommunityChatMessageById(id, actor.id);
+  if (!message) return fail(404, 'Mesaj bulunamadı.');
+  res.json(EditCommunityChatMessageResponse.parse(message));
+}));
+
 router.delete('/community-chat/messages/:id', route(async (req, res) => {
   const actor = await requirePerson(req), id = uuid(req.params.id);
   await transaction(async db => {
+    const initial = (await db.query<{ room_id: string }>(
+      'SELECT room_id FROM community_chat_messages WHERE id=$1', [id],
+    )).rows[0];
+    if (!initial) return fail(404, 'Mesaj bulunamadı.');
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`community-chat-room-content:${initial.room_id}`]);
     const row = (await db.query<{ sender_id: string; media_id: string | null; deleted_at: Date | null; reply_to_id: string | null; room_id: string; sequence: string }>(
       'SELECT sender_id,media_id,deleted_at,reply_to_id,room_id,sequence::text FROM community_chat_messages WHERE id=$1 FOR UPDATE', [id],
     )).rows[0];
     if (!row) return fail(404, 'Mesaj bulunamadı.');
     const clearEvent = await getLatestCommunityChatClearEvent(row.room_id, db);
     if (clearEvent && BigInt(row.sequence) <= BigInt(clearEvent.sequence)) return fail(404, 'Mesaj bulunamadı.');
-    if (row.sender_id !== actor.id && !(await adminRole(actor.id, db))) return fail(403, 'Yalnızca kendi mesajını silebilirsin.');
+    if (!(await adminRole(actor.id, db))) return fail(403, 'Mesajları yalnızca yöneticiler silebilir.');
     if (row.deleted_at) return;
     if (row.media_id) await db.query(
       'UPDATE community_chat_uploads SET delete_requested_at=coalesce(delete_requested_at,now()) WHERE id=$1', [row.media_id],
@@ -661,6 +695,9 @@ router.delete('/community-chat/messages/:id', route(async (req, res) => {
         SET change_sequence=nextval('community_chat_messages_change_sequence_seq')
         WHERE id=$1 AND deleted_at IS NULL`, [row.reply_to_id]);
     }
+    await db.query(`UPDATE community_chat_messages
+      SET change_sequence=nextval('community_chat_messages_change_sequence_seq')
+      WHERE reply_to_id=$1 AND deleted_at IS NULL`, [id]);
     await notifyCommunityChat(db, 'sync', row.room_id);
   });
   const message = await getCommunityChatMessageById(id, actor.id);

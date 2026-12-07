@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { F } from '@/components/ui';
 import { isRoomLifecycleAction, RoomLifecycleAttempts } from '@/lib/room-lifecycle-attempts';
 import { ChatRoomHistory } from '@/components/ChatRoomHistory';
+import { AdminChatWordModeration } from '@/components/AdminChatWordModeration';
 
 function errorText(error: unknown) { return error instanceof Error ? error.message : 'İşlem tamamlanamadı. Tekrar dene.'; }
 export function ChatRoomWorkspace({ owner, roomId, targetId, muted, onClose, onAppearance }: {
@@ -33,6 +34,16 @@ export function ChatRoomWorkspace({ owner, roomId, targetId, muted, onClose, onA
     staleTime: 0, refetchInterval: 10000,
   }, request: actorRequest(owner) });
   const action = useActChatRoomWorkspace({ request: actorRequest(owner) }), data = workspace.data;
+  useEffect(() => {
+    if (!workspace.isError && data?.isAdmin !== false) return;
+    const historyKey = getGetChatRoomHistoryQueryKey(roomId)[0];
+    const matchesHistory = ({ queryKey }: { queryKey: readonly unknown[] }) =>
+      queryKey[0] === historyKey && queryKey.some(part =>
+        typeof part === 'object' && part !== null && 'as' in part && part.as === owner);
+    void cache.cancelQueries({ predicate: matchesHistory }).then(() => {
+      cache.removeQueries({ predicate: matchesHistory });
+    });
+  }, [cache, data?.isAdmin, owner, roomId, workspace.isError]);
   const attempts = useRef(new RoomLifecycleAttempts(randomUUID)), submitting = useRef(false);
   const chooseLifecycle = (next: 'close' | 'reopen' | 'archive') => {
     attempts.current.reset(owner, roomId, next);
@@ -47,8 +58,8 @@ export function ChatRoomWorkspace({ owner, roomId, targetId, muted, onClose, onA
   const apply = async () => {
     if (!confirm || submitting.current || action.isPending) return;
     setError('');
-    if (['close','reopen','archive'].includes(confirm) && (!data?.isAdmin || data.isSystem !== false || workspace.isError)) {
-      setError('Bu oda için yönetim yetkisi doğrulanamadı. Odayı yenileyip tekrar dene.');
+    if (['close','reopen','archive'].includes(confirm) && (!data?.isSuperAdmin || data.isSystem !== false || workspace.isError)) {
+      setError('Bu oda işlemi yalnızca en üst yöneticiye açık.');
       return;
     }
     if (['mute','ban'].includes(confirm) && reason.trim().length < 3) { setError('En az 3 karakterlik neden yaz.'); return; }
@@ -110,12 +121,14 @@ export function ChatRoomWorkspace({ owner, roomId, targetId, muted, onClose, onA
         {data?.isAdmin && !workspace.isError ? <>
           <Text accessibilityRole="header" style={{ ...text, fontFamily: F.semi, marginTop: 20 }}>Yönetici araçları</Text>
           {!data.closedAt && !data.archivedAt ? button('Bu odanın rengini ve arka plan resmini düzenle', onAppearance) : null}
-          {data.isSystem === false ? <>
+          {data.isSuperAdmin ? data.isSystem === false ? <>
             {button(data.closedAt ? 'Odayı yeniden aç' : 'Odayı geçici kapat', () => chooseLifecycle(data.closedAt ? 'reopen' : 'close'), !!data.archivedAt)}
             {button('Odayı kalıcı arşivle', () => chooseLifecycle('archive'), !!data.archivedAt)}
             <Text style={{ ...text, color: P.muted }}>Arşivleme odayı kalıcı kapatır; kullanıcı, mesaj ve ödeme kayıtlarını silmez.</Text>
-          </> : <Text style={{ ...text, color: P.muted }}>{data.isSystem ? 'Sistem odaları kapatılamaz veya arşivlenemez.' : 'Odanın yönetim durumu doğrulanamadı.'}</Text>}
-          <ChatRoomHistory key={`${owner}:${roomId}`} owner={owner} roomId={roomId} />
+          </> : <Text style={{ ...text, color: P.muted }}>Sistem odaları kapatılamaz veya arşivlenemez.</Text> : null}
+          {workspace.isFetching
+            ? <Text accessibilityLiveRegion="polite" style={{ ...text, color: P.muted }}>Yönetim yetkisi doğrulanıyor; geçmiş geçici olarak gizlendi.</Text>
+            : <ChatRoomHistory key={`${owner}:${roomId}`} owner={owner} roomId={roomId} />}
           <Text accessibilityRole="header" style={{ ...text, fontFamily: F.semi, marginTop: 20 }}>Ban geçmişi</Text>
           {data.bans.length === 0 ? <Text style={text}>Ban kaydı yok.</Text> : null}
           {data.bans.map(b => <View key={b.id} style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: P.border }}>
@@ -141,17 +154,18 @@ export function ChatRoomWorkspace({ owner, roomId, targetId, muted, onClose, onA
   </Modal>;
 }
 
-export function AdminChatRoomWorkspaces({ owner, live }: { owner: string; live: boolean }) {
+export function AdminChatRoomWorkspaces({ owner, live, canManage }: { owner: string; live: boolean; canManage: boolean }) {
   const P = useTheme().magazine;
   const [roomId, setRoomId] = useState<string | null>(null);
   const params = { includeAll: true };
   const list = useGetAdminCommunityChatRooms(params, { query: {
     queryKey: scoped(getGetAdminCommunityChatRoomsQueryKey(params), owner), staleTime: 0,
-    refetchInterval: live ? 10000 : false,
+    refetchInterval: canManage && live ? 10000 : false, enabled: canManage,
   }, request: actorRequest(owner) });
   return <View style={{ padding: 18, gap: 12 }}>
     <Text accessibilityRole="header" style={{ color: P.text, fontFamily: F.serifBold, fontSize: 23 }}>Sohbet odaları ve yetkiler</Text>
-    <Text style={{ color: P.muted, fontFamily: F.body }}>Kapalı odaları yeniden açabilir, oda ban geçmişini ve yetkileri yönetebilirsin. Arşivler silinmez.</Text>
+    {!canManage ? <Text accessibilityRole="alert" style={{ color: P.danger, fontFamily: F.body }}>Tüm oda yönetimi yalnızca en üst yöneticiye açıktır.</Text> : null}
+    {canManage ? <Text style={{ color: P.muted, fontFamily: F.body }}>Odaları açıp kapatabilir, yeniden adlandırabilir ve arşivleyebilirsin. Arşivler silinmez.</Text> : null}
     {list.isLoading ? <ActivityIndicator color={P.text} /> : null}
     {list.error ? <Text accessibilityRole="alert" style={{ color: P.danger, fontFamily: F.body }}>{errorText(list.error)}</Text> : null}
     {list.data?.map(room => <Pressable key={room.id} accessibilityRole="button" testID={`admin-chat-room-${room.id}`}
@@ -160,6 +174,7 @@ export function AdminChatRoomWorkspaces({ owner, live }: { owner: string; live: 
       <Text style={{ color: P.muted, fontFamily: F.body }}>{room.archivedAt ? 'Kalıcı arşiv' : room.closedAt ? 'Geçici kapalı' : 'Açık'} · {room.operatorNickname ?? 'Sistem odası'}</Text>
       <Text style={{ color: P.text, fontFamily: F.body }}>Odayı ve ban geçmişini yönet ›</Text>
     </Pressable>)}
+    <AdminChatWordModeration owner={owner} live={live} canManage={canManage} />
     {roomId ? <ChatRoomWorkspace owner={owner} roomId={roomId} muted={false} onClose={() => { setRoomId(null); void list.refetch(); }}
       onAppearance={() => { const selected = roomId; setRoomId(null); router.push({ pathname: '/community-chat', params: { roomId: selected, settings: '1' } }); }} /> : null}
   </View>;

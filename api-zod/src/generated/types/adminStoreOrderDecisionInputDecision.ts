@@ -10,8 +10,6 @@ export type AdminStoreOrderDecisionInputDecision = typeof AdminStoreOrderDecisio
 
 
 export const AdminStoreOrderDecisionInputDecision = {
-  paid: 'paid',
   free: 'free',
   reject: 'reject',
-  pending: 'pending',
 } as const;

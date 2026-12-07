@@ -171,10 +171,12 @@ try {
   assert.equal(approvalNoticesB.roomNotices[0].kind, 'room_request_approved');
   await api('/community-chat/room-notices/read', operatorB, 'PATCH', undefined, 204);
   await api('/admin/community-chat/rooms', reader, 'GET', undefined, 403);
-  const adminRooms = await api('/admin/community-chat/rooms', admin);
+  await api('/admin/community-chat/rooms', admin, 'GET', undefined, 403);
+  const adminRooms = await api('/admin/community-chat/rooms', superadmin);
   assert.ok(adminRooms.some(room => room.id === approvedA.roomId));
   assert.ok(adminRooms.some(room => room.id === approvedB.roomId));
-  await api('/admin/community-chat/rooms/00000000-0000-0000-0000-000000000000/close', admin, 'POST', undefined, 409);
+  await api('/admin/community-chat/rooms/00000000-0000-0000-0000-000000000000/close', admin, 'POST', undefined, 403);
+  await api('/admin/community-chat/rooms/00000000-0000-0000-0000-000000000000/close', superadmin, 'POST', undefined, 409);
   assert.equal(approvedA.status, 'approved');
   const approvedList = await api('/community-chat/rooms', reader);
   const roomA = approvedList.rooms.find(room => room.id === approvedA.roomId);
@@ -315,20 +317,21 @@ try {
   }, 200);
 
   await api(`/admin/community-chat/rooms/${approvedA.roomId}/close`, operatorA, 'POST', undefined, 403);
+  await api(`/admin/community-chat/rooms/${approvedA.roomId}/close`, admin, 'POST', undefined, 403);
   const roomDataBeforeClose = (await pool.query(`SELECT
       (SELECT count(*)::int FROM community_chat_messages WHERE room_id=$1) AS messages,
       (SELECT count(*)::int FROM community_chat_room_requests WHERE room_id=$1 AND status='approved') AS requests`,
   [approvedA.roomId])).rows[0];
   const approvalBeforeClose = (await pool.query(`SELECT id,status,room_id,decided_at,decision_reason,fee_try,duration_days
     FROM community_chat_room_requests WHERE room_id=$1 AND status='approved'`, [approvedA.roomId])).rows[0];
-  const closedRoom = await api(`/admin/community-chat/rooms/${approvedA.roomId}/close`, admin, 'POST', undefined, 200);
+  const closedRoom = await api(`/admin/community-chat/rooms/${approvedA.roomId}/close`, superadmin, 'POST', undefined, 200);
   assert.equal(closedRoom.id, approvedA.roomId);
   assert.ok(Number.isFinite(Date.parse(closedRoom.closedAt)));
-  const closeReplay = await api(`/admin/community-chat/rooms/${approvedA.roomId}/close`, admin, 'POST', undefined, 200);
+  const closeReplay = await api(`/admin/community-chat/rooms/${approvedA.roomId}/close`, superadmin, 'POST', undefined, 200);
   assert.deepEqual(closeReplay, closedRoom, 'Closing the same room again must preserve the original close timestamp.');
   const roomsAfterClose = await api('/community-chat/rooms', reader);
   assert.equal(roomsAfterClose.rooms.some(room => room.id === approvedA.roomId), false);
-  const adminRoomsAfterClose = await api('/admin/community-chat/rooms', admin);
+  const adminRoomsAfterClose = await api('/admin/community-chat/rooms', superadmin);
   const adminClosedRoom = adminRoomsAfterClose.find(room => room.id === approvedA.roomId);
   assert.ok(adminClosedRoom);
   assert.ok(Date.parse(adminClosedRoom.closedAt));
@@ -348,10 +351,11 @@ try {
   [approvedA.roomId])).rows[0];
   assert.deepEqual(roomDataAfterClose, roomDataBeforeClose, 'Closure must keep old messages and approval records.');
   await api(`/admin/community-chat/rooms/${approvedA.roomId}/reopen`, operatorA, 'POST', undefined, 403);
-  const reopened = await api(`/admin/community-chat/rooms/${approvedA.roomId}/reopen`, admin, 'POST', undefined, 200);
+  await api(`/admin/community-chat/rooms/${approvedA.roomId}/reopen`, admin, 'POST', undefined, 403);
+  const reopened = await api(`/admin/community-chat/rooms/${approvedA.roomId}/reopen`, superadmin, 'POST', undefined, 200);
   assert.equal(reopened.id, approvedA.roomId);
   assert.ok(Date.parse(reopened.reopenedAt));
-  const reopenReplay = await api(`/admin/community-chat/rooms/${approvedA.roomId}/reopen`, admin, 'POST', undefined, 200);
+  const reopenReplay = await api(`/admin/community-chat/rooms/${approvedA.roomId}/reopen`, superadmin, 'POST', undefined, 200);
   assert.deepEqual(reopenReplay, reopened, 'Reopening an already open room must preserve the recorded reopen time.');
   const roomsAfterReopen = await api('/community-chat/rooms', reader);
   assert.ok(roomsAfterReopen.rooms.some(room => room.id === approvedA.roomId));
@@ -376,7 +380,7 @@ try {
   assert.deepEqual(approvalAfterReopen, approvalBeforeClose, 'Reopening must not change the original approval record.');
   const reopenAudit = await pool.query(`SELECT count(*)::int AS count
     FROM admin_audit WHERE actor_id=$1 AND action='community_chat.room_reopen'
-      AND target_type='community_chat_room' AND target_id=$2`, [users[3], approvedA.roomId]);
+      AND target_type='community_chat_room' AND target_id=$2`, [users[4], approvedA.roomId]);
   assert.equal(reopenAudit.rows[0].count, 1, 'A successful reopen must be audited once.');
   const ownerNoticesAfterReopen = await api('/community-chat/rooms', operatorA);
   assert.equal(ownerNoticesAfterReopen.roomNotices.length, 2);
@@ -385,7 +389,8 @@ try {
   assert.equal((await api('/community-chat/rooms', operatorA)).roomNotices.length, 0);
   const otherOwnerNotices = await api('/community-chat/rooms', operatorB);
   assert.equal(otherOwnerNotices.roomNotices.length, 0);
-  await api('/admin/community-chat/rooms/00000000-0000-0000-0000-000000000000/reopen', admin, 'POST', undefined, 409);
+  await api('/admin/community-chat/rooms/00000000-0000-0000-0000-000000000000/reopen', admin, 'POST', undefined, 403);
+  await api('/admin/community-chat/rooms/00000000-0000-0000-0000-000000000000/reopen', superadmin, 'POST', undefined, 409);
   const expiryDataBefore = (await pool.query(`SELECT
       (SELECT count(*)::int FROM community_chat_messages WHERE room_id=$1) AS messages,
       (SELECT count(*)::int FROM community_chat_room_requests WHERE room_id=$1 AND status='approved') AS requests`,
@@ -398,7 +403,8 @@ try {
   const expiredOwnerState = await api('/community-chat/rooms', operatorB);
   assert.equal(expiredOwnerState.roomNotices.length, 1);
   assert.equal(expiredOwnerState.roomNotices[0].kind, 'room_expired');
-  await api(`/admin/community-chat/rooms/${approvedB.roomId}/reopen`, admin, 'POST', undefined, 409);
+  await api(`/admin/community-chat/rooms/${approvedB.roomId}/reopen`, admin, 'POST', undefined, 403);
+  await api(`/admin/community-chat/rooms/${approvedB.roomId}/reopen`, superadmin, 'POST', undefined, 409);
   const expiryDataAfter = (await pool.query(`SELECT
       (SELECT count(*)::int FROM community_chat_messages WHERE room_id=$1) AS messages,
       (SELECT count(*)::int FROM community_chat_room_requests WHERE room_id=$1 AND status='approved') AS requests`,

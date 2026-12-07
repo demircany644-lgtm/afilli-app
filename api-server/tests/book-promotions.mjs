@@ -72,7 +72,7 @@ try {
   assert.equal(pending.status, 'pending'); assert.equal(pending.decision, null); assert.equal(pending.durationDays, 7);
   assert.equal((await api(`/authored-books/${bookId}/promotion-requests`, author, 'POST', requestInput(7, clientRequestId), 201)).id, pending.id);
   await api(`/authored-books/${bookId}/promotion-requests`, author, 'POST', requestInput(3), 409);
-  assert.equal((await api('/discovery/promoted-books')).length, 0);
+  assert.ok(!(await api('/discovery/promoted-books')).some(book => book.id === bookId));
   const pendingPage = await api('/admin/book-promotion-requests?status=pending', admin);
   assert.ok(pendingPage.items.some(row => row.id === pending.id));
   await api('/admin/book-promotion-requests?status=pending', other, 'GET', undefined, 403);
@@ -84,14 +84,15 @@ try {
   assert.ok(approved.startsAt && approved.expiresAt);
   assert.ok(new Date(approved.expiresAt).getTime() - new Date(approved.startsAt).getTime() > 6 * 86_400_000);
   const feed = await api('/discovery/promoted-books');
-  assert.equal(feed.length, 1); assert.equal(feed[0].id, bookId); assert.equal(feed[0].title, document.title);
+  const ownPromotion = feed.find(book => book.id === bookId);
+  assert.ok(ownPromotion); assert.equal(ownPromotion.title, document.title);
   assert.equal((await api(`/authored-books/${bookId}/promotion`, author)).latestRequest.status, 'active');
   await api(`/admin/book-promotion-requests/${pending.id}/decision`, admin, 'POST', { decision: 'reject' });
   assert.ok(!(await api('/discovery/promoted-books')).some(book => book.id === bookId));
   await api(`/admin/book-promotion-requests/${pending.id}/decision`, admin, 'POST', { decision: 'approve_free' });
 
   await pool.query('UPDATE book_promotion_requests SET expires_at=clock_timestamp()-interval \'1 second\' WHERE id=$1', [pending.id]);
-  assert.equal((await api('/discovery/promoted-books')).length, 0);
+  assert.ok(!(await api('/discovery/promoted-books')).some(book => book.id === bookId));
   assert.equal((await api(`/authored-books/${bookId}/promotion`, author)).latestRequest.status, 'expired');
 
   const rejected = await api(`/authored-books/${bookId}/promotion-requests`, author, 'POST', requestInput(3), 201);

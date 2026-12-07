@@ -64,7 +64,13 @@ export function styleItemId(featureId: string, value: string) {
 }
 
 export async function ensureWallet(userId: string, db: Db = pool) {
-  await db.query('INSERT INTO afilli_wallets(user_id,balance) VALUES($1,0) ON CONFLICT(user_id) DO NOTHING', [userId]);
+  void userId;
+  void db;
+  return fail(
+    410,
+    'Coin ve cüzdan işlemleri kullanımdan kaldırıldı. Eski bakiyeler, sahiplikler ve işlem geçmişi korunuyor.',
+    'COIN_FEATURE_RETIRED',
+  );
 }
 
 async function todayInIstanbul(db: Db) {

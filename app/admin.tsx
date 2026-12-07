@@ -21,7 +21,7 @@ import {
   useGetAdminAccountAppeals, getGetAdminAccountAppealsQueryKey, useDecideAdminAccountAppeal,
   useGetAdminStoreOrders, getGetAdminStoreOrdersQueryKey, useDecideAdminStoreOrder,
   useGetAdminStoreSettings, getGetAdminStoreSettingsQueryKey, useUpdateAdminStoreSettings,
-  getGetStoreCatalogQueryKey, useUpdateAdminStoreSalesSettings,
+  getGetStoreCatalogQueryKey,
   type ReaderReport, type GetReaderReportsStatus, type AdminVideoReport,
   type AdminAccount, type AdminContent, type AdminContentKind, type AdminRole, type AdminStoreOrder, type AdminAccountAppeal,
   type PremiumFeatureId,
@@ -141,7 +141,8 @@ function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledU
       </View>
       <View style={k.card}>
         <NavRow icon="check-square" label="Görevler" sub="Atanan işleri görüntüle ve durumunu güncelle" testID="admin-go-tasks" onPress={() => onTab('tasks')} />
-        {o.role !== 'operator' ? <NavRow icon="message-circle" label="Sohbet odaları" sub="Oda kapatma, yeniden açma ve oda ban geçmişi" testID="admin-go-chat-rooms" onPress={() => onTab('chatRooms')} /> : null}
+        {o.role === 'superadmin' ? <NavRow icon="message-circle" label="Afilli Bot" sub="Bot profili, AI bağlantısı ve kullanım tanılaması" testID="admin-go-ai-bot" onPress={() => go('/ai-bot-admin')} /> : null}
+        {o.role === 'superadmin' ? <NavRow icon="message-circle" label="Sohbet odaları" sub="Oda yönetimi, yasaklı ifadeler ve susturmalar" testID="admin-go-chat-rooms" onPress={() => onTab('chatRooms')} /> : null}
         {o.role === 'admin' || o.role === 'management' || o.role === 'superadmin' ? <NavRow icon="users" label="Hesap yönetimi" sub="Askı, takma ad ve erişim/iletişim kısıtlamaları" testID="admin-go-accounts" onPress={() => onTab('accounts')} /> : null}
         {o.role !== 'operator' ? <NavRow icon="shield" label="Engel Kaldırma Talepleri" sub="Ücretli itirazları incele, hesabı aç veya reddet" testID="admin-go-account-appeals" onPress={() => onTab('appeals')} /> : null}
         {o.role !== 'operator' ? <NavRow icon="film" label="GIF kitaplığı" sub="Sohbetlerde kullanılacak GIF'leri yükle" testID="admin-go-gifs" onPress={() => onTab('gifs')} /> : null}
@@ -784,19 +785,17 @@ function AccountAppeals({ userId, live }: { userId: string; live: boolean }) {
 }
 
 const STORE_STATUS: Record<AdminStoreOrder['status'], string> = {
-  pending: 'Beklemede', payment_pending: 'Ödeme bekleniyor',
+  pending: 'Beklemede', payment_pending: 'Eski ödeme kaydı',
   approved_free: 'Ücretsiz onaylandı', rejected: 'Reddedildi',
 };
-const storeMoney = (amount: number) => `₺${Math.floor(amount / 100).toLocaleString('tr-TR')}`;
-
 function StoreOrderCard({ order, live, onDecision }: {
   order: AdminStoreOrder; live: boolean;
-  onDecision: (id: string, decision: 'paid' | 'free' | 'reject' | 'pending') => Promise<void>;
+  onDecision: (id: string, decision: 'free' | 'reject') => Promise<void>;
 }) {
   const { magazine: P } = useTheme();
   const st = useStStyles();
   const [busy, setBusy] = useState(false);
-  const decide = async (decision: 'paid' | 'free' | 'reject' | 'pending') => {
+  const decide = async (decision: 'free' | 'reject') => {
     setBusy(true);
     try { await onDecision(order.id, decision); } finally { setBusy(false); }
   };
@@ -817,22 +816,17 @@ function StoreOrderCard({ order, live, onDecision }: {
             <View style={st.storeThumb}><StoreProductImage imageKey={item.imageKey} /></View>
             <View style={{ flex: 1 }}>
               <Text style={st.rowTitle} numberOfLines={2}>{item.name}</Text>
-              <Text style={st.rowSub}>{item.quantity} adet · {item.sizeLabel} · {storeMoney(item.priceKurus)}</Text>
+              <Text style={st.rowSub}>{item.quantity} adet · {item.sizeLabel} · Ücretsiz istek</Text>
             </View>
           </View>
         ))}
       </View>
-      <View style={st.itemHead}>
-        <Text style={st.rowTitle}>Toplam</Text>
-        <Text style={[st.rowTitle, { color: P.gold }]}>{storeMoney(order.totalKurus)}</Text>
-      </View>
+      <Text style={st.rowSub}>Ödeme alınmaz; talep yalnızca yönetici onayıyla uygulanır.</Text>
       {order.decisionNote ? <Text style={st.rowSub}>Yönetici notu: {order.decisionNote}</Text> : null}
       {order.status === 'pending' ? <View style={st.actions}>
-        <SmallBtn icon="credit-card" label="Ücretli onayla" disabled={busy || !live} testID={'admin-store-paid-' + order.id} onPress={() => void decide('paid')} />
         <SmallBtn icon="check" label="Ücretsiz onayla" disabled={busy || !live} testID={'admin-store-free-' + order.id} onPress={() => void decide('free')} />
         <SmallBtn icon="x" label="Reddet" danger disabled={busy || !live} testID={'admin-store-reject-' + order.id} onPress={() => void decide('reject')} />
-        <SmallBtn icon="clock" label="Beklemede bırak" disabled={busy || !live} testID={'admin-store-pending-' + order.id} onPress={() => void decide('pending')} />
-      </View> : order.status === 'payment_pending' ? <Text style={st.rowSub}>Ödeme sağlayıcısı bağlı değil; bu onay ödeme almadı ve tamamlanmış satış değildir.</Text> : null}
+      </View> : order.status === 'payment_pending' ? <Text style={st.rowSub}>Bu eski bir kayıttır; yeni ödeme alınmaz.</Text> : null}
     </View>
   );
 }
@@ -847,7 +841,6 @@ function StoreOrders({ userId, live }: { userId: string; live: boolean }) {
   const list = useGetAdminStoreOrders(params, { request: actorRequest(userId), query: { ...useQ(userId, live), queryKey: scoped(getGetAdminStoreOrdersQueryKey(params), userId) } });
   const settings = useGetAdminStoreSettings({ request: actorRequest(userId), query: { ...useQ(userId, live), queryKey: scoped(getGetAdminStoreSettingsQueryKey(), userId) } });
   const updateSettings = useUpdateAdminStoreSettings({ request: actorRequest(userId) });
-  const updateSalesSettings = useUpdateAdminStoreSalesSettings({ request: actorRequest(userId) });
   const decideMutation = useDecideAdminStoreOrder({ request: actorRequest(userId) });
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -859,31 +852,11 @@ function StoreOrders({ userId, live }: { userId: string; live: boolean }) {
     try {
       await updateSettings.mutateAsync({ data: { active: !settings.data.active, reason: reason.trim() } });
       await qc.invalidateQueries({ queryKey: scoped(getGetAdminStoreSettingsQueryKey(), userId) });
-      setReason(''); setNotice(settings.data.active ? 'Mağaza talepleri kapatıldı.' : 'Mağaza talepleri açıldı. Ödeme sistemi hâlâ bağlı değil.');
+      setReason(''); setNotice(settings.data.active ? 'Ücretsiz mağaza istekleri kapatıldı.' : 'Ücretsiz mağaza istekleri açıldı.');
     } catch (e) { setError(apiError(e, 'Mağaza durumu güncellenemedi.')); }
     finally { setSaving(false); }
   };
-  const toggleSales = async () => {
-    if (!settings.data || saving) return;
-    const salesEnabled = !settings.data.salesEnabled;
-    if (salesEnabled && !settings.data.salesReady) {
-      setError('Mağaza satışları açılamıyor; gerçek ödeme altyapısı henüz yapılandırılmadı.');
-      return;
-    }
-    if (reason.trim().length < 3) { setError('İşlem gerekçesi en az 3 karakter olmalı.'); return; }
-    setSaving(true); setError(''); setNotice('');
-    try {
-      await updateSalesSettings.mutateAsync({ data: { salesEnabled, reason: reason.trim() } });
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: scoped(getGetAdminStoreSettingsQueryKey(), userId) }),
-        qc.invalidateQueries({ queryKey: scoped(getGetStoreCatalogQueryKey(), userId) }),
-      ]);
-      setReason('');
-      setNotice(salesEnabled ? 'Mağaza satışları açıldı.' : 'Mağaza satışları kapatıldı.');
-    } catch (e) { setError(apiError(e, 'Mağaza satış durumu güncellenemedi.')); }
-    finally { setSaving(false); }
-  };
-  const decide = async (id: string, decision: 'paid' | 'free' | 'reject' | 'pending') => {
+  const decide = async (id: string, decision: 'free' | 'reject') => {
     if (reason.trim().length < 3) { setError('Karar gerekçesi en az 3 karakter olmalı.'); return; }
     await decideMutation.mutateAsync({ id, data: { decision, reason: reason.trim() } });
     await qc.invalidateQueries({ queryKey: scoped(getGetAdminStoreOrdersQueryKey(params), userId) });
@@ -898,25 +871,8 @@ function StoreOrders({ userId, live }: { userId: string; live: boolean }) {
       {notice ? <Notice text={notice} /> : null}
       <View style={k.card}>
         <View style={st.item}>
-          <View style={st.itemHead}>
-            <Feather name="shopping-bag" size={18} color={P.gold} />
-            <Text style={[st.rowTitle, { flex: 1 }]}>Mağaza Satışları</Text>
-            <Chip text={settings.data?.salesEnabled ? 'Açık' : 'Kapalı'} tone={settings.data?.salesEnabled ? 'gold' : 'plain'} />
-          </View>
-          <Text style={st.rowSub}>Ürünler ve fiyatlar görünür kalır. Satışları açmak, ancak gerçek mağaza ödeme altyapısı hazır olduğunda mümkündür.</Text>
-          {!settings.data?.salesReady ? <Text testID="admin-store-sales-unconfigured" style={st.rowSub}>Şu anda ürün satın alma altyapısı bağlı değil. Mağaza satın alımları henüz aktif değil.</Text> : null}
-          <TextInput testID="admin-store-reason" value={reason} onChangeText={(value) => { setReason(value); setError(''); }} placeholder="Karar veya ayar değişikliği gerekçesi" placeholderTextColor={P.muted} style={[st.searchInput, { borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: P.card }]} />
-          <SmallBtn icon={settings.data?.salesEnabled ? 'pause-circle' : 'play-circle'}
-            label={settings.data?.salesEnabled ? 'Satışları kapat' : settings.data?.salesReady ? 'Satışları aç' : 'Ödeme altyapısı hazır değil'}
-            disabled={saving || !settings.data || (!settings.data.salesEnabled && !settings.data.salesReady) || reason.trim().length < 3}
-            testID="admin-store-sales-toggle" onPress={() => void toggleSales()} />
-        </View>
-      </View>
-      <View style={k.card}>
-        <View style={st.item}>
           <View style={st.itemHead}><Feather name="clipboard" size={18} color={P.gold} /><Text style={[st.rowTitle, { flex: 1 }]}>Sipariş talebi kabulü</Text><Chip text={settings.data?.active ? 'Açık' : 'Kapalı'} tone={settings.data?.active ? 'gold' : 'plain'} /></View>
-          <Text style={st.rowSub}>Bu ayar yalnızca sipariş taleplerini yönetir; mağaza satışını veya ödemeyi açmaz.</Text>
-          <Text style={st.rowSub}>Şu anda gerçek ödeme sağlayıcısı bağlı değil; ücretli onay, ödeme alındığı anlamına gelmez.</Text>
+          <Text style={st.rowSub}>Bu ayar yalnızca ücretsiz ürün taleplerini açar veya kapatır. Ödeme ve satış yapılmaz.</Text>
           <SmallBtn icon={settings.data?.active ? 'pause-circle' : 'play-circle'} label={saving ? 'Kaydediliyor…' : settings.data?.active ? 'Mağazayı kapat' : 'Mağaza taleplerini aç'} disabled={saving || !settings.data || reason.trim().length < 3} testID="admin-store-toggle" onPress={() => void toggle()} />
         </View>
       </View>
@@ -1066,7 +1022,7 @@ function AdminPanel() {
         {msg ? <Notice text={msg} testID="admin-message" /> : null}
         {t === 'overview' ? <View style={{ paddingHorizontal: 18 }}><Overview o={o} onTab={setTab} /></View>
           : t === 'tasks' ? <View style={{ gap: 12 }}><SectionLabel>Görevler</SectionLabel><AdminTaskWorkspace userId={userId} live={live} role={o.role} /></View>
-          : t === 'chatRooms' ? <AdminChatRoomWorkspaces owner={userId} live={live} />
+          : t === 'chatRooms' ? <AdminChatRoomWorkspaces owner={userId} live={live} canManage={o.role === 'superadmin'} />
           : t === 'accounts' ? <Accounts userId={userId} live={live} onAct={act} role={o.role} />
           : t === 'gifs' ? <AdminGifLibrary userId={userId} />
           : t === 'premiumRequests' ? <View style={{ gap: 14 }}>

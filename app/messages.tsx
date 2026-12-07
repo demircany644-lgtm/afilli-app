@@ -131,6 +131,20 @@ function Messages() {
     <FlatList data={items} keyExtractor={(c) => c.id} renderItem={({ item }) => <Row c={item} onHide={hideFromInbox} />}
       contentContainerStyle={{ paddingBottom: 30, paddingTop: 4 }}
       refreshing={q.isRefetching} onRefresh={() => q.refetch()}
+      ListHeaderComponent={userId ? <Pressable testID="messages-afilli-bot" accessibilityRole="link"
+        accessibilityLabel="Afilli Bot ile özel sohbet" onPress={() => { tap(); go('/ai-chat'); }}
+        style={({ pressed }) => [st.row, { opacity: pressed ? 0.76 : 1 }]}>
+        <View style={[st.rowMain, { backgroundColor: P.card }]}>
+          <View style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: P.gold, backgroundColor: P.background, alignItems: 'center', justifyContent: 'center' }}>
+            <Feather name="book-open" size={21} color={P.gold} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <StyledNickname style={st.name}>Afilli Bot</StyledNickname>
+            <Text style={st.last} numberOfLines={1}>Kitap ve hikâye fikirlerini konuş</Text>
+          </View>
+          <Feather name="chevron-right" size={18} color={P.muted} />
+        </View>
+      </Pressable> : undefined}
       ListEmptyComponent={<StateCard testID="messages-empty" icon="feather" title="Henüz bir sohbetin yok" text="Okuduğun bir yazarın profilinden Mesaj'a dokunarak ilk mektubunu yaz."
         action={{ label: 'Okurları keşfet', icon: 'users', testID: 'messages-find-people', onPress: () => go('/search?tab=people') }} />}
       ListFooterComponent={<Archive />} />

@@ -49,12 +49,15 @@ import type {
   AdminBookPromotionDecisionInput,
   AdminBookPromotionRequestPage,
   AdminBookPromotionSettingsInput,
-  AdminCoinPremiumPassPage,
+  AdminCommunityChatModeration,
+  AdminCommunityChatRoomInput,
   AdminCommunityChatRoomRequest,
+  AdminCommunityChatRoomUpdate,
   AdminContent,
   AdminContentKind,
   AdminContentPage,
   AdminHistoryPage,
+  AdminKlipyDiagnosticPage,
   AdminModerationUpdate,
   AdminOverview,
   AdminPremiumApplication,
@@ -79,26 +82,20 @@ import type {
   AdminTaskPage,
   AdminTaskUpdateInput,
   AdminTreasuryAdjustmentInput,
-  AdminTreasuryAdjustmentResult,
-  AdminTreasuryPage,
-  AdminTreasuryRecipientPage,
   AdminTreasuryTransferInput,
-  AdminTreasuryTransferResult,
   AdminVideoPublishAccessRequest,
   AdminVideoPublishAccessRequestPage,
   AdminVideoReport,
   AdminVideoReportDecision,
   AdminVideoReportPage,
   AdminWalletAdjustmentInput,
-  AdminWalletAdjustmentResult,
-  AdminWalletCoinCreditDecisionResult,
   AdminWalletCoinCreditRejectionInput,
-  AdminWalletCoinCreditRequestPage,
-  AdminWalletLedger,
-  AdminWalletPage,
   AdminWalletTransferCorrectionInput,
-  AdminWalletTransferCorrectionResult,
-  AdminWalletTransferPage,
+  AfilliBotDiagnostics,
+  AfilliBotHistoryPage,
+  AfilliBotMessageInput,
+  AfilliBotSettings,
+  AfilliBotSettingsInput,
   AuthoredBook,
   AuthoredBookInput,
   BookNotificationPage,
@@ -130,13 +127,15 @@ import type {
   ClearCommunityChatParams,
   ClosedCommunityChatRoomResult,
   CoinPremiumPassPurchaseInput,
-  CoinPremiumPassPurchaseResult,
   CommentReactionInput,
+  CommunityChatBannedTerm,
+  CommunityChatBannedTermInput,
   CommunityChatChangePage,
   CommunityChatClearInput,
   CommunityChatClearResult,
   CommunityChatGuestSession,
   CommunityChatMessage,
+  CommunityChatMessageEditInput,
   CommunityChatMessageInput,
   CommunityChatMessageLikeInput,
   CommunityChatMessagePage,
@@ -184,6 +183,7 @@ import type {
   GetAdminCommunityChatRoomsParams,
   GetAdminContentParams,
   GetAdminHistoryParams,
+  GetAdminKlipyDiagnosticsParams,
   GetAdminPremiumApplicationsParams,
   GetAdminPremiumFeatureRequestsParams,
   GetAdminProhibitedImageAttemptsParams,
@@ -196,6 +196,7 @@ import type {
   GetAdminWalletLedgerParams,
   GetAdminWalletTransfersParams,
   GetAdminWalletsParams,
+  GetAfilliBotHistoryParams,
   GetBookCardsParams,
   GetBookCommentThreadsParams,
   GetBookNotificationsParams,
@@ -227,6 +228,8 @@ import type {
   GetWriterCommentRepliesParams,
   GifLibraryPage,
   HealthStatus,
+  KlipyClientDiagnosticAcceptedResponse,
+  KlipyClientDiagnosticInput,
   LibraryGifInput,
   LibraryGifUpload,
   MediaCleanupResult,
@@ -323,22 +326,10 @@ import type {
   VisualCollectionAccount,
   VisualSelection,
   VisualSelectionInput,
-  WalletCatalog,
   WalletCoinCreditRequestInput,
-  WalletCoinCreditRequestNotificationPage,
-  WalletCoinCreditRequestPage,
-  WalletCoinCreditRequestResult,
-  WalletDailyRewardResult,
-  WalletMe,
   WalletPurchaseInput,
-  WalletPurchaseResult,
-  WalletTransferAllowance,
   WalletTransferInput,
-  WalletTransferNotificationPage,
-  WalletTransferRateLimitError,
-  WalletTransferRecipient,
   WalletTransferRecipientLookupInput,
-  WalletTransferResult,
   WriterBook,
   WriterComment,
   WriterCommentEditInput,
@@ -4030,7 +4021,11 @@ export const getPurchaseCoinPremiumPassUrl = () => {
   return `/api/premium/coin-pass/purchase`
 }
 
-export const purchaseCoinPremiumPass = async (coinPremiumPassPurchaseInput: CoinPremiumPassPurchaseInput, options?: Parameters<typeof customFetch>[1]): Promise<CoinPremiumPassPurchaseResult> => {
+/**
+ * Retired. Requests return HTTP 410 with COIN_FEATURE_RETIRED; existing passes stay valid until expiry.
+ * @deprecated
+ */
+export const purchaseCoinPremiumPass = async (coinPremiumPassPurchaseInput: CoinPremiumPassPurchaseInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -4046,7 +4041,7 @@ export const purchaseCoinPremiumPass = async (coinPremiumPassPurchaseInput: Coin
     }
     return headers;
   };
-return customFetch<CoinPremiumPassPurchaseResult>(getPurchaseCoinPremiumPassUrl(),
+return customFetch<unknown>(getPurchaseCoinPremiumPassUrl(),
   {
     ...options,
     method: 'POST',
@@ -4093,7 +4088,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PurchaseCoinPremiumPassMutationError = ErrorType<void>
     export type PurchaseCoinPremiumPassMutationVariables = {data: BodyType<CoinPremiumPassPurchaseInput>}
 
-    export const usePurchaseCoinPremiumPass = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const usePurchaseCoinPremiumPass = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof purchaseCoinPremiumPass>>, TError,PurchaseCoinPremiumPassMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof purchaseCoinPremiumPass>>,
@@ -4412,9 +4410,13 @@ export const getGetWalletCatalogUrl = () => {
   return `/api/wallet/catalog`
 }
 
-export const getWalletCatalog = async ( options?: Parameters<typeof customFetch>[1]): Promise<WalletCatalog> => {
+/**
+ * Retired. Requests return HTTP 410; previously acquired items remain preserved.
+ * @deprecated
+ */
+export const getWalletCatalog = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<WalletCatalog>(getGetWalletCatalogUrl(),
+  return customFetch<unknown>(getGetWalletCatalogUrl(),
   {
     ...options,
     method: 'GET'
@@ -4434,7 +4436,7 @@ export const getGetWalletCatalogQueryKey = () => {
     }
 
 
-export const getGetWalletCatalogQueryOptions = <TData = Awaited<ReturnType<typeof getWalletCatalog>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCatalog>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetWalletCatalogQueryOptions = <TData = Awaited<ReturnType<typeof getWalletCatalog>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCatalog>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -4453,10 +4455,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetWalletCatalogQueryResult = NonNullable<Awaited<ReturnType<typeof getWalletCatalog>>>
-export type GetWalletCatalogQueryError = ErrorType<unknown>
+export type GetWalletCatalogQueryError = ErrorType<void>
 
 
-export function useGetWalletCatalog<TData = Awaited<ReturnType<typeof getWalletCatalog>>, TError = ErrorType<unknown>>(
+export function useGetWalletCatalog<TData = Awaited<ReturnType<typeof getWalletCatalog>>, TError = ErrorType<void>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCatalog>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getWalletCatalog>>,
@@ -4466,7 +4468,7 @@ export function useGetWalletCatalog<TData = Awaited<ReturnType<typeof getWalletC
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetWalletCatalog<TData = Awaited<ReturnType<typeof getWalletCatalog>>, TError = ErrorType<unknown>>(
+export function useGetWalletCatalog<TData = Awaited<ReturnType<typeof getWalletCatalog>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCatalog>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getWalletCatalog>>,
@@ -4476,12 +4478,15 @@ export function useGetWalletCatalog<TData = Awaited<ReturnType<typeof getWalletC
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetWalletCatalog<TData = Awaited<ReturnType<typeof getWalletCatalog>>, TError = ErrorType<unknown>>(
+export function useGetWalletCatalog<TData = Awaited<ReturnType<typeof getWalletCatalog>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCatalog>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
-export function useGetWalletCatalog<TData = Awaited<ReturnType<typeof getWalletCatalog>>, TError = ErrorType<unknown>>(
+export function useGetWalletCatalog<TData = Awaited<ReturnType<typeof getWalletCatalog>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCatalog>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -4514,9 +4519,13 @@ export const getGetWalletMeUrl = (params?: GetWalletMeParams,) => {
   return stringifiedParams.length > 0 ? `/api/wallet/me?${stringifiedParams}` : `/api/wallet/me`
 }
 
-export const getWalletMe = async (params?: GetWalletMeParams, options?: Parameters<typeof customFetch>[1]): Promise<WalletMe> => {
+/**
+ * Retired. Requests return HTTP 410; historical balances and ledger rows remain preserved.
+ * @deprecated
+ */
+export const getWalletMe = async (params?: GetWalletMeParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<WalletMe>(getGetWalletMeUrl(params),
+  return customFetch<unknown>(getGetWalletMeUrl(params),
   {
     ...options,
     method: 'GET'
@@ -4536,7 +4545,7 @@ export const getGetWalletMeQueryKey = (params?: GetWalletMeParams,) => {
     }
 
 
-export const getGetWalletMeQueryOptions = <TData = Awaited<ReturnType<typeof getWalletMe>>, TError = ErrorType<unknown>>(params?: GetWalletMeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletMe>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetWalletMeQueryOptions = <TData = Awaited<ReturnType<typeof getWalletMe>>, TError = ErrorType<void>>(params?: GetWalletMeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletMe>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -4555,10 +4564,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetWalletMeQueryResult = NonNullable<Awaited<ReturnType<typeof getWalletMe>>>
-export type GetWalletMeQueryError = ErrorType<unknown>
+export type GetWalletMeQueryError = ErrorType<void>
 
 
-export function useGetWalletMe<TData = Awaited<ReturnType<typeof getWalletMe>>, TError = ErrorType<unknown>>(
+export function useGetWalletMe<TData = Awaited<ReturnType<typeof getWalletMe>>, TError = ErrorType<void>>(
  params: undefined |  GetWalletMeParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletMe>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getWalletMe>>,
@@ -4568,7 +4577,7 @@ export function useGetWalletMe<TData = Awaited<ReturnType<typeof getWalletMe>>, 
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetWalletMe<TData = Awaited<ReturnType<typeof getWalletMe>>, TError = ErrorType<unknown>>(
+export function useGetWalletMe<TData = Awaited<ReturnType<typeof getWalletMe>>, TError = ErrorType<void>>(
  params?: GetWalletMeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletMe>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getWalletMe>>,
@@ -4578,12 +4587,15 @@ export function useGetWalletMe<TData = Awaited<ReturnType<typeof getWalletMe>>, 
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetWalletMe<TData = Awaited<ReturnType<typeof getWalletMe>>, TError = ErrorType<unknown>>(
+export function useGetWalletMe<TData = Awaited<ReturnType<typeof getWalletMe>>, TError = ErrorType<void>>(
  params?: GetWalletMeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletMe>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
-export function useGetWalletMe<TData = Awaited<ReturnType<typeof getWalletMe>>, TError = ErrorType<unknown>>(
+export function useGetWalletMe<TData = Awaited<ReturnType<typeof getWalletMe>>, TError = ErrorType<void>>(
  params?: GetWalletMeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletMe>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -4616,9 +4628,13 @@ export const getGetMyWalletCoinCreditRequestsUrl = (params?: GetMyWalletCoinCred
   return stringifiedParams.length > 0 ? `/api/wallet/coin-credit-requests?${stringifiedParams}` : `/api/wallet/coin-credit-requests`
 }
 
-export const getMyWalletCoinCreditRequests = async (params?: GetMyWalletCoinCreditRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<WalletCoinCreditRequestPage> => {
+/**
+ * Retired. Requests return HTTP 410; no new Coin requests or notifications are created.
+ * @deprecated
+ */
+export const getMyWalletCoinCreditRequests = async (params?: GetMyWalletCoinCreditRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<WalletCoinCreditRequestPage>(getGetMyWalletCoinCreditRequestsUrl(params),
+  return customFetch<unknown>(getGetMyWalletCoinCreditRequestsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -4638,7 +4654,7 @@ export const getGetMyWalletCoinCreditRequestsQueryKey = (params?: GetMyWalletCoi
     }
 
 
-export const getGetMyWalletCoinCreditRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError = ErrorType<unknown>>(params?: GetMyWalletCoinCreditRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetMyWalletCoinCreditRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError = ErrorType<void>>(params?: GetMyWalletCoinCreditRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -4657,10 +4673,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetMyWalletCoinCreditRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>>
-export type GetMyWalletCoinCreditRequestsQueryError = ErrorType<unknown>
+export type GetMyWalletCoinCreditRequestsQueryError = ErrorType<void>
 
 
-export function useGetMyWalletCoinCreditRequests<TData = Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError = ErrorType<unknown>>(
+export function useGetMyWalletCoinCreditRequests<TData = Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError = ErrorType<void>>(
  params: undefined |  GetMyWalletCoinCreditRequestsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>,
@@ -4670,7 +4686,7 @@ export function useGetMyWalletCoinCreditRequests<TData = Awaited<ReturnType<type
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetMyWalletCoinCreditRequests<TData = Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError = ErrorType<unknown>>(
+export function useGetMyWalletCoinCreditRequests<TData = Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError = ErrorType<void>>(
  params?: GetMyWalletCoinCreditRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>,
@@ -4680,12 +4696,15 @@ export function useGetMyWalletCoinCreditRequests<TData = Awaited<ReturnType<type
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetMyWalletCoinCreditRequests<TData = Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError = ErrorType<unknown>>(
+export function useGetMyWalletCoinCreditRequests<TData = Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError = ErrorType<void>>(
  params?: GetMyWalletCoinCreditRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
-export function useGetMyWalletCoinCreditRequests<TData = Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError = ErrorType<unknown>>(
+export function useGetMyWalletCoinCreditRequests<TData = Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError = ErrorType<void>>(
  params?: GetMyWalletCoinCreditRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyWalletCoinCreditRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -4711,7 +4730,11 @@ export const getCreateWalletCoinCreditRequestUrl = () => {
   return `/api/wallet/coin-credit-requests`
 }
 
-export const createWalletCoinCreditRequest = async (walletCoinCreditRequestInput: WalletCoinCreditRequestInput, options?: Parameters<typeof customFetch>[1]): Promise<WalletCoinCreditRequestResult> => {
+/**
+ * Retired. Requests return HTTP 410; no new Coin requests or notifications are created.
+ * @deprecated
+ */
+export const createWalletCoinCreditRequest = async (walletCoinCreditRequestInput: WalletCoinCreditRequestInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -4727,7 +4750,7 @@ export const createWalletCoinCreditRequest = async (walletCoinCreditRequestInput
     }
     return headers;
   };
-return customFetch<WalletCoinCreditRequestResult>(getCreateWalletCoinCreditRequestUrl(),
+return customFetch<unknown>(getCreateWalletCoinCreditRequestUrl(),
   {
     ...options,
     method: 'POST',
@@ -4774,7 +4797,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateWalletCoinCreditRequestMutationError = ErrorType<void>
     export type CreateWalletCoinCreditRequestMutationVariables = {data: BodyType<WalletCoinCreditRequestInput>}
 
-    export const useCreateWalletCoinCreditRequest = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const useCreateWalletCoinCreditRequest = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWalletCoinCreditRequest>>, TError,CreateWalletCoinCreditRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof createWalletCoinCreditRequest>>,
@@ -4793,9 +4819,13 @@ export const getGetWalletCoinCreditRequestNotificationsUrl = () => {
   return `/api/wallet/coin-credit-requests/notifications`
 }
 
-export const getWalletCoinCreditRequestNotifications = async ( options?: Parameters<typeof customFetch>[1]): Promise<WalletCoinCreditRequestNotificationPage> => {
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
+export const getWalletCoinCreditRequestNotifications = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<WalletCoinCreditRequestNotificationPage>(getGetWalletCoinCreditRequestNotificationsUrl(),
+  return customFetch<unknown>(getGetWalletCoinCreditRequestNotificationsUrl(),
   {
     ...options,
     method: 'GET'
@@ -4815,7 +4845,7 @@ export const getGetWalletCoinCreditRequestNotificationsQueryKey = () => {
     }
 
 
-export const getGetWalletCoinCreditRequestNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetWalletCoinCreditRequestNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -4834,10 +4864,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetWalletCoinCreditRequestNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>>
-export type GetWalletCoinCreditRequestNotificationsQueryError = ErrorType<unknown>
+export type GetWalletCoinCreditRequestNotificationsQueryError = ErrorType<void>
 
 
-export function useGetWalletCoinCreditRequestNotifications<TData = Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError = ErrorType<unknown>>(
+export function useGetWalletCoinCreditRequestNotifications<TData = Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError = ErrorType<void>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>,
@@ -4847,7 +4877,7 @@ export function useGetWalletCoinCreditRequestNotifications<TData = Awaited<Retur
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetWalletCoinCreditRequestNotifications<TData = Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError = ErrorType<unknown>>(
+export function useGetWalletCoinCreditRequestNotifications<TData = Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>,
@@ -4857,12 +4887,15 @@ export function useGetWalletCoinCreditRequestNotifications<TData = Awaited<Retur
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetWalletCoinCreditRequestNotifications<TData = Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError = ErrorType<unknown>>(
+export function useGetWalletCoinCreditRequestNotifications<TData = Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
-export function useGetWalletCoinCreditRequestNotifications<TData = Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError = ErrorType<unknown>>(
+export function useGetWalletCoinCreditRequestNotifications<TData = Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletCoinCreditRequestNotifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -4888,9 +4921,13 @@ export const getMarkWalletCoinCreditRequestNotificationReadUrl = (id: string,) =
   return `/api/wallet/coin-credit-requests/notifications/${id}/read`
 }
 
-export const markWalletCoinCreditRequestNotificationRead = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
+export const markWalletCoinCreditRequestNotificationRead = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<void>(getMarkWalletCoinCreditRequestNotificationReadUrl(id),
+  return customFetch<unknown>(getMarkWalletCoinCreditRequestNotificationReadUrl(id),
   {
     ...options,
     method: 'PATCH'
@@ -4937,7 +4974,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type MarkWalletCoinCreditRequestNotificationReadMutationError = ErrorType<void>
     export type MarkWalletCoinCreditRequestNotificationReadMutationVariables = {id: string}
 
-    export const useMarkWalletCoinCreditRequestNotificationRead = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const useMarkWalletCoinCreditRequestNotificationRead = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markWalletCoinCreditRequestNotificationRead>>, TError,MarkWalletCoinCreditRequestNotificationReadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof markWalletCoinCreditRequestNotificationRead>>,
@@ -4963,9 +5003,13 @@ export const getGetAdminWalletCoinCreditRequestsUrl = (params?: GetAdminWalletCo
   return stringifiedParams.length > 0 ? `/api/admin/wallet-coin-requests?${stringifiedParams}` : `/api/admin/wallet-coin-requests`
 }
 
-export const getAdminWalletCoinCreditRequests = async (params?: GetAdminWalletCoinCreditRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminWalletCoinCreditRequestPage> => {
+/**
+ * Retired. Requests return HTTP 410; no Coin balances can be changed.
+ * @deprecated
+ */
+export const getAdminWalletCoinCreditRequests = async (params?: GetAdminWalletCoinCreditRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<AdminWalletCoinCreditRequestPage>(getGetAdminWalletCoinCreditRequestsUrl(params),
+  return customFetch<unknown>(getGetAdminWalletCoinCreditRequestsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -5031,6 +5075,9 @@ export function useGetAdminWalletCoinCreditRequests<TData = Awaited<ReturnType<t
  params?: GetAdminWalletCoinCreditRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWalletCoinCreditRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
 export function useGetAdminWalletCoinCreditRequests<TData = Awaited<ReturnType<typeof getAdminWalletCoinCreditRequests>>, TError = ErrorType<void>>(
  params?: GetAdminWalletCoinCreditRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWalletCoinCreditRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
@@ -5058,9 +5105,13 @@ export const getApproveAdminWalletCoinCreditRequestUrl = (requestId: string,) =>
   return `/api/admin/wallet-coin-requests/${requestId}/approve`
 }
 
-export const approveAdminWalletCoinCreditRequest = async (requestId: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminWalletCoinCreditDecisionResult> => {
+/**
+ * Retired. Requests return HTTP 410; no Coin balances can be changed.
+ * @deprecated
+ */
+export const approveAdminWalletCoinCreditRequest = async (requestId: string, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<AdminWalletCoinCreditDecisionResult>(getApproveAdminWalletCoinCreditRequestUrl(requestId),
+  return customFetch<unknown>(getApproveAdminWalletCoinCreditRequestUrl(requestId),
   {
     ...options,
     method: 'POST'
@@ -5107,7 +5158,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ApproveAdminWalletCoinCreditRequestMutationError = ErrorType<void>
     export type ApproveAdminWalletCoinCreditRequestMutationVariables = {requestId: string}
 
-    export const useApproveAdminWalletCoinCreditRequest = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const useApproveAdminWalletCoinCreditRequest = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveAdminWalletCoinCreditRequest>>, TError,ApproveAdminWalletCoinCreditRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof approveAdminWalletCoinCreditRequest>>,
@@ -5126,8 +5180,12 @@ export const getRejectAdminWalletCoinCreditRequestUrl = (requestId: string,) => 
   return `/api/admin/wallet-coin-requests/${requestId}/reject`
 }
 
+/**
+ * Retired. Requests return HTTP 410; no Coin balances can be changed.
+ * @deprecated
+ */
 export const rejectAdminWalletCoinCreditRequest = async (requestId: string,
-    adminWalletCoinCreditRejectionInput: AdminWalletCoinCreditRejectionInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminWalletCoinCreditDecisionResult> => {
+    adminWalletCoinCreditRejectionInput: AdminWalletCoinCreditRejectionInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -5143,7 +5201,7 @@ export const rejectAdminWalletCoinCreditRequest = async (requestId: string,
     }
     return headers;
   };
-return customFetch<AdminWalletCoinCreditDecisionResult>(getRejectAdminWalletCoinCreditRequestUrl(requestId),
+return customFetch<unknown>(getRejectAdminWalletCoinCreditRequestUrl(requestId),
   {
     ...options,
     method: 'POST',
@@ -5190,7 +5248,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RejectAdminWalletCoinCreditRequestMutationError = ErrorType<void>
     export type RejectAdminWalletCoinCreditRequestMutationVariables = {requestId: string;data: BodyType<AdminWalletCoinCreditRejectionInput>}
 
-    export const useRejectAdminWalletCoinCreditRequest = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const useRejectAdminWalletCoinCreditRequest = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectAdminWalletCoinCreditRequest>>, TError,RejectAdminWalletCoinCreditRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof rejectAdminWalletCoinCreditRequest>>,
@@ -5209,9 +5270,13 @@ export const getClaimWalletDailyRewardUrl = () => {
   return `/api/wallet/daily-reward`
 }
 
-export const claimWalletDailyReward = async ( options?: Parameters<typeof customFetch>[1]): Promise<WalletDailyRewardResult> => {
+/**
+ * Retired. Requests return HTTP 410; no new rewards are issued.
+ * @deprecated
+ */
+export const claimWalletDailyReward = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<WalletDailyRewardResult>(getClaimWalletDailyRewardUrl(),
+  return customFetch<unknown>(getClaimWalletDailyRewardUrl(),
   {
     ...options,
     method: 'POST'
@@ -5226,7 +5291,7 @@ export const claimWalletDailyReward = async ( options?: Parameters<typeof custom
 
 export const getClaimWalletDailyRewardMutationKey = () => ['claimWalletDailyReward'] as const;
 
-export const getClaimWalletDailyRewardMutationOptions = <TError = ErrorType<unknown>,
+export const getClaimWalletDailyRewardMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimWalletDailyReward>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof claimWalletDailyReward>>, TError,void, TContext> => {
 
@@ -5255,10 +5320,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type ClaimWalletDailyRewardMutationResult = NonNullable<Awaited<ReturnType<typeof claimWalletDailyReward>>>
 
-    export type ClaimWalletDailyRewardMutationError = ErrorType<unknown>
+    export type ClaimWalletDailyRewardMutationError = ErrorType<void>
 
 
-    export const useClaimWalletDailyReward = <TError = ErrorType<unknown>,
+    /**
+ * @deprecated
+ */
+export const useClaimWalletDailyReward = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimWalletDailyReward>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof claimWalletDailyReward>>,
@@ -5277,7 +5345,11 @@ export const getPurchaseWalletItemUrl = () => {
   return `/api/wallet/purchase`
 }
 
-export const purchaseWalletItem = async (walletPurchaseInput: WalletPurchaseInput, options?: Parameters<typeof customFetch>[1]): Promise<WalletPurchaseResult> => {
+/**
+ * Retired. Requests return HTTP 410; existing ownership is preserved.
+ * @deprecated
+ */
+export const purchaseWalletItem = async (walletPurchaseInput: WalletPurchaseInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -5293,7 +5365,7 @@ export const purchaseWalletItem = async (walletPurchaseInput: WalletPurchaseInpu
     }
     return headers;
   };
-return customFetch<WalletPurchaseResult>(getPurchaseWalletItemUrl(),
+return customFetch<unknown>(getPurchaseWalletItemUrl(),
   {
     ...options,
     method: 'POST',
@@ -5340,7 +5412,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PurchaseWalletItemMutationError = ErrorType<void>
     export type PurchaseWalletItemMutationVariables = {data: BodyType<WalletPurchaseInput>}
 
-    export const usePurchaseWalletItem = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const usePurchaseWalletItem = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof purchaseWalletItem>>, TError,PurchaseWalletItemMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof purchaseWalletItem>>,
@@ -5359,7 +5434,11 @@ export const getResolveWalletTransferRecipientUrl = () => {
   return `/api/wallet/transfers/recipient`
 }
 
-export const resolveWalletTransferRecipient = async (walletTransferRecipientLookupInput: WalletTransferRecipientLookupInput, options?: Parameters<typeof customFetch>[1]): Promise<WalletTransferRecipient> => {
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
+export const resolveWalletTransferRecipient = async (walletTransferRecipientLookupInput: WalletTransferRecipientLookupInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -5375,7 +5454,7 @@ export const resolveWalletTransferRecipient = async (walletTransferRecipientLook
     }
     return headers;
   };
-return customFetch<WalletTransferRecipient>(getResolveWalletTransferRecipientUrl(),
+return customFetch<unknown>(getResolveWalletTransferRecipientUrl(),
   {
     ...options,
     method: 'POST',
@@ -5422,7 +5501,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ResolveWalletTransferRecipientMutationError = ErrorType<void>
     export type ResolveWalletTransferRecipientMutationVariables = {data: BodyType<WalletTransferRecipientLookupInput>}
 
-    export const useResolveWalletTransferRecipient = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const useResolveWalletTransferRecipient = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolveWalletTransferRecipient>>, TError,ResolveWalletTransferRecipientMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof resolveWalletTransferRecipient>>,
@@ -5448,9 +5530,13 @@ export const getGetWalletTransferAllowanceUrl = (params: GetWalletTransferAllowa
   return stringifiedParams.length > 0 ? `/api/wallet/transfers/allowance?${stringifiedParams}` : `/api/wallet/transfers/allowance`
 }
 
-export const getWalletTransferAllowance = async (params: GetWalletTransferAllowanceParams, options?: Parameters<typeof customFetch>[1]): Promise<WalletTransferAllowance> => {
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
+export const getWalletTransferAllowance = async (params: GetWalletTransferAllowanceParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<WalletTransferAllowance>(getGetWalletTransferAllowanceUrl(params),
+  return customFetch<unknown>(getGetWalletTransferAllowanceUrl(params),
   {
     ...options,
     method: 'GET'
@@ -5516,6 +5602,9 @@ export function useGetWalletTransferAllowance<TData = Awaited<ReturnType<typeof 
  params: GetWalletTransferAllowanceParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletTransferAllowance>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
 export function useGetWalletTransferAllowance<TData = Awaited<ReturnType<typeof getWalletTransferAllowance>>, TError = ErrorType<void>>(
  params: GetWalletTransferAllowanceParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletTransferAllowance>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
@@ -5543,7 +5632,11 @@ export const getCreateWalletTransferUrl = () => {
   return `/api/wallet/transfers`
 }
 
-export const createWalletTransfer = async (walletTransferInput: WalletTransferInput, options?: Parameters<typeof customFetch>[1]): Promise<WalletTransferResult> => {
+/**
+ * Retired. Requests return HTTP 410; no transfer or notification is created.
+ * @deprecated
+ */
+export const createWalletTransfer = async (walletTransferInput: WalletTransferInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -5559,7 +5652,7 @@ export const createWalletTransfer = async (walletTransferInput: WalletTransferIn
     }
     return headers;
   };
-return customFetch<WalletTransferResult>(getCreateWalletTransferUrl(),
+return customFetch<unknown>(getCreateWalletTransferUrl(),
   {
     ...options,
     method: 'POST',
@@ -5574,7 +5667,7 @@ return customFetch<WalletTransferResult>(getCreateWalletTransferUrl(),
 
 export const getCreateWalletTransferMutationKey = () => ['createWalletTransfer'] as const;
 
-export const getCreateWalletTransferMutationOptions = <TError = ErrorType<void | WalletTransferRateLimitError>,
+export const getCreateWalletTransferMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWalletTransfer>>, TError,CreateWalletTransferMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createWalletTransfer>>, TError,CreateWalletTransferMutationVariables, TContext> => {
 
@@ -5603,10 +5696,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateWalletTransferMutationResult = NonNullable<Awaited<ReturnType<typeof createWalletTransfer>>>
     export type CreateWalletTransferMutationBody = BodyType<WalletTransferInput>
-    export type CreateWalletTransferMutationError = ErrorType<void | WalletTransferRateLimitError>
+    export type CreateWalletTransferMutationError = ErrorType<void>
     export type CreateWalletTransferMutationVariables = {data: BodyType<WalletTransferInput>}
 
-    export const useCreateWalletTransfer = <TError = ErrorType<void | WalletTransferRateLimitError>,
+    /**
+ * @deprecated
+ */
+export const useCreateWalletTransfer = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWalletTransfer>>, TError,CreateWalletTransferMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof createWalletTransfer>>,
@@ -5625,9 +5721,13 @@ export const getGetWalletTransferNotificationsUrl = () => {
   return `/api/wallet/transfers/notifications`
 }
 
-export const getWalletTransferNotifications = async ( options?: Parameters<typeof customFetch>[1]): Promise<WalletTransferNotificationPage> => {
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
+export const getWalletTransferNotifications = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<WalletTransferNotificationPage>(getGetWalletTransferNotificationsUrl(),
+  return customFetch<unknown>(getGetWalletTransferNotificationsUrl(),
   {
     ...options,
     method: 'GET'
@@ -5647,7 +5747,7 @@ export const getGetWalletTransferNotificationsQueryKey = () => {
     }
 
 
-export const getGetWalletTransferNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetWalletTransferNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -5666,10 +5766,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetWalletTransferNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof getWalletTransferNotifications>>>
-export type GetWalletTransferNotificationsQueryError = ErrorType<unknown>
+export type GetWalletTransferNotificationsQueryError = ErrorType<void>
 
 
-export function useGetWalletTransferNotifications<TData = Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError = ErrorType<unknown>>(
+export function useGetWalletTransferNotifications<TData = Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError = ErrorType<void>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getWalletTransferNotifications>>,
@@ -5679,7 +5779,7 @@ export function useGetWalletTransferNotifications<TData = Awaited<ReturnType<typ
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetWalletTransferNotifications<TData = Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError = ErrorType<unknown>>(
+export function useGetWalletTransferNotifications<TData = Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getWalletTransferNotifications>>,
@@ -5689,12 +5789,15 @@ export function useGetWalletTransferNotifications<TData = Awaited<ReturnType<typ
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetWalletTransferNotifications<TData = Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError = ErrorType<unknown>>(
+export function useGetWalletTransferNotifications<TData = Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
-export function useGetWalletTransferNotifications<TData = Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError = ErrorType<unknown>>(
+export function useGetWalletTransferNotifications<TData = Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError = ErrorType<void>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWalletTransferNotifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -5720,9 +5823,13 @@ export const getMarkWalletTransferNotificationReadUrl = (id: string,) => {
   return `/api/wallet/transfers/notifications/${id}/read`
 }
 
-export const markWalletTransferNotificationRead = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
+export const markWalletTransferNotificationRead = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<void>(getMarkWalletTransferNotificationReadUrl(id),
+  return customFetch<unknown>(getMarkWalletTransferNotificationReadUrl(id),
   {
     ...options,
     method: 'PATCH'
@@ -5737,7 +5844,7 @@ export const markWalletTransferNotificationRead = async (id: string, options?: P
 
 export const getMarkWalletTransferNotificationReadMutationKey = () => ['markWalletTransferNotificationRead'] as const;
 
-export const getMarkWalletTransferNotificationReadMutationOptions = <TError = ErrorType<unknown>,
+export const getMarkWalletTransferNotificationReadMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markWalletTransferNotificationRead>>, TError,MarkWalletTransferNotificationReadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof markWalletTransferNotificationRead>>, TError,MarkWalletTransferNotificationReadMutationVariables, TContext> => {
 
@@ -5766,10 +5873,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type MarkWalletTransferNotificationReadMutationResult = NonNullable<Awaited<ReturnType<typeof markWalletTransferNotificationRead>>>
 
-    export type MarkWalletTransferNotificationReadMutationError = ErrorType<unknown>
+    export type MarkWalletTransferNotificationReadMutationError = ErrorType<void>
     export type MarkWalletTransferNotificationReadMutationVariables = {id: string}
 
-    export const useMarkWalletTransferNotificationRead = <TError = ErrorType<unknown>,
+    /**
+ * @deprecated
+ */
+export const useMarkWalletTransferNotificationRead = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markWalletTransferNotificationRead>>, TError,MarkWalletTransferNotificationReadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof markWalletTransferNotificationRead>>,
@@ -5795,9 +5905,13 @@ export const getGetAdminWalletsUrl = (params?: GetAdminWalletsParams,) => {
   return stringifiedParams.length > 0 ? `/api/admin/wallets?${stringifiedParams}` : `/api/admin/wallets`
 }
 
-export const getAdminWallets = async (params?: GetAdminWalletsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminWalletPage> => {
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
+export const getAdminWallets = async (params?: GetAdminWalletsParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<AdminWalletPage>(getGetAdminWalletsUrl(params),
+  return customFetch<unknown>(getGetAdminWalletsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -5817,7 +5931,7 @@ export const getGetAdminWalletsQueryKey = (params?: GetAdminWalletsParams,) => {
     }
 
 
-export const getGetAdminWalletsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminWallets>>, TError = ErrorType<unknown>>(params?: GetAdminWalletsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWallets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetAdminWalletsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminWallets>>, TError = ErrorType<void>>(params?: GetAdminWalletsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWallets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -5836,10 +5950,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetAdminWalletsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminWallets>>>
-export type GetAdminWalletsQueryError = ErrorType<unknown>
+export type GetAdminWalletsQueryError = ErrorType<void>
 
 
-export function useGetAdminWallets<TData = Awaited<ReturnType<typeof getAdminWallets>>, TError = ErrorType<unknown>>(
+export function useGetAdminWallets<TData = Awaited<ReturnType<typeof getAdminWallets>>, TError = ErrorType<void>>(
  params: undefined |  GetAdminWalletsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWallets>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAdminWallets>>,
@@ -5849,7 +5963,7 @@ export function useGetAdminWallets<TData = Awaited<ReturnType<typeof getAdminWal
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetAdminWallets<TData = Awaited<ReturnType<typeof getAdminWallets>>, TError = ErrorType<unknown>>(
+export function useGetAdminWallets<TData = Awaited<ReturnType<typeof getAdminWallets>>, TError = ErrorType<void>>(
  params?: GetAdminWalletsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWallets>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAdminWallets>>,
@@ -5859,12 +5973,15 @@ export function useGetAdminWallets<TData = Awaited<ReturnType<typeof getAdminWal
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetAdminWallets<TData = Awaited<ReturnType<typeof getAdminWallets>>, TError = ErrorType<unknown>>(
+export function useGetAdminWallets<TData = Awaited<ReturnType<typeof getAdminWallets>>, TError = ErrorType<void>>(
  params?: GetAdminWalletsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWallets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
-export function useGetAdminWallets<TData = Awaited<ReturnType<typeof getAdminWallets>>, TError = ErrorType<unknown>>(
+export function useGetAdminWallets<TData = Awaited<ReturnType<typeof getAdminWallets>>, TError = ErrorType<void>>(
  params?: GetAdminWalletsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWallets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -5897,9 +6014,13 @@ export const getGetAdminWalletTransfersUrl = (params?: GetAdminWalletTransfersPa
   return stringifiedParams.length > 0 ? `/api/admin/wallet-transfers?${stringifiedParams}` : `/api/admin/wallet-transfers`
 }
 
-export const getAdminWalletTransfers = async (params?: GetAdminWalletTransfersParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminWalletTransferPage> => {
+/**
+ * Retired. Requests return HTTP 410; no balance correction is possible.
+ * @deprecated
+ */
+export const getAdminWalletTransfers = async (params?: GetAdminWalletTransfersParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<AdminWalletTransferPage>(getGetAdminWalletTransfersUrl(params),
+  return customFetch<unknown>(getGetAdminWalletTransfersUrl(params),
   {
     ...options,
     method: 'GET'
@@ -5965,6 +6086,9 @@ export function useGetAdminWalletTransfers<TData = Awaited<ReturnType<typeof get
  params?: GetAdminWalletTransfersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWalletTransfers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
 export function useGetAdminWalletTransfers<TData = Awaited<ReturnType<typeof getAdminWalletTransfers>>, TError = ErrorType<void>>(
  params?: GetAdminWalletTransfersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWalletTransfers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
@@ -5992,8 +6116,12 @@ export const getCorrectAdminWalletTransferUrl = (transferId: string,) => {
   return `/api/admin/wallet-transfers/${transferId}/correct`
 }
 
+/**
+ * Retired. Requests return HTTP 410; no balance correction is possible.
+ * @deprecated
+ */
 export const correctAdminWalletTransfer = async (transferId: string,
-    adminWalletTransferCorrectionInput: AdminWalletTransferCorrectionInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminWalletTransferCorrectionResult> => {
+    adminWalletTransferCorrectionInput: AdminWalletTransferCorrectionInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -6009,7 +6137,7 @@ export const correctAdminWalletTransfer = async (transferId: string,
     }
     return headers;
   };
-return customFetch<AdminWalletTransferCorrectionResult>(getCorrectAdminWalletTransferUrl(transferId),
+return customFetch<unknown>(getCorrectAdminWalletTransferUrl(transferId),
   {
     ...options,
     method: 'POST',
@@ -6056,7 +6184,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CorrectAdminWalletTransferMutationError = ErrorType<void>
     export type CorrectAdminWalletTransferMutationVariables = {transferId: string;data: BodyType<AdminWalletTransferCorrectionInput>}
 
-    export const useCorrectAdminWalletTransfer = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const useCorrectAdminWalletTransfer = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof correctAdminWalletTransfer>>, TError,CorrectAdminWalletTransferMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof correctAdminWalletTransfer>>,
@@ -6082,9 +6213,13 @@ export const getGetAdminCoinPremiumPassesUrl = (params?: GetAdminCoinPremiumPass
   return stringifiedParams.length > 0 ? `/api/admin/coin-premium-purchases?${stringifiedParams}` : `/api/admin/coin-premium-purchases`
 }
 
-export const getAdminCoinPremiumPasses = async (params?: GetAdminCoinPremiumPassesParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminCoinPremiumPassPage> => {
+/**
+ * Retired. Requests return HTTP 410; active historical passes remain honored.
+ * @deprecated
+ */
+export const getAdminCoinPremiumPasses = async (params?: GetAdminCoinPremiumPassesParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<AdminCoinPremiumPassPage>(getGetAdminCoinPremiumPassesUrl(params),
+  return customFetch<unknown>(getGetAdminCoinPremiumPassesUrl(params),
   {
     ...options,
     method: 'GET'
@@ -6150,6 +6285,9 @@ export function useGetAdminCoinPremiumPasses<TData = Awaited<ReturnType<typeof g
  params?: GetAdminCoinPremiumPassesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCoinPremiumPasses>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
 export function useGetAdminCoinPremiumPasses<TData = Awaited<ReturnType<typeof getAdminCoinPremiumPasses>>, TError = ErrorType<void>>(
  params?: GetAdminCoinPremiumPassesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCoinPremiumPasses>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
@@ -6185,10 +6323,14 @@ export const getGetAdminWalletLedgerUrl = (userId: string,
   return stringifiedParams.length > 0 ? `/api/admin/wallets/${userId}/ledger?${stringifiedParams}` : `/api/admin/wallets/${userId}/ledger`
 }
 
+/**
+ * Retired. Requests return HTTP 410; historical balances and ledger rows remain preserved.
+ * @deprecated
+ */
 export const getAdminWalletLedger = async (userId: string,
-    params?: GetAdminWalletLedgerParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminWalletLedger> => {
+    params?: GetAdminWalletLedgerParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<AdminWalletLedger>(getGetAdminWalletLedgerUrl(userId,params),
+  return customFetch<unknown>(getGetAdminWalletLedgerUrl(userId,params),
   {
     ...options,
     method: 'GET'
@@ -6209,7 +6351,7 @@ export const getGetAdminWalletLedgerQueryKey = (userId: string,
     }
 
 
-export const getGetAdminWalletLedgerQueryOptions = <TData = Awaited<ReturnType<typeof getAdminWalletLedger>>, TError = ErrorType<unknown>>(userId: string,
+export const getGetAdminWalletLedgerQueryOptions = <TData = Awaited<ReturnType<typeof getAdminWalletLedger>>, TError = ErrorType<void>>(userId: string,
     params?: GetAdminWalletLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWalletLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
@@ -6229,10 +6371,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetAdminWalletLedgerQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminWalletLedger>>>
-export type GetAdminWalletLedgerQueryError = ErrorType<unknown>
+export type GetAdminWalletLedgerQueryError = ErrorType<void>
 
 
-export function useGetAdminWalletLedger<TData = Awaited<ReturnType<typeof getAdminWalletLedger>>, TError = ErrorType<unknown>>(
+export function useGetAdminWalletLedger<TData = Awaited<ReturnType<typeof getAdminWalletLedger>>, TError = ErrorType<void>>(
  userId: string,
     params: undefined |  GetAdminWalletLedgerParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWalletLedger>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -6243,7 +6385,7 @@ export function useGetAdminWalletLedger<TData = Awaited<ReturnType<typeof getAdm
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetAdminWalletLedger<TData = Awaited<ReturnType<typeof getAdminWalletLedger>>, TError = ErrorType<unknown>>(
+export function useGetAdminWalletLedger<TData = Awaited<ReturnType<typeof getAdminWalletLedger>>, TError = ErrorType<void>>(
  userId: string,
     params?: GetAdminWalletLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWalletLedger>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -6254,13 +6396,16 @@ export function useGetAdminWalletLedger<TData = Awaited<ReturnType<typeof getAdm
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetAdminWalletLedger<TData = Awaited<ReturnType<typeof getAdminWalletLedger>>, TError = ErrorType<unknown>>(
+export function useGetAdminWalletLedger<TData = Awaited<ReturnType<typeof getAdminWalletLedger>>, TError = ErrorType<void>>(
  userId: string,
     params?: GetAdminWalletLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWalletLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
-export function useGetAdminWalletLedger<TData = Awaited<ReturnType<typeof getAdminWalletLedger>>, TError = ErrorType<unknown>>(
+export function useGetAdminWalletLedger<TData = Awaited<ReturnType<typeof getAdminWalletLedger>>, TError = ErrorType<void>>(
  userId: string,
     params?: GetAdminWalletLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWalletLedger>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
@@ -6287,8 +6432,12 @@ export const getAdjustAdminWalletUrl = (userId: string,) => {
   return `/api/admin/wallets/${userId}/adjust`
 }
 
+/**
+ * Retired. Requests return HTTP 410; balances cannot be altered.
+ * @deprecated
+ */
 export const adjustAdminWallet = async (userId: string,
-    adminWalletAdjustmentInput: AdminWalletAdjustmentInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminWalletAdjustmentResult> => {
+    adminWalletAdjustmentInput: AdminWalletAdjustmentInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -6304,7 +6453,7 @@ export const adjustAdminWallet = async (userId: string,
     }
     return headers;
   };
-return customFetch<AdminWalletAdjustmentResult>(getAdjustAdminWalletUrl(userId),
+return customFetch<unknown>(getAdjustAdminWalletUrl(userId),
   {
     ...options,
     method: 'POST',
@@ -6351,7 +6500,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AdjustAdminWalletMutationError = ErrorType<void>
     export type AdjustAdminWalletMutationVariables = {userId: string;data: BodyType<AdminWalletAdjustmentInput>}
 
-    export const useAdjustAdminWallet = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const useAdjustAdminWallet = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustAdminWallet>>, TError,AdjustAdminWalletMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof adjustAdminWallet>>,
@@ -6377,9 +6529,13 @@ export const getGetAdminTreasuryUrl = (params?: GetAdminTreasuryParams,) => {
   return stringifiedParams.length > 0 ? `/api/admin/treasury?${stringifiedParams}` : `/api/admin/treasury`
 }
 
-export const getAdminTreasury = async (params?: GetAdminTreasuryParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminTreasuryPage> => {
+/**
+ * Retired. Requests return HTTP 410; historical reserve records remain preserved.
+ * @deprecated
+ */
+export const getAdminTreasury = async (params?: GetAdminTreasuryParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<AdminTreasuryPage>(getGetAdminTreasuryUrl(params),
+  return customFetch<unknown>(getGetAdminTreasuryUrl(params),
   {
     ...options,
     method: 'GET'
@@ -6445,6 +6601,9 @@ export function useGetAdminTreasury<TData = Awaited<ReturnType<typeof getAdminTr
  params?: GetAdminTreasuryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTreasury>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
 export function useGetAdminTreasury<TData = Awaited<ReturnType<typeof getAdminTreasury>>, TError = ErrorType<void>>(
  params?: GetAdminTreasuryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTreasury>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
@@ -6479,9 +6638,13 @@ export const getSearchAdminTreasuryRecipientsUrl = (params: SearchAdminTreasuryR
   return stringifiedParams.length > 0 ? `/api/admin/treasury/recipients?${stringifiedParams}` : `/api/admin/treasury/recipients`
 }
 
-export const searchAdminTreasuryRecipients = async (params: SearchAdminTreasuryRecipientsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminTreasuryRecipientPage> => {
+/**
+ * Retired. Requests return HTTP 410.
+ * @deprecated
+ */
+export const searchAdminTreasuryRecipients = async (params: SearchAdminTreasuryRecipientsParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<AdminTreasuryRecipientPage>(getSearchAdminTreasuryRecipientsUrl(params),
+  return customFetch<unknown>(getSearchAdminTreasuryRecipientsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -6547,6 +6710,9 @@ export function useSearchAdminTreasuryRecipients<TData = Awaited<ReturnType<type
  params: SearchAdminTreasuryRecipientsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchAdminTreasuryRecipients>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
 export function useSearchAdminTreasuryRecipients<TData = Awaited<ReturnType<typeof searchAdminTreasuryRecipients>>, TError = ErrorType<void>>(
  params: SearchAdminTreasuryRecipientsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchAdminTreasuryRecipients>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
@@ -6574,7 +6740,11 @@ export const getAdjustAdminTreasuryUrl = () => {
   return `/api/admin/treasury/adjust`
 }
 
-export const adjustAdminTreasury = async (adminTreasuryAdjustmentInput: AdminTreasuryAdjustmentInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminTreasuryAdjustmentResult> => {
+/**
+ * Retired. Requests return HTTP 410; reserve balances cannot be altered.
+ * @deprecated
+ */
+export const adjustAdminTreasury = async (adminTreasuryAdjustmentInput: AdminTreasuryAdjustmentInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -6590,7 +6760,7 @@ export const adjustAdminTreasury = async (adminTreasuryAdjustmentInput: AdminTre
     }
     return headers;
   };
-return customFetch<AdminTreasuryAdjustmentResult>(getAdjustAdminTreasuryUrl(),
+return customFetch<unknown>(getAdjustAdminTreasuryUrl(),
   {
     ...options,
     method: 'POST',
@@ -6637,7 +6807,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AdjustAdminTreasuryMutationError = ErrorType<void>
     export type AdjustAdminTreasuryMutationVariables = {data: BodyType<AdminTreasuryAdjustmentInput>}
 
-    export const useAdjustAdminTreasury = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const useAdjustAdminTreasury = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustAdminTreasury>>, TError,AdjustAdminTreasuryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof adjustAdminTreasury>>,
@@ -6656,7 +6829,11 @@ export const getTransferAdminTreasuryUrl = () => {
   return `/api/admin/treasury/transfers`
 }
 
-export const transferAdminTreasury = async (adminTreasuryTransferInput: AdminTreasuryTransferInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminTreasuryTransferResult> => {
+/**
+ * Retired. Requests return HTTP 410; no reserve transfer or notification is created.
+ * @deprecated
+ */
+export const transferAdminTreasury = async (adminTreasuryTransferInput: AdminTreasuryTransferInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -6672,7 +6849,7 @@ export const transferAdminTreasury = async (adminTreasuryTransferInput: AdminTre
     }
     return headers;
   };
-return customFetch<AdminTreasuryTransferResult>(getTransferAdminTreasuryUrl(),
+return customFetch<unknown>(getTransferAdminTreasuryUrl(),
   {
     ...options,
     method: 'POST',
@@ -6719,7 +6896,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type TransferAdminTreasuryMutationError = ErrorType<void>
     export type TransferAdminTreasuryMutationVariables = {data: BodyType<AdminTreasuryTransferInput>}
 
-    export const useTransferAdminTreasury = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const useTransferAdminTreasury = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transferAdminTreasury>>, TError,TransferAdminTreasuryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof transferAdminTreasury>>,
@@ -16244,6 +16424,89 @@ export function useGetCommunityChatChanges<TData = Awaited<ReturnType<typeof get
 
 
 
+export const getEditCommunityChatMessageUrl = (id: string,) => {
+
+
+
+
+  return `/api/community-chat/messages/${id}`
+}
+
+export const editCommunityChatMessage = async (id: string,
+    communityChatMessageEditInput: CommunityChatMessageEditInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatMessage> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatMessage>(getEditCommunityChatMessageUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatMessageEditInput)
+  }
+);}
+
+
+
+
+
+export const getEditCommunityChatMessageMutationKey = () => ['editCommunityChatMessage'] as const;
+
+export const getEditCommunityChatMessageMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editCommunityChatMessage>>, TError,EditCommunityChatMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof editCommunityChatMessage>>, TError,EditCommunityChatMessageMutationVariables, TContext> => {
+
+const mutationKey = getEditCommunityChatMessageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editCommunityChatMessage>>, EditCommunityChatMessageMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  editCommunityChatMessage(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EditCommunityChatMessageMutationResult = NonNullable<Awaited<ReturnType<typeof editCommunityChatMessage>>>
+    export type EditCommunityChatMessageMutationBody = BodyType<CommunityChatMessageEditInput>
+    export type EditCommunityChatMessageMutationError = ErrorType<void>
+    export type EditCommunityChatMessageMutationVariables = {id: string;data: BodyType<CommunityChatMessageEditInput>}
+
+    export const useEditCommunityChatMessage = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editCommunityChatMessage>>, TError,EditCommunityChatMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof editCommunityChatMessage>>,
+        TError,
+        EditCommunityChatMessageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEditCommunityChatMessageMutationOptions(options), queryClient);
+    }
+
 export const getDeleteCommunityChatMessageUrl = (id: string,) => {
 
 
@@ -16269,7 +16532,7 @@ export const deleteCommunityChatMessage = async (id: string, options?: Parameter
 
 export const getDeleteCommunityChatMessageMutationKey = () => ['deleteCommunityChatMessage'] as const;
 
-export const getDeleteCommunityChatMessageMutationOptions = <TError = ErrorType<unknown>,
+export const getDeleteCommunityChatMessageMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCommunityChatMessage>>, TError,DeleteCommunityChatMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deleteCommunityChatMessage>>, TError,DeleteCommunityChatMessageMutationVariables, TContext> => {
 
@@ -16298,10 +16561,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type DeleteCommunityChatMessageMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCommunityChatMessage>>>
 
-    export type DeleteCommunityChatMessageMutationError = ErrorType<unknown>
+    export type DeleteCommunityChatMessageMutationError = ErrorType<void>
     export type DeleteCommunityChatMessageMutationVariables = {id: string}
 
-    export const useDeleteCommunityChatMessage = <TError = ErrorType<unknown>,
+    export const useDeleteCommunityChatMessage = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCommunityChatMessage>>, TError,DeleteCommunityChatMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof deleteCommunityChatMessage>>,
@@ -17497,6 +17760,402 @@ export function useGetAdminCommunityChatMutes<TData = Awaited<ReturnType<typeof 
 
 
 
+export const getGetAdminCommunityChatModerationUrl = () => {
+
+
+
+
+  return `/api/admin/community-chat/moderation`
+}
+
+export const getAdminCommunityChatModeration = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminCommunityChatModeration> => {
+
+  return customFetch<AdminCommunityChatModeration>(getGetAdminCommunityChatModerationUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminCommunityChatModerationQueryKey = () => {
+    return [
+    `/api/admin/community-chat/moderation`
+    ] as const;
+    }
+
+
+export const getGetAdminCommunityChatModerationQueryOptions = <TData = Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminCommunityChatModerationQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminCommunityChatModeration>>> = ({ signal }) => getAdminCommunityChatModeration({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminCommunityChatModerationQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminCommunityChatModeration>>>
+export type GetAdminCommunityChatModerationQueryError = ErrorType<void>
+
+
+export function useGetAdminCommunityChatModeration<TData = Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminCommunityChatModeration>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminCommunityChatModeration>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminCommunityChatModeration<TData = Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminCommunityChatModeration>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminCommunityChatModeration>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminCommunityChatModeration<TData = Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminCommunityChatModeration<TData = Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatModeration>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminCommunityChatModerationQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAdminCommunityChatBannedTermUrl = () => {
+
+
+
+
+  return `/api/admin/community-chat/terms`
+}
+
+export const createAdminCommunityChatBannedTerm = async (communityChatBannedTermInput: CommunityChatBannedTermInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatBannedTerm> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatBannedTerm>(getCreateAdminCommunityChatBannedTermUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatBannedTermInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminCommunityChatBannedTermMutationKey = () => ['createAdminCommunityChatBannedTerm'] as const;
+
+export const getCreateAdminCommunityChatBannedTermMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminCommunityChatBannedTerm>>, TError,CreateAdminCommunityChatBannedTermMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminCommunityChatBannedTerm>>, TError,CreateAdminCommunityChatBannedTermMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdminCommunityChatBannedTermMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminCommunityChatBannedTerm>>, CreateAdminCommunityChatBannedTermMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminCommunityChatBannedTerm(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminCommunityChatBannedTermMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminCommunityChatBannedTerm>>>
+    export type CreateAdminCommunityChatBannedTermMutationBody = BodyType<CommunityChatBannedTermInput>
+    export type CreateAdminCommunityChatBannedTermMutationError = ErrorType<void>
+    export type CreateAdminCommunityChatBannedTermMutationVariables = {data: BodyType<CommunityChatBannedTermInput>}
+
+    export const useCreateAdminCommunityChatBannedTerm = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminCommunityChatBannedTerm>>, TError,CreateAdminCommunityChatBannedTermMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminCommunityChatBannedTerm>>,
+        TError,
+        CreateAdminCommunityChatBannedTermMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdminCommunityChatBannedTermMutationOptions(options), queryClient);
+    }
+
+export const getUpdateAdminCommunityChatBannedTermUrl = (termId: string,) => {
+
+
+
+
+  return `/api/admin/community-chat/terms/${termId}`
+}
+
+export const updateAdminCommunityChatBannedTerm = async (termId: string,
+    communityChatBannedTermInput: CommunityChatBannedTermInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatBannedTerm> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatBannedTerm>(getUpdateAdminCommunityChatBannedTermUrl(termId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatBannedTermInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminCommunityChatBannedTermMutationKey = () => ['updateAdminCommunityChatBannedTerm'] as const;
+
+export const getUpdateAdminCommunityChatBannedTermMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatBannedTerm>>, TError,UpdateAdminCommunityChatBannedTermMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatBannedTerm>>, TError,UpdateAdminCommunityChatBannedTermMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminCommunityChatBannedTermMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminCommunityChatBannedTerm>>, UpdateAdminCommunityChatBannedTermMutationVariables> = (props) => {
+          const {termId,data} = props ?? {};
+
+          return  updateAdminCommunityChatBannedTerm(termId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminCommunityChatBannedTermMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminCommunityChatBannedTerm>>>
+    export type UpdateAdminCommunityChatBannedTermMutationBody = BodyType<CommunityChatBannedTermInput>
+    export type UpdateAdminCommunityChatBannedTermMutationError = ErrorType<void>
+    export type UpdateAdminCommunityChatBannedTermMutationVariables = {termId: string;data: BodyType<CommunityChatBannedTermInput>}
+
+    export const useUpdateAdminCommunityChatBannedTerm = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatBannedTerm>>, TError,UpdateAdminCommunityChatBannedTermMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminCommunityChatBannedTerm>>,
+        TError,
+        UpdateAdminCommunityChatBannedTermMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminCommunityChatBannedTermMutationOptions(options), queryClient);
+    }
+
+export const getDeleteAdminCommunityChatBannedTermUrl = (termId: string,) => {
+
+
+
+
+  return `/api/admin/community-chat/terms/${termId}`
+}
+
+export const deleteAdminCommunityChatBannedTerm = async (termId: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteAdminCommunityChatBannedTermUrl(termId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminCommunityChatBannedTermMutationKey = () => ['deleteAdminCommunityChatBannedTerm'] as const;
+
+export const getDeleteAdminCommunityChatBannedTermMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminCommunityChatBannedTerm>>, TError,DeleteAdminCommunityChatBannedTermMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminCommunityChatBannedTerm>>, TError,DeleteAdminCommunityChatBannedTermMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAdminCommunityChatBannedTermMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminCommunityChatBannedTerm>>, DeleteAdminCommunityChatBannedTermMutationVariables> = (props) => {
+          const {termId} = props ?? {};
+
+          return  deleteAdminCommunityChatBannedTerm(termId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminCommunityChatBannedTermMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminCommunityChatBannedTerm>>>
+
+    export type DeleteAdminCommunityChatBannedTermMutationError = ErrorType<void>
+    export type DeleteAdminCommunityChatBannedTermMutationVariables = {termId: string}
+
+    export const useDeleteAdminCommunityChatBannedTerm = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminCommunityChatBannedTerm>>, TError,DeleteAdminCommunityChatBannedTermMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminCommunityChatBannedTerm>>,
+        TError,
+        DeleteAdminCommunityChatBannedTermMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAdminCommunityChatBannedTermMutationOptions(options), queryClient);
+    }
+
+export const getUnmuteAdminCommunityChatTermViolationUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/community-chat/moderation/mutes/${userId}`
+}
+
+export const unmuteAdminCommunityChatTermViolation = async (userId: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getUnmuteAdminCommunityChatTermViolationUrl(userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getUnmuteAdminCommunityChatTermViolationMutationKey = () => ['unmuteAdminCommunityChatTermViolation'] as const;
+
+export const getUnmuteAdminCommunityChatTermViolationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unmuteAdminCommunityChatTermViolation>>, TError,UnmuteAdminCommunityChatTermViolationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unmuteAdminCommunityChatTermViolation>>, TError,UnmuteAdminCommunityChatTermViolationMutationVariables, TContext> => {
+
+const mutationKey = getUnmuteAdminCommunityChatTermViolationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unmuteAdminCommunityChatTermViolation>>, UnmuteAdminCommunityChatTermViolationMutationVariables> = (props) => {
+          const {userId} = props ?? {};
+
+          return  unmuteAdminCommunityChatTermViolation(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnmuteAdminCommunityChatTermViolationMutationResult = NonNullable<Awaited<ReturnType<typeof unmuteAdminCommunityChatTermViolation>>>
+
+    export type UnmuteAdminCommunityChatTermViolationMutationError = ErrorType<void>
+    export type UnmuteAdminCommunityChatTermViolationMutationVariables = {userId: string}
+
+    export const useUnmuteAdminCommunityChatTermViolation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unmuteAdminCommunityChatTermViolation>>, TError,UnmuteAdminCommunityChatTermViolationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unmuteAdminCommunityChatTermViolation>>,
+        TError,
+        UnmuteAdminCommunityChatTermViolationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnmuteAdminCommunityChatTermViolationMutationOptions(options), queryClient);
+    }
+
 export const getMuteCommunityChatUserUrl = (userId: string,) => {
 
 
@@ -17928,6 +18587,171 @@ export function useGetAdminCommunityChatRooms<TData = Awaited<ReturnType<typeof 
 
 
 
+export const getCreateAdminCommunityChatRoomUrl = () => {
+
+
+
+
+  return `/api/admin/community-chat/rooms`
+}
+
+export const createAdminCommunityChatRoom = async (adminCommunityChatRoomInput: AdminCommunityChatRoomInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatRoom> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatRoom>(getCreateAdminCommunityChatRoomUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminCommunityChatRoomInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminCommunityChatRoomMutationKey = () => ['createAdminCommunityChatRoom'] as const;
+
+export const getCreateAdminCommunityChatRoomMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminCommunityChatRoom>>, TError,CreateAdminCommunityChatRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminCommunityChatRoom>>, TError,CreateAdminCommunityChatRoomMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdminCommunityChatRoomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminCommunityChatRoom>>, CreateAdminCommunityChatRoomMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminCommunityChatRoom(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminCommunityChatRoomMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminCommunityChatRoom>>>
+    export type CreateAdminCommunityChatRoomMutationBody = BodyType<AdminCommunityChatRoomInput>
+    export type CreateAdminCommunityChatRoomMutationError = ErrorType<void>
+    export type CreateAdminCommunityChatRoomMutationVariables = {data: BodyType<AdminCommunityChatRoomInput>}
+
+    export const useCreateAdminCommunityChatRoom = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminCommunityChatRoom>>, TError,CreateAdminCommunityChatRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminCommunityChatRoom>>,
+        TError,
+        CreateAdminCommunityChatRoomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdminCommunityChatRoomMutationOptions(options), queryClient);
+    }
+
+export const getUpdateAdminCommunityChatRoomUrl = (roomId: string,) => {
+
+
+
+
+  return `/api/admin/community-chat/rooms/${roomId}`
+}
+
+export const updateAdminCommunityChatRoom = async (roomId: string,
+    adminCommunityChatRoomUpdate: AdminCommunityChatRoomUpdate, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatRoom> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatRoom>(getUpdateAdminCommunityChatRoomUrl(roomId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminCommunityChatRoomUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminCommunityChatRoomMutationKey = () => ['updateAdminCommunityChatRoom'] as const;
+
+export const getUpdateAdminCommunityChatRoomMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatRoom>>, TError,UpdateAdminCommunityChatRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatRoom>>, TError,UpdateAdminCommunityChatRoomMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminCommunityChatRoomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminCommunityChatRoom>>, UpdateAdminCommunityChatRoomMutationVariables> = (props) => {
+          const {roomId,data} = props ?? {};
+
+          return  updateAdminCommunityChatRoom(roomId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminCommunityChatRoomMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminCommunityChatRoom>>>
+    export type UpdateAdminCommunityChatRoomMutationBody = BodyType<AdminCommunityChatRoomUpdate>
+    export type UpdateAdminCommunityChatRoomMutationError = ErrorType<void>
+    export type UpdateAdminCommunityChatRoomMutationVariables = {roomId: string;data: BodyType<AdminCommunityChatRoomUpdate>}
+
+    export const useUpdateAdminCommunityChatRoom = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatRoom>>, TError,UpdateAdminCommunityChatRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminCommunityChatRoom>>,
+        TError,
+        UpdateAdminCommunityChatRoomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminCommunityChatRoomMutationOptions(options), queryClient);
+    }
+
 export const getCloseAdminCommunityChatRoomUrl = (roomId: string,) => {
 
 
@@ -18093,6 +18917,530 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getReopenAdminCommunityChatRoomMutationOptions(options), queryClient);
     }
+
+export const getGetAfilliBotHistoryUrl = (params?: GetAfilliBotHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/ai-bot/messages?${stringifiedParams}` : `/api/ai-bot/messages`
+}
+
+export const getAfilliBotHistory = async (params?: GetAfilliBotHistoryParams, options?: Parameters<typeof customFetch>[1]): Promise<AfilliBotHistoryPage> => {
+
+  return customFetch<AfilliBotHistoryPage>(getGetAfilliBotHistoryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAfilliBotHistoryQueryKey = (params?: GetAfilliBotHistoryParams,) => {
+    return [
+    `/api/ai-bot/messages`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAfilliBotHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<unknown>>(params?: GetAfilliBotHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAfilliBotHistoryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAfilliBotHistory>>> = ({ signal }) => getAfilliBotHistory(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAfilliBotHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getAfilliBotHistory>>>
+export type GetAfilliBotHistoryQueryError = ErrorType<unknown>
+
+
+export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetAfilliBotHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAfilliBotHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getAfilliBotHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<unknown>>(
+ params?: GetAfilliBotHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAfilliBotHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getAfilliBotHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<unknown>>(
+ params?: GetAfilliBotHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<unknown>>(
+ params?: GetAfilliBotHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAfilliBotHistoryQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSendAfilliBotMessageUrl = () => {
+
+
+
+
+  return `/api/ai-bot/messages`
+}
+
+export const sendAfilliBotMessage = async (afilliBotMessageInput: AfilliBotMessageInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getSendAfilliBotMessageUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(afilliBotMessageInput)
+  }
+);}
+
+
+
+
+
+export const getSendAfilliBotMessageMutationKey = () => ['sendAfilliBotMessage'] as const;
+
+export const getSendAfilliBotMessageMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendAfilliBotMessage>>, TError,SendAfilliBotMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendAfilliBotMessage>>, TError,SendAfilliBotMessageMutationVariables, TContext> => {
+
+const mutationKey = getSendAfilliBotMessageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendAfilliBotMessage>>, SendAfilliBotMessageMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  sendAfilliBotMessage(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendAfilliBotMessageMutationResult = NonNullable<Awaited<ReturnType<typeof sendAfilliBotMessage>>>
+    export type SendAfilliBotMessageMutationBody = BodyType<AfilliBotMessageInput>
+    export type SendAfilliBotMessageMutationError = ErrorType<void>
+    export type SendAfilliBotMessageMutationVariables = {data: BodyType<AfilliBotMessageInput>}
+
+    export const useSendAfilliBotMessage = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendAfilliBotMessage>>, TError,SendAfilliBotMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendAfilliBotMessage>>,
+        TError,
+        SendAfilliBotMessageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendAfilliBotMessageMutationOptions(options), queryClient);
+    }
+
+export const getDeleteAfilliBotHistoryUrl = () => {
+
+
+
+
+  return `/api/ai-bot/messages`
+}
+
+export const deleteAfilliBotHistory = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteAfilliBotHistoryUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAfilliBotHistoryMutationKey = () => ['deleteAfilliBotHistory'] as const;
+
+export const getDeleteAfilliBotHistoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAfilliBotHistory>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAfilliBotHistory>>, TError,void, TContext> => {
+
+const mutationKey = getDeleteAfilliBotHistoryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAfilliBotHistory>>, void> = () => {
+
+
+          return  deleteAfilliBotHistory(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAfilliBotHistoryMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAfilliBotHistory>>>
+
+    export type DeleteAfilliBotHistoryMutationError = ErrorType<unknown>
+
+
+    export const useDeleteAfilliBotHistory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAfilliBotHistory>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAfilliBotHistory>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDeleteAfilliBotHistoryMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminAfilliBotSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/ai-bot/settings`
+}
+
+export const getAdminAfilliBotSettings = async ( options?: Parameters<typeof customFetch>[1]): Promise<AfilliBotSettings> => {
+
+  return customFetch<AfilliBotSettings>(getGetAdminAfilliBotSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminAfilliBotSettingsQueryKey = () => {
+    return [
+    `/api/admin/ai-bot/settings`
+    ] as const;
+    }
+
+
+export const getGetAdminAfilliBotSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminAfilliBotSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminAfilliBotSettings>>> = ({ signal }) => getAdminAfilliBotSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminAfilliBotSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminAfilliBotSettings>>>
+export type GetAdminAfilliBotSettingsQueryError = ErrorType<void>
+
+
+export function useGetAdminAfilliBotSettings<TData = Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminAfilliBotSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminAfilliBotSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminAfilliBotSettings<TData = Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminAfilliBotSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminAfilliBotSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminAfilliBotSettings<TData = Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminAfilliBotSettings<TData = Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminAfilliBotSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminAfilliBotSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/ai-bot/settings`
+}
+
+export const updateAdminAfilliBotSettings = async (afilliBotSettingsInput: AfilliBotSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<AfilliBotSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AfilliBotSettings>(getUpdateAdminAfilliBotSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(afilliBotSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminAfilliBotSettingsMutationKey = () => ['updateAdminAfilliBotSettings'] as const;
+
+export const getUpdateAdminAfilliBotSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminAfilliBotSettings>>, TError,UpdateAdminAfilliBotSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminAfilliBotSettings>>, TError,UpdateAdminAfilliBotSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminAfilliBotSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminAfilliBotSettings>>, UpdateAdminAfilliBotSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminAfilliBotSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminAfilliBotSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminAfilliBotSettings>>>
+    export type UpdateAdminAfilliBotSettingsMutationBody = BodyType<AfilliBotSettingsInput>
+    export type UpdateAdminAfilliBotSettingsMutationError = ErrorType<void>
+    export type UpdateAdminAfilliBotSettingsMutationVariables = {data: BodyType<AfilliBotSettingsInput>}
+
+    export const useUpdateAdminAfilliBotSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminAfilliBotSettings>>, TError,UpdateAdminAfilliBotSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminAfilliBotSettings>>,
+        TError,
+        UpdateAdminAfilliBotSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminAfilliBotSettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminAfilliBotDiagnosticsUrl = () => {
+
+
+
+
+  return `/api/admin/ai-bot/diagnostics`
+}
+
+export const getAdminAfilliBotDiagnostics = async ( options?: Parameters<typeof customFetch>[1]): Promise<AfilliBotDiagnostics> => {
+
+  return customFetch<AfilliBotDiagnostics>(getGetAdminAfilliBotDiagnosticsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminAfilliBotDiagnosticsQueryKey = () => {
+    return [
+    `/api/admin/ai-bot/diagnostics`
+    ] as const;
+    }
+
+
+export const getGetAdminAfilliBotDiagnosticsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminAfilliBotDiagnosticsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>> = ({ signal }) => getAdminAfilliBotDiagnostics({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminAfilliBotDiagnosticsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>>
+export type GetAdminAfilliBotDiagnosticsQueryError = ErrorType<void>
+
+
+export function useGetAdminAfilliBotDiagnostics<TData = Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminAfilliBotDiagnostics<TData = Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminAfilliBotDiagnostics<TData = Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminAfilliBotDiagnostics<TData = Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAfilliBotDiagnostics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminAfilliBotDiagnosticsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetConversationsUrl = () => {
 
@@ -25027,4 +26375,188 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getAddAuthoredBookCommentMutationOptions(options), queryClient);
     }
+
+export const getReportKlipyDiagnosticUrl = () => {
+
+
+
+
+  return `/api/klipy-diagnostics`
+}
+
+export const reportKlipyDiagnostic = async (klipyClientDiagnosticInput: KlipyClientDiagnosticInput, options?: Parameters<typeof customFetch>[1]): Promise<KlipyClientDiagnosticAcceptedResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<KlipyClientDiagnosticAcceptedResponse>(getReportKlipyDiagnosticUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(klipyClientDiagnosticInput)
+  }
+);}
+
+
+
+
+
+export const getReportKlipyDiagnosticMutationKey = () => ['reportKlipyDiagnostic'] as const;
+
+export const getReportKlipyDiagnosticMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportKlipyDiagnostic>>, TError,ReportKlipyDiagnosticMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reportKlipyDiagnostic>>, TError,ReportKlipyDiagnosticMutationVariables, TContext> => {
+
+const mutationKey = getReportKlipyDiagnosticMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reportKlipyDiagnostic>>, ReportKlipyDiagnosticMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  reportKlipyDiagnostic(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReportKlipyDiagnosticMutationResult = NonNullable<Awaited<ReturnType<typeof reportKlipyDiagnostic>>>
+    export type ReportKlipyDiagnosticMutationBody = BodyType<KlipyClientDiagnosticInput>
+    export type ReportKlipyDiagnosticMutationError = ErrorType<void>
+    export type ReportKlipyDiagnosticMutationVariables = {data: BodyType<KlipyClientDiagnosticInput>}
+
+    export const useReportKlipyDiagnostic = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportKlipyDiagnostic>>, TError,ReportKlipyDiagnosticMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reportKlipyDiagnostic>>,
+        TError,
+        ReportKlipyDiagnosticMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReportKlipyDiagnosticMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminKlipyDiagnosticsUrl = (params?: GetAdminKlipyDiagnosticsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/klipy-diagnostics?${stringifiedParams}` : `/api/admin/klipy-diagnostics`
+}
+
+export const getAdminKlipyDiagnostics = async (params?: GetAdminKlipyDiagnosticsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminKlipyDiagnosticPage> => {
+
+  return customFetch<AdminKlipyDiagnosticPage>(getGetAdminKlipyDiagnosticsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminKlipyDiagnosticsQueryKey = (params?: GetAdminKlipyDiagnosticsParams,) => {
+    return [
+    `/api/admin/klipy-diagnostics`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminKlipyDiagnosticsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError = ErrorType<void>>(params?: GetAdminKlipyDiagnosticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminKlipyDiagnosticsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>> = ({ signal }) => getAdminKlipyDiagnostics(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminKlipyDiagnosticsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>>
+export type GetAdminKlipyDiagnosticsQueryError = ErrorType<void>
+
+
+export function useGetAdminKlipyDiagnostics<TData = Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError = ErrorType<void>>(
+ params: undefined |  GetAdminKlipyDiagnosticsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminKlipyDiagnostics<TData = Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError = ErrorType<void>>(
+ params?: GetAdminKlipyDiagnosticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminKlipyDiagnostics<TData = Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError = ErrorType<void>>(
+ params?: GetAdminKlipyDiagnosticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminKlipyDiagnostics<TData = Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError = ErrorType<void>>(
+ params?: GetAdminKlipyDiagnosticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminKlipyDiagnostics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminKlipyDiagnosticsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 

@@ -27,9 +27,13 @@ import adminTreasuryRouter from './admin-treasury';
 import adminTasksRouter from './admin-tasks';
 import adminRestrictionsRouter from './admin-restrictions';
 import videoRouter from './videos';
+import klipyDiagnosticsRouter from './klipy-diagnostics';
+import aiBotRouter from './ai-bot';
 
 const router: IRouter = Router();
 router.use(gifLibraryRouter);
+router.use(klipyDiagnosticsRouter);
+router.use(aiBotRouter);
 
 router.use(authRouter);
 router.use(adminRouter);

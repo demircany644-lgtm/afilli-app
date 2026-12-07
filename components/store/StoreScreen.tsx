@@ -11,7 +11,6 @@ import { useCommunity } from '@/context/CommunityContext';
 import colors from '@/constants/colors';
 import { StoreProductImage } from './StoreProductImage';
 import { StoreHeader } from './StoreHeader';
-import { storeMoney } from './store-format';
 import { apiError } from '@/components/bulletins/common';
 import { actorRequest, scoped } from '@/components/profile/hooks';
 import { F, tap } from '@/components/ui';
@@ -42,10 +41,10 @@ export function StoreScreen() {
   const add = useAddStoreCartItem({ request: actor });
   const products = useMemo(() => (catalog.data?.products ?? []).filter((p) => p.category === category), [catalog.data?.products, category]);
   const cardWidth = Math.max(140, Math.floor((Math.min(width, 620) - 44) / 2));
-  const salesOpen = catalog.data?.salesEnabled === true;
+  const requestsOpen = catalog.data?.active === true;
 
   const addProduct = async (productId: string) => {
-    if (!userId || busyProduct || !salesOpen) return;
+    if (!userId || busyProduct || !requestsOpen) return;
     setBusyProduct(productId); setMessage('');
     try {
       await add.mutateAsync({ data: { productId } });
@@ -66,15 +65,15 @@ export function StoreScreen() {
       } />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 44 }} showsVerticalScrollIndicator={false}>
         <View testID="store-status-banner" style={[s.notice, { borderColor: P.gold, backgroundColor: P.card }]}>
-          <View style={[s.noticeIcon, { borderColor: P.gold }]}><Feather name={salesOpen ? 'info' : 'alert-circle'} size={25} color={P.gold} /></View>
+          <View style={[s.noticeIcon, { borderColor: P.gold }]}><Feather name={requestsOpen ? 'info' : 'alert-circle'} size={25} color={P.gold} /></View>
           <View style={{ flex: 1, gap: 3 }}>
-            <Text style={[s.noticeTitle, { color: P.goldLight }]}>{salesOpen ? 'Mağaza satışları açık' : 'Mağaza satın alımları henüz aktif değil.'}</Text>
-            <Text style={[s.noticeText, { color: P.text }]}>{salesOpen
-              ? 'Satın alma işlemleri yapılandırılmış ödeme altyapısıyla yürütülür.'
-              : 'Ürünleri ve fiyatları inceleyebilirsin. Satın alma özelliği ödeme altyapısı hazır olduğunda açılacak.'}</Text>
+            <Text style={[s.noticeTitle, { color: P.goldLight }]}>{requestsOpen ? 'Ürün istekleri açık' : 'Ürün istekleri şu anda kapalı'}</Text>
+            <Text style={[s.noticeText, { color: P.text }]}>{requestsOpen
+              ? 'Sepetine ekleyip yöneticiye ücretsiz istek gönderebilirsin. Ödeme alınmaz.'
+              : 'Katalog açık kalır; yönetici istekleri yeniden açana kadar talep gönderilemez.'}</Text>
           </View>
         </View>
-        <Text style={[s.disclaimer, { color: P.muted }]}>Ürünler ve fiyatlar görüntülenebilir; satışlar kapalıyken sepet ve sipariş işlemleri başlatılamaz.</Text>
+        <Text style={[s.disclaimer, { color: P.muted }]}>Ürün istekleri yönetici onayına gider. Onaydan önce hiçbir işlem yapılmaz ve ödeme alınmaz.</Text>
         {ready && !userId ? <Pressable testID="store-sign-in" onPress={() => { tap(); router.push('/sign-in'); }} style={[s.signIn, { borderColor: P.border }]}>
           <Text style={[s.signInText, { color: P.goldLight }]}>Sepet için giriş yap</Text><Feather name="chevron-right" size={16} color={P.goldLight} />
         </Pressable> : null}
@@ -105,13 +104,12 @@ export function StoreScreen() {
                       <Text numberOfLines={2} style={[s.productName, { color: P.text }]}>{product.name}</Text>
                       <Text style={[s.productMeta, { color: P.muted }]}>{product.productType} · {product.sizeLabel}</Text>
                       <View style={s.productBottom}>
-                    <Text style={[s.price, { color: P.goldLight }]}>{storeMoney(product.priceKurus)}</Text>
-                        <Pressable testID={`store-add-${product.id}`} accessibilityRole="button" accessibilityLabel={`${product.name}, ${storeMoney(product.priceKurus)}, sepete ekle`}
-                          accessibilityState={{ disabled: !salesOpen || busyProduct === product.id || !ready || !userId }}
-                          disabled={!salesOpen || busyProduct === product.id || !ready || !userId} onPress={() => void addProduct(product.id)}
-                          style={({ pressed }) => [s.addButton, { borderColor: P.gold, opacity: !salesOpen ? 0.48 : busyProduct === product.id ? 0.65 : pressed ? 0.78 : 1 }]}>
-                          {busyProduct === product.id ? <ActivityIndicator size="small" color={P.goldLight} /> : <Feather name={salesOpen ? 'shopping-cart' : 'lock'} size={14} color={P.goldLight} />}
-                          <Text style={[s.addText, { color: P.goldLight }]}>{busyProduct === product.id ? 'Ekleniyor' : salesOpen ? 'Sepete Ekle' : 'Satışlar kapalı'}</Text>
+                        <Pressable testID={`store-add-${product.id}`} accessibilityRole="button" accessibilityLabel={`${product.name}, ücretsiz istek sepetine ekle`}
+                          accessibilityState={{ disabled: !requestsOpen || busyProduct === product.id || !ready || !userId }}
+                          disabled={!requestsOpen || busyProduct === product.id || !ready || !userId} onPress={() => void addProduct(product.id)}
+                          style={({ pressed }) => [s.addButton, { borderColor: P.gold, opacity: !requestsOpen ? 0.48 : busyProduct === product.id ? 0.65 : pressed ? 0.78 : 1 }]}>
+                          {busyProduct === product.id ? <ActivityIndicator size="small" color={P.goldLight} /> : <Feather name={requestsOpen ? 'plus' : 'lock'} size={14} color={P.goldLight} />}
+                          <Text style={[s.addText, { color: P.goldLight }]}>{busyProduct === product.id ? 'Ekleniyor' : requestsOpen ? 'İstek listesine ekle' : 'İstekler kapalı'}</Text>
                         </Pressable>
                       </View>
                     </View>
@@ -152,7 +150,6 @@ const s = StyleSheet.create({
   productName: { fontFamily: F.serifBold, fontSize: 14, lineHeight: 18, minHeight: 36 },
   productMeta: { fontFamily: F.body, fontSize: 11 },
   productBottom: { gap: 7, marginTop: 2 },
-  price: { fontFamily: F.serifBold, fontSize: 18 },
   addButton: { minHeight: 34, borderWidth: 1, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 7 },
   addText: { fontFamily: F.semi, fontSize: 11 },
   loading: { minHeight: 200, alignItems: 'center', justifyContent: 'center', gap: 10 },

@@ -7,10 +7,12 @@ import { PLATFORM_OWNER_IDENTIFIER_HASH } from './platform-owner';
 type AccessMode = 'normal' | 'appeal' | 'contact';
 type AuthRequest = Request & {
   afilliUserId?: string | null;
+  afilliDisabledUserId?: string | null;
   afilliAccessMode?: AccessMode | null;
   afilliRestriction?: AccountRestrictionNotice | null;
 };
 export const authenticatedUserId = (req: Request) => (req as AuthRequest).afilliUserId ?? null;
+export const authenticatedDisabledUserId = (req: Request) => (req as AuthRequest).afilliDisabledUserId ?? null;
 export const authenticatedAccessMode = (req: Request) => (req as AuthRequest).afilliAccessMode ?? null;
 export const authenticatedRestriction = (req: Request) => (req as AuthRequest).afilliRestriction ?? null;
 const cookieName = 'afilli_session';
@@ -53,6 +55,7 @@ export const authMiddleware: RequestHandler = async (req, res, next) => {
     res.status(403).json({ error: 'Bu adresten hesap işlemi yapılamaz.' }); return;
   }
   (req as AuthRequest).afilliUserId = null;
+  (req as AuthRequest).afilliDisabledUserId = null;
   (req as AuthRequest).afilliAccessMode = null;
   (req as AuthRequest).afilliRestriction = null;
   const token = requestToken(req);
@@ -74,7 +77,7 @@ export const authMiddleware: RequestHandler = async (req, res, next) => {
         ORDER BY r.created_at DESC,r.id DESC LIMIT 1
       ) ban ON true
       WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
-        AND (NOT a.disabled OR s.access_mode IN ('appeal','contact'))`,
+      `,
     [digest(token), PLATFORM_OWNER_IDENTIFIER_HASH]);
     const session = found.rows[0];
     if (session?.banReason) {
@@ -97,6 +100,11 @@ export const authMiddleware: RequestHandler = async (req, res, next) => {
         code: 'account_banned',
         restriction,
       });
+      return;
+    }
+    if (session?.disabled && session.access_mode === 'normal') {
+      (req as AuthRequest).afilliDisabledUserId = session.user_id;
+      next();
       return;
     }
     if (session?.access_mode === 'appeal' && !isAppealRouteAllowed(req.method, req.path)) {

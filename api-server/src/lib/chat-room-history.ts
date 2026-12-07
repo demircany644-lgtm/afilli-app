@@ -2,11 +2,15 @@ import type { PoolClient } from '@workspace/db';
 import { fail, parse, uuid } from './community';
 import { roomAdmin } from './chat-room-access';
 import { GetChatRoomHistoryQueryParams } from '@workspace/api-zod';
-import type { z } from 'zod';
 
 const PAGE_SIZE = 20;
 const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
-type HistoryQuery = z.output<typeof GetChatRoomHistoryQueryParams>;
+type HistoryQuery = {
+  action?: 'community_chat.room_close' | 'community_chat.room_reopen' | 'community_chat.room_archive';
+  cursor?: string;
+  startDate?: string;
+  endDate?: string;
+};
 
 function calendarDay(value: string | undefined) {
   if (value === undefined) return null;
@@ -23,7 +27,7 @@ export async function getRoomHistory(db: PoolClient, roomId: string, userId: str
   const id = uuid(roomId).toLowerCase();
   if (!(await db.query('SELECT 1 FROM community_chat_rooms WHERE id=$1', [id])).rowCount)
     return fail(404, 'Oda bulunamadı.');
-  const { action, cursor } = parse(GetChatRoomHistoryQueryParams, query);
+  const { action, cursor } = parse(GetChatRoomHistoryQueryParams, query) as HistoryQuery;
   const start = calendarDay(query.startDate), end = calendarDay(query.endDate);
   if (start && end && start > end) return fail(400, 'Başlangıç tarihi bitiş tarihinden sonra olamaz.');
   const scope = [id, action ?? '', start ?? '', end ?? ''].join('|');

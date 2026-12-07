@@ -9,8 +9,8 @@ assertDevelopmentDatabaseTarget('Synthetic chat-room lifecycle role checks');
 assert.ok(process.env.REPLIT_DEV_DOMAIN, 'Use the managed development API, never production.');
 const base = `https://${process.env.REPLIT_DEV_DOMAIN}/api`;
 const prefix = `roomroles_${randomUUID().replaceAll('-', '')}`;
-const users = [], rooms = [], ids = {}, tokens = {};
-const allowed = ['admin', 'management', 'superadmin'];
+const users = [], rooms = [], uploads = [], ids = {}, tokens = {};
+const managers = ['admin', 'management', 'superadmin'];
 const denied = ['operator', 'vip', 'master', 'user'];
 let checks = 0, requests = 0, uiChecks = 0;
 const eq = (actual, expected, label) => { assert.deepEqual(actual, expected, label); checks++; };
@@ -31,7 +31,7 @@ async function api(path, name, method = 'GET', data, status = 200) {
   return result;
 }
 const act = (id, name, action, status = 200) => api(work(id), name, 'POST', { action }, status);
-async function makeRoom({ closed = true, system = false, expired = false, owner = ids.operator } = {}) {
+async function makeRoom({ closed = true, system = false, expired = false, theme = true, owner = ids.operator } = {}) {
   const id = randomUUID();
   await pool.query(`INSERT INTO community_chat_rooms(id,owner_id,title,description,is_system,closed_at,expires_at)
     VALUES($1,$2,$3,'Synthetic lifecycle fixture',$4,CASE WHEN $5 THEN now() ELSE NULL END,
@@ -43,7 +43,7 @@ async function makeRoom({ closed = true, system = false, expired = false, owner 
     VALUES($1,$2,$3,$4,'Retained synthetic public message')`, [id, owner, randomUUID(), randomUUID()]);
   await pool.query(`INSERT INTO chat_room_private_messages(room_id,sender_id,recipient_id,client_id,body)
     VALUES($1,$2,$3,$4,'Retained synthetic private message')`, [id, owner, peer, randomUUID()]);
-  await pool.query(`INSERT INTO chat_room_themes(room_id,background_color,updated_by) VALUES($1,'#123456',$2)`, [id, ids.admin]);
+  if (theme) await pool.query(`INSERT INTO chat_room_themes(room_id,background_color,updated_by) VALUES($1,'#123456',$2)`, [id, ids.admin]);
   await pool.query(`INSERT INTO community_chat_room_requests(requester_id,title,status,room_id,decided_by,decided_at)
     VALUES($1,'Synthetic approval record','approved',$2,$3,now())`, [owner, id, ids.superadmin]);
   return id;
@@ -78,6 +78,7 @@ async function realSnapshot() {
     ['community_chat_messages', 'room_id', rooms, 'uuid'],
     ['chat_room_private_messages', 'room_id', rooms, 'uuid'],
     ['chat_room_themes', 'room_id', rooms, 'uuid'],
+    ['community_chat_uploads', 'owner_id', users, 'text'],
     ['community_chat_room_requests', 'requester_id', users, 'text'],
     ['admin_audit', 'actor_id', users, 'text'],
   ]) {
@@ -99,7 +100,7 @@ async function realSnapshot() {
 try {
   const original = await realSnapshot();
   const password = `Temporary ${randomUUID()}`, passwordHash = await hashPassword(password);
-  for (const role of [...allowed, ...denied]) {
+  for (const role of [...managers, ...denied]) {
     const id = `${prefix}_${role}`, email = `${prefix}-${role}@example.com`;
     await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `${prefix.slice(0, 15)}_${role}`]);
     users.push(id); ids[role] = id;
@@ -109,6 +110,59 @@ try {
     ok(typeof login.token === 'string' && login.token.length > 20, `${role}: real native test session created`);
     tokens[role] = login.token;
   }
+  const createInput = { clientId: randomUUID(), title: 'Synthetic admin room', description: 'Synthetic room description' };
+  for (const role of [...denied, 'admin', 'management']) {
+    await api('/admin/community-chat/rooms?includeAll=true', role, 'GET', undefined, 403);
+    await api('/admin/community-chat/rooms', role, 'POST', createInput, 403);
+  }
+  const created = await api('/admin/community-chat/rooms', 'superadmin', 'POST', createInput, 201);
+  rooms.push(created.id);
+  const createReplay = await api('/admin/community-chat/rooms', 'superadmin', 'POST', createInput, 201);
+  eq(createReplay.id, created.id, 'Repeated room-create identity returns the same room');
+  const createAuditCount = (await pool.query(`SELECT count(*)::int AS n FROM admin_audit
+    WHERE actor_id=$1 AND action='community_chat.room_create' AND target_id=$2`, [ids.superadmin, created.id])).rows[0].n;
+  eq(createAuditCount, 1, 'Room-create retry creates only one audit record');
+  for (const role of [...denied, 'admin', 'management']) {
+    await api(`/admin/community-chat/rooms/${created.id}`, role, 'PATCH', {
+      title: 'Unauthorized room title', description: 'No change',
+    }, 403);
+  }
+  const renamed = await api(`/admin/community-chat/rooms/${created.id}`, 'superadmin', 'PATCH', {
+    title: 'Updated synthetic room', description: 'Updated synthetic description',
+  }, 200);
+  eq(renamed.title, 'Updated synthetic room', 'Superadmin can rename a room');
+  eq(renamed.description, 'Updated synthetic description', 'Superadmin can update the room description');
+  const updateAudit = await pool.query(`SELECT actor_id FROM admin_audit
+    WHERE action='community_chat.room_update' AND target_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1`, [created.id]);
+  eq(updateAudit.rows[0]?.actor_id, ids.superadmin, 'Room update records the superadmin identity');
+
+  const untitled = await makeRoom({ closed: false, theme: false });
+  const defaultSettings = await api(`/community-chat/settings?roomId=${untitled}`, 'operator');
+  eq(defaultSettings.backgroundColor, '#808080', 'An unconfigured room uses the gray default');
+  eq(defaultSettings.roomTheme, false, 'Default gray does not masquerade as a room-specific manager choice');
+  for (const role of denied) {
+    await api('/community-chat/uploads', role, 'POST', {
+      clientId: randomUUID(), kind: 'background', contentType: 'image/jpeg', size: 2048,
+    }, 403);
+  }
+  for (const role of ['admin', 'management', 'superadmin']) {
+    const upload = await api('/community-chat/uploads', role, 'POST', {
+      clientId: randomUUID(), kind: 'background', contentType: 'image/jpeg', size: 2048,
+    });
+    uploads.push(upload.id);
+    eq(upload.ready, false, `${role}: authorized background upload begins pending and owner-bound`);
+  }
+  const backgroundBody = { roomId: untitled, backgroundColor: '#445566', backgroundUploadId: null };
+  await api('/admin/community-chat/settings', 'operator', 'PUT', backgroundBody, 403);
+  await api('/admin/community-chat/settings', 'user', 'PUT', backgroundBody, 403);
+  for (const [index, role] of ['admin', 'management', 'superadmin'].entries()) {
+    const color = ['#445566', '#556677', '#667788'][index];
+    await api('/admin/community-chat/settings', role, 'PUT', { ...backgroundBody, backgroundColor: color }, 200);
+    const chosen = await api(`/community-chat/settings?roomId=${untitled}`, 'operator');
+    eq(chosen.backgroundColor, color, `${role} can change the shared room background`);
+    eq(chosen.roomTheme, true, 'An admin-selected background is marked shared');
+  }
+
   const closed = await makeRoom(), open = await makeRoom({ closed: false });
   const preserved = await retained(closed);
   await act(closed, null, 'reopen', 401);
@@ -118,6 +172,7 @@ try {
     const before = await state(closed);
     const workspace = await api(work(open), role);
     eq(workspace.isAdmin, false, `${role}: UI receives no administrator capability`);
+    eq(workspace.isSuperAdmin, false, `${role}: no superadmin capability is exposed`);
     eq(workspace.isOperator, role === 'operator', `${role}: ownership is separate from administrator authority`);
     await api('/admin/community-chat/rooms?includeAll=true', role, 'GET', undefined, 403);
     for (const action of ['close', 'reopen', 'archive']) await act(closed, role, action, 403);
@@ -129,22 +184,37 @@ try {
   await act(owned, 'user', 'reopen', 403);
   await api(legacy(owned, 'reopen'), 'user', 'POST', {}, 403);
 
-  for (const role of allowed) {
-    const workspace = await api(work(closed), role);
-    eq(workspace.isAdmin, true, `${role}: UI receives administrator capability on closed rooms`);
-    eq(workspace.isSystem, false, `${role}: custom-room lifecycle controls can be shown`);
-    ok((await api('/admin/community-chat/rooms?includeAll=true', role)).some(r => r.id === closed), `${role}: closed room available in admin list`);
-    await act(closed, role, 'reopen');
-    eq((await state(closed)).room[0].closed_at, null, `${role}: workspace API reopened room`);
-    await audited(closed, role, 'reopen');
-    await api(legacy(closed, 'close'), role, 'POST', {});
-    await audited(closed, role, 'close');
-    await api(legacy(closed, 'reopen'), role, 'POST', {});
-    eq((await state(closed)).room[0].closed_at, null, `${role}: administrator API reopened room`);
-    await audited(closed, role, 'reopen');
-    await act(closed, role, 'close');
-    await audited(closed, role, 'close');
-    eq(await retained(closed), preserved, `${role}: messages, room configuration, approval record and paid expiry preserved`);
+  for (const role of managers) {
+    const workspace = await api(work(open), role);
+    eq(workspace.isAdmin, true, `${role}: existing admin capability remains available`);
+    eq(workspace.isSuperAdmin, role === 'superadmin', `${role}: superadmin status matches the actual role`);
+    eq(workspace.isSystem, false, `${role}: custom-room metadata is exposed`);
+    if (role === 'superadmin') {
+      ok((await api('/admin/community-chat/rooms?includeAll=true', role)).some(r => r.id === closed), 'Superadmin can list closed rooms');
+      const closedWorkspace = await api(work(closed), role);
+      eq(closedWorkspace.isSuperAdmin, true, 'Superadmin can inspect a closed room workspace');
+      await act(closed, role, 'reopen');
+      eq((await state(closed)).room[0].closed_at, null, 'Superadmin can reopen through the workspace API');
+      await audited(closed, role, 'reopen');
+      await api(legacy(closed, 'close'), role, 'POST', {});
+      await audited(closed, role, 'close');
+      await api(legacy(closed, 'reopen'), role, 'POST', {});
+      eq((await state(closed)).room[0].closed_at, null, 'Superadmin can reopen through the administrator API');
+      await audited(closed, role, 'reopen');
+      await act(closed, role, 'close');
+      await audited(closed, role, 'close');
+      eq(await retained(closed), preserved, 'Lifecycle controls preserve messages, themes, requests and paid expiry');
+    } else {
+      await api('/admin/community-chat/rooms?includeAll=true', role, 'GET', undefined, 403);
+      await api(work(closed), role, 'GET', undefined, 404);
+      const before = await state(closed);
+      for (const action of ['close', 'reopen', 'archive']) {
+        await act(closed, role, action, 403);
+        await api(work(closed), role, 'POST', { action }, 403);
+      }
+      for (const action of ['close', 'reopen']) await api(legacy(closed, action), role, 'POST', {}, 403);
+      eq(await state(closed), before, `${role}: cannot change or audit room lifecycle`);
+    }
   }
 
   const beforeRevocation = await state(closed);
@@ -162,35 +232,51 @@ try {
 
   const expired = await makeRoom({ expired: true }), expiredBefore = await state(expired);
   const system = await makeRoom({ system: true, closed: false }), systemBefore = await state(system);
-  for (const role of allowed) {
-    await act(expired, role, 'reopen', 409);
-    await api(legacy(expired, 'reopen'), role, 'POST', {}, 409);
-    eq((await api(work(system), role)).isSystem, true, `${role}: system-room metadata suppresses lifecycle controls`);
-    for (const action of ['close', 'reopen', 'archive']) await act(system, role, action, 409);
-    for (const action of ['close', 'reopen']) await api(legacy(system, action), role, 'POST', {}, 409);
-    const archived = await makeRoom({ closed: false }), keep = await retained(archived);
-    await act(archived, role, 'archive');
-    const archivedState = await state(archived);
-    ok(archivedState.room[0].closed_at && archivedState.room[0].archived_at, `${role}: permanent removal means archival`);
-    await audited(archived, role, 'archive');
-    await act(archived, role, 'reopen', 409);
-    await api(legacy(archived, 'reopen'), role, 'POST', {}, 409);
-    eq(await state(archived), archivedState, `${role}: archived room cannot be reopened`);
-    eq(await retained(archived), keep, `${role}: permanent archive retains public/private messages, settings and approval records`);
-    ok((await api('/admin/community-chat/rooms?includeAll=true', role)).some(r => r.id === archived && r.archivedAt),
-      `${role}: archival history remains accessible in the admin list`);
+  for (const role of ['admin', 'management']) {
+    await act(expired, role, 'reopen', 403);
+    await api(legacy(expired, 'reopen'), role, 'POST', {}, 403);
+    for (const action of ['close', 'reopen', 'archive']) await act(system, role, action, 403);
   }
+  const role = 'superadmin';
+  await act(expired, role, 'reopen', 409);
+  await api(legacy(expired, 'reopen'), role, 'POST', {}, 409);
+  eq((await api(work(system), role)).isSystem, true, 'Superadmin receives system-room metadata');
+  for (const action of ['close', 'reopen', 'archive']) await act(system, role, action, 409);
+  for (const action of ['close', 'reopen']) await api(legacy(system, action), role, 'POST', {}, 409);
+  const archived = await makeRoom({ closed: false }), keep = await retained(archived);
+  await act(archived, role, 'archive');
+  const archivedState = await state(archived);
+  ok(archivedState.room[0].closed_at && archivedState.room[0].archived_at, 'Superadmin can permanently archive a custom room');
+  await audited(archived, role, 'archive');
+  await act(archived, role, 'reopen', 409);
+  await api(legacy(archived, 'reopen'), role, 'POST', {}, 409);
+  eq(await state(archived), archivedState, 'Archived room cannot be reopened');
+  eq(await retained(archived), keep, 'Permanent archive retains public/private messages, settings and approval records');
+  ok((await api('/admin/community-chat/rooms?includeAll=true', role)).some(r => r.id === archived && r.archivedAt),
+    'Archived room history remains visible to superadmin');
   eq(await state(system), systemBefore, 'Neither API changed the synthetic system room');
   eq(await state(expired), expiredBefore, 'Reopening never extends an expired paid term');
 
   const ui = await readFile(new URL('../../components/ChatRoomWorkspace.tsx', import.meta.url), 'utf8');
   for (const pattern of [
     /data\?\.isAdmin && !workspace\.isError/,
+    /data\.isSuperAdmin \? data\.isSystem === false/,
     /data\.isSystem === false \? <>/,
-    /!data\?\.isAdmin \|\| data\.isSystem !== false \|\| workspace\.isError/,
+    /!data\?\.isSuperAdmin \|\| data\.isSystem !== false \|\| workspace\.isError/,
+    /canManage \&\& live/,
     /invalidateQueries\(\{ queryKey: getGetAdminCommunityChatRoomsQueryKey\(\)/,
     /Arşivleme odayı kalıcı kapatır; kullanıcı, mesaj ve ödeme kayıtlarını silmez/,
   ]) { assert.match(ui, pattern); checks++; uiChecks++; }
+  const communityUi = await readFile(new URL('../../app/community-chat.tsx', import.meta.url), 'utf8');
+  for (const pattern of [
+    /enabled: !!state\.data\?\.isSuperAdmin/,
+    /\{isSuperAdmin \? <>/,
+    /community-admin-room-create/,
+    /community-admin-room-edit-save/,
+  ]) { assert.match(communityUi, pattern); checks++; uiChecks++; }
+  const adminUi = await readFile(new URL('../../app/admin.tsx', import.meta.url), 'utf8');
+  assert.match(adminUi, /o\.role === 'superadmin' \? <NavRow icon="message-circle"/);
+  checks++; uiChecks++;
   eq(await realSnapshot(), original, 'Existing rooms, messages, settings, payments, audits and real account roles were not changed');
 } finally {
   // Exact, successfully inserted IDs only. No real room, account, message or object-storage file is targeted.
@@ -199,6 +285,7 @@ try {
       'community_chat_room_mutes', 'community_chat_room_notices', 'community_chat_messages']) {
       await pool.query(`DELETE FROM ${table} WHERE room_id=ANY($1::uuid[])`, [rooms]);
     }
+    await pool.query('DELETE FROM community_chat_uploads WHERE id=ANY($1::uuid[])', [uploads]);
     await pool.query('DELETE FROM community_chat_room_requests WHERE requester_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM community_chat_rooms WHERE id=ANY($1::uuid[])', [rooms]);
     await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[])', [users]);
@@ -210,4 +297,4 @@ try {
     eq((await pool.query('SELECT count(*)::int AS n FROM community_chat_rooms WHERE id=ANY($1::uuid[])', [rooms])).rows[0].n, 0, 'Synthetic rooms cleaned');
   } finally { await pool.end(); }
 }
-console.log(`Passed ${checks} lifecycle role checks across ${requests} authenticated/unauthenticated HTTP requests, including ${uiChecks} UI source guards. Synthetic fixtures cleaned; no real-device or signed-in browser UI test was performed.`);
+  console.log(`Passed ${checks} lifecycle and room-management checks across ${requests} authenticated/unauthenticated HTTP requests, including ${uiChecks} UI source guards. Synthetic fixtures cleaned; no real-device or signed-in browser UI test was performed.`);

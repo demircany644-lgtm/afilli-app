@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { pool } from '@workspace/db';
+import { authenticatedDisabledUserId } from '../lib/auth-session';
 import {
   ActChatRoomWorkspaceBody, GetChatRoomWorkspaceResponse, GetChatRoomWorkspaceQueryParams,
   SendChatRoomPrivateMessageBody, GetChatRoomPrivateMessagesQueryParams,
@@ -16,6 +17,7 @@ import { getRoomHistory } from '../lib/chat-room-history';
 const router = Router();
 const columns = `id,sequence::text,room_id AS "roomId",sender_id AS "senderId",recipient_id AS "recipientId",body,created_at AS "createdAt"`;
 router.get('/community-chat/rooms/:roomId/history', route(async (req, res) => {
+  if (authenticatedDisabledUserId(req)) return fail(403, 'Devre dışı hesap oda geçmişine erişemez.');
   const actor = await requirePerson(req), roomId = uuid(req.params.roomId);
   const input = parse(GetChatRoomHistoryQueryParams, req.query);
   res.json(GetChatRoomHistoryResponse.parse(await transaction(db => getRoomHistory(db, roomId, actor.id, input))));

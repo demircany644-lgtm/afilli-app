@@ -23,9 +23,11 @@ export function roomJson(value: unknown): unknown {
 }
 export async function getRoomWorkspace(userId: string, roomId: string, targetId?: string, guest = false) {
   const isAdmin = !guest && await roomAdmin(pool, userId);
+  const isSuperAdmin = !guest && !!(await pool.query(`SELECT 1 FROM afilli_auth_accounts
+    WHERE user_id=$1 AND NOT disabled AND role='superadmin'`, [userId])).rowCount;
   const room = (await pool.query(`SELECT id,title,owner_id,closed_at,archived_at,is_system FROM community_chat_rooms WHERE id=$1`, [roomId])).rows[0];
   if (!room) return fail(404, 'Oda bulunamadı.');
-  if (!isAdmin) await requireRoomAccess(pool, roomId, userId, guest);
+  if (!isSuperAdmin) await requireRoomAccess(pool, roomId, userId, guest);
   const [members, target, bans, conversations] = await Promise.all([
     pool.query(`${memberSql} WHERE u.online_visible AND EXISTS(SELECT 1 FROM chat_room_presence p WHERE p.room_id=$1
       AND p.user_id=u.id AND p.expires_at>clock_timestamp()) ORDER BY u.nickname,u.id LIMIT 200`, [roomId]),
@@ -41,7 +43,7 @@ export async function getRoomWorkspace(userId: string, roomId: string, targetId?
       JOIN community_users u ON u.id=m.peer ORDER BY peer,m.sequence DESC LIMIT 200`, [roomId, userId]),
   ]);
   return roomJson({ roomId, title: room.title, closedAt: room.closed_at, archivedAt: room.archived_at, isSystem: room.is_system,
-    isAdmin, isOperator: room.owner_id === userId, members: members.rows, target: target.rows[0] ?? null,
+    isAdmin, isSuperAdmin, isOperator: room.owner_id === userId, members: members.rows, target: target.rows[0] ?? null,
     bans: bans.rows, conversations: conversations.rows });
 }
 

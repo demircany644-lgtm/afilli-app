@@ -5,8 +5,6 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { PremiumConfigCoinPassDurationDays } from './premiumConfigCoinPassDurationDays';
-import type { PremiumConfigCoinPassPrice } from './premiumConfigCoinPassPrice';
 import type { PremiumPackage } from './premiumPackage';
 
 export interface PremiumConfig {
@@ -19,6 +17,4 @@ export interface PremiumConfig {
   /** @nullable */
   androidPublicKey: string | null;
   packages: PremiumPackage[];
-  coinPassPrice: PremiumConfigCoinPassPrice;
-  coinPassDurationDays: PremiumConfigCoinPassDurationDays;
 }

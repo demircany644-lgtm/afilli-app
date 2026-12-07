@@ -31,7 +31,7 @@ try {
   const hash = await hashPassword(password);
   for (const [i, id] of ids.entries()) {
     await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `Işıl ${tag} ${i}`]);
-    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash) VALUES($1,$2,$3)', [id, `discover-${tag}-${i}@example.com`, hash]);
+    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,email_verified) VALUES($1,$2,$3,true)', [id, `discover-${tag}-${i}@example.com`, hash]);
   }
   for (const [i, id] of [...books, hidden, draft].entries()) {
     const released = { ...document, title: `Işıl ${tag} ${i}` };

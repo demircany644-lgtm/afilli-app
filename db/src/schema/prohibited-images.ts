@@ -34,8 +34,9 @@ export const prohibitedImageAttempts = pgTable('prohibited_image_attempts', {
   index('prohibited_image_attempts_user').on(t.userId, t.createdAt),
   check('prohibited_image_attempt_area', sql`${t.area} IN ('profile','bulletin','book','private_message')`),
   check('prohibited_image_attempt_status', sql`${t.status} IN ('pending','confirmed','released')`),
-  check('prohibited_image_attempt_distance', sql`${t.distance} >= 0 AND ${t.distance} <= 64
-    AND ${t.threshold} >= 0 AND ${t.threshold} <= 64`),
+  // Preserve production's grouping as well as its validation limits.
+  check('prohibited_image_attempt_distance', sql`(${t.distance} >= 0) AND (${t.distance} <= 64)
+    AND ((${t.threshold} >= 0) AND (${t.threshold} <= 64))`),
 ]);
 
 export const prohibitedImageContactMessages = pgTable('prohibited_image_contact_messages', {

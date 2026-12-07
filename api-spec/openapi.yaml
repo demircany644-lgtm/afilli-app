@@ -317,12 +317,13 @@ paths:
   /premium/coin-pass/purchase:
     post:
       operationId: purchaseCoinPremiumPass
+      deprecated: true
+      description: "Retired. Requests return HTTP 410 with COIN_FEATURE_RETIRED; existing passes stay valid until expiry."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/CoinPremiumPassPurchaseInput" } } }
       responses:
-        "200": { description: "Atomically debited 700 Afilli and recorded a manual 30-day Premium pass", content: { application/json: { schema: { $ref: "#/components/schemas/CoinPremiumPassPurchaseResult" } } } }
-        "409": { description: "Insufficient balance or an idempotency-key conflict" }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED. Existing pass history remains preserved." }
   /premium/applications:
     post:
       operationId: createPremiumApplication
@@ -350,228 +351,252 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/PremiumPreferencesInput" } } }
       responses:
-        "200": { description: Saved premium-only appearance preferences, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumPreferences" } } } }
+        "200": { description: Saved appearance preferences available without Coin or a paid subscription, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumPreferences" } } } }
   /wallet/catalog:
     get:
       operationId: getWalletCatalog
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; previously acquired items remain preserved."
       responses:
-        "200": { description: Afilli coin-priced cosmetics and writer badges; no real-money checkout, content: { application/json: { schema: { $ref: "#/components/schemas/WalletCatalog" } } } }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED. Existing owned items remain preserved." }
   /wallet/me:
     get:
       operationId: getWalletMe
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; historical balances and ledger rows remain preserved."
       parameters:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        "200": { description: "Own wallet balance, daily reward status, owned items, and paged ledger", content: { application/json: { schema: { $ref: "#/components/schemas/WalletMe" } } } }
+        "410": { description: "Retired; historical balances and ledger rows remain preserved." }
   /wallet/coin-credit-requests:
     get:
       operationId: getMyWalletCoinCreditRequests
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; no new Coin requests or notifications are created."
       parameters:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        "200": { description: Own Coin request statuses, content: { application/json: { schema: { $ref: "#/components/schemas/WalletCoinCreditRequestPage" } } } }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED." }
     post:
       operationId: createWalletCoinCreditRequest
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; no new Coin requests or notifications are created."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/WalletCoinCreditRequestInput" } } }
       responses:
-        "201": { description: Created a free administrator-reviewed Coin request, content: { application/json: { schema: { $ref: "#/components/schemas/WalletCoinCreditRequestResult" } } } }
-        "200": { description: Idempotent replay of the same request, content: { application/json: { schema: { $ref: "#/components/schemas/WalletCoinCreditRequestResult" } } } }
-        "409": { description: Another request is pending or the idempotency key was reused with different details }
+        "410": { description: "Retired; no new Coin requests, notifications, or ledger entries are created." }
   /wallet/coin-credit-requests/notifications:
     get:
       operationId: getWalletCoinCreditRequestNotifications
+      deprecated: true
+      description: "Retired. Requests return HTTP 410."
       responses:
-        "200": { description: "The caller's durable Coin request decision notifications", content: { application/json: { schema: { $ref: "#/components/schemas/WalletCoinCreditRequestNotificationPage" } } } }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED." }
   /wallet/coin-credit-requests/notifications/{id}/read:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: markWalletCoinCreditRequestNotificationRead
+      deprecated: true
+      description: "Retired. Requests return HTTP 410."
       responses:
-        "204": { description: Marked the caller's Coin decision notification as read }
-        "404": { description: Notification not found for this account }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED." }
   /admin/wallet-coin-requests:
     get:
       operationId: getAdminWalletCoinCreditRequests
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; no Coin balances can be changed."
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, all], default: pending } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        "200": { description: "Administrator-only Coin request queue, pending requests first", content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletCoinCreditRequestPage" } } } }
-        "403": { description: Restricted to administrators }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED." }
   /admin/wallet-coin-requests/{requestId}/approve:
     parameters:
       - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: approveAdminWalletCoinCreditRequest
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; no Coin balances can be changed."
       responses:
-        "200": { description: Atomically approved or idempotently replayed one audited wallet credit, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletCoinCreditDecisionResult" } } } }
-        "403": { description: Administrators cannot decide their own requests }
-        "404": { description: Coin request not found }
-        "409": { description: Request was already decided differently }
+        "410": { description: "Retired; no Coin balances or notifications can be changed." }
   /admin/wallet-coin-requests/{requestId}/reject:
     parameters:
       - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: rejectAdminWalletCoinCreditRequest
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; no Coin balances can be changed."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletCoinCreditRejectionInput" } } }
       responses:
-        "200": { description: "Rejected with an optional user-visible reason, or replayed the identical decision without changing balance", content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletCoinCreditDecisionResult" } } } }
-        "403": { description: Administrators cannot decide their own requests }
-        "404": { description: Coin request not found }
-        "409": { description: Request was already decided differently }
+        "410": { description: "Retired; no Coin balances or notifications can be changed." }
   /wallet/daily-reward:
     post:
       operationId: claimWalletDailyReward
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; no new rewards are issued."
       responses:
-        "200": { description: One server-day reward or the existing result when already claimed, content: { application/json: { schema: { $ref: "#/components/schemas/WalletDailyRewardResult" } } } }
+        "410": { description: "Retired; no new rewards are issued." }
   /wallet/purchase:
     post:
       operationId: purchaseWalletItem
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; existing ownership is preserved."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/WalletPurchaseInput" } } }
       responses:
-        "200": { description: Idempotently purchased a coin-priced item and granted durable ownership, content: { application/json: { schema: { $ref: "#/components/schemas/WalletPurchaseResult" } } } }
-        "409": { description: "Insufficient balance, item already owned, or idempotency key conflict" }
+        "410": { description: "Retired; previously acquired ownership remains preserved." }
   /wallet/transfers/recipient:
     post:
       operationId: resolveWalletTransferRecipient
+      deprecated: true
+      description: "Retired. Requests return HTTP 410."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferRecipientLookupInput" } } }
       responses:
-        "200": { description: "Case-insensitive exact username match for transfer confirmation", content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferRecipient" } } } }
-        "404": { description: Username not found or account cannot receive transfers }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED." }
   /wallet/transfers/allowance:
     get:
       operationId: getWalletTransferAllowance
+      deprecated: true
+      description: "Retired. Requests return HTTP 410."
       parameters:
         - { name: recipientId, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
       responses:
-        "200": { description: Current caller's remaining hourly transfer allowance for the selected recipient, content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferAllowance" } } } }
-        "404": { description: Recipient account cannot receive transfers }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED." }
   /wallet/transfers:
     post:
       operationId: createWalletTransfer
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; no transfer or notification is created."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferInput" } } }
       responses:
-        "200": { description: Idempotent replay of a completed transfer, content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferResult" } } } }
-        "201": { description: Atomically completed a fee-free transfer, content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferResult" } } } }
-        "409": { description: "Insufficient or changed balance, or idempotency key conflict" }
-        "429": { description: "Rolling limit: at most 10 sends in total and five to one recipient per hour; retryAt identifies the next available time", content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferRateLimitError" } } } }
+        "410": { description: "Retired; no transfer, ledger entry, or notification is created." }
   /wallet/transfers/notifications:
     get:
       operationId: getWalletTransferNotifications
+      deprecated: true
+      description: "Retired. Requests return HTTP 410."
       responses:
-        "200": { description: Own durable transfer notifications, content: { application/json: { schema: { $ref: "#/components/schemas/WalletTransferNotificationPage" } } } }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED." }
   /wallet/transfers/notifications/{id}/read:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: markWalletTransferNotificationRead
+      deprecated: true
+      description: "Retired. Requests return HTTP 410."
       responses:
-        "204": { description: Marked the caller's transfer notification read }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED." }
   /admin/wallets:
     get:
       operationId: getAdminWallets
+      deprecated: true
+      description: "Retired. Requests return HTTP 410."
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        "200": { description: Searchable user balances for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletPage" } } } }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED." }
   /admin/wallet-transfers:
     get:
       operationId: getAdminWalletTransfers
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; no balance correction is possible."
       parameters:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        "200": { description: Transfer history and correction status for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletTransferPage" } } } }
-        "403": { description: Restricted to administrators }
+        "410": { description: "Retired; no balance correction is possible." }
   /admin/wallet-transfers/{transferId}/correct:
     parameters:
       - { name: transferId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: correctAdminWalletTransfer
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; no balance correction is possible."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletTransferCorrectionInput" } } }
       responses:
-        "200": { description: Atomically applied or idempotently replayed correction with a paired ledger and notices, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletTransferCorrectionResult" } } } }
-        "403": { description: Restricted to administrators }
-        "404": { description: Transfer not found }
-        "409": { description: Correction would violate wallet balance limits or the transfer was already corrected differently }
+        "410": { description: "Retired; no balance, ledger, or notification changes are allowed." }
   /admin/coin-premium-purchases:
     get:
       operationId: getAdminCoinPremiumPasses
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; active historical passes remain honored."
       parameters:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        "200": { description: "Administrator-only Coin Premium pass purchase history", content: { application/json: { schema: { $ref: "#/components/schemas/AdminCoinPremiumPassPage" } } } }
-        "403": { description: Restricted to administrators }
+        "410": { description: "Retired; historical active pass access remains honored." }
   /admin/wallets/{userId}/ledger:
     parameters:
       - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
     get:
       operationId: getAdminWalletLedger
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; historical balances and ledger rows remain preserved."
       parameters:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        "200": { description: User's wallet history and owned catalog items, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletLedger" } } } }
+        "410": { description: "Retired; historical balances and ledger rows remain preserved." }
   /admin/wallets/{userId}/adjust:
     parameters:
       - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
     post:
       operationId: adjustAdminWallet
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; balances cannot be altered."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletAdjustmentInput" } } }
       responses:
-        "200": { description: "Audited, idempotent administrator balance adjustment", content: { application/json: { schema: { $ref: "#/components/schemas/AdminWalletAdjustmentResult" } } } }
-        "409": { description: Adjustment would make the balance negative or repeats a different operation }
+        "410": { description: "Retired; wallet balances cannot be altered." }
   /admin/treasury:
     get:
       operationId: getAdminTreasury
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; historical reserve records remain preserved."
       parameters:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        "200": { description: Root Admin reserve balance and immutable transaction history, content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryPage" } } } }
-        "403": { description: Restricted to superadmins }
+        "410": { description: "Retired; historical reserve records remain preserved." }
   /admin/treasury/recipients:
     get:
       operationId: searchAdminTreasuryRecipients
+      deprecated: true
+      description: "Retired. Requests return HTTP 410."
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
-        "200": { description: "Search accounts by user ID, nickname, or email", content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryRecipientPage" } } } }
-        "403": { description: Restricted to superadmins }
+        "410": { description: "Retired; the API returns COIN_FEATURE_RETIRED." }
   /admin/treasury/adjust:
     post:
       operationId: adjustAdminTreasury
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; reserve balances cannot be altered."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryAdjustmentInput" } } }
       responses:
-        "200": { description: Idempotent reserve funding or withdrawal, content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryAdjustmentResult" } } } }
-        "403": { description: Restricted to superadmins }
-        "409": { description: Insufficient reserve or conflicting idempotency key }
+        "410": { description: "Retired; reserve balances cannot be altered." }
   /admin/treasury/transfers:
     post:
       operationId: transferAdminTreasury
+      deprecated: true
+      description: "Retired. Requests return HTTP 410; no reserve transfer or notification is created."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryTransferInput" } } }
       responses:
-        "200": { description: Idempotent transfer from the Root Admin reserve to a user wallet, content: { application/json: { schema: { $ref: "#/components/schemas/AdminTreasuryTransferResult" } } } }
-        "403": { description: Restricted to superadmins }
-        "409": { description: Insufficient reserve or conflicting idempotency key }
+        "410": { description: "Retired; no reserve transfer or notification is created." }
   /admin/tasks:
     get:
       operationId: getAdminTasks
@@ -1374,10 +1399,20 @@ paths:
         "200": { description: Durable message changes after an SSE invalidation hint, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatChangePage" } } } }
   /community-chat/messages/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      operationId: editCommunityChatMessage
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessageEditInput" } } }
+      responses:
+        "200": { description: Updated own message text or media caption, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessage" } } } }
+        "403": { description: Message ownership required }
+        "409": { description: System messages cannot be edited }
     delete:
       operationId: deleteCommunityChatMessage
       responses:
-        "200": { description: Own-message or administrator tombstone, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessage" } } } }
+        "200": { description: Authorized administrator tombstone, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessage" } } } }
+        "403": { description: Administrator access required }
   /community-chat/messages/{id}/like:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     put:
@@ -1485,6 +1520,48 @@ paths:
       operationId: getAdminCommunityChatMutes
       responses:
         "200": { description: Active room mutes for administrators, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CommunityChatMute" } } } } }
+  /admin/community-chat/moderation:
+    get:
+      operationId: getAdminCommunityChatModeration
+      responses:
+        "200": { description: "Superadmin-only banned terms, recent violation records, and active automatic mutes", content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatModeration" } } } }
+        "403": { description: Superadmin access required }
+  /admin/community-chat/terms:
+    post:
+      operationId: createAdminCommunityChatBannedTerm
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatBannedTermInput" } } }
+      responses:
+        "201": { description: Added banned word or phrase, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatBannedTerm" } } } }
+        "403": { description: Superadmin access required }
+        "409": { description: Equivalent normalized term already exists }
+  /admin/community-chat/terms/{termId}:
+    parameters:
+      - { name: termId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: updateAdminCommunityChatBannedTerm
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatBannedTermInput" } } }
+      responses:
+        "200": { description: Updated banned word or phrase, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatBannedTerm" } } } }
+        "403": { description: Superadmin access required }
+        "404": { description: Term not found }
+        "409": { description: Equivalent normalized term already exists }
+    delete:
+      operationId: deleteAdminCommunityChatBannedTerm
+      responses:
+        "204": { description: Removed banned word or phrase; historic violations remain }
+        "403": { description: Superadmin access required }
+  /admin/community-chat/moderation/mutes/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 160 } }
+    delete:
+      operationId: unmuteAdminCommunityChatTermViolation
+      responses:
+        "204": { description: Removed automatic global chat mute and reset the active strike counter }
+        "403": { description: Superadmin access required }
   /admin/community-chat/mutes/{userId}:
     parameters:
       - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 160 } }
@@ -1518,8 +1595,28 @@ paths:
       parameters:
         - { name: includeAll, in: query, schema: { type: boolean } }
       responses:
-        "200": { description: Open user-created rooms available for administrator management, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CommunityChatRoom" } } } } }
+        "200": { description: All rooms for the superadmin, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CommunityChatRoom" } } } } }
         "403": { description: Administrator access required }
+    post:
+      operationId: createAdminCommunityChatRoom
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatRoomInput" } } }
+      responses:
+        "201": { description: Created room, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoom" } } } }
+        "403": { description: Superadmin access required }
+  /admin/community-chat/rooms/{roomId}:
+    parameters:
+      - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: updateAdminCommunityChatRoom
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatRoomUpdate" } } }
+      responses:
+        "200": { description: Renamed room, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoom" } } } }
+        "403": { description: Superadmin access required }
+        "404": { description: Room not found }
   /admin/community-chat/rooms/{roomId}/close:
     parameters:
       - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1546,6 +1643,46 @@ paths:
         "403": { description: Administrator access required }
         "404": { description: Room not found }
         "409": { description: The shared system room or an expired room cannot be reopened }
+  /ai-bot/messages:
+    get:
+      operationId: getAfilliBotHistory
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, maxLength: 120 } }
+      responses:
+        "200": { description: The signed-in user's private Afilli Bot history only, content: { application/json: { schema: { $ref: "#/components/schemas/AfilliBotHistoryPage" } } } }
+    post:
+      operationId: sendAfilliBotMessage
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AfilliBotMessageInput" } } }
+      responses:
+        "200": { description: "Streamed persistent reply; retries of completed requests replay the same answer" }
+        "401": { description: Signed-in account required }
+        "409": { description: The same request is already being processed or its payload differs }
+    delete:
+      operationId: deleteAfilliBotHistory
+      responses:
+        "204": { description: Permanently delete only the signed-in user's private bot history }
+  /admin/ai-bot/settings:
+    get:
+      operationId: getAdminAfilliBotSettings
+      responses:
+        "200": { description: Superadmin-only bot profile and integration status, content: { application/json: { schema: { $ref: "#/components/schemas/AfilliBotSettings" } } } }
+        "403": { description: Superadmin access required }
+    put:
+      operationId: updateAdminAfilliBotSettings
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AfilliBotSettingsInput" } } }
+      responses:
+        "200": { description: Updated bot profile and response style, content: { application/json: { schema: { $ref: "#/components/schemas/AfilliBotSettings" } } } }
+        "403": { description: Superadmin access required }
+  /admin/ai-bot/diagnostics:
+    get:
+      operationId: getAdminAfilliBotDiagnostics
+      responses:
+        "200": { description: Superadmin-only aggregate usage and sanitized AI connection events, content: { application/json: { schema: { $ref: "#/components/schemas/AfilliBotDiagnostics" } } } }
+        "403": { description: Superadmin access required }
   /conversations:
     get:
       operationId: getConversations
@@ -2130,6 +2267,23 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/WriterCommentInput" } } }
       responses:
         "200": { description: Added idempotently, content: { application/json: { schema: { $ref: "#/components/schemas/WriterComment" } } } }
+  /klipy-diagnostics:
+    post:
+      operationId: reportKlipyDiagnostic
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/KlipyClientDiagnosticInput" } } }
+      responses:
+        "201": { description: Sanitized client diagnostic accepted, content: { application/json: { schema: { $ref: "#/components/schemas/KlipyClientDiagnosticAcceptedResponse" } } } }
+        "429": { description: Diagnostic reporting rate limit reached }
+  /admin/klipy-diagnostics:
+    get:
+      operationId: getAdminKlipyDiagnostics
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200": { description: Sanitized provider errors for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminKlipyDiagnosticPage" } } } }
+        "403": { description: Administrator access required }
 components:
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string } }
@@ -2303,7 +2457,7 @@ components:
         popularLimit: { type: integer, minimum: 1, maximum: 100 }
     PremiumConfig:
       type: object
-      required: [billingEnabled, configured, message, iosPublicKey, androidPublicKey, packages, coinPassPrice, coinPassDurationDays]
+      required: [billingEnabled, configured, message, iosPublicKey, androidPublicKey, packages]
       properties:
         billingEnabled: { type: boolean }
         configured: { type: boolean }
@@ -2311,8 +2465,6 @@ components:
         iosPublicKey: { type: string, nullable: true }
         androidPublicKey: { type: string, nullable: true }
         packages: { type: array, items: { $ref: "#/components/schemas/PremiumPackage" } }
-        coinPassPrice: { type: integer, enum: [700] }
-        coinPassDurationDays: { type: integer, enum: [30] }
     PremiumPackage:
       type: object
       required: [packageIdentifier, productIdentifier, productName, platform]
@@ -2615,7 +2767,7 @@ components:
       type: object
       required: [decision, reason]
       properties:
-        decision: { type: string, enum: [paid, free, reject, pending] }
+        decision: { type: string, enum: [free, reject] }
         reason: { type: string, minLength: 3, maxLength: 300 }
     AdminStoreOrderDecisionResult:
       type: object
@@ -2649,6 +2801,7 @@ components:
         nickname: { type: string }
         handle: { type: string }
         avatar: { type: string, nullable: true }
+        isBot: { type: boolean }
         cover: { type: string, nullable: true }
         bio: { type: string }
         quote: { type: string }
@@ -2914,7 +3067,7 @@ components:
         nextCursor: { type: string, nullable: true }
     ChatRoomWorkspace:
       type: object
-      required: [roomId, title, closedAt, archivedAt, isSystem, isAdmin, isOperator, members, target, bans, conversations]
+      required: [roomId, title, closedAt, archivedAt, isSystem, isAdmin, isSuperAdmin, isOperator, members, target, bans, conversations]
       properties:
         roomId: { type: string }
         title: { type: string }
@@ -2922,6 +3075,7 @@ components:
         archivedAt: { type: string, nullable: true }
         isSystem: { type: boolean }
         isAdmin: { type: boolean }
+        isSuperAdmin: { type: boolean }
         isOperator: { type: boolean }
         members: { type: array, items: { $ref: "#/components/schemas/ChatRoomMember" } }
         target: { nullable: true, allOf: [{ $ref: "#/components/schemas/ChatRoomMember" }] }
@@ -2998,6 +3152,7 @@ components:
         id: { type: string }
         nickname: { type: string }
         avatar: { type: string, nullable: true }
+        isBot: { type: boolean }
         staff: { allOf: [{ $ref: "#/components/schemas/StaffIdentity" }], nullable: true }
         usernameColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
         isGuest: { type: boolean }
@@ -3028,6 +3183,12 @@ components:
         uploadId: { type: string, format: uuid, nullable: true }
         bookId: { type: string, format: uuid, nullable: true }
         replyToId: { type: string, format: uuid, nullable: true }
+    CommunityChatMessageEditInput:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body: { type: string, maxLength: 4000 }
     CommunityChatMessageLikeInput:
       type: object
       required: [liked]
@@ -3143,6 +3304,48 @@ components:
         reason: { type: string }
         mutedBy: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
+    CommunityChatBannedTermInput:
+      type: object
+      required: [term]
+      properties:
+        term: { type: string, minLength: 2, maxLength: 80 }
+    CommunityChatBannedTerm:
+      type: object
+      required: [id, term, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        term: { type: string, minLength: 2, maxLength: 80 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    AdminCommunityChatTermViolation:
+      type: object
+      required: [id, userId, nickname, term, roomId, roomTitle, violationNumber, createdAt, mutedUntil]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string }
+        nickname: { type: string }
+        term: { type: string, nullable: true }
+        roomId: { type: string, format: uuid }
+        roomTitle: { type: string }
+        violationNumber: { type: integer, enum: [1, 2] }
+        createdAt: { type: string, format: date-time }
+        mutedUntil: { type: string, format: date-time, nullable: true }
+    AdminCommunityChatAutomaticMute:
+      type: object
+      required: [userId, nickname, mutedUntil, reason, createdAt]
+      properties:
+        userId: { type: string }
+        nickname: { type: string }
+        mutedUntil: { type: string, format: date-time }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
+    AdminCommunityChatModeration:
+      type: object
+      required: [terms, violations, mutes]
+      properties:
+        terms: { type: array, items: { $ref: "#/components/schemas/CommunityChatBannedTerm" } }
+        violations: { type: array, items: { $ref: "#/components/schemas/AdminCommunityChatTermViolation" } }
+        mutes: { type: array, items: { $ref: "#/components/schemas/AdminCommunityChatAutomaticMute" } }
     CommunityChatRoom:
       type: object
       required: [id, title, description, isSystem, operatorId, operatorNickname, createdAt, closedAt, expiresAt]
@@ -3176,7 +3379,7 @@ components:
         description: { type: string }
         status: { type: string, enum: [pending, approved, rejected] }
         roomId: { type: string, format: uuid, nullable: true }
-        feeTry: { type: integer, minimum: 1 }
+        feeTry: { type: integer, minimum: 0 }
         durationDays: { type: integer, minimum: 1, maximum: 365 }
         receiptClientId: { type: string, format: uuid, nullable: true }
         receiptReady: { type: boolean }
@@ -3239,6 +3442,19 @@ components:
           properties:
             requesterId: { type: string }
             requesterNickname: { type: string }
+    AdminCommunityChatRoomInput:
+      type: object
+      required: [clientId, title, description]
+      properties:
+        clientId: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 60 }
+        description: { type: string, maxLength: 500 }
+    AdminCommunityChatRoomUpdate:
+      type: object
+      required: [title, description]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 60 }
+        description: { type: string, maxLength: 500 }
     ClosedCommunityChatRoomResult:
       type: object
       required: [id, closedAt]
@@ -3595,6 +3811,72 @@ components:
       properties:
         contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
         size: { type: integer, minimum: 1, maximum: 10485760 }
+    AfilliBotMessageInput:
+      type: object
+      required: [clientId, content]
+      properties:
+        clientId: { type: string, format: uuid }
+        content: { type: string, minLength: 1, maxLength: 4000 }
+    AfilliBotMessage:
+      type: object
+      required: [id, role, content, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string, minLength: 1, maxLength: 8000 }
+        createdAt: { type: string, format: date-time }
+    AfilliBotHistoryPage:
+      type: object
+      required: [items, nextCursor, greeting]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AfilliBotMessage" } }
+        nextCursor: { type: string, nullable: true }
+        greeting: { type: string }
+    AfilliBotSettings:
+      type: object
+      required: [nickname, avatar, greeting, personality, model, configured, updatedAt]
+      properties:
+        nickname: { type: string }
+        avatar: { type: string, nullable: true }
+        greeting: { type: string }
+        personality: { type: string }
+        model: { type: string }
+        configured: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+    AfilliBotSettingsInput:
+      type: object
+      required: [nickname, greeting, personality]
+      properties:
+        nickname: { type: string, minLength: 1, maxLength: 40 }
+        greeting: { type: string, minLength: 1, maxLength: 500 }
+        personality: { type: string, minLength: 1, maxLength: 2000 }
+        avatarUploadId: { type: string, format: uuid, nullable: true }
+    AfilliBotDiagnosticEvent:
+      type: object
+      required: [id, scope, outcome, model, promptTokens, completionTokens, latencyMs, errorCode, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        scope: { type: string, enum: [private, group] }
+        outcome: { type: string, enum: [success, error] }
+        model: { type: string }
+        promptTokens: { type: integer, minimum: 0 }
+        completionTokens: { type: integer, minimum: 0 }
+        latencyMs: { type: integer, minimum: 0 }
+        errorCode: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    AfilliBotDiagnostics:
+      type: object
+      required: [configured, model, requests, successes, errors, promptTokens, completionTokens, totalTokens, events]
+      properties:
+        configured: { type: boolean }
+        model: { type: string }
+        requests: { type: integer, minimum: 0 }
+        successes: { type: integer, minimum: 0 }
+        errors: { type: integer, minimum: 0 }
+        promptTokens: { type: integer, minimum: 0 }
+        completionTokens: { type: integer, minimum: 0 }
+        totalTokens: { type: integer, minimum: 0 }
+        events: { type: array, items: { $ref: "#/components/schemas/AfilliBotDiagnosticEvent" } }
     CommunityPerson:
       type: object
       required: [id, nickname, avatar, staff, usernameColor, isGuest, staffStyle]
@@ -3602,6 +3884,7 @@ components:
         id: { type: string }
         nickname: { type: string }
         avatar: { type: string, nullable: true }
+        isBot: { type: boolean }
         staff: { allOf: [{ $ref: "#/components/schemas/StaffIdentity" }], nullable: true }
         usernameColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
         isGuest: { type: boolean }
@@ -4858,6 +5141,39 @@ components:
       required: [email]
       properties:
         email: { type: string, format: email, maxLength: 254 }
+    KlipyClientDiagnosticInput:
+      type: object
+      additionalProperties: false
+      required: [operation, errorCode, appVersion, platform]
+      properties:
+        operation: { type: string, enum: [trending, search, media, share] }
+        errorCode: { type: string, enum: [APP_KEY_MISSING, NETWORK, HTTP_ERROR, INVALID_RESPONSE, INVALID_RESULT, SHARE_FAILED, MEDIA_LOAD_FAILED] }
+        statusCode: { type: [integer, "null"], minimum: 100, maximum: 599 }
+        appVersion: { type: string, minLength: 1, maxLength: 32 }
+        platform: { type: string, enum: [android, ios, web, other] }
+    KlipyClientDiagnosticAcceptedResponse:
+      type: object
+      required: [accepted]
+      properties:
+        accepted: { type: boolean, enum: [true] }
+    AdminKlipyDiagnostic:
+      type: object
+      required: [id, operation, errorCode, statusCode, appVersion, platform, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        operation: { type: string, enum: [trending, search, media, share] }
+        errorCode: { type: string, enum: [APP_KEY_MISSING, NETWORK, HTTP_ERROR, INVALID_RESPONSE, INVALID_RESULT, SHARE_FAILED, MEDIA_LOAD_FAILED] }
+        statusCode: { type: [integer, "null"] }
+        appVersion: { type: string }
+        platform: { type: string, enum: [android, ios, web, other] }
+        createdAt: { type: string, format: date-time }
+    AdminKlipyDiagnosticPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminKlipyDiagnostic" } }
+        total: { type: integer }
+        nextOffset: { type: [integer, "null"] }
     EmailVerificationChallenge:
       type: object
       required: [challengeId, message, emailSent]

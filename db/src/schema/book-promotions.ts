@@ -10,9 +10,10 @@ export const bookPromotionSettings = pgTable('book_promotion_settings', {
   updatedBy: text('updated_by').references(() => communityUsers.id, { onDelete: 'set null' }),
 }, (t) => [
   check('book_promotion_settings_id', sql`${t.id}=true`),
-  check('book_promotion_duration_values', sql`cardinality(${t.allowedDurations}) >= 1
-    AND cardinality(${t.allowedDurations}) <= 4
-    AND ${t.allowedDurations} <@ ARRAY[3,7,15,30]`),
+  // Match the production expression tree to avoid no-op constraint migrations.
+  check('book_promotion_duration_values', sql`(cardinality(${t.allowedDurations}) >= 1)
+    AND (cardinality(${t.allowedDurations}) <= 4)
+    AND (${t.allowedDurations} <@ ARRAY[3,7,15,30])`),
 ]);
 
 export const bookPromotionRequests = pgTable('book_promotion_requests', {

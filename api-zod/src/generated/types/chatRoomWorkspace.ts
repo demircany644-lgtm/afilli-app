@@ -18,6 +18,7 @@ export interface ChatRoomWorkspace {
   archivedAt: string | null;
   isSystem: boolean;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
   isOperator: boolean;
   members: ChatRoomMember[];
   target: ChatRoomMember | null;

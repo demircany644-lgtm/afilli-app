@@ -30,7 +30,7 @@ try {
     CREATE INDEX IF NOT EXISTS chat_room_bans_history ON chat_room_bans(room_id,created_at);
     CREATE TABLE IF NOT EXISTS chat_room_themes (
       room_id uuid PRIMARY KEY CONSTRAINT chat_room_themes_room_id_community_chat_rooms_id_fk REFERENCES community_chat_rooms(id),
-      background_color text NOT NULL DEFAULT '#130b23',
+      background_color text NOT NULL DEFAULT '#808080',
       background_upload_id uuid CONSTRAINT chat_room_themes_background_upload_id_community_chat_uploads_id_fk REFERENCES community_chat_uploads(id),
       updated_by text NOT NULL,updated_at timestamptz NOT NULL DEFAULT now(),
       CONSTRAINT chat_room_theme_color CHECK (background_color ~ '^#[0-9A-Fa-f]{6}$')

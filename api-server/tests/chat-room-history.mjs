@@ -231,6 +231,11 @@ try {
   eq(apiNext.items.length, 5, 'combined API filters retain remaining records');
   eq(new Set([...apiFirst.items, ...apiNext.items].map(row => row.id)).size, 25, 'API pages have no duplicates');
   eq(apiNext.nextCursor, null, 'filtered API history terminates at last page');
+  const simultaneous = await Promise.all(Array.from({ length: 12 }, (_, index) =>
+    api(`/community-chat/rooms/${room}/history?${scopeQuery}`, allowed[index % allowed.length])));
+  for (const page of simultaneous)
+    eq(page.items.map(row => row.id), apiFirst.items.map(row => row.id),
+      'simultaneous authorized requests return identical ordered history');
   for (const query of ['', `action=${actions[1]}&startDate=2030-04-05&endDate=2030-04-05`,
     `action=${actions[0]}&startDate=2030-04-04&endDate=2030-04-05`,
     `action=${actions[0]}&startDate=2030-04-05&endDate=2030-04-06`])
@@ -238,6 +243,10 @@ try {
   const otherRoom = randomUUID();
   await pool.query(`INSERT INTO community_chat_rooms(id,title,closed_at,archived_at)
     VALUES($1,'Sentetik cursor kapsamı',now(),now())`, [otherRoom]); rooms.push(otherRoom);
+  const longActorId = `synthetic-history-${tag}-${'administrator-'.repeat(8)}`;
+  audits.push(await audit(pool, otherRoom, longActorId, actions[0], '', randomUUID(), 500));
+  const longActorPage = await api(`/community-chat/rooms/${otherRoom}/history`, 'admin');
+  eq(longActorPage.items[0]?.actorId, longActorId, 'long recorded administrator identities are returned without truncation');
   await api(`/community-chat/rooms/${otherRoom}/history?${scopeQuery}&cursor=${encodeURIComponent(apiFirst.nextCursor)}`, 'admin', 400);
   await api(`/community-chat/rooms/${missing}/history`, 'admin', 404);
   await pool.query("UPDATE afilli_auth_accounts SET role='user' WHERE user_id=$1", [who('admin')]);
@@ -246,6 +255,19 @@ try {
     readFile(new URL('../../components/ChatRoomWorkspace.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../../components/ChatRoomHistory.tsx', import.meta.url), 'utf8'),
   ]);
+  const choicesDefinition = historyUi.match(/const choices:.*?= \[([\s\S]*?)\n\];/);
+  const choiceLabels = choicesDefinition
+    ? [...choicesDefinition[1].matchAll(/label: '([^']+)'/g)].map(([, label]) => label)
+    : [];
+  const choicesGroup = historyUi.match(
+    /<View style=\{styles\.choices\} accessibilityRole="radiogroup" accessibilityLabel="İşlem türü filtresi">([\s\S]*?)<\/View>/,
+  );
+  ok(choicesGroup && /choices\.map\(choice => \{[\s\S]*accessibilityRole="radio"[\s\S]*accessibilityLabel=\{choice\.label\}[\s\S]*accessibilityState=\{\{ checked: selected, selected \}\} aria-checked=\{selected\}/.test(choicesGroup[1]),
+    'operation filters expose a named radio group and selected radio states');
+  eq(choiceLabels, ['Tümü', 'Kapatma', 'Yeniden açma', 'Arşivleme'],
+    'radio options retain their visual and focus traversal order');
+  ok(/choices: \{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 \}/.test(historyUi),
+    'radio options keep their row-first visual layout');
   for (const condition of [
     /data\?\.isAdmin && !workspace\.isError[\s\S]*<ChatRoomHistory key=\{`\$\{owner\}:\$\{roomId\}`\}/.test(workspaceUi),
     /scoped\(getGetChatRoomHistoryQueryKey\(roomId, filters\), owner\), revision/.test(historyUi),
@@ -258,6 +280,17 @@ try {
     /getNextPageParam: page => page\.nextCursor \?\? undefined/.test(historyUi),
     /actorRequest\(owner\), signal/.test(historyUi),
     /Geçmişi yenile/.test(historyUi) && /Önceki işlemleri yükle/.test(historyUi),
+    /const refresh = async \(\) => \{[\s\S]*await history\.refetch\(\)[\s\S]*setRefreshPending\(false\)/.test(historyUi),
+    /refreshPending \|\| history\.isFetchingNextPage[\s\S]*history\.isFetchingNextPage \? 'Önceki işlemler yükleniyor\.' : 'Yönetim geçmişi yenileniyor\.'/.
+      test(historyUi),
+    /testID="history-result-count"[^>]*accessibilityLiveRegion="polite"[\s\S]*Gösterilen kayıt sayısı: \{entries\.length\}/.
+      test(historyUi),
+    /accessibilityLabel=\{history\.isFetchingNextPage \? 'Önceki işlemler yükleniyor' : 'Yönetim geçmişi güncelleniyor'\}/.
+      test(historyUi),
+    /accessibilityRole="text" accessibilityLabel=\{`Kayıtlı yönetici kimliği: \$\{entry\.actorId \|\| 'Kaydedilmemiş'\}`\}[\s\S]*selectable textBreakStrategy="simple"/.test(historyUi),
+    /allowFontScaling accessibilityLiveRegion="polite"/.test(historyUi),
+    /cache\.cancelQueries\(\{ predicate: matchesHistory \}\)[\s\S]*cache\.removeQueries\(\{ predicate: matchesHistory \}\)/.test(workspaceUi),
+    /workspace\.isFetching[\s\S]*Yönetim yetkisi doğrulanıyor[\s\S]*<ChatRoomHistory key=/.test(workspaceUi),
   ]) ok(condition, 'UI guards, account scope, error handling and pagination are wired');
 } finally {
   await db.query('ROLLBACK').catch(() => {});

@@ -19,6 +19,7 @@ export interface ReaderProfile {
   handle: string;
   /** @nullable */
   avatar: string | null;
+  isBot?: boolean;
   /** @nullable */
   cover: string | null;
   bio: string;

@@ -18,6 +18,7 @@ export interface CommunityPerson {
   nickname: string;
   /** @nullable */
   avatar: string | null;
+  isBot?: boolean;
   staff: StaffIdentity | null;
   /**
      * @nullable
