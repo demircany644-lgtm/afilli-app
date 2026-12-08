@@ -109,6 +109,13 @@ async function adminRole(userId: string, db: typeof pool | PoolClient = pool) {
   return row?.role === 'admin' || row?.role === 'management' || row?.role === 'superadmin';
 }
 
+async function superAdminRole(userId: string, db: typeof pool | PoolClient = pool) {
+  const row = (await db.query<{ role: string }>(
+    'SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled FOR SHARE', [userId],
+  )).rows[0];
+  return row?.role === 'superadmin';
+}
+
 async function assertNotMuted(userId: string, db: typeof pool | PoolClient, roomId?: string) {
   if (roomId) await requireRoomWrite(db, roomId, userId);
   if (await isPlatformOwner(db, userId)) return;
@@ -374,7 +381,7 @@ router.get('/community-chat/settings', route(async (req, res) => {
   const actor = await requireChatPerson(req);
   const roomId = req.query.roomId ? uuid(req.query.roomId) : isGuestRequest(req) ? COMMUNITY_CHAT_WRITER_ROOM_ID : COMMUNITY_CHAT_SHARED_ROOM_ID;
   await requireRoomAccess(pool, roomId, actor.id, isGuestRequest(req));
-  res.json(GetCommunityChatSettingsResponse.parse(await getCommunityChatSettings(roomId)));
+  res.json(GetCommunityChatSettingsResponse.parse(await getCommunityChatSettings()));
 }));
 
 router.get('/community-chat/preferences', route(async (req, res) => {
@@ -386,6 +393,10 @@ router.put('/community-chat/preferences', route(async (req, res) => {
   const actor = await requireChatPerson(req);
   const input = parse(SetCommunityChatPreferencesBody, req.body);
   const roomColorIncluded = input.roomColor !== undefined;
+  if (input.roomColor !== undefined && input.roomColor !== null
+    && !['blue', 'purple', 'ice_blue', 'orange', 'burgundy'].includes(input.roomColor)) {
+    return fail(400, 'Kişisel sohbet arka planı için sunulan beş renkten birini seç.');
+  }
   const styleIncluded = input.staffTextColor !== undefined || input.staffBubbleColor !== undefined;
   if (!roomColorIncluded && !styleIncluded) return fail(400, 'Güncellenecek bir sohbet tercihi seç.');
   if (styleIncluded && (input.staffTextColor === undefined || input.staffBubbleColor === undefined)) {
@@ -514,7 +525,7 @@ export async function persistCommunityChatMessage(db: Transaction, actorId: stri
     }
     if (upload.kind === 'audio') {
       if (!isCommunityChatVoiceDurationMs(upload.duration_ms)) {
-        return fail(422, 'Sesli mesaj 1–60 saniye arasında olmalı.');
+        return fail(422, 'Sesli mesaj 1–40 saniye arasında olmalı.');
       }
       type = 'voice';
       durationMs = upload.duration_ms;
@@ -711,7 +722,7 @@ router.post('/community-chat/uploads', route(async (req, res) => {
   const kind = input.kind as 'photo' | 'audio' | 'background';
   if (isGuestRequest(req) && kind === 'background') return fail(403, 'Misafirler sohbet arka planı yükleyemez.');
   if (kind === 'background') {
-    if (!(await adminRole(actor.id))) return fail(403, 'Bu yükleme yöneticilere özel.');
+    if (!(await superAdminRole(actor.id))) return fail(403, 'Ortak arka plan yüklemesini yalnızca superadmin yapabilir.');
   } else {
     await assertNotMuted(actor.id, pool);
     await transaction(db => assertCanCommunicate(db, actor.id));
@@ -758,8 +769,8 @@ router.post('/community-chat/uploads/:id/complete', route(async (req, res) => {
     "SELECT 1 FROM community_chat_uploads WHERE id=$1 AND owner_id=$2 AND kind IN ('photo','audio')",
     [id, actor.id],
   )).rowCount) return fail(404, 'Dosya bulunamadı.');
-  const isAdmin = await adminRole(actor.id);
-  const result = await completeCommunityChatUpload(id, actor.id, isAdmin);
+  const isSuperAdmin = await superAdminRole(actor.id);
+  const result = await completeCommunityChatUpload(id, actor.id, isSuperAdmin);
   res.json(CompleteCommunityChatUploadResponse.parse(result));
 }));
 
@@ -782,7 +793,10 @@ router.get('/community-chat/media/:id', route(async (req, res) => {
   }
   if (!linkedMessage) {
     const rooms = (await pool.query<{ room_id: string }>(`SELECT room_id FROM chat_room_themes WHERE background_upload_id=$1
-      UNION SELECT '00000000-0000-0000-0000-000000000000'::uuid FROM community_chat_settings WHERE background_upload_id=$1`, [id])).rows;
+      UNION SELECT r.id FROM community_chat_rooms r
+        WHERE r.archived_at IS NULL AND EXISTS(
+          SELECT 1 FROM community_chat_settings s WHERE s.id=true AND s.background_upload_id=$1
+        )`, [id])).rows;
     let allowed = false;
     for (const room of rooms) {
       try { await requireRoomAccess(pool, room.room_id, actor.id, isGuestRequest(req)); allowed = true; break; }

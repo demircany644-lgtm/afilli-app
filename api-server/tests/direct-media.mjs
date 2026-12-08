@@ -9,7 +9,7 @@ import { sweepExpiredDirectMedia } from '../src/lib/direct-media.ts';
 if (process.env.NODE_ENV === 'production' || !process.env.REPLIT_DEV_DOMAIN) throw Error('Synthetic development data only');
 const tag = randomUUID().replaceAll('-', ''), base = `https://${process.env.REPLIT_DEV_DOMAIN}/api`;
 const users = ['a', 'b', 'c'].map(x => `af_media_${tag}_${x}`);
-const password = `Synthetic ${randomUUID()}`, uploads = [], purged = [];
+const password = `Synthetic ${randomUUID()}`, uploads = [], voiceUploads = [], purged = [];
 let checks = 0;
 async function api(path, token, method = 'GET', data, status = 200) {
   const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-Afilli-Client': 'native',
@@ -25,7 +25,23 @@ async function photoResponse(id, token, status) {
   assert.match(res.headers.get('content-type'), /image\/jpeg/);
   const data = await res.arrayBuffer();
   const meta = await sharp(Buffer.from(data)).metadata();
-  assert.ok(meta.width <= 1600 && meta.height <= 1600); assert.equal(meta.exif, undefined);
+  assert.ok(meta.width <= 2048 && meta.height <= 2048); assert.equal(meta.exif, undefined);
+}
+async function voiceResponse(id, token, status) {
+  const res = await fetch(base + '/direct-media/' + id, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  assert.equal(res.status, status); checks++;
+  if (status !== 200) return;
+  assert.equal(res.headers.get('cache-control'), 'private, no-store');
+  assert.match(res.headers.get('content-type'), /audio\/wav/);
+  assert.ok((await res.arrayBuffer()).byteLength > 44);
+}
+function wav(seconds) {
+  const sampleRate = 16_000, samples = Math.floor(sampleRate * seconds), bytes = Buffer.alloc(44 + samples * 2);
+  bytes.write('RIFF', 0); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVE', 8);
+  bytes.write('fmt ', 12); bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22); bytes.writeUInt32LE(sampleRate, 24); bytes.writeUInt32LE(sampleRate * 2, 28);
+  bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34); bytes.write('data', 36); bytes.writeUInt32LE(samples * 2, 40);
+  return bytes;
 }
 try {
   const hash = await hashPassword(password);
@@ -91,7 +107,7 @@ try {
   assert.ok(inaccessible.error);
   const quotedPhoto = await send('Retain quoted photo caption', { replyToId: sentPhoto.id }, b);
   const beforeExpiry = (await head()).changeCursor;
-  await pool.query("UPDATE direct_messages SET created_at=now()-interval '30 days' WHERE id=$1", [sentPhoto.id]);
+  await pool.query("UPDATE direct_messages SET created_at=now()-interval '7 days' WHERE id=$1", [sentPhoto.id]);
   await photoResponse(photo.id, a, 404); // denied before cleanup, at the server deadline
   let expired = (await head()).items.find(m => m.id === sentPhoto.id);
   assert.equal(expired.photo, null); assert.equal(expired.body, sentPhoto.body); assert.ok(expired.mediaExpired);
@@ -120,13 +136,53 @@ try {
   for (let attempt = 0; attempt < 20 && (await directPhotoObject(secondPhoto.id + '/image').exists())[0]; attempt++) await new Promise(resolve => setTimeout(resolve, 100));
   assert.equal((await directPhotoObject(secondPhoto.id + '/image').exists())[0], false);
 
+  async function uploadedVoice(seconds, durationMs = Math.round(seconds * 1000)) {
+    const bytes = wav(seconds), clientId = randomUUID(), input = { clientId, size: bytes.length, contentType: 'audio/wav', durationMs };
+    const upload = await api(`/conversations/${thread}/voice-uploads`, a, 'POST', input); voiceUploads.push(upload.id);
+    const duplicate = await api(`/conversations/${thread}/voice-uploads`, a, 'POST', input);
+    assert.equal(duplicate.id, upload.id);
+    const put = await fetch(upload.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: bytes });
+    assert.equal(put.status, 200); checks++;
+    await api(`/direct-voice-uploads/${upload.id}/complete`, b, 'POST', undefined, 404);
+    return { id: upload.id, clientId, input, bytes };
+  }
+  const tooLongVoice = await uploadedVoice(40.1, 40_000);
+  await api(`/direct-voice-uploads/${tooLongVoice.id}/complete`, a, 'POST', undefined, 400);
+  const voice = await uploadedVoice(40);
+  const readyVoice = await api(`/direct-voice-uploads/${voice.id}/complete`, a, 'POST');
+  assert.equal(readyVoice.durationMs, 40_000);
+  await voiceResponse(voice.id, a, 404); // unattached audio is not readable
+  const voiceInput = { clientId: voice.clientId, body: '', voiceUploadId: voice.id };
+  const voiceMessage = await api(`/conversations/${thread}/messages`, a, 'POST', voiceInput, 201);
+  assert.equal(voiceMessage.body, ''); assert.equal(voiceMessage.voice.id, voice.id);
+  assert.equal(voiceMessage.voice.durationMs, 40_000); assert.ok(voiceMessage.mediaExpiresAt);
+  const voiceRetry = await api(`/conversations/${thread}/messages`, a, 'POST', voiceInput, 201);
+  assert.equal(voiceRetry.id, voiceMessage.id);
+  await voiceResponse(voice.id, a, 200); await voiceResponse(voice.id, b, 200);
+  await voiceResponse(voice.id, c, 404); await voiceResponse(voice.id, null, 401);
+  await pool.query("UPDATE direct_messages SET created_at=now()-interval '7 days' WHERE id=$1", [voiceMessage.id]);
+  await voiceResponse(voice.id, a, 404);
+  assert.equal((await head()).items.find(m => m.id === voiceMessage.id).mediaExpired, true);
+  await sweepExpiredDirectMedia([thread]);
+  await api('/message-media/cleanup', a, 'POST');
+  assert.equal((await directPhotoObject(voice.id + '/audio').exists())[0], false);
+  const deletableVoice = await uploadedVoice(2);
+  await api(`/direct-voice-uploads/${deletableVoice.id}/complete`, a, 'POST');
+  const sentVoiceToDelete = await api(`/conversations/${thread}/messages`, a, 'POST',
+    { clientId: deletableVoice.clientId, body: '', voiceUploadId: deletableVoice.id }, 201);
+  await voiceResponse(deletableVoice.id, b, 200);
+  await api(`/conversations/${thread}/messages/${sentVoiceToDelete.id}`, a, 'DELETE');
+  await voiceResponse(deletableVoice.id, b, 404);
+  await api('/message-media/cleanup', a, 'POST');
+  assert.equal((await directPhotoObject(deletableVoice.id + '/audio').exists())[0], false);
+
   const gif = { provider: 'klipy', id: 'hello-hi-662', title: 'Hello hi', width: 270, height: 151,
     url: 'https://static.klipy.com/ii/5d/9c/5d9c7caad7f44581e0e29f1ee3a8c6c3/42/95/hello-hi.gif',
     sourceUrl: 'https://klipy.com/gifs/hello-hi-662', attribution: 'Powered by KLIPY', license: null };
   const oldGif = await send('Keep the GIF caption', { gif }), youngGif = await send('', { gif });
   const textOnly = await send('Thirty-day text is NOT ephemeral');
-  await pool.query("UPDATE direct_messages SET created_at=now()-interval '31 days' WHERE id=ANY($1::uuid[])", [[oldGif.id, textOnly.id]]);
-  await pool.query("UPDATE direct_messages SET created_at=now()-interval '29 days' WHERE id=$1", [youngGif.id]);
+  await pool.query("UPDATE direct_messages SET created_at=now()-interval '8 days' WHERE id=ANY($1::uuid[])", [[oldGif.id, textOnly.id]]);
+  await pool.query("UPDATE direct_messages SET created_at=now()-interval '6 days' WHERE id=$1", [youngGif.id]);
   // Exercise the server-side sweep on only this synthetic thread. No user
   // needs to open the app for the expired GIF metadata to be cleared.
   let storedOldGif;
@@ -160,7 +216,7 @@ try {
   await api(`/conversations/${thread}/messages/${old.id}`, a, 'DELETE');
   const oldDeleted = (await allChanges(latest.changeCursor)).find(m => m.id === old.id);
   assert.ok(oldDeleted.deletedAt); assert.equal(oldDeleted.body, '');
-  console.log(`PASS ${checks} private-media API checks: own-only deletion, shared tombstones, deleted replies, private compressed uploads, expiry/physical purge, preserved text, durable retries and old-message changes`);
+  console.log(`PASS ${checks} private-media API checks: own-only deletion, shared tombstones, protected photo/audio uploads, 40-second limit, seven-day expiry, retry identity, physical purge and old-message changes`);
 } finally {
   for (const id of uploads) {
     // Delete only this run's known objects. Failed cleanup leaves the intent row.
@@ -170,8 +226,16 @@ try {
       purged.push(id);
     } catch { console.error('Synthetic photo cleanup remains queued'); }
   }
+  for (const id of voiceUploads) {
+    try {
+      await directPhotoObject(id + '/source').delete({ ignoreNotFound: true });
+      await directPhotoObject(id + '/audio').delete({ ignoreNotFound: true });
+      purged.push(id);
+    } catch { console.error('Synthetic voice cleanup remains queued'); }
+  }
   await pool.query('DELETE FROM conversations WHERE user_low=ANY($1::text[]) OR user_high=ANY($1::text[])', [users]);
   if (purged.length) await pool.query('DELETE FROM direct_message_uploads WHERE id=ANY($1::uuid[])', [purged]);
+  if (voiceUploads.length) await pool.query('DELETE FROM direct_message_voice_uploads WHERE id=ANY($1::uuid[])', [voiceUploads]);
   await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1::text[])', [users]);
   await pool.query('DELETE FROM afilli_auth_accounts WHERE user_id=ANY($1::text[])', [users]);
   await pool.query('DELETE FROM community_users WHERE id=ANY($1::text[])', [users]);

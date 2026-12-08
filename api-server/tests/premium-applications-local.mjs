@@ -94,10 +94,30 @@ try {
     const legacyPaymentId = await application(paidUser.id, 1, 'paid_approved');
     assert.equal((await api('/premium/me', paidUser.token)).active, false,
       'old payment-approved rows do not grant access without verified membership');
+    const legacyQueue = await api('/admin/premium-applications', admin.token);
+    assert.ok(legacyQueue.items.some((item) => item.id === legacyPaymentId && item.status === 'paid_approved'),
+      'legacy payment-approved requests remain visible to administrators for review');
     const legacyDecision = await api(`/admin/premium-applications/${legacyPaymentId}/decision`, admin.token,
       { decision: 'reject', reason: 'Eski ödeme başvurusu yönetici tarafından kapatıldı' });
     assert.equal(legacyDecision.status, 'rejected');
     assert.equal((await api('/premium/me', paidUser.token)).active, false);
+    const rejectedLegacyInbox = await api('/book-notifications', paidUser.token);
+    assert.ok(rejectedLegacyInbox.items.some((item) => item.applicationId === legacyPaymentId
+      && item.kind === 'premium_status' && item.body.includes('reddedildi')));
+
+    const legacyFreeId = await application(featureUser.id, 9, 'paid_approved');
+    assert.equal((await api('/premium/me', featureUser.token)).active, false,
+      'a separate legacy payment-approved request also grants no access before review');
+    const legacyFreeDecision = await api(`/admin/premium-applications/${legacyFreeId}/decision`, admin.token,
+      { decision: 'free', reason: 'Eski başvuru ücretsiz olarak onaylandı' });
+    assert.equal(legacyFreeDecision.status, 'active');
+    const legacyFreeAccount = await api('/premium/me', featureUser.token);
+    assert.equal(legacyFreeAccount.active, true);
+    assert.equal(legacyFreeAccount.source, 'free');
+    assert.equal(legacyFreeAccount.application.status, 'active');
+    const legacyFreeInbox = await api('/book-notifications', featureUser.token);
+    assert.ok(legacyFreeInbox.items.some((item) => item.applicationId === legacyFreeId
+      && item.kind === 'premium_status' && item.body.includes('ücretsiz')));
     await api('/premium/restore', freeUser.token, {}, 503);
     await api('/premium/feature-requests', freeUser.token, {
       featureIds: ['username_color'], packageIdentifier: 'unused',

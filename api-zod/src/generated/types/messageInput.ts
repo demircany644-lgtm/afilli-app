@@ -17,5 +17,7 @@ export interface MessageInput {
   /** @nullable */
   photoId?: string | null;
   /** @nullable */
+  voiceUploadId?: string | null;
+  /** @nullable */
   sharedVideoId?: string | null;
 }

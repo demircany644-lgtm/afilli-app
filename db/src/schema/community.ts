@@ -85,6 +85,31 @@ export const bulletinNotifications = pgTable('bulletin_notifications', {
   commentId: uuid('comment_id'), read: boolean('read').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex('bulletin_notification_event').on(t.recipientId, t.eventKey)]);
+export const bulletinReports = pgTable('bulletin_reports', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  bulletinId: uuid('bulletin_id').notNull().references(() => bulletins.id, { onDelete: 'cascade' }),
+  reporterId: text('reporter_id').notNull().references(() => communityUsers.id),
+  reason: text('reason').notNull(),
+  details: text('details').notNull().default(''),
+  status: text('status').notNull().default('pending'),
+  reviewedBy: text('reviewed_by'),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('bulletin_reports_unique_reporter').on(t.bulletinId, t.reporterId),
+  index('bulletin_reports_status_order').on(t.status, t.createdAt, t.id),
+  check('bulletin_reports_status_check', sql`${t.status} IN ('pending','dismissed','removed')`),
+  check('bulletin_reports_reason_length', sql`length(trim(${t.reason})) BETWEEN 3 AND 120`),
+  check('bulletin_reports_details_length', sql`length(${t.details}) <= 600`),
+]);
+export const bulletinPostingBans = pgTable('bulletin_posting_bans', {
+  userId: text('user_id').primaryKey().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  actorId: text('actor_id').notNull(),
+  reason: text('reason').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check('bulletin_posting_bans_reason_length', sql`length(trim(${t.reason})) BETWEEN 3 AND 300`),
+]);
 
 export const insertCommunityUserSchema = createInsertSchema(communityUsers);
 export const insertAuthoredBookSchema = createInsertSchema(authoredBooks);

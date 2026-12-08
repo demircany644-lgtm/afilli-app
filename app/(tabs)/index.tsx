@@ -1,4 +1,4 @@
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, Redirect } from 'expo-router';
@@ -8,7 +8,7 @@ import { useCommunity } from '@/context/CommunityContext';
 import { tap } from '@/components/ui';
 import { mediaUrl } from '@/components/bulletins/common';
 import { FeatherBookMark } from '@/components/home/Marks';
-import { useGetDiscoveryBooks, getGetDiscoveryBooksQueryKey, type DiscoveryBookCard } from '@workspace/api-client-react';
+import { useCreateAccountWebHandoff, useGetDiscoveryBooks, getGetDiscoveryBooksQueryKey, type DiscoveryBookCard } from '@workspace/api-client-react';
 import { useApprovedRecommendations } from '@/hooks/useApprovedRecommendations';
 import { actorRequest, scoped } from '@/components/profile/hooks';
 import { DiscoveryCover, SHELVES, openBook } from '@/components/discovery/parts';
@@ -275,6 +275,10 @@ export default function Home() {
 }
 
 function HomeContent() {
+  const { getToken } = useAuth();
+  const createWebHandoff = useCreateAccountWebHandoff({
+    request: { headers: { 'X-Afilli-Client': 'native' } },
+  });
   const st = useStyles();
   const palette = getHomePalette(useTheme());
   const ins = useSafeAreaInsets();
@@ -290,6 +294,19 @@ function HomeContent() {
   // Two full covers plus a visible third edge so every shelf invites a sideways swipe.
   const coverW = Math.round(Math.min(190, (inner - 24) / 2.42));
   const coverH = Math.round(coverW * 1.2);
+  const openCommunityChat = async () => {
+    try {
+      const token = await getToken();
+      if (!token) {
+        await Linking.openURL('https://afilli.site/sohbet');
+        return;
+      }
+      const handoff = await createWebHandoff.mutateAsync({ data: {} });
+      await Linking.openURL(`https://afilli.site/auth/web-handoff#handoff=${encodeURIComponent(handoff.code)}`);
+    } catch {
+      Alert.alert('Sohbet açılamadı', 'Bağlantını kontrol edip yeniden dene.');
+    }
+  };
 
   return (
     <View testID="home-luxury-skin" style={{ flex: 1, backgroundColor: palette.background }}>
@@ -308,9 +325,13 @@ function HomeContent() {
       <View style={[st.pills, { paddingHorizontal: pad }]}>
         {PILLS.map((p) => (
           <Pressable key={p.key} testID={'pill-' + p.key} accessibilityRole="button" accessibilityLabel={p.label}
-            onPress={() => { tap(); router.push(p.href); }}
+            accessibilityState={{ busy: p.key === 'cht' && createWebHandoff.isPending }}
+            disabled={p.key === 'cht' && createWebHandoff.isPending}
+            onPress={() => { tap(); if (p.key === 'cht') void openCommunityChat(); else router.push(p.href); }}
             style={({ pressed }) => [st.pill, { transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={st.pillText}>{p.label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={st.pillText}>
+              {p.key === 'cht' && createWebHandoff.isPending ? 'Sohbet açılıyor…' : p.label}
+            </Text>
           </Pressable>
         ))}
       </View>

@@ -14,14 +14,8 @@ export type CommunityChatPreferencesInputRoomColor = typeof CommunityChatPrefere
 
 export const CommunityChatPreferencesInputRoomColor = {
   blue: 'blue',
-  green: 'green',
-  pink: 'pink',
   orange: 'orange',
   purple: 'purple',
-  lilac: 'lilac',
-  violet: 'violet',
-  aqua: 'aqua',
   ice_blue: 'ice_blue',
   burgundy: 'burgundy',
-  light_burgundy: 'light_burgundy',
 } as const;

@@ -7,7 +7,6 @@
  */
 
 export interface CommunityChatSettingsInput {
-  roomId?: string;
   /** @pattern ^#[0-9a-fA-F]{6}$ */
   backgroundColor: string;
   /** @nullable */

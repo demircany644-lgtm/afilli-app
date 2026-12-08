@@ -32,6 +32,15 @@ test('each direct-message bubble has a three-dot menu with sender-safe actions',
   assert.match(chat, /t\.deleteMessage\(m\)/);
 });
 
+test('direct messages expose a reaction picker and persist account-owned emoji choices', () => {
+  assert.match(chat, /testID=\{'chat-message-react-open-' \+ m\.id\}/);
+  assert.match(chat, /testID=\{'chat-message-reactions-' \+ m\.id\}/);
+  assert.match(chat, /testID=\{`chat-message-react-\$\{m\.id\}-\$\{emoji\}`\}/);
+  assert.match(chat, /t\.reactToMessage\(m, selected \? null : emoji\)/);
+  assert.match(thread, /setConversationMessageReaction\(id, message\.id, \{ emoji \}/);
+  assert.match(thread, /merge\(\[updated\]\)/);
+});
+
 test('blocked conversations hide the composer and provide a clear status', () => {
   assert.match(chat, /const conversationBlocked = !!conv\.data\?\.blockedByMe \|\| !!conv\.data\?\.blockedMe/);
   assert.match(chat, /testID="chat-blocked-composer"/);

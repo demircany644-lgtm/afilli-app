@@ -229,9 +229,10 @@ test('community message text and names render in normal left-to-right order', ()
 });
 
 test('all CHT messages show the sender and the three-dot interaction menu', () => {
-  assert.match(source, /StyledNickname numberOfLines=\{1\} style=\{\[styles\.sender,[\s\S]*item\.sender\.nickname/);
+  assert.match(source, /StyledNickname numberOfLines=\{1\}\s+style=\{\[styles\.sender,[\s\S]*item\.sender\.nickname/);
   assert.match(source, /staff=\{item\.sender\.staff\}/);
   assert.match(source, /testID=\{`community-message-options-\$\{item\.id\}`\}/);
+  assert.match(source, /testID=\{`community-message-react-open-\$\{item\.id\}`\}/);
   assert.match(source, /testID="community-message-like"/);
   assert.match(source, /testID=\{`community-message-react-\$\{emoji\}`\}/);
   assert.match(source, /testID="community-message-reply"/);

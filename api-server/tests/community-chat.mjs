@@ -208,13 +208,15 @@ function makeWav(seconds) {
 }
 
 async function upload(token, kind, contentType, bytes, expectedComplete = 200) {
-  const opened = await api('/community-chat/uploads', token, 'POST', {
-    clientId: randomUUID(), kind, contentType, size: bytes.length,
-  });
+  const request = { clientId: randomUUID(), kind, contentType, size: bytes.length };
+  const opened = await api('/community-chat/uploads', token, 'POST', request);
   uploads.push(opened.id);
   assert.equal(opened.ready, false);
-  assert.ok(opened.uploadUrl);
-  const stored = await fetch(opened.uploadUrl, {
+  const retry = await api('/community-chat/uploads', token, 'POST', request);
+  assert.equal(retry.id, opened.id, 'Retrying an upload request must reuse its upload identity');
+  assert.equal(retry.ready, false); checks++;
+  assert.ok(retry.uploadUrl);
+  const stored = await fetch(retry.uploadUrl, {
     method: 'PUT',
     headers: { 'Content-Type': contentType },
     body: bytes,
@@ -323,7 +325,7 @@ try {
     ]);
     await pool.query(
       'INSERT INTO afilli_auth_accounts(user_id,email,password_hash,email_verified,role) VALUES($1,$2,$3,true,$4)',
-      [users[index], emails[index], passwordHash, index === 2 ? 'admin' : 'user'],
+      [users[index], emails[index], passwordHash, index === 2 ? 'superadmin' : 'user'],
     );
   }
   const sessions = await Promise.all(emails.map((email) => api('/auth/login', null, 'POST', { email, password })));
@@ -338,12 +340,27 @@ try {
   assert.equal(settings.backgroundColor, originalSettings.background_color);
   assert.equal(settings.backgroundUploadId, originalSettings.background_upload_id); checks += 2;
   assert.equal(settings.radioStreamUrl, 'https://trkvz-radyolar.ercdn.net/radyoturkuvaz/playlist.m3u8'); checks++;
+  await pool.query("UPDATE afilli_auth_accounts SET role='admin' WHERE user_id=$1", [users[1]]);
+  await api('/admin/community-chat/settings', peer, 'PUT', {
+    roomId: '1a000000-0000-4000-8000-000000000001',
+    backgroundColor: '#3A5B7C', backgroundUploadId: null,
+  }, 403);
+  await api('/community-chat/uploads', peer, 'POST', {
+    clientId: randomUUID(), kind: 'background', contentType: 'image/jpeg', size: 1,
+  }, 403);
+  assert.equal((await api('/community-chat/settings', reader)).backgroundColor, settings.backgroundColor); checks++;
+  await pool.query("UPDATE afilli_auth_accounts SET role='user' WHERE user_id=$1", [users[1]]);
+  await api('/community-chat/preferences', reader, 'PUT', { roomColor: 'purple' });
+  assert.equal((await api('/community-chat/preferences', reader)).roomColor, 'purple'); checks++;
+  await api('/community-chat/preferences', reader, 'PUT', { roomColor: 'pink' }, 400);
 
   await pool.query(
     'UPDATE community_users SET presence_active=true,online_visible=true,last_seen=now() WHERE id=$1',
     [users[0]],
   );
+  const presenceStream = await openStream(reader);
   assert.ok((await api('/community-chat/online', reader)).items.some((user) => user.id === users[0]));
+  await presenceStream.close();
 
   await api(`/admin/community-chat/mutes/${users[0]}`, reader, 'PUT', {
     mutedUntil: new Date(Date.now() + 60 * 60_000).toISOString(), reason: 'Synthetic access check',
@@ -563,7 +580,8 @@ try {
     }));
     throw error;
   }
-  const deletedReply = await api(`/community-chat/messages/${reply.id}`, peer, 'DELETE', undefined, 200);
+  await api(`/community-chat/messages/${reply.id}`, peer, 'DELETE', undefined, 403);
+  const deletedReply = await api(`/community-chat/messages/${reply.id}`, admin, 'DELETE', undefined, 200);
   assert.ok(deletedReply.deletedAt); assert.equal(deletedReply.body, ''); checks += 2;
   await liveReader.waitForVisible((items) =>
     items.some((item) => item.id === first.id && item.replyCount === 0)
@@ -597,23 +615,31 @@ try {
     create: { width: 4, height: 3, channels: 3, background: { r: 80, g: 110, b: 140 } },
   }).jpeg().toBuffer();
   if (canSafelyMutateSharedRoom) {
+    const globalSettingsEventCount = eventStream.events.filter((event) => event.kind === 'settings').length;
     const sharedBackgroundId = await upload(admin, 'background', 'image/jpeg', jpeg);
     settingsTouched = true;
     const firstBackgroundSave = await api('/admin/community-chat/settings', admin, 'PUT', {
       backgroundColor: testBackgroundColor, backgroundUploadId: sharedBackgroundId,
     });
     assert.equal(firstBackgroundSave.backgroundUploadId, sharedBackgroundId); checks++;
+    await until(() => eventStream.events.filter((event) => event.kind === 'settings').length > globalSettingsEventCount);
+    const backgroundResponse = await fetch(`${base}/community-chat/media/${sharedBackgroundId}`, {
+      headers: { Authorization: `Bearer ${reader}` },
+    });
+    assert.equal(backgroundResponse.status, 200, 'Authenticated readers should be able to fetch the active shared background'); checks++;
 
     const promotedPeer = await pool.query(
       "UPDATE afilli_auth_accounts SET role='admin' WHERE user_id=$1 RETURNING user_id", [users[1]],
     );
     assert.equal(promotedPeer.rowCount, 1); checks++;
+    await api('/community-chat/uploads', peer, 'POST', {
+      clientId: randomUUID(), kind: 'background', contentType: 'image/jpeg', size: jpeg.length,
+    }, 403);
     const secondBackgroundColor = testBackgroundColor === '#3A5B7C' ? '#3B5C7D' : '#3A5B7C';
-    const secondAdminSave = await api('/admin/community-chat/settings', peer, 'PUT', {
+    await api('/admin/community-chat/settings', peer, 'PUT', {
       backgroundColor: secondBackgroundColor, backgroundUploadId: sharedBackgroundId,
-    });
-    assert.equal(secondAdminSave.backgroundColor, secondBackgroundColor);
-    assert.equal(secondAdminSave.backgroundUploadId, sharedBackgroundId); checks += 2;
+    }, 403);
+    assert.equal((await api('/community-chat/settings', peer)).backgroundColor, testBackgroundColor); checks++;
 
     const restoredSettings = await api('/admin/community-chat/settings', admin, 'PUT', {
       backgroundColor: originalSettings.background_color, backgroundUploadId: originalSettings.background_upload_id,
@@ -631,9 +657,10 @@ try {
     skippedChecks.push('shared background with a different administrator owner: existing room messages prevent safe global setting changes');
   }
   const photoId = await upload(reader, 'photo', 'image/jpeg', jpeg);
-  const photoMessage = await api('/community-chat/messages', reader, 'POST', {
-    clientId: randomUUID(), body: '', uploadId: photoId,
-  }, 201);
+  const photoInput = { clientId: randomUUID(), body: '', uploadId: photoId };
+  const photoMessage = await api('/community-chat/messages', reader, 'POST', photoInput, 201);
+  const retriedPhotoMessage = await api('/community-chat/messages', reader, 'POST', photoInput, 201);
+  assert.equal(retriedPhotoMessage.id, photoMessage.id, 'Retrying a photo send must not create a duplicate message'); checks++;
   assert.equal(photoMessage.type, 'photo');
   assert.ok(Math.abs(Date.parse(photoMessage.mediaExpiresAt) - (Date.now() + 30 * 24 * 60 * 60_000)) < 60_000);
   checks += 2;
@@ -650,17 +677,18 @@ try {
     clientId: randomUUID(), body: '', uploadId: shortAudioId,
   }, 201);
   assert.equal(shortVoiceMessage.type, 'voice');
-  assert.ok(shortVoiceMessage.durationMs >= 1_000 && shortVoiceMessage.durationMs <= 60_000); checks += 2;
+  assert.ok(shortVoiceMessage.durationMs >= 1_000 && shortVoiceMessage.durationMs <= 40_000); checks += 2;
   const shortUploadRow = await pool.query('SELECT ready FROM community_chat_uploads WHERE id=$1', [shortAudioId]);
   assert.equal(shortUploadRow.rows[0].ready, true); checks++;
-  const longAudioId = await upload(reader, 'audio', 'audio/wav', makeWav(61), 400);
+  const longAudioId = await upload(reader, 'audio', 'audio/wav', makeWav(40.1), 400);
   const longUploadRow = await pool.query('SELECT ready FROM community_chat_uploads WHERE id=$1', [longAudioId]);
   assert.equal(longUploadRow.rows[0].ready, false); checks++;
-  const audioId = await upload(reader, 'audio', 'audio/wav', makeWav(60));
-  const voiceMessage = await api('/community-chat/messages', reader, 'POST', {
-    clientId: randomUUID(), body: '', uploadId: audioId,
-  }, 201);
-  assert.equal(voiceMessage.type, 'voice'); assert.equal(voiceMessage.durationMs, 60_000); checks += 2;
+  const audioId = await upload(reader, 'audio', 'audio/wav', makeWav(40));
+  const voiceInput = { clientId: randomUUID(), body: '', uploadId: audioId };
+  const voiceMessage = await api('/community-chat/messages', reader, 'POST', voiceInput, 201);
+  const retriedVoiceMessage = await api('/community-chat/messages', reader, 'POST', voiceInput, 201);
+  assert.equal(retriedVoiceMessage.id, voiceMessage.id, 'Retrying a voice send must not create a duplicate message'); checks++;
+  assert.equal(voiceMessage.type, 'voice'); assert.equal(voiceMessage.durationMs, 40_000); checks += 2;
   const voiceResponse = await fetch(`${base}/community-chat/media/${audioId}`, {
     headers: { Authorization: `Bearer ${reader}`, 'X-Afilli-Client': 'native' },
   });
@@ -725,7 +753,8 @@ try {
   await api(`/community-chat/media/${audioId}`, reader, 'GET', undefined, 404);
 
   await api(`/community-chat/messages/${first.id}`, peer, 'DELETE', undefined, 403);
-  const deleted = await api(`/community-chat/messages/${first.id}`, reader, 'DELETE', undefined, 200);
+  await api(`/community-chat/messages/${first.id}`, reader, 'DELETE', undefined, 403);
+  const deleted = await api(`/community-chat/messages/${first.id}`, admin, 'DELETE', undefined, 200);
   assert.ok(deleted.deletedAt); assert.equal(deleted.body, ''); checks += 2;
   await liveReader.waitForVisible((items) =>
     items.some((item) => item.id === first.id && item.deletedAt && item.body === ''));

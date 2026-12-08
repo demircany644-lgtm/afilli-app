@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router, type IRouter } from 'express';
 import {
   RegisterAccountBody, LoginAccountBody, RequestPasswordCodeBody, ResetAccountPasswordBody,
@@ -6,16 +7,18 @@ import {
   GetAccountDeletionStatusBody, GetAccountDeletionStatusResponse,
   VerifyAccountEmailBody, VerifyAccountEmailResponse, ResendAccountEmailVerificationBody,
   ResendAccountEmailVerificationResponse,
+  CreateAccountWebHandoffBody,
+  ExchangeAccountWebHandoffBody,
 } from '@workspace/api-zod';
 import { pool } from '@workspace/db';
-import { fail, parse, route, requirePerson } from '../lib/community';
+import { fail, parse, route, requirePerson, transaction } from '../lib/community';
 import {
   accountUser, createEmailVerificationChallenge, limitAuth, login, normalizeEmail, passwordCode,
   register, resendEmailVerificationCode, resetPassword, verifyEmail,
 } from '../lib/accounts';
-import { authenticatedAccessMode, authenticatedRestriction, authenticatedUserId, clearSessionCookie, createSession, requestToken } from '../lib/auth-session';
+import { authenticatedAccessMode, authenticatedRestriction, authenticatedUserId, clearSessionCookie, createSession, requestToken, setSessionCookie } from '../lib/auth-session';
 import { getActiveBan } from '../lib/account-restrictions';
-import { digest } from '../lib/auth-crypto';
+import { digest, sessionSecret } from '../lib/auth-crypto';
 import { deletionScope } from '../lib/admin-account-delete';
 import { removeOwnAccount } from '../lib/self-account';
 import { authMailReady, sendEmailVerificationCode } from '../lib/auth-mail';
@@ -53,6 +56,53 @@ router.get('/auth/session', route(async (req, res) => {
     restriction: authenticatedRestriction(req),
   }));
 }));
+router.post('/auth/web-handoff', route(async (req, res) => {
+  parse(CreateAccountWebHandoffBody, req.body);
+  if (req.header('X-Afilli-Client') !== 'native' || !/^Bearer [A-Za-z0-9_-]{43}$/.test(req.header('Authorization') ?? '')) {
+    return fail(403, 'Web oturumu yalnızca uygulamadaki güvenli oturumdan açılabilir.');
+  }
+  const actor = await requirePerson(req);
+  await limitAuth(req, 'web-session-handoff-create', actor.id, 12);
+  const code = sessionSecret();
+  const expiresAt = new Date(Date.now() + 90_000);
+  await pool.query(`DELETE FROM afilli_auth_codes
+    WHERE purpose='web_session_handoff'
+      AND (expires_at<=now() OR used_at<now()-interval '10 minutes')`);
+  await pool.query(`INSERT INTO afilli_auth_codes(id,user_id,purpose,code_hash,attempts,expires_at)
+    VALUES($1,$2,'web_session_handoff',$3,0,$4)`,
+  [randomUUID(), actor.id, digest(code), expiresAt]);
+  res.status(201).json({ code, expiresAt: expiresAt.toISOString() });
+}));
+router.post('/auth/web-handoff/exchange', route(async (req, res) => {
+  const { code } = parse(ExchangeAccountWebHandoffBody, req.body);
+  await limitAuth(req, 'web-session-handoff-exchange', digest(code), 20);
+  const token = sessionSecret();
+  const userId = await transaction(async client => {
+    const handoff = (await client.query<{ id: string; user_id: string }>(
+      `SELECT id,user_id FROM afilli_auth_codes
+       WHERE purpose='web_session_handoff' AND code_hash=$1
+         AND used_at IS NULL AND expires_at>now()
+       FOR UPDATE`, [digest(code)],
+    )).rows[0];
+    if (!handoff) return fail(401, 'Bu bağlantı geçersiz veya süresi dolmuş. Uygulamadan yeniden aç.');
+    const account = (await client.query<{ disabled: boolean; email_verified: boolean }>(
+      `SELECT disabled,email_verified FROM afilli_auth_accounts
+       WHERE user_id=$1 FOR KEY SHARE`, [handoff.user_id],
+    )).rows[0];
+    if (!account || account.disabled || !account.email_verified) {
+      return fail(401, 'Hesap web sohbeti için uygun değil. Uygulamadan yeniden giriş yap.');
+    }
+    const ban = await getActiveBan(handoff.user_id, client);
+    if (ban) return fail(403, 'Bu hesap şu anda sohbete katılamaz.');
+    await client.query('UPDATE afilli_auth_codes SET used_at=now() WHERE id=$1', [handoff.id]);
+    await client.query(`INSERT INTO afilli_auth_sessions(token_hash,user_id,access_mode,expires_at)
+      VALUES($1,$2,'normal',now()+interval '90 days')`, [digest(token), handoff.user_id]);
+    return handoff.user_id;
+  });
+  const user = await accountUser(userId);
+  setSessionCookie(res, token);
+  res.json(GetAccountSessionResponse.parse({ user, restriction: null }));
+}));
 router.post('/auth/register', route(async (req, res) => {
   const data = parse(RegisterAccountBody, req.body);
   const email = normalizeEmail(data.email), nickname = data.nickname.trim();
@@ -64,9 +114,9 @@ router.post('/auth/register', route(async (req, res) => {
   res.status(202).json(RegisterAccountResponse.parse(challenge));
 }));
 router.post('/auth/login', route(async (req, res) => {
-  const data = parse(LoginAccountBody, req.body), email = normalizeEmail(data.email);
-  await limitAuth(req, 'login', email);
-  const result = await login(email, data.password, sendVerificationCode, emailReady);
+  const data = parse(LoginAccountBody, req.body), identifier = data.email.trim();
+  await limitAuth(req, 'login', normalizeEmail(identifier));
+  const result = await login(identifier, data.password, sendVerificationCode, emailReady);
   if ('challengeId' in result) {
     res.status(202).json(RegisterAccountResponse.parse(result));
     return;

@@ -112,6 +112,11 @@ export async function register(email: string, nickname: string, password: string
       const gate = await client.query(`SELECT 1 FROM afilli_auth_migration WHERE id='legacy' AND complete=true`);
       const existing = await client.query('SELECT 1 FROM community_users LIMIT 1');
       if (!gate.rowCount && existing.rowCount) fail(503, 'Eski hesapların güvenli geçişi tamamlanıyor. Yeni kayıt geçici olarak kapalı; mevcut veriler korunuyor.');
+      const nickTaken = await client.query(
+        'SELECT 1 FROM community_users WHERE lower(trim(nickname)) = lower(trim($1)) LIMIT 1',
+        [nickname],
+      );
+      if (nickTaken.rowCount) fail(409, 'Bu takma ad zaten kullanılıyor. Farklı bir takma ad seç.');
       await client.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, nickname]);
       await client.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash) VALUES($1,$2,$3)', [id, email, passwordHash]);
       // The first registration in a genuinely empty database safely establishes the new store.
@@ -124,13 +129,34 @@ export async function register(email: string, nickname: string, password: string
   return accountUser(id);
 }
 export async function login(
-  email: string, password: string, send: EmailCodeSender = sendEmailVerificationCode, ready: () => boolean = authMailReady,
+  identifier: string, password: string, send: EmailCodeSender = sendEmailVerificationCode, ready: () => boolean = authMailReady,
 ): Promise<AccountUser | EmailVerificationChallenge> {
-  const result = await pool.query<{ user_id: string; password_hash: string | null; disabled: boolean; email_verified: boolean }>(
-    'SELECT user_id,password_hash,disabled,email_verified FROM afilli_auth_accounts WHERE email=$1', [email]);
-  const account = result.rows[0];
-  const valid = await verifyPassword(password, account?.password_hash ?? null);
-  if (!valid || !account) fail(401, 'E-posta veya şifre yanlış. Eski hesabın için Şifremi unuttum ile şifre belirleyebilirsin.');
+  const trimmed = identifier.trim();
+  const isEmail = trimmed.includes('@');
+  type LoginRow = { user_id: string; password_hash: string | null; disabled: boolean; email_verified: boolean };
+  const rows = isEmail
+    ? (await pool.query<LoginRow>(
+      'SELECT user_id,password_hash,disabled,email_verified FROM afilli_auth_accounts WHERE email=$1',
+      [normalizeEmail(trimmed)],
+    )).rows
+    : (await pool.query<LoginRow>(
+      `SELECT a.user_id,a.password_hash,a.disabled,a.email_verified
+       FROM afilli_auth_accounts a
+       JOIN community_users u ON u.id=a.user_id
+       WHERE lower(trim(u.nickname))=lower($1)`,
+      [trimmed],
+    )).rows;
+  let account: LoginRow | undefined;
+  for (const candidate of rows) {
+    if (await verifyPassword(password, candidate.password_hash ?? null)) {
+      account = candidate;
+      break;
+    }
+  }
+  if (!account) {
+    if (rows.length === 0) await verifyPassword(password, null);
+    return fail(401, 'Takma ad, e-posta veya şifre yanlış. Eski hesabın için Şifremi unuttum ile şifre belirleyebilirsin.');
+  }
   if (!account.disabled) {
     if (!account.email_verified) return createEmailVerificationChallenge(account.user_id, send, ready);
     return accountUser(account.user_id);

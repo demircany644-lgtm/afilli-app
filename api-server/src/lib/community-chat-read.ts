@@ -368,14 +368,12 @@ export async function getCommunityChatRoomPaymentSettings(): Promise<CommunityCh
   };
 }
 
-export async function getCommunityChatSettings(roomId = COMMUNITY_CHAT_SHARED_ROOM_ID): Promise<CommunityChatSettings> {
+export async function getCommunityChatSettings(): Promise<CommunityChatSettings> {
   const result = await pool.query<{ background_color: string; background_upload_id: string | null; room_theme: boolean }>(
-    `SELECT background_color,background_upload_id,true AS room_theme FROM chat_room_themes WHERE room_id=$1
-     UNION ALL SELECT CASE WHEN updated_by IS NOT NULL THEN background_color ELSE '#808080' END AS background_color,
+    `SELECT CASE WHEN updated_by IS NOT NULL THEN background_color ELSE '#808080' END AS background_color,
        CASE WHEN updated_by IS NOT NULL THEN background_upload_id ELSE NULL END AS background_upload_id,
-       updated_by IS NOT NULL AS room_theme FROM community_chat_settings
-       WHERE id=true AND $1='00000000-0000-0000-0000-000000000000'
-       AND NOT EXISTS(SELECT 1 FROM chat_room_themes WHERE room_id=$1) LIMIT 1`, [roomId],
+       updated_by IS NOT NULL AS room_theme
+     FROM community_chat_settings WHERE id=true`,
   );
   return {
     roomTheme: result.rows[0]?.room_theme ?? false,

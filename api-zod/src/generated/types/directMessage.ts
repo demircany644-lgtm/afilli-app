@@ -6,9 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CommunityPerson } from './communityPerson';
+import type { DirectMessageReaction } from './directMessageReaction';
 import type { MessageGif } from './messageGif';
 import type { MessagePhoto } from './messagePhoto';
 import type { MessageQuote } from './messageQuote';
+import type { MessageVoice } from './messageVoice';
 import type { SharedVideo } from './sharedVideo';
 
 export interface DirectMessage {
@@ -24,6 +26,7 @@ export interface DirectMessage {
   reply: MessageQuote | null;
   gif: MessageGif | null;
   photo: MessagePhoto | null;
+  voice: MessageVoice | null;
   sharedVideo: SharedVideo | null;
   changeSequence: string;
   /** @nullable */
@@ -31,4 +34,5 @@ export interface DirectMessage {
   /** @nullable */
   mediaExpiresAt: string | null;
   mediaExpired: boolean;
+  reactions: DirectMessageReaction[];
 }

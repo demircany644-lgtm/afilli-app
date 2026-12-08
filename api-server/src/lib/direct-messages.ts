@@ -23,8 +23,10 @@ export async function assertDirectMessageSchema() {
       AND column_name IN ('sequence','payload_hash','reply_to_id','has_reply','gif','photo_id','shared_video_id','change_sequence','deleted_at','media_expired_at'))=10
     AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='direct_messages'
       AND column_name='sequence' AND is_identity='YES')
+    AND to_regclass('direct_message_reactions') IS NOT NULL
     AND to_regclass('direct_message_blocks') IS NOT NULL
-    AND to_regclass('conversation_inbox_hides') IS NOT NULL AS ok`);
+    AND to_regclass('conversation_inbox_hides') IS NOT NULL
+    AND to_regclass('direct_message_voice_uploads') IS NOT NULL AS ok`);
   if (!rows[0]?.ok) throw new Error('Private message release blocked: apply the current development schema before publishing.');
 }
 
@@ -45,11 +47,15 @@ export async function threads(actor: string, id: string | null = null): Promise<
   // used by the profile and book screens.
   const peerSql = id ? PERSON_WITH_WRITER_BADGES : PERSON;
   const result = await pool.query<Conversation>(`SELECT c.id,${peerSql} AS peer,
-    (SELECT CASE WHEN deleted_at IS NOT NULL THEN 'Bu mesaj silindi' WHEN body<>'' THEN body
-      WHEN media_expired_at IS NOT NULL OR created_at<=now()-interval '30 days' AND (gif IS NOT NULL OR photo_id IS NOT NULL) THEN 'Bu medya süresi dolduğu için silindi'
-      WHEN photo_id IS NOT NULL THEN 'Fotoğraf' WHEN gif IS NOT NULL THEN 'GIF'
-      WHEN shared_video_id IS NOT NULL THEN 'Video paylaşıldı' ELSE body END
-      FROM direct_messages WHERE thread_id=c.id ORDER BY sequence DESC LIMIT 1) AS "lastMessage",
+    (SELECT CASE WHEN m.deleted_at IS NOT NULL THEN 'Bu mesaj silindi'
+      WHEN m.media_expired_at IS NOT NULL OR m.created_at<=now()-interval '7 days'
+        AND (m.gif IS NOT NULL OR m.photo_id IS NOT NULL OR EXISTS(SELECT 1 FROM direct_message_voice_uploads v WHERE v.message_id=m.id))
+        THEN 'Bu medya süresi dolduğu için silindi'
+      WHEN m.body<>'' THEN m.body
+      WHEN m.photo_id IS NOT NULL THEN 'Fotoğraf' WHEN m.gif IS NOT NULL THEN 'GIF'
+      WHEN EXISTS(SELECT 1 FROM direct_message_voice_uploads v WHERE v.message_id=m.id) THEN 'Sesli mesaj'
+      WHEN m.shared_video_id IS NOT NULL THEN 'Video paylaşıldı' ELSE m.body END
+      FROM direct_messages m WHERE m.thread_id=c.id ORDER BY m.sequence DESC LIMIT 1) AS "lastMessage",
     c.updated_at AS "updatedAt",(SELECT count(*)::int FROM direct_messages WHERE thread_id=c.id AND sender_id<>$1 AND read_at IS NULL AND deleted_at IS NULL) AS "unreadCount",
     coalesce(u.online_visible AND (CASE WHEN c.user_low=u.id THEN c.low_typing_until ELSE c.high_typing_until END)>now(),false) AS "peerTyping",
     coalesce(u.online_visible AND u.presence_active AND u.last_seen>now()-interval '60 seconds',false) AS "peerOnline",
@@ -65,29 +71,35 @@ export async function threads(actor: string, id: string | null = null): Promise<
   return result.rows.map(row => ({ ...row, updatedAt: new Date(row.updatedAt).toISOString(), peerLastSeen: row.peerLastSeen ? new Date(row.peerLastSeen).toISOString() : null }));
 }
 
-export async function messageData(ids: string[]): Promise<DirectMessage[]> {
+export async function messageData(ids: string[], viewerId: string): Promise<DirectMessage[]> {
   const quotedIdentity = staffIdentitySql('qu.id');
-  const active = (a: string) => `${a}.deleted_at IS NULL AND ${a}.media_expired_at IS NULL AND ${a}.created_at>now()-interval '30 days'`;
-  const expired = (a: string) => `(${a}.media_expired_at IS NOT NULL OR (${a}.gif IS NOT NULL OR ${a}.photo_id IS NOT NULL) AND ${a}.created_at<=now()-interval '30 days')`;
+  const active = (a: string) => `${a}.deleted_at IS NULL AND ${a}.media_expired_at IS NULL AND ${a}.created_at>now()-interval '7 days'`;
+  const expired = (a: string, voice: string) => `(${a}.media_expired_at IS NOT NULL OR (${a}.gif IS NOT NULL OR ${a}.photo_id IS NOT NULL OR ${voice}.id IS NOT NULL) AND ${a}.created_at<=now()-interval '7 days')`;
   const rows = (await pool.query<DirectMessage>(`SELECT m.id,m.thread_id AS "threadId",${CHAT_PERSON} AS sender,
-    CASE WHEN m.deleted_at IS NULL THEN m.body ELSE '' END AS body,
+    CASE WHEN m.deleted_at IS NULL AND NOT (v.id IS NOT NULL AND m.body='Sesli mesaj') THEN m.body ELSE '' END AS body,
     m.client_id AS "clientId",m.sequence::text AS sequence,m.change_sequence::text AS "changeSequence",
-    m.deleted_at AS "deletedAt",${expired('m')} AS "mediaExpired",
-    CASE WHEN m.gif IS NOT NULL OR m.photo_id IS NOT NULL OR m.media_expired_at IS NOT NULL THEN m.created_at+interval '30 days' ELSE NULL END AS "mediaExpiresAt",
+    m.deleted_at AS "deletedAt",${expired('m','v')} AS "mediaExpired",
+    CASE WHEN m.gif IS NOT NULL OR m.photo_id IS NOT NULL OR v.id IS NOT NULL OR m.media_expired_at IS NOT NULL THEN m.created_at+interval '7 days' ELSE NULL END AS "mediaExpiresAt",
     CASE WHEN ${active('m')} THEN m.gif ELSE NULL END AS gif,
     CASE WHEN ${active('m')} AND p.ready AND p.delete_requested_at IS NULL THEN jsonb_build_object('id',p.id,'width',p.width,'height',p.height) ELSE NULL END AS photo,
+    CASE WHEN ${active('m')} AND v.ready AND v.delete_requested_at IS NULL THEN jsonb_build_object('id',v.id,'durationMs',v.duration_ms) ELSE NULL END AS voice,
+    CASE WHEN m.deleted_at IS NULL THEN coalesce((SELECT json_agg(json_build_object('emoji',r.emoji,'count',r.count,'selected',r.selected) ORDER BY r.emoji)
+      FROM (SELECT emoji,count(*)::int AS count,bool_or(user_id=$2) AS selected
+        FROM direct_message_reactions WHERE message_id=m.id GROUP BY emoji) r), '[]'::json) ELSE '[]'::json END AS reactions,
     m.created_at AS "createdAt",m.read_at AS "readAt",
     CASE WHEN m.deleted_at IS NOT NULL OR NOT m.has_reply THEN NULL WHEN q.id IS NULL OR q.deleted_at IS NOT NULL THEN jsonb_build_object('id',NULL,'available',false,'sender',NULL,'body',NULL,'gif',NULL,'photo',NULL)
       ELSE jsonb_build_object('id',q.id,'available',true,'sender',jsonb_build_object('id',qu.id,'nickname',qu.nickname,'avatar',qu.avatar,
         'staff',${quotedIdentity.staff},'usernameColor',${quotedIdentity.usernameColor},'isGuest',${quotedIdentity.isGuest},'staffStyle',${quotedIdentity.staffStyle}),
-        'body',q.body,'mediaExpired',${expired('q')},'gif',CASE WHEN ${active('q')} THEN q.gif ELSE NULL END,
+        'body',CASE WHEN qv.id IS NOT NULL AND q.body='Sesli mesaj' THEN 'Sesli mesaj' ELSE q.body END,'mediaExpired',${expired('q','qv')},'gif',CASE WHEN ${active('q')} THEN q.gif ELSE NULL END,
         'photo',CASE WHEN ${active('q')} AND qp.ready AND qp.delete_requested_at IS NULL THEN jsonb_build_object('id',qp.id,'width',qp.width,'height',qp.height) ELSE NULL END) END AS reply
     FROM direct_messages m JOIN community_users u ON u.id=m.sender_id
     LEFT JOIN direct_messages q ON q.id=m.reply_to_id AND q.thread_id=m.thread_id
     LEFT JOIN community_users qu ON qu.id=q.sender_id
     LEFT JOIN direct_message_uploads p ON p.id=m.photo_id
+    LEFT JOIN direct_message_voice_uploads v ON v.message_id=m.id
     LEFT JOIN direct_message_uploads qp ON qp.id=q.photo_id
-    WHERE m.id=ANY($1::uuid[]) ORDER BY m.sequence DESC`, [ids])).rows;
+    LEFT JOIN direct_message_voice_uploads qv ON qv.message_id=q.id
+    WHERE m.id=ANY($1::uuid[]) ORDER BY m.sequence DESC`, [ids, viewerId])).rows;
   return rows.map(row => ({ ...row, createdAt: new Date(row.createdAt).toISOString(), readAt: row.readAt ? new Date(row.readAt).toISOString() : null,
     deletedAt: row.deletedAt ? new Date(row.deletedAt).toISOString() : null,
     mediaExpiresAt: row.mediaExpiresAt ? new Date(row.mediaExpiresAt).toISOString() : null }));

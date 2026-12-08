@@ -3249,6 +3249,52 @@ export const GetAccountSessionResponse = zod.object({
 })
 
 
+export const CreateAccountWebHandoffBody = zod.object({
+
+})
+
+export const createAccountWebHandoffResponseCodeMin = 43;
+export const createAccountWebHandoffResponseCodeMax = 43;
+
+
+export const createAccountWebHandoffResponseCodeRegExp = new RegExp('^[A-Za-z0-9_-]{43}$');
+
+
+export const CreateAccountWebHandoffResponse = zod.object({
+  "code": zod.string().min(createAccountWebHandoffResponseCodeMin).max(createAccountWebHandoffResponseCodeMax).regex(createAccountWebHandoffResponseCodeRegExp),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const exchangeAccountWebHandoffBodyCodeMin = 43;
+export const exchangeAccountWebHandoffBodyCodeMax = 43;
+
+
+export const exchangeAccountWebHandoffBodyCodeRegExp = new RegExp('^[A-Za-z0-9_-]{43}$');
+
+
+export const ExchangeAccountWebHandoffBody = zod.object({
+  "code": zod.string().min(exchangeAccountWebHandoffBodyCodeMin).max(exchangeAccountWebHandoffBodyCodeMax).regex(exchangeAccountWebHandoffBodyCodeRegExp)
+})
+
+export const ExchangeAccountWebHandoffResponse = zod.object({
+  "user": zod.union([zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "email": zod.email(),
+  "role": zod.enum(['user', 'vip', 'master', 'operator', 'admin', 'management', 'superadmin']).optional(),
+  "accessMode": zod.enum(['normal', 'appeal', 'contact'])
+}),zod.null()]),
+  "token": zod.string().optional(),
+  "restriction": zod.union([zod.object({
+  "type": zod.enum(['ban']),
+  "reason": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date().nullable()
+}),zod.null()]).optional()
+})
+
+
 export const GetMyAccountDeletionResponse = zod.object({
   "nickname": zod.string(),
   "books": zod.int(),
@@ -3314,7 +3360,7 @@ export const loginAccountBodyPasswordMax = 128;
 
 
 export const LoginAccountBody = zod.object({
-  "email": zod.email().max(loginAccountBodyEmailMax),
+  "email": zod.string().min(1).max(loginAccountBodyEmailMax),
   "password": zod.string().min(1).max(loginAccountBodyPasswordMax)
 })
 
@@ -4448,7 +4494,7 @@ export const GetCommunityChatPreferencesResponse = zod.object({
 
 
 export const SetCommunityChatPreferencesBody = zod.object({
-  "roomColor": zod.union([zod.literal('blue'),zod.literal('green'),zod.literal('pink'),zod.literal('orange'),zod.literal('purple'),zod.literal('lilac'),zod.literal('violet'),zod.literal('aqua'),zod.literal('ice_blue'),zod.literal('burgundy'),zod.literal('light_burgundy'),zod.literal(null)]).nullish(),
+  "roomColor": zod.union([zod.literal('blue'),zod.literal('orange'),zod.literal('purple'),zod.literal('ice_blue'),zod.literal('burgundy'),zod.literal(null)]).nullish(),
   "staffTextColor": zod.union([zod.enum(['gold', 'purple', 'lilac', 'burgundy', 'pink', 'blue', 'aqua_blue', 'ice_blue', 'dark_purple', 'black', 'white']),zod.null()]).optional(),
   "staffBubbleColor": zod.union([zod.enum(['gold', 'purple', 'lilac', 'burgundy', 'pink', 'blue', 'aqua_blue', 'ice_blue', 'dark_purple', 'black']),zod.null()]).optional()
 })
@@ -5656,7 +5702,6 @@ export const updateCommunityChatSettingsBodyBackgroundColorRegExp = new RegExp('
 
 
 export const UpdateCommunityChatSettingsBody = zod.object({
-  "roomId": zod.uuid().optional(),
   "backgroundColor": zod.string().regex(updateCommunityChatSettingsBodyBackgroundColorRegExp),
   "backgroundUploadId": zod.uuid().nullable()
 })
@@ -6488,6 +6533,9 @@ export const getConversationMessagesResponseItemsItemGifOneAttributionMax = 500;
 
 export const getConversationMessagesResponseItemsItemGifOneLicenseMax = 100;
 
+export const getConversationMessagesResponseItemsItemVoiceOneDurationMsMin = 1000;
+export const getConversationMessagesResponseItemsItemVoiceOneDurationMsMax = 40000;
+
 
 
 export const GetConversationMessagesResponse = zod.object({
@@ -6592,6 +6640,10 @@ export const GetConversationMessagesResponse = zod.object({
   "width": zod.int(),
   "height": zod.int()
 }),zod.null()]),
+  "voice": zod.union([zod.object({
+  "id": zod.uuid(),
+  "durationMs": zod.int().min(getConversationMessagesResponseItemsItemVoiceOneDurationMsMin).max(getConversationMessagesResponseItemsItemVoiceOneDurationMsMax)
+}),zod.null()]),
   "sharedVideo": zod.union([zod.object({
   "id": zod.uuid(),
   "caption": zod.string(),
@@ -6604,7 +6656,12 @@ export const GetConversationMessagesResponse = zod.object({
   "changeSequence": zod.string(),
   "deletedAt": zod.string().nullable(),
   "mediaExpiresAt": zod.string().nullable(),
-  "mediaExpired": zod.boolean()
+  "mediaExpired": zod.boolean(),
+  "reactions": zod.array(zod.object({
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "count": zod.int(),
+  "selected": zod.boolean()
+}))
 })),
   "nextCursor": zod.string().nullable(),
   "changeCursor": zod.string().optional()
@@ -6651,6 +6708,7 @@ export const SendConversationMessageBody = zod.object({
   "license": zod.string().max(sendConversationMessageBodyGifOneLicenseMax).nullable()
 }),zod.null()]).optional(),
   "photoId": zod.uuid().nullish(),
+  "voiceUploadId": zod.uuid().nullish(),
   "sharedVideoId": zod.uuid().nullish()
 })
 
@@ -6695,6 +6753,9 @@ export const sendConversationMessageResponseGifOneSourceUrlMax = 2048;
 export const sendConversationMessageResponseGifOneAttributionMax = 500;
 
 export const sendConversationMessageResponseGifOneLicenseMax = 100;
+
+export const sendConversationMessageResponseVoiceOneDurationMsMin = 1000;
+export const sendConversationMessageResponseVoiceOneDurationMsMax = 40000;
 
 
 
@@ -6799,6 +6860,10 @@ export const SendConversationMessageResponse = zod.object({
   "width": zod.int(),
   "height": zod.int()
 }),zod.null()]),
+  "voice": zod.union([zod.object({
+  "id": zod.uuid(),
+  "durationMs": zod.int().min(sendConversationMessageResponseVoiceOneDurationMsMin).max(sendConversationMessageResponseVoiceOneDurationMsMax)
+}),zod.null()]),
   "sharedVideo": zod.union([zod.object({
   "id": zod.uuid(),
   "caption": zod.string(),
@@ -6811,7 +6876,12 @@ export const SendConversationMessageResponse = zod.object({
   "changeSequence": zod.string(),
   "deletedAt": zod.string().nullable(),
   "mediaExpiresAt": zod.string().nullable(),
-  "mediaExpired": zod.boolean()
+  "mediaExpired": zod.boolean(),
+  "reactions": zod.array(zod.object({
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "count": zod.int(),
+  "selected": zod.boolean()
+}))
 })
 
 
@@ -6867,6 +6937,9 @@ export const syncConversationMessagesResponseItemsItemGifOneSourceUrlMax = 2048;
 export const syncConversationMessagesResponseItemsItemGifOneAttributionMax = 500;
 
 export const syncConversationMessagesResponseItemsItemGifOneLicenseMax = 100;
+
+export const syncConversationMessagesResponseItemsItemVoiceOneDurationMsMin = 1000;
+export const syncConversationMessagesResponseItemsItemVoiceOneDurationMsMax = 40000;
 
 
 
@@ -6972,6 +7045,10 @@ export const SyncConversationMessagesResponse = zod.object({
   "width": zod.int(),
   "height": zod.int()
 }),zod.null()]),
+  "voice": zod.union([zod.object({
+  "id": zod.uuid(),
+  "durationMs": zod.int().min(syncConversationMessagesResponseItemsItemVoiceOneDurationMsMin).max(syncConversationMessagesResponseItemsItemVoiceOneDurationMsMax)
+}),zod.null()]),
   "sharedVideo": zod.union([zod.object({
   "id": zod.uuid(),
   "caption": zod.string(),
@@ -6984,7 +7061,12 @@ export const SyncConversationMessagesResponse = zod.object({
   "changeSequence": zod.string(),
   "deletedAt": zod.string().nullable(),
   "mediaExpiresAt": zod.string().nullable(),
-  "mediaExpired": zod.boolean()
+  "mediaExpired": zod.boolean(),
+  "reactions": zod.array(zod.object({
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "count": zod.int(),
+  "selected": zod.boolean()
+}))
 })),
   "nextAfter": zod.string(),
   "hasMore": zod.boolean()
@@ -7043,6 +7125,9 @@ export const getConversationChangesResponseItemsItemGifOneSourceUrlMax = 2048;
 export const getConversationChangesResponseItemsItemGifOneAttributionMax = 500;
 
 export const getConversationChangesResponseItemsItemGifOneLicenseMax = 100;
+
+export const getConversationChangesResponseItemsItemVoiceOneDurationMsMin = 1000;
+export const getConversationChangesResponseItemsItemVoiceOneDurationMsMax = 40000;
 
 
 
@@ -7148,6 +7233,10 @@ export const GetConversationChangesResponse = zod.object({
   "width": zod.int(),
   "height": zod.int()
 }),zod.null()]),
+  "voice": zod.union([zod.object({
+  "id": zod.uuid(),
+  "durationMs": zod.int().min(getConversationChangesResponseItemsItemVoiceOneDurationMsMin).max(getConversationChangesResponseItemsItemVoiceOneDurationMsMax)
+}),zod.null()]),
   "sharedVideo": zod.union([zod.object({
   "id": zod.uuid(),
   "caption": zod.string(),
@@ -7160,7 +7249,12 @@ export const GetConversationChangesResponse = zod.object({
   "changeSequence": zod.string(),
   "deletedAt": zod.string().nullable(),
   "mediaExpiresAt": zod.string().nullable(),
-  "mediaExpired": zod.boolean()
+  "mediaExpired": zod.boolean(),
+  "reactions": zod.array(zod.object({
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "count": zod.int(),
+  "selected": zod.boolean()
+}))
 })),
   "nextAfter": zod.string(),
   "hasMore": zod.boolean()
@@ -7213,6 +7307,9 @@ export const deleteConversationMessageResponseGifOneSourceUrlMax = 2048;
 export const deleteConversationMessageResponseGifOneAttributionMax = 500;
 
 export const deleteConversationMessageResponseGifOneLicenseMax = 100;
+
+export const deleteConversationMessageResponseVoiceOneDurationMsMin = 1000;
+export const deleteConversationMessageResponseVoiceOneDurationMsMax = 40000;
 
 
 
@@ -7317,6 +7414,10 @@ export const DeleteConversationMessageResponse = zod.object({
   "width": zod.int(),
   "height": zod.int()
 }),zod.null()]),
+  "voice": zod.union([zod.object({
+  "id": zod.uuid(),
+  "durationMs": zod.int().min(deleteConversationMessageResponseVoiceOneDurationMsMin).max(deleteConversationMessageResponseVoiceOneDurationMsMax)
+}),zod.null()]),
   "sharedVideo": zod.union([zod.object({
   "id": zod.uuid(),
   "caption": zod.string(),
@@ -7329,7 +7430,194 @@ export const DeleteConversationMessageResponse = zod.object({
   "changeSequence": zod.string(),
   "deletedAt": zod.string().nullable(),
   "mediaExpiresAt": zod.string().nullable(),
-  "mediaExpired": zod.boolean()
+  "mediaExpired": zod.boolean(),
+  "reactions": zod.array(zod.object({
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "count": zod.int(),
+  "selected": zod.boolean()
+}))
+})
+
+
+export const SetConversationMessageReactionParams = zod.object({
+  "id": zod.string(),
+  "messageId": zod.uuid()
+})
+
+export const SetConversationMessageReactionBody = zod.object({
+  "emoji": zod.union([zod.literal('❤️'),zod.literal('😍'),zod.literal('😂'),zod.literal('😮'),zod.literal('😢'),zod.literal('👏'),zod.literal('📖'),zod.literal('👍'),zod.literal(null)]).nullable()
+})
+
+export const setConversationMessageReactionResponseSenderStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setConversationMessageReactionResponseSenderStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setConversationMessageReactionResponseSenderUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setConversationMessageReactionResponseSenderStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setConversationMessageReactionResponseSenderStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setConversationMessageReactionResponseReplyOneSenderOneStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setConversationMessageReactionResponseReplyOneSenderOneStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setConversationMessageReactionResponseReplyOneSenderOneUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setConversationMessageReactionResponseReplyOneSenderOneStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setConversationMessageReactionResponseReplyOneSenderOneStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setConversationMessageReactionResponseReplyOneGifOneIdMax = 250;
+
+export const setConversationMessageReactionResponseReplyOneGifOneTitleMax = 250;
+
+export const setConversationMessageReactionResponseReplyOneGifOneUrlMax = 2048;
+
+export const setConversationMessageReactionResponseReplyOneGifOneWidthMax = 4000;
+
+export const setConversationMessageReactionResponseReplyOneGifOneHeightMax = 4000;
+
+export const setConversationMessageReactionResponseReplyOneGifOneSourceUrlMax = 2048;
+
+export const setConversationMessageReactionResponseReplyOneGifOneAttributionMax = 500;
+
+export const setConversationMessageReactionResponseReplyOneGifOneLicenseMax = 100;
+
+export const setConversationMessageReactionResponseGifOneIdMax = 250;
+
+export const setConversationMessageReactionResponseGifOneTitleMax = 250;
+
+export const setConversationMessageReactionResponseGifOneUrlMax = 2048;
+
+export const setConversationMessageReactionResponseGifOneWidthMax = 4000;
+
+export const setConversationMessageReactionResponseGifOneHeightMax = 4000;
+
+export const setConversationMessageReactionResponseGifOneSourceUrlMax = 2048;
+
+export const setConversationMessageReactionResponseGifOneAttributionMax = 500;
+
+export const setConversationMessageReactionResponseGifOneLicenseMax = 100;
+
+export const setConversationMessageReactionResponseVoiceOneDurationMsMin = 1000;
+export const setConversationMessageReactionResponseVoiceOneDurationMsMax = 40000;
+
+
+
+export const SetConversationMessageReactionResponse = zod.object({
+  "id": zod.string(),
+  "threadId": zod.string(),
+  "sender": zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
+  "staff": zod.union([zod.object({
+  "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
+  "label": zod.string(),
+  "color": zod.string().regex(setConversationMessageReactionResponseSenderStaffOneColorRegExp),
+  "badgeTextColor": zod.string().regex(setConversationMessageReactionResponseSenderStaffOneBadgeTextColorRegExp)
+}),zod.null()]),
+  "usernameColor": zod.string().regex(setConversationMessageReactionResponseSenderUsernameColorRegExp).nullable(),
+  "isGuest": zod.boolean(),
+  "staffStyle": zod.union([zod.object({
+  "textColor": zod.string().regex(setConversationMessageReactionResponseSenderStaffStyleOneTextColorRegExp).nullable(),
+  "bubbleColor": zod.string().regex(setConversationMessageReactionResponseSenderStaffStyleOneBubbleColorRegExp).nullable()
+}),zod.null()]),
+  "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
+  "purchasedWriterBadges": zod.array(zod.enum(['writer', 'master', 'popular'])).optional(),
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+}),
+  "body": zod.string(),
+  "createdAt": zod.string(),
+  "readAt": zod.string().nullable(),
+  "clientId": zod.uuid(),
+  "sequence": zod.string(),
+  "reply": zod.union([zod.object({
+  "id": zod.string().nullable(),
+  "available": zod.boolean(),
+  "sender": zod.union([zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
+  "staff": zod.union([zod.object({
+  "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
+  "label": zod.string(),
+  "color": zod.string().regex(setConversationMessageReactionResponseReplyOneSenderOneStaffOneColorRegExp),
+  "badgeTextColor": zod.string().regex(setConversationMessageReactionResponseReplyOneSenderOneStaffOneBadgeTextColorRegExp)
+}),zod.null()]),
+  "usernameColor": zod.string().regex(setConversationMessageReactionResponseReplyOneSenderOneUsernameColorRegExp).nullable(),
+  "isGuest": zod.boolean(),
+  "staffStyle": zod.union([zod.object({
+  "textColor": zod.string().regex(setConversationMessageReactionResponseReplyOneSenderOneStaffStyleOneTextColorRegExp).nullable(),
+  "bubbleColor": zod.string().regex(setConversationMessageReactionResponseReplyOneSenderOneStaffStyleOneBubbleColorRegExp).nullable()
+}),zod.null()]),
+  "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
+  "purchasedWriterBadges": zod.array(zod.enum(['writer', 'master', 'popular'])).optional(),
+  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
+}),zod.null()]),
+  "body": zod.string().nullable(),
+  "gif": zod.union([zod.object({
+  "provider": zod.enum(['klipy', 'afilli']),
+  "id": zod.string().min(1).max(setConversationMessageReactionResponseReplyOneGifOneIdMax),
+  "title": zod.string().max(setConversationMessageReactionResponseReplyOneGifOneTitleMax),
+  "url": zod.url().max(setConversationMessageReactionResponseReplyOneGifOneUrlMax),
+  "width": zod.int().min(1).max(setConversationMessageReactionResponseReplyOneGifOneWidthMax),
+  "height": zod.int().min(1).max(setConversationMessageReactionResponseReplyOneGifOneHeightMax),
+  "sourceUrl": zod.url().max(setConversationMessageReactionResponseReplyOneGifOneSourceUrlMax),
+  "attribution": zod.string().max(setConversationMessageReactionResponseReplyOneGifOneAttributionMax),
+  "license": zod.string().max(setConversationMessageReactionResponseReplyOneGifOneLicenseMax).nullable()
+}),zod.null()]),
+  "photo": zod.union([zod.object({
+  "id": zod.uuid(),
+  "width": zod.int(),
+  "height": zod.int()
+}),zod.null()]).optional(),
+  "sharedVideo": zod.union([zod.object({
+  "id": zod.uuid(),
+  "caption": zod.string(),
+  "author": zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable()
+})
+}),zod.null()]),
+  "mediaExpired": zod.boolean().optional()
+}),zod.null()]),
+  "gif": zod.union([zod.object({
+  "provider": zod.enum(['klipy', 'afilli']),
+  "id": zod.string().min(1).max(setConversationMessageReactionResponseGifOneIdMax),
+  "title": zod.string().max(setConversationMessageReactionResponseGifOneTitleMax),
+  "url": zod.url().max(setConversationMessageReactionResponseGifOneUrlMax),
+  "width": zod.int().min(1).max(setConversationMessageReactionResponseGifOneWidthMax),
+  "height": zod.int().min(1).max(setConversationMessageReactionResponseGifOneHeightMax),
+  "sourceUrl": zod.url().max(setConversationMessageReactionResponseGifOneSourceUrlMax),
+  "attribution": zod.string().max(setConversationMessageReactionResponseGifOneAttributionMax),
+  "license": zod.string().max(setConversationMessageReactionResponseGifOneLicenseMax).nullable()
+}),zod.null()]),
+  "photo": zod.union([zod.object({
+  "id": zod.uuid(),
+  "width": zod.int(),
+  "height": zod.int()
+}),zod.null()]),
+  "voice": zod.union([zod.object({
+  "id": zod.uuid(),
+  "durationMs": zod.int().min(setConversationMessageReactionResponseVoiceOneDurationMsMin).max(setConversationMessageReactionResponseVoiceOneDurationMsMax)
+}),zod.null()]),
+  "sharedVideo": zod.union([zod.object({
+  "id": zod.uuid(),
+  "caption": zod.string(),
+  "author": zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable()
+})
+}),zod.null()]),
+  "changeSequence": zod.string(),
+  "deletedAt": zod.string().nullable(),
+  "mediaExpiresAt": zod.string().nullable(),
+  "mediaExpired": zod.boolean(),
+  "reactions": zod.array(zod.object({
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "count": zod.int(),
+  "selected": zod.boolean()
+}))
 })
 
 
@@ -7350,6 +7638,46 @@ export const RequestDirectPhotoUploadResponse = zod.object({
   "id": zod.uuid(),
   "uploadUrl": zod.string().nullable(),
   "ready": zod.boolean()
+})
+
+
+export const RequestDirectVoiceUploadParams = zod.object({
+  "id": zod.string()
+})
+
+export const requestDirectVoiceUploadBodySizeMax = 16777216;
+
+export const requestDirectVoiceUploadBodyDurationMsMin = 1000;
+export const requestDirectVoiceUploadBodyDurationMsMax = 40000;
+
+
+
+export const RequestDirectVoiceUploadBody = zod.object({
+  "clientId": zod.uuid(),
+  "size": zod.int().min(1).max(requestDirectVoiceUploadBodySizeMax),
+  "contentType": zod.enum(['audio/mp4', 'audio/m4a', 'audio/wav']),
+  "durationMs": zod.int().min(requestDirectVoiceUploadBodyDurationMsMin).max(requestDirectVoiceUploadBodyDurationMsMax)
+})
+
+export const RequestDirectVoiceUploadResponse = zod.object({
+  "id": zod.uuid(),
+  "uploadUrl": zod.string().nullable(),
+  "ready": zod.boolean()
+})
+
+
+export const CompleteDirectVoiceUploadParams = zod.object({
+  "id": zod.string()
+})
+
+export const completeDirectVoiceUploadResponseDurationMsMin = 1000;
+export const completeDirectVoiceUploadResponseDurationMsMax = 40000;
+
+
+
+export const CompleteDirectVoiceUploadResponse = zod.object({
+  "id": zod.uuid(),
+  "durationMs": zod.int().min(completeDirectVoiceUploadResponseDurationMsMin).max(completeDirectVoiceUploadResponseDurationMsMax)
 })
 
 

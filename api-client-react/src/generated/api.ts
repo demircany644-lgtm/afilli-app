@@ -35,6 +35,8 @@ import type {
   AccountLogin,
   AccountRegistration,
   AccountSession,
+  AccountWebHandoff,
+  AccountWebHandoffInput,
   AdminAccount,
   AdminAccountAppeal,
   AdminAccountAppealDecisionInput,
@@ -167,13 +169,17 @@ import type {
   Conversation,
   CopyWriterBookInput,
   DirectMessage,
+  DirectMessageReactionInput,
   DirectPhotoInput,
   DirectPhotoUpload,
+  DirectVoiceInput,
+  DirectVoiceUpload,
   DiscoveryBookCard,
   DiscoveryBookPage,
   EmailVerificationChallenge,
   EmailVerificationInput,
   EmailVerificationResendInput,
+  ExchangeAccountWebHandoffInput,
   FollowInput,
   GetActiveVisualCollectionParams,
   GetAdminAccountAppealsParams,
@@ -239,6 +245,7 @@ import type {
   MessagePhoto,
   MessageReadInput,
   MessageSyncPage,
+  MessageVoice,
   MyBookPromotion,
   OfficialInstagramInput,
   PasswordCodeInput,
@@ -12374,6 +12381,170 @@ export function useGetAccountSession<TData = Awaited<ReturnType<typeof getAccoun
 
 
 
+export const getCreateAccountWebHandoffUrl = () => {
+
+
+
+
+  return `/api/auth/web-handoff`
+}
+
+export const createAccountWebHandoff = async (accountWebHandoffInput: AccountWebHandoffInput, options?: Parameters<typeof customFetch>[1]): Promise<AccountWebHandoff> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AccountWebHandoff>(getCreateAccountWebHandoffUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(accountWebHandoffInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAccountWebHandoffMutationKey = () => ['createAccountWebHandoff'] as const;
+
+export const getCreateAccountWebHandoffMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAccountWebHandoff>>, TError,CreateAccountWebHandoffMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAccountWebHandoff>>, TError,CreateAccountWebHandoffMutationVariables, TContext> => {
+
+const mutationKey = getCreateAccountWebHandoffMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAccountWebHandoff>>, CreateAccountWebHandoffMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAccountWebHandoff(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAccountWebHandoffMutationResult = NonNullable<Awaited<ReturnType<typeof createAccountWebHandoff>>>
+    export type CreateAccountWebHandoffMutationBody = BodyType<AccountWebHandoffInput>
+    export type CreateAccountWebHandoffMutationError = ErrorType<void>
+    export type CreateAccountWebHandoffMutationVariables = {data: BodyType<AccountWebHandoffInput>}
+
+    export const useCreateAccountWebHandoff = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAccountWebHandoff>>, TError,CreateAccountWebHandoffMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAccountWebHandoff>>,
+        TError,
+        CreateAccountWebHandoffMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAccountWebHandoffMutationOptions(options), queryClient);
+    }
+
+export const getExchangeAccountWebHandoffUrl = () => {
+
+
+
+
+  return `/api/auth/web-handoff/exchange`
+}
+
+export const exchangeAccountWebHandoff = async (exchangeAccountWebHandoffInput: ExchangeAccountWebHandoffInput, options?: Parameters<typeof customFetch>[1]): Promise<AccountSession> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AccountSession>(getExchangeAccountWebHandoffUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(exchangeAccountWebHandoffInput)
+  }
+);}
+
+
+
+
+
+export const getExchangeAccountWebHandoffMutationKey = () => ['exchangeAccountWebHandoff'] as const;
+
+export const getExchangeAccountWebHandoffMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof exchangeAccountWebHandoff>>, TError,ExchangeAccountWebHandoffMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof exchangeAccountWebHandoff>>, TError,ExchangeAccountWebHandoffMutationVariables, TContext> => {
+
+const mutationKey = getExchangeAccountWebHandoffMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof exchangeAccountWebHandoff>>, ExchangeAccountWebHandoffMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  exchangeAccountWebHandoff(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ExchangeAccountWebHandoffMutationResult = NonNullable<Awaited<ReturnType<typeof exchangeAccountWebHandoff>>>
+    export type ExchangeAccountWebHandoffMutationBody = BodyType<ExchangeAccountWebHandoffInput>
+    export type ExchangeAccountWebHandoffMutationError = ErrorType<void>
+    export type ExchangeAccountWebHandoffMutationVariables = {data: BodyType<ExchangeAccountWebHandoffInput>}
+
+    export const useExchangeAccountWebHandoff = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof exchangeAccountWebHandoff>>, TError,ExchangeAccountWebHandoffMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof exchangeAccountWebHandoff>>,
+        TError,
+        ExchangeAccountWebHandoffMutationVariables,
+        TContext
+      > => {
+      return useMutation(getExchangeAccountWebHandoffMutationOptions(options), queryClient);
+    }
+
 export const getGetMyAccountDeletionUrl = () => {
 
 
@@ -20348,6 +20519,91 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getDeleteConversationMessageMutationOptions(options), queryClient);
     }
 
+export const getSetConversationMessageReactionUrl = (id: string,
+    messageId: string,) => {
+
+
+
+
+  return `/api/conversations/${id}/messages/${messageId}/reaction`
+}
+
+export const setConversationMessageReaction = async (id: string,
+    messageId: string,
+    directMessageReactionInput: DirectMessageReactionInput, options?: Parameters<typeof customFetch>[1]): Promise<DirectMessage> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<DirectMessage>(getSetConversationMessageReactionUrl(id,messageId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(directMessageReactionInput)
+  }
+);}
+
+
+
+
+
+export const getSetConversationMessageReactionMutationKey = () => ['setConversationMessageReaction'] as const;
+
+export const getSetConversationMessageReactionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setConversationMessageReaction>>, TError,SetConversationMessageReactionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setConversationMessageReaction>>, TError,SetConversationMessageReactionMutationVariables, TContext> => {
+
+const mutationKey = getSetConversationMessageReactionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setConversationMessageReaction>>, SetConversationMessageReactionMutationVariables> = (props) => {
+          const {id,messageId,data} = props ?? {};
+
+          return  setConversationMessageReaction(id,messageId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetConversationMessageReactionMutationResult = NonNullable<Awaited<ReturnType<typeof setConversationMessageReaction>>>
+    export type SetConversationMessageReactionMutationBody = BodyType<DirectMessageReactionInput>
+    export type SetConversationMessageReactionMutationError = ErrorType<unknown>
+    export type SetConversationMessageReactionMutationVariables = {id: string;messageId: string;data: BodyType<DirectMessageReactionInput>}
+
+    export const useSetConversationMessageReaction = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setConversationMessageReaction>>, TError,SetConversationMessageReactionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setConversationMessageReaction>>,
+        TError,
+        SetConversationMessageReactionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetConversationMessageReactionMutationOptions(options), queryClient);
+    }
+
 export const getRequestDirectPhotoUploadUrl = (id: string,) => {
 
 
@@ -20429,6 +20685,157 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRequestDirectPhotoUploadMutationOptions(options), queryClient);
+    }
+
+export const getRequestDirectVoiceUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/conversations/${id}/voice-uploads`
+}
+
+export const requestDirectVoiceUpload = async (id: string,
+    directVoiceInput: DirectVoiceInput, options?: Parameters<typeof customFetch>[1]): Promise<DirectVoiceUpload> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<DirectVoiceUpload>(getRequestDirectVoiceUploadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(directVoiceInput)
+  }
+);}
+
+
+
+
+
+export const getRequestDirectVoiceUploadMutationKey = () => ['requestDirectVoiceUpload'] as const;
+
+export const getRequestDirectVoiceUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestDirectVoiceUpload>>, TError,RequestDirectVoiceUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestDirectVoiceUpload>>, TError,RequestDirectVoiceUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestDirectVoiceUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestDirectVoiceUpload>>, RequestDirectVoiceUploadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestDirectVoiceUpload(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestDirectVoiceUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestDirectVoiceUpload>>>
+    export type RequestDirectVoiceUploadMutationBody = BodyType<DirectVoiceInput>
+    export type RequestDirectVoiceUploadMutationError = ErrorType<unknown>
+    export type RequestDirectVoiceUploadMutationVariables = {id: string;data: BodyType<DirectVoiceInput>}
+
+    export const useRequestDirectVoiceUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestDirectVoiceUpload>>, TError,RequestDirectVoiceUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestDirectVoiceUpload>>,
+        TError,
+        RequestDirectVoiceUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestDirectVoiceUploadMutationOptions(options), queryClient);
+    }
+
+export const getCompleteDirectVoiceUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/direct-voice-uploads/${id}/complete`
+}
+
+export const completeDirectVoiceUpload = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<MessageVoice> => {
+
+  return customFetch<MessageVoice>(getCompleteDirectVoiceUploadUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteDirectVoiceUploadMutationKey = () => ['completeDirectVoiceUpload'] as const;
+
+export const getCompleteDirectVoiceUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeDirectVoiceUpload>>, TError,CompleteDirectVoiceUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeDirectVoiceUpload>>, TError,CompleteDirectVoiceUploadMutationVariables, TContext> => {
+
+const mutationKey = getCompleteDirectVoiceUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeDirectVoiceUpload>>, CompleteDirectVoiceUploadMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  completeDirectVoiceUpload(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteDirectVoiceUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeDirectVoiceUpload>>>
+
+    export type CompleteDirectVoiceUploadMutationError = ErrorType<unknown>
+    export type CompleteDirectVoiceUploadMutationVariables = {id: string}
+
+    export const useCompleteDirectVoiceUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeDirectVoiceUpload>>, TError,CompleteDirectVoiceUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeDirectVoiceUpload>>,
+        TError,
+        CompleteDirectVoiceUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteDirectVoiceUploadMutationOptions(options), queryClient);
     }
 
 export const getCompleteDirectPhotoUploadUrl = (id: string,) => {
