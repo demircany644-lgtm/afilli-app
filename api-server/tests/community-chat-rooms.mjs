@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import sharp from 'sharp';
 import { pool } from '@workspace/db';
 import { hashPassword } from '../src/lib/auth-crypto.ts';
 import { sweepExpiredCommunityChatRooms } from '../src/lib/community-chat-room-expiry.ts';
-import { communityChatRoomProofObject } from '../src/lib/bulletin-storage.ts';
 
 if (process.env.NODE_ENV === 'production' || !process.env.REPLIT_DEV_DOMAIN) {
   throw new Error('Synthetic development sessions only');
@@ -16,10 +14,7 @@ const emails = users.map((_, index) => `room-${index}-${tag}@example.com`);
 const password = `Synthetic-${randomUUID()}`;
 const base = `https://${process.env.REPLIT_DEV_DOMAIN}/api`;
 const rooms = [];
-const receipts = [];
 let checks = 0;
-let previousPaymentSettings = null;
-let superadminToken = null;
 const schemaReadiness = await pool.query(`SELECT
   to_regclass('public.community_chat_room_notices') IS NOT NULL AS notices,
   to_regclass('public.community_chat_room_payment_settings') IS NOT NULL AS payment_settings,
@@ -46,25 +41,6 @@ async function api(path, token = null, method = 'GET', data, expected = 200) {
   return expected === 204 ? null : JSON.parse(text);
 }
 
-async function uploadReceipt(requestId, token, imageBytes) {
-  const clientId = randomUUID();
-  const target = await api(`/community-chat/room-requests/${requestId}/receipt`, token, 'POST', {
-    clientId, contentType: 'image/jpeg', size: imageBytes.length,
-  });
-  assert.equal(target.ready, false);
-  assert.ok(target.uploadUrl);
-  const uploaded = await fetch(target.uploadUrl, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'image/jpeg' },
-    body: imageBytes,
-  });
-  assert.equal(uploaded.status, 200, await uploaded.text());
-  const completed = await api(`/community-chat/room-requests/${requestId}/receipt/complete`, token, 'POST', { clientId });
-  assert.equal(completed.ready, true);
-  receipts.push({ requestId, clientId });
-  return clientId;
-}
-
 try {
   const passwordHash = await hashPassword(password);
   for (let index = 0; index < users.length; index++) {
@@ -78,18 +54,12 @@ try {
   }
   const sessions = await Promise.all(emails.map(email => api('/auth/login', null, 'POST', { email, password })));
   const [operatorA, operatorB, reader, admin, superadmin] = sessions.map(session => session.token);
-  superadminToken = superadmin;
 
-  const oldSettings = await pool.query(`SELECT fee_try,duration_days,payment_in,payee_name,payment_description,updated_by,updated_at
-    FROM community_chat_room_payment_settings WHERE id=true`);
-  previousPaymentSettings = oldSettings.rows[0] ?? null;
-  const paymentDetails = {
+  await api('/community-chat/room-payment-settings', operatorA, 'GET', undefined, 410);
+  await api('/admin/community-chat/room-payment-settings', admin, 'PUT', {
     feeTry: 100, durationDays: 30, paymentIn: `TEST-IN-${tag.slice(0, 8)}`,
     payeeName: `Synthetic ${tag.slice(0, 8)}`, paymentDescription: `Synthetic room payment ${tag.slice(0, 8)}`,
-  };
-  await api('/admin/community-chat/room-payment-settings', admin, 'PUT', paymentDetails, 403);
-  const configuredPayment = await api('/admin/community-chat/room-payment-settings', superadmin, 'PUT', paymentDetails);
-  assert.deepEqual(configuredPayment, paymentDetails);
+  }, 410);
   await api('/admin/community-chat/room-requests', reader, 'GET', undefined, 403);
 
   const [requestA, concurrentDuplicate] = await Promise.all([
@@ -102,8 +72,8 @@ try {
   ]);
   assert.equal(concurrentDuplicate.id, requestA.id);
   assert.equal(concurrentDuplicate.title, requestA.title);
-  assert.equal(requestA.feeTry, 100);
-  assert.equal(requestA.durationDays, 30);
+  assert.equal(requestA.feeTry, 0);
+  assert.ok(requestA.durationDays >= 1 && requestA.durationDays <= 365);
   assert.equal(requestA.receiptReady, false);
   assert.equal(requestA.receiptClientId, null);
   const requestB = await api('/community-chat/room-requests', operatorB, 'POST', {
@@ -114,8 +84,8 @@ try {
   }, 201);
   const hiddenBeforeApproval = await api('/community-chat/rooms', reader);
   assert.equal(hiddenBeforeApproval.rooms.some(room => room.title === requestA.title), false);
-  assert.equal(hiddenBeforeApproval.rooms.filter(room => room.isSystem).length, 2,
-    'The shared and writer system rooms are both listed before user-room approval.');
+  assert.ok(hiddenBeforeApproval.rooms.some(room => room.isSystem),
+    'an available system room remains listed before user-room approval.');
   await api('/admin/community-chat/room-requests', reader, 'GET', undefined, 403);
   const queue = await api('/admin/community-chat/room-requests', admin);
   assert.ok(queue.some(item => item.id === requestA.id && item.requesterId === users[0]));
@@ -126,35 +96,16 @@ try {
   await api(`/admin/community-chat/room-requests/${requestA.id}`, reader, 'PUT', {
     decision: 'approve', reason: 'Reader cannot approve requests',
   }, 403);
-  await api(`/admin/community-chat/room-requests/${requestA.id}`, admin, 'PUT', {
-    decision: 'approve', reason: 'Receipt required before approval',
-  }, 409);
-  const syntheticReceipt = await sharp({
-    create: { width: 3, height: 2, channels: 3, background: { r: 180, g: 140, b: 80 } },
-  }).jpeg().toBuffer();
-  const receiptClientIdA = await uploadReceipt(requestA.id, operatorA, syntheticReceipt);
-  const repeatedReceipt = await api(`/community-chat/room-requests/${requestA.id}/receipt`, operatorA, 'POST', {
-    clientId: receiptClientIdA, contentType: 'image/jpeg', size: syntheticReceipt.length,
-  });
-  assert.deepEqual(repeatedReceipt, { ready: true, uploadUrl: null });
-  await api(`/community-chat/room-requests/${requestA.id}/receipt/complete`, operatorA, 'POST', { clientId: receiptClientIdA });
-  const ownerProofResponse = await fetch(`${base}/community-chat/room-requests/${requestA.id}/receipt`, {
-    headers: { Authorization: `Bearer ${operatorA}`, 'X-Afilli-Client': 'native' },
-  });
-  assert.equal(ownerProofResponse.status, 200);
-  assert.match(ownerProofResponse.headers.get('content-type') ?? '', /image\/jpeg/);
-  const ordinaryAdminProof = await fetch(`${base}/community-chat/room-requests/${requestA.id}/receipt`, {
-    headers: { Authorization: `Bearer ${admin}`, 'X-Afilli-Client': 'native' },
-  });
-  assert.equal(ordinaryAdminProof.status, 200);
-  const superadminProof = await fetch(`${base}/community-chat/room-requests/${requestA.id}/receipt`, {
-    headers: { Authorization: `Bearer ${superadmin}`, 'X-Afilli-Client': 'native' },
-  });
-  assert.equal(superadminProof.status, 200);
+  await api(`/community-chat/room-requests/${requestA.id}/receipt`, operatorA, 'POST', {
+    clientId: randomUUID(), contentType: 'image/jpeg', size: 12,
+  }, 410);
+  await api(`/community-chat/room-requests/${requestA.id}/receipt/complete`, operatorA, 'POST', {
+    clientId: randomUUID(),
+  }, 410);
   const receiptQueueItem = (await api('/admin/community-chat/room-requests', admin)).find(item => item.id === requestA.id);
-  assert.equal(receiptQueueItem.receiptReady, true);
-  assert.equal(receiptQueueItem.receiptClientId, receiptClientIdA);
-  const receiptClientIdB = await uploadReceipt(requestB.id, operatorB, syntheticReceipt);
+  assert.equal(receiptQueueItem.feeTry, 0);
+  assert.equal(receiptQueueItem.receiptReady, false);
+  assert.equal(receiptQueueItem.receiptClientId, null);
   const approvedA = await api(`/admin/community-chat/room-requests/${requestA.id}`, admin, 'PUT', {
     decision: 'approve', reason: 'Synthetic approval',
   });
@@ -184,7 +135,8 @@ try {
   assert.ok(roomA.expiresAt);
   assert.equal(roomA.closedAt, null);
   const expiry = await pool.query('SELECT expires_at FROM community_chat_rooms WHERE id=$1', [approvedA.roomId]);
-  assert.ok(Math.abs(new Date(expiry.rows[0].expires_at).getTime() - (Date.now() + 30 * 24 * 60 * 60_000)) < 60_000);
+  assert.ok(Math.abs(new Date(expiry.rows[0].expires_at).getTime()
+    - (Date.now() + requestA.durationDays * 24 * 60 * 60_000)) < 60_000);
   assert.equal(roomA.operatorId, users[0]);
   assert.equal(roomA.operatorNickname, `Room Test 1 ${tag.slice(0, 6)}`);
   assert.ok(roomB);
@@ -193,7 +145,6 @@ try {
   const secondRequestA = await api('/community-chat/room-requests', operatorA, 'POST', {
     title: `Oda A2 ${tag.slice(0, 6)}`, description: 'A second synthetic room by the same operator',
   }, 201);
-  const receiptClientIdSecondA = await uploadReceipt(secondRequestA.id, operatorA, syntheticReceipt);
   const approvedSecondA = await api(`/admin/community-chat/room-requests/${secondRequestA.id}`, admin, 'PUT', {
     decision: 'approve', reason: 'Second room approved',
   });
@@ -411,35 +362,10 @@ try {
   [approvedB.roomId])).rows[0];
   assert.deepEqual(expiryDataAfter, expiryDataBefore, 'Expiry must preserve the room history and purchase record.');
   checks += 35;
-  console.log(`PASS ${checks} community-chat room checks: private owner notices, payment-proof security and retry safety, admin approval with superadmin-only payment settings, 30-day expiry, room close/reopen, preserved history, and scoped mutes.`);
+  console.log(`PASS ${checks} community-chat room checks: free requests without receipts, administrator approval, expiry, room close/reopen, preserved history, and scoped mutes.`);
 } finally {
   const cleanupErrors = [];
   try {
-    await Promise.all(receipts.flatMap(({ requestId, clientId }) => [
-      communityChatRoomProofObject(`${requestId}/${clientId}/source`).delete({ ignoreNotFound: true }),
-      communityChatRoomProofObject(`${requestId}/${clientId}/receipt.jpg`).delete({ ignoreNotFound: true }),
-    ]));
-    if (superadminToken) {
-      if (previousPaymentSettings) {
-        await fetch(`${base}/admin/community-chat/room-payment-settings`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'X-Afilli-Client': 'native', Authorization: `Bearer ${superadminToken}` },
-          body: JSON.stringify({
-            feeTry: previousPaymentSettings.fee_try,
-            durationDays: previousPaymentSettings.duration_days,
-            paymentIn: previousPaymentSettings.payment_in,
-            payeeName: previousPaymentSettings.payee_name,
-            paymentDescription: previousPaymentSettings.payment_description,
-          }),
-        });
-        await pool.query(`UPDATE community_chat_room_payment_settings SET updated_by=$1,updated_at=$2 WHERE id=true`,
-          [previousPaymentSettings.updated_by, previousPaymentSettings.updated_at]);
-      } else {
-        await pool.query(`UPDATE community_chat_room_payment_settings
-          SET fee_try=100,duration_days=30,payment_in='',payee_name='',payment_description='',updated_by=NULL
-          WHERE id=true`);
-      }
-    }
     const ownedRooms = await pool.query(
       'SELECT id FROM community_chat_rooms WHERE owner_id=ANY($1::text[])', [users],
     );

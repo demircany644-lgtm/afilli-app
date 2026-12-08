@@ -515,15 +515,21 @@ function PremiumApplications({ userId, live }: { userId: string; live: boolean }
     <TextInput testID="admin-premium-reason" value={reason} onChangeText={setReason} placeholder="Karar gerekçesi (en az 3 karakter)" placeholderTextColor={P.muted} style={[st.searchInput, { borderWidth: 1, borderColor: P.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: P.card }]} />
     <View style={k.card}>
       {list.data.items.map((app) => <View key={app.id} testID={'admin-premium-' + app.id} style={st.item}>
-        <View style={st.itemHead}><Text style={[st.rowTitle, { flex: 1 }]}>{app.nickname}</Text><Chip text={app.status === 'paid_approved' ? 'Kullanıcıdan ödeme bekleniyor' : app.status === 'pending' ? 'Bekliyor' : app.status} tone={app.status === 'pending' ? 'gold' : 'plain'} /></View>
+        <View style={st.itemHead}><Text style={[st.rowTitle, { flex: 1 }]}>{app.nickname}</Text><Chip text={app.status === 'paid_approved' ? billingActive ? 'Kullanıcıdan ödeme bekleniyor' : 'Eski ödeme · yönetici kararı' : app.status === 'pending' ? 'Bekliyor' : app.status} tone={app.status === 'pending' || app.status === 'paid_approved' && !billingActive ? 'gold' : 'plain'} /></View>
         <Text style={st.rowSub}>{app.email} · Hesap: {app.userId}</Text>
-        <Text style={st.rowSub}>Plan: {app.planName} · {app.packageIdentifier}</Text>
+        <Text style={st.rowSub}>{app.packageIdentifier ? `Plan: ${app.planName} · ${app.packageIdentifier}` : `Başvuru: ${app.planName}`}</Text>
         <Text style={st.meta}>Başvuru: {new Date(app.createdAt).toLocaleString('tr-TR')}</Text>
         {app.status === 'pending' ? <View style={st.actions}>
           {billingActive ? <SmallBtn icon="credit-card" label={busyId === app.id ? 'Kaydediliyor…' : 'Ücretli onayla'} disabled={!!busyId} testID={'admin-premium-paid-' + app.id} onPress={() => void decide(app.id, 'paid')} /> : null}
           <SmallBtn icon="check" label="Ücretsiz onayla" disabled={!!busyId} testID={'admin-premium-free-' + app.id} onPress={() => void decide(app.id, 'free')} />
           <SmallBtn icon="x" label="Reddet" danger disabled={!!busyId} testID={'admin-premium-reject-' + app.id} onPress={() => void decide(app.id, 'reject')} />
-        </View> : app.status === 'paid_approved' ? <Text style={st.rowSub}>{billingActive ? 'Onaylandı; satın alma için kullanıcı bekleniyor.' : 'Ödeme geçici olarak kapalı; kullanıcılar özelliklere ücretsiz erişebilir.'}</Text> : null}
+        </View> : app.status === 'paid_approved' && !billingActive ? <>
+          <Text style={st.rowSub}>Bu eski ödeme bekleyen kayıttır. Ücret alınmaz; yönetici ücretsiz onay verebilir veya reddedebilir.</Text>
+          <View style={st.actions}>
+            <SmallBtn icon="check" label="Ücretsiz onayla" disabled={!!busyId} testID={'admin-premium-free-' + app.id} onPress={() => void decide(app.id, 'free')} />
+            <SmallBtn icon="x" label="Reddet" danger disabled={!!busyId} testID={'admin-premium-reject-' + app.id} onPress={() => void decide(app.id, 'reject')} />
+          </View>
+        </> : app.status === 'paid_approved' ? <Text style={st.rowSub}>Onaylandı; satın alma için kullanıcı bekleniyor.</Text> : null}
       </View>)}
     </View>
     <Pager id="admin-premium" offset={offset} total={list.data.total} next={list.data.nextOffset} onChange={setOffset} loading={list.isFetching} />

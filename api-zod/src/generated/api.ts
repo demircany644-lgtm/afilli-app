@@ -940,7 +940,7 @@ export const GetAccountAppealConfigResponse = zod.object({
   "productName": zod.string(),
   "platform": zod.enum(['ios', 'android'])
 })),
-  "priceAmount": zod.literal(200),
+  "priceAmount": zod.literal(0),
   "currency": zod.enum(['TRY'])
 })
 
@@ -1043,8 +1043,8 @@ export const GetMyPremiumResponse = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "application": zod.union([zod.object({
   "id": zod.uuid(),
-  "packageIdentifier": zod.string(),
-  "productIdentifier": zod.string(),
+  "packageIdentifier": zod.string().nullable(),
+  "productIdentifier": zod.string().nullable(),
   "planName": zod.string(),
   "status": zod.enum(['pending', 'paid_approved', 'active', 'rejected', 'expired']),
   "createdAt": zod.coerce.date()
@@ -1095,15 +1095,15 @@ export const createPremiumApplicationBodyProductIdentifierMax = 255;
 
 
 export const CreatePremiumApplicationBody = zod.object({
-  "packageIdentifier": zod.string().min(1).max(createPremiumApplicationBodyPackageIdentifierMax),
-  "productIdentifier": zod.string().min(1).max(createPremiumApplicationBodyProductIdentifierMax),
-  "platform": zod.enum(['ios', 'android'])
-})
+  "packageIdentifier": zod.string().min(1).max(createPremiumApplicationBodyPackageIdentifierMax).nullish(),
+  "productIdentifier": zod.string().min(1).max(createPremiumApplicationBodyProductIdentifierMax).nullish(),
+  "platform": zod.union([zod.literal('ios'),zod.literal('android'),zod.literal(null)]).nullish()
+}).describe('When Premium billing is disabled, omit all fields to submit a free request for administrator review. When billing is enabled, provide all current store-plan fields.')
 
 export const CreatePremiumApplicationResponse = zod.object({
   "id": zod.uuid(),
-  "packageIdentifier": zod.string(),
-  "productIdentifier": zod.string(),
+  "packageIdentifier": zod.string().nullable(),
+  "productIdentifier": zod.string().nullable(),
   "planName": zod.string(),
   "status": zod.enum(['pending', 'paid_approved', 'active', 'rejected', 'expired']),
   "createdAt": zod.coerce.date()
@@ -1120,8 +1120,8 @@ export const VerifyPremiumPurchaseResponse = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "application": zod.union([zod.object({
   "id": zod.uuid(),
-  "packageIdentifier": zod.string(),
-  "productIdentifier": zod.string(),
+  "packageIdentifier": zod.string().nullable(),
+  "productIdentifier": zod.string().nullable(),
   "planName": zod.string(),
   "status": zod.enum(['pending', 'paid_approved', 'active', 'rejected', 'expired']),
   "createdAt": zod.coerce.date()
@@ -1156,8 +1156,8 @@ export const RestorePremiumPurchaseResponse = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "application": zod.union([zod.object({
   "id": zod.uuid(),
-  "packageIdentifier": zod.string(),
-  "productIdentifier": zod.string(),
+  "packageIdentifier": zod.string().nullable(),
+  "productIdentifier": zod.string().nullable(),
   "planName": zod.string(),
   "status": zod.enum(['pending', 'paid_approved', 'active', 'rejected', 'expired']),
   "createdAt": zod.coerce.date()
@@ -2631,8 +2631,8 @@ export const GetAdminPremiumApplicationsResponse = zod.object({
   "userId": zod.string(),
   "nickname": zod.string(),
   "email": zod.string(),
-  "packageIdentifier": zod.string(),
-  "productIdentifier": zod.string(),
+  "packageIdentifier": zod.string().nullable(),
+  "productIdentifier": zod.string().nullable(),
   "planName": zod.string(),
   "status": zod.enum(['pending', 'paid_approved', 'active', 'rejected', 'expired']),
   "createdAt": zod.coerce.date()
@@ -2714,8 +2714,8 @@ export const DecideAdminPremiumApplicationResponse = zod.object({
   "userId": zod.string(),
   "nickname": zod.string(),
   "email": zod.string(),
-  "packageIdentifier": zod.string(),
-  "productIdentifier": zod.string(),
+  "packageIdentifier": zod.string().nullable(),
+  "productIdentifier": zod.string().nullable(),
   "planName": zod.string(),
   "status": zod.enum(['pending', 'paid_approved', 'active', 'rejected', 'expired']),
   "createdAt": zod.coerce.date()

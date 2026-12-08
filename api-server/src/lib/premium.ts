@@ -16,7 +16,7 @@ export const DEFAULT_PREMIUM_PREFERENCES: PremiumPreferences = {
 
 type Db = PoolClient | typeof pool;
 type ApplicationRow = {
-  id: string; packageIdentifier: string; productIdentifier: string; planName: string; status: PremiumApplication['status']; createdAt: Date;
+  id: string; packageIdentifier: string | null; productIdentifier: string | null; planName: string; status: PremiumApplication['status']; createdAt: Date;
 };
 
 export const PREMIUM_EXPIRY_REMINDER_DAYS = 3;
@@ -42,7 +42,9 @@ export function applicationRecord(row: ApplicationRow): PremiumApplication {
 export async function notifyPremiumStatus(
   db: Db, userId: string, actorId: string, applicationId: string, status: string, eventKey = status,
 ) {
-  const body = status === 'paid_approved'
+  const body = status === 'pending'
+    ? 'Ücretsiz Afilli Premium başvurun yönetici incelemesine gönderildi.'
+    : status === 'paid_approved'
     ? 'Afilli Premium başvurun onaylandı. Üyeliğini etkinleştirmek için ödeme adımını tamamla.'
     : status === 'active'
       ? 'Afilli Premium üyeliğin etkinleştirildi.'
@@ -267,7 +269,7 @@ export async function refreshPremiumEntitlement(
 }
 
 export async function premiumAccount(userId: string): Promise<PremiumAccount> {
-  if (billingEnabled()) await transaction(async (db) => {
+  await transaction(async (db) => {
     const expired = await db.query<{ application_id: string }>(`UPDATE premium_memberships
       SET status='expired',revoked_at=coalesce(revoked_at,now())
       WHERE user_id=$1 AND source='paid' AND status='active' AND expires_at<=now()
@@ -297,11 +299,10 @@ export async function premiumAccount(userId: string): Promise<PremiumAccount> {
   const activeCoinPass = coinPass.active;
   const prefs = preferences.rows[0];
   return {
-    active: !billingEnabled() || !!active || activeCoinPass,
-    source: !billingEnabled() ? 'free' : active?.source ?? (activeCoinPass ? 'coin' : null),
-    expiresAt: billingEnabled()
-      ? active?.expiresAt ? new Date(active.expiresAt) : activeCoinPass && coinPass.expiresAt ? new Date(coinPass.expiresAt) : null
-      : null,
+    active: !!active || activeCoinPass,
+    source: active?.source ?? (activeCoinPass ? 'coin' : null),
+    expiresAt: active?.expiresAt ? new Date(active.expiresAt)
+      : activeCoinPass && coinPass.expiresAt ? new Date(coinPass.expiresAt) : null,
     application: application.rows[0] ? applicationRecord(application.rows[0]) : null,
     preferences: prefs ? { ...prefs, updatedAt: new Date(prefs.updatedAt) } : DEFAULT_PREMIUM_PREFERENCES,
     coinPass,

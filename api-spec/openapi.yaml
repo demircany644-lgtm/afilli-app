@@ -275,7 +275,7 @@ paths:
     get:
       operationId: getAccountAppealConfig
       responses:
-        "200": { description: Appeal payment configuration and whether billing is enabled, content: { application/json: { schema: { $ref: "#/components/schemas/AccountAppealConfig" } } } }
+        "200": { description: Free account-appeal request settings; appeals require administrator review, content: { application/json: { schema: { $ref: "#/components/schemas/AccountAppealConfig" } } } }
   /account-appeals/me:
     get:
       operationId: getMyAccountAppeal
@@ -331,7 +331,7 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/PremiumApplicationInput" } } }
       responses:
-        "201": { description: Submitted one pending membership application, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumApplication" } } } }
+        "201": { description: "Submitted a pending membership application, or a free request when billing is disabled; administrator approval is required.", content: { application/json: { schema: { $ref: "#/components/schemas/PremiumApplication" } } } }
   /premium/applications/{id}/verify:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -2481,8 +2481,8 @@ components:
       required: [id, packageIdentifier, productIdentifier, planName, status, createdAt]
       properties:
         id: { type: string, format: uuid }
-        packageIdentifier: { type: string }
-        productIdentifier: { type: string }
+        packageIdentifier: { type: string, nullable: true }
+        productIdentifier: { type: string, nullable: true }
         planName: { type: string }
         status: { $ref: "#/components/schemas/PremiumApplicationStatus" }
         createdAt: { type: string, format: date-time }
@@ -2541,11 +2541,11 @@ components:
         replayed: { type: boolean }
     PremiumApplicationInput:
       type: object
-      required: [packageIdentifier, productIdentifier, platform]
+      description: "When Premium billing is disabled, omit all fields to submit a free request for administrator review. When billing is enabled, provide all current store-plan fields."
       properties:
-        packageIdentifier: { type: string, minLength: 1, maxLength: 200 }
-        productIdentifier: { type: string, minLength: 1, maxLength: 255 }
-        platform: { type: string, enum: [ios, android] }
+        packageIdentifier: { type: string, minLength: 1, maxLength: 200, nullable: true }
+        productIdentifier: { type: string, minLength: 1, maxLength: 255, nullable: true }
+        platform: { type: string, enum: [ios, android], nullable: true }
     PremiumPreferencesInput:
       type: object
       required: [profileFrame, profileBackground, chatEffect, storeDesign, usernameColor, usernameEffect]
@@ -4894,8 +4894,8 @@ components:
         userId: { type: string }
         nickname: { type: string }
         email: { type: string }
-        packageIdentifier: { type: string }
-        productIdentifier: { type: string }
+        packageIdentifier: { type: string, nullable: true }
+        productIdentifier: { type: string, nullable: true }
         planName: { type: string }
         status: { $ref: "#/components/schemas/PremiumApplicationStatus" }
         createdAt: { type: string, format: date-time }
@@ -4937,7 +4937,7 @@ components:
         iosPublicKey: { type: string, nullable: true }
         androidPublicKey: { type: string, nullable: true }
         packages: { type: array, items: { $ref: "#/components/schemas/PremiumPackage" } }
-        priceAmount: { type: number, enum: [200] }
+        priceAmount: { type: number, enum: [0] }
         currency: { type: string, enum: [TRY] }
     AccountAppealSelf:
       type: object

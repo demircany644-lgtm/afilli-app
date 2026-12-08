@@ -450,8 +450,10 @@ export const PremiumApplicationStatus = {
 
 export interface PremiumApplication {
   id: string;
-  packageIdentifier: string;
-  productIdentifier: string;
+  /** @nullable */
+  packageIdentifier: string | null;
+  /** @nullable */
+  productIdentifier: string | null;
   planName: string;
   status: PremiumApplicationStatus;
   createdAt: string;
@@ -598,7 +600,10 @@ export interface CoinPremiumPassPurchaseResult {
   replayed: boolean;
 }
 
-export type PremiumApplicationInputPlatform = typeof PremiumApplicationInputPlatform[keyof typeof PremiumApplicationInputPlatform];
+/**
+ * @nullable
+ */
+export type PremiumApplicationInputPlatform = typeof PremiumApplicationInputPlatform[keyof typeof PremiumApplicationInputPlatform] | null;
 
 
 export const PremiumApplicationInputPlatform = {
@@ -606,18 +611,24 @@ export const PremiumApplicationInputPlatform = {
   android: 'android',
 } as const;
 
+/**
+ * When Premium billing is disabled, omit all fields to submit a free request for administrator review. When billing is enabled, provide all current store-plan fields.
+ */
 export interface PremiumApplicationInput {
   /**
      * @minLength 1
      * @maxLength 200
+     * @nullable
      */
-  packageIdentifier: string;
+  packageIdentifier?: string | null;
   /**
      * @minLength 1
      * @maxLength 255
+     * @nullable
      */
-  productIdentifier: string;
-  platform: PremiumApplicationInputPlatform;
+  productIdentifier?: string | null;
+  /** @nullable */
+  platform?: PremiumApplicationInputPlatform;
 }
 
 export type PremiumPreferencesInputProfileFrame = typeof PremiumPreferencesInputProfileFrame[keyof typeof PremiumPreferencesInputProfileFrame];
@@ -4349,8 +4360,10 @@ export interface AdminPremiumApplication {
   userId: string;
   nickname: string;
   email: string;
-  packageIdentifier: string;
-  productIdentifier: string;
+  /** @nullable */
+  packageIdentifier: string | null;
+  /** @nullable */
+  productIdentifier: string | null;
   planName: string;
   status: PremiumApplicationStatus;
   createdAt: string;
@@ -4434,7 +4447,7 @@ export type AccountAppealConfigPriceAmount = typeof AccountAppealConfigPriceAmou
 
 
 export const AccountAppealConfigPriceAmount = {
-  NUMBER_200: 200,
+  NUMBER_0: 0,
 } as const;
 
 export type AccountAppealConfigCurrency = typeof AccountAppealConfigCurrency[keyof typeof AccountAppealConfigCurrency];

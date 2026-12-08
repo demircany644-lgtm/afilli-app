@@ -159,15 +159,19 @@ router.post('/admin/premium-applications/:id/decision', route(async (req, res) =
   const reason = reasonText(input.reason);
   const result = await adminWrite(req, false, async (db, actor) => {
     const application = (await db.query<{
-      id: string; userId: string; status: string; planName: string; packageIdentifier: string;
-      productIdentifier: string; nickname: string; email: string; createdAt: Date;
+      id: string; userId: string; status: string; planName: string; packageIdentifier: string | null;
+      productIdentifier: string | null; nickname: string; email: string; createdAt: Date;
     }>(`SELECT p.id,p.user_id AS "userId",p.status,p.plan_name AS "planName",
         p.package_identifier AS "packageIdentifier",p.product_identifier AS "productIdentifier",
         u.nickname,coalesce(a.email,'') AS email,p.created_at AS "createdAt"
       FROM premium_applications p JOIN community_users u ON u.id=p.user_id
       LEFT JOIN afilli_auth_accounts a ON a.user_id=p.user_id WHERE p.id=$1 FOR UPDATE OF p`, [id])).rows[0];
     if (!application) return fail(404, 'Başvuru bulunamadı.');
-    if (application.status !== 'pending') return fail(409, 'Bu başvuru artık beklemede değil. Listeyi yenile.');
+    const legacyPaymentReview = !billingEnabled() && application.status === 'paid_approved'
+      && input.decision !== 'paid';
+    if (application.status !== 'pending' && !legacyPaymentReview) {
+      return fail(409, 'Bu başvuru artık beklemede değil. Listeyi yenile.');
+    }
 
     const status = input.decision === 'paid' ? 'paid_approved' : input.decision === 'free' ? 'active' : 'rejected';
     if (input.decision === 'free') {

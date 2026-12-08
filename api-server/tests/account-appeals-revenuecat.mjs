@@ -85,6 +85,7 @@ test('billing defaults off and returns a free appeal config without contacting R
     assert.equal(config.billingEnabled, false);
     assert.equal(config.configured, false);
     assert.deepEqual(config.packages, []);
+    assert.equal(config.priceAmount, 0);
     await assert.rejects(
       verifyAndCreateAccountAppeal('blocked-user', {
         productIdentifier: 'unused', packageIdentifier: 'unused', platform: 'android', transactionId: 'unused',

@@ -15,14 +15,14 @@ try {
   await ensureCommunityChatGuestSessionsSchema();
   await ensureStaffRoleSchema();
   const before = (await pool.query(
-    'SELECT id,title,description,is_system FROM community_chat_rooms WHERE id=$1',
+    'SELECT id,title,description,is_system,closed_at,archived_at,expires_at FROM community_chat_rooms WHERE id=$1',
     [COMMUNITY_CHAT_WRITER_ROOM_ID],
   )).rows[0] ?? null;
   await ensureCommunityChatPreferencesSchema();
   await ensureWriterChatRoom();
   await ensureWriterChatRoom();
   const after = (await pool.query(
-    'SELECT id,title,description,is_system FROM community_chat_rooms WHERE id=$1',
+    'SELECT id,title,description,is_system,closed_at,archived_at,expires_at FROM community_chat_rooms WHERE id=$1',
     [COMMUNITY_CHAT_WRITER_ROOM_ID],
   )).rows[0];
   assert.ok(after, 'the dedicated writer room must exist after initialization');
@@ -34,7 +34,10 @@ try {
     assert.equal(after.description, 'Afilli içinden açılan ortak yazar sohbeti.');
   }
   const rooms = await getCommunityChatRooms('room-seeding-test');
-  assert.ok(rooms.rooms.some((room) => room.id === COMMUNITY_CHAT_WRITER_ROOM_ID));
+  const writerRoomIsOpen = !after.closed_at && !after.archived_at
+    && (!after.expires_at || new Date(after.expires_at).getTime() > Date.now());
+  assert.equal(rooms.rooms.some((room) => room.id === COMMUNITY_CHAT_WRITER_ROOM_ID), writerRoomIsOpen,
+    'initialization preserves whether an existing system room is currently visible');
   const [state, online, messages, settings] = await Promise.all([
     getCommunityChatState('room-seeding-test', COMMUNITY_CHAT_WRITER_ROOM_ID),
     getCommunityChatOnline(COMMUNITY_CHAT_WRITER_ROOM_ID),

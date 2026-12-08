@@ -66,23 +66,24 @@ try {
   }, 200, 'PUT');
   assert.equal(preferences.profileFrame, 'classic');
   assert.equal(preferences.usernameColor, 'default');
-  await api('/premium/preferences', user.token, {
+  const freeStyle = await api('/premium/preferences', user.token, {
     profileFrame: 'gold',
-    profileBackground: 'classic',
-    chatEffect: 'none',
-    storeDesign: 'classic',
-    usernameColor: 'default',
-    usernameEffect: 'none',
-  }, 403, 'PUT');
+    profileBackground: 'wine',
+    chatEffect: 'rose',
+    storeDesign: 'night',
+    usernameColor: 'gold',
+    usernameEffect: 'rose',
+  }, 200, 'PUT');
+  assert.equal(freeStyle.profileFrame, 'gold');
   const profile = await api(`/profiles/${userId}`, user.token);
   assert.equal(profile.premium, false, 'Free access must not fabricate a paid Premium badge');
-  assert.equal(profile.premiumNameColor, 'default', 'An unowned paid style must not appear in profile data');
+  assert.equal(profile.premiumNameColor, 'gold', 'Free appearance choices remain visible without a paid Premium badge');
 
   await api('/premium/applications', user.token, {
     packageIdentifier: 'unused',
     productIdentifier: 'unused',
     platform: 'android',
-  }, 503);
+  }, 410);
   await api('/premium/feature-requests', user.token, {
     featureIds: ['username_color'],
     packageIdentifier: 'unused',

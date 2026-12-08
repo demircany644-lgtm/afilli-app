@@ -10,6 +10,7 @@ const base = 'http://localhost:80/api', marker = randomUUID().replaceAll('-', ''
 const password = `Store test ${randomUUID()}`;
 const users = [], orderIds = [], productIds = [], uploadIds = [];
 let checks = 0;
+let originalStoreActive = null;
 
 async function api(path, token, body, expected = 200, method = body === undefined ? 'GET' : 'POST') {
   const response = await fetch(base + path, {
@@ -47,11 +48,17 @@ async function productMedia(id) {
 
 try {
   const admin = await seed('admin', 0), buyer = await seed('user', 1), other = await seed('user', 2);
+  const originalSettings = await api('/admin/store-settings', admin.token);
+  originalStoreActive = originalSettings.active;
+  if (originalSettings.active) {
+    await api('/admin/store-settings', admin.token,
+      { active: false, reason: 'Test sırasında kapalı istek başlangıcı' }, 200, 'PUT');
+  }
   await api('/store/cart', null, undefined, 401);
   const publicCatalog = await api('/store/catalog', null);
-  assert.equal(publicCatalog.salesEnabled, false, 'public catalog never offers checkout before configuration');
+  assert.equal(publicCatalog.salesEnabled, false, 'physical checkout stays disabled');
   const catalog = await api('/store/catalog', buyer.token);
-  assert.equal(catalog.salesEnabled, false, 'store sales remain closed until checkout is configured');
+  assert.equal(catalog.salesEnabled, false, 'the store never enables paid checkout');
   assert.ok(catalog.products.length >= 4);
   const adminCatalog = await api('/admin/store-products', admin.token);
   assert.ok(adminCatalog.some((product) => product.id === catalog.products[0].id));
@@ -73,74 +80,87 @@ try {
     sizeLabel: 'Test ölçüsü', priceKurus: 123456, imageKey: complete.imageKey,
   }, 201);
   productIds.push(created.id);
-  assert.equal(created.priceKurus, 123456);
+  assert.equal(created.priceKurus, 0, 'store items have no payment price in the client API');
   assert.equal(created.category, 'accessory');
   await productMedia(upload.id);
   const dynamicCatalog = await api('/store/catalog', null);
   assert.ok(dynamicCatalog.products.some((product) => product.id === created.id && product.imageKey === complete.imageKey));
   const first = catalog.products[0];
 
-  const deniedAdd = await api('/store/cart/items', buyer.token, { productId: first.id }, 409);
-  assert.match(deniedAdd.error, /Mağaza satın alımları henüz aktif değil/);
-  assert.equal((await api('/store/cart', buyer.token)).items.length, 0, 'closed sales do not create a cart item');
-  await api(`/store/cart/items/${first.id}`, buyer.token, { quantity: 2 }, 409, 'PATCH');
-  await api('/store/cart/items', buyer.token, { productId: 'not-a-real-product' }, 404);
-
-  assert.equal((await api('/store/cart', other.token)).items.length, 0, 'cart is owner-scoped');
-  await api('/store/orders', other.token, {}, 409);
-  await api('/store/orders', buyer.token, {}, 409);
   const settings = await api('/admin/store-settings', admin.token);
   assert.equal(settings.salesEnabled, false);
-  assert.equal(settings.salesReady, false, 'physical store has no configured checkout provider');
+  assert.equal(settings.salesReady, false, 'no checkout provider can turn requests into paid orders');
   await api('/admin/store-settings/sales', other.token, { salesEnabled: true, reason: 'Yetkisiz açma' }, 403, 'PUT');
   await api('/admin/store-settings/sales', admin.token,
-    { salesEnabled: true, reason: 'Test için satış açma denemesi' }, 503, 'PUT');
+    { salesEnabled: true, reason: 'Test için satış açma denemesi' }, 410, 'PUT');
   assert.equal((await api('/admin/store-settings', admin.token)).salesEnabled, false,
     'sales stay closed when checkout is not configured');
 
-  const seedPendingOrder = async () => {
-    const id = randomUUID();
-    orderIds.push(id);
-    await pool.query(`INSERT INTO store_orders(id,user_id,status,total_kurus)
-      VALUES($1,$2,'pending',$3)`, [id, buyer.id, first.priceKurus]);
-    await pool.query(`INSERT INTO store_order_items(order_id,product_id,name,category,product_type,size_label,
-      price_kurus,image_key,quantity) VALUES($1,$2,$3,$4,$5,$6,$7,$8,1)`,
-    [id, first.id, first.name, first.category, first.productType, first.sizeLabel, first.priceKurus, first.imageKey]);
-    return id;
-  };
-  const orderId = await seedPendingOrder();
+  await api('/store/cart/items', buyer.token, { productId: first.id }, 409);
+  await api('/store/orders', buyer.token, {}, 409);
+  await api('/admin/store-settings', admin.token,
+    { active: true, reason: 'Test için ücretsiz istekleri açma' }, 200, 'PUT');
+  const openCatalog = await api('/store/catalog', buyer.token);
+  assert.equal(openCatalog.active, true);
+  assert.equal(openCatalog.salesEnabled, false, 'opening free requests does not enable payment');
+
+  await api('/store/cart/items', buyer.token, { productId: first.id });
+  await api(`/store/cart/items/${first.id}`, buyer.token, { quantity: 2 }, 200, 'PATCH');
+  const buyerCart = await api('/store/cart', buyer.token);
+  assert.equal(buyerCart.items[0].quantity, 2);
+  assert.equal(buyerCart.items[0].subtotalKurus, 0);
+  assert.equal(buyerCart.totalKurus, 0);
+  assert.equal((await api('/store/cart', other.token)).items.length, 0, 'cart is owner-scoped');
+  await api('/store/cart/items', buyer.token, { productId: 'not-a-real-product' }, 404);
+  await api('/store/orders', other.token, {}, 409);
+
+  const submitted = await api('/store/orders', buyer.token, {}, 201);
+  const orderId = submitted.id;
+  orderIds.push(orderId);
+  assert.equal(submitted.status, 'pending');
+  assert.equal(submitted.totalKurus, 0);
+  assert.equal(submitted.items[0].priceKurus, 0);
+  assert.equal(submitted.items[0].quantity, 2);
+  assert.equal((await api('/store/cart', buyer.token)).items.length, 0, 'submission clears only the buyer cart');
 
   const queue = await api('/admin/store-orders', admin.token);
   const entry = queue.items.find((item) => item.id === orderId);
   assert.equal(entry.nickname, 'Store1');
   assert.equal(entry.items[0].productId, first.id);
-  assert.equal(entry.items[0].quantity, 1);
+  assert.equal(entry.items[0].quantity, 2);
   await api('/admin/store-orders', other.token, undefined, 403);
   await api(`/admin/store-orders/${orderId}/decision`, other.token, { decision: 'free', reason: 'Yetkim yok' }, 403);
-
-  const paid = await api(`/admin/store-orders/${orderId}/decision`, admin.token,
-    { decision: 'paid', reason: 'Ücretli işlem için onaylandı' });
-  assert.equal(paid.status, 'payment_pending', 'paid decision never simulates a completed payment');
+  await api(`/admin/store-orders/${orderId}/decision`, admin.token,
+    { decision: 'paid', reason: 'Ücretli işlem için onaylandı' }, 400);
+  const free = await api(`/admin/store-orders/${orderId}/decision`, admin.token,
+    { decision: 'free', reason: 'Ücretsiz talep onayı' });
+  assert.equal(free.status, 'approved_free');
   await api(`/admin/store-orders/${orderId}/decision`, admin.token, { decision: 'free', reason: 'Yinelenen karar' }, 409);
   const buyerOrders = await api('/store/orders', buyer.token);
-  assert.equal(buyerOrders.items.find((item) => item.id === orderId).status, 'payment_pending');
+  assert.equal(buyerOrders.items.find((item) => item.id === orderId).status, 'approved_free');
   const inbox = await api('/book-notifications', buyer.token);
   assert.ok(inbox.items.some((item) => item.kind === 'store_order' && item.body.includes('Ödeme alınmadı')));
 
-  const freeOrderId = await seedPendingOrder();
-  const free = await api(`/admin/store-orders/${freeOrderId}/decision`, admin.token,
-    { decision: 'free', reason: 'Ücretsiz talep onayı' });
-  assert.equal(free.status, 'approved_free');
+  await api('/store/cart/items', buyer.token, { productId: first.id });
+  const rejectedOrder = await api('/store/orders', buyer.token, {}, 201);
+  orderIds.push(rejectedOrder.id);
+  const rejected = await api(`/admin/store-orders/${rejectedOrder.id}/decision`, admin.token,
+    { decision: 'reject', reason: 'Test talebini reddetme' });
+  assert.equal(rejected.status, 'rejected');
 
   const history = await api('/admin/history', admin.token);
   assert.ok(history.items.some((item) => item.targetType === 'store_order' && orderIds.includes(item.targetId)));
-  console.log(`PASS ${checks} store API checks: visible catalog and prices, closed checkout, protected cart/order routes, admin catalog and image uploads, existing unpaid approvals, notifications, and settings.`);
+  console.log(`PASS ${checks} store API checks: free request cart and order flow, admin approval/rejection, closed checkout, catalog, image uploads, notifications, and history.`);
 } finally {
+  if (originalStoreActive !== null) {
+    await pool.query('UPDATE store_settings SET active=$1 WHERE id=true', [originalStoreActive]);
+  }
   await pool.query('DELETE FROM social_notifications WHERE recipient_id=ANY($1::text[]) OR actor_id=ANY($1::text[])', [users]);
   await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[]) OR (target_type=$2 AND target_id=ANY($3::text[]))',
     [users, 'store_order', orderIds]);
   await pool.query('DELETE FROM store_orders WHERE id=ANY($1::uuid[])', [orderIds]);
-  await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[]) AND target_type IN ($2,$3)', [users, 'store_product', 'store_product_upload']);
+  await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[]) AND target_type IN ($2,$3,$4)',
+    [users, 'store_product', 'store_product_upload', 'store_settings']);
   await pool.query('DELETE FROM store_products WHERE id=ANY($1::text[])', [productIds]);
   await pool.query('DELETE FROM store_product_uploads WHERE id=ANY($1::uuid[])', [uploadIds]);
   for (const id of uploadIds) {

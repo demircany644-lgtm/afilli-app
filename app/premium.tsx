@@ -177,6 +177,8 @@ function PremiumScreen() {
   }), [packages, products]);
   const selectedRow = packageRows.find((p) => packageKey(p.item) === selected);
   const canApply = billingActive && !!selectedRow && !!platform && selectedRow.item.platform === platform;
+  const canFreeApply = freeAccess && !!userId && !premiumActive
+    && (!currentApp || !['pending', 'paid_approved'].includes(currentApp.status));
   const canRequestFeatures = selectedFeatureIds.length > 0 && !openFeatureRequest
     && billingActive
     && (activePaidPremium || canApply && (!currentApp || currentApp.status === 'rejected' || currentApp.status === 'expired'
@@ -188,6 +190,17 @@ function PremiumScreen() {
   const preferences = account.data?.preferences;
 
   const apply = async () => {
+    if (freeAccess && canFreeApply) {
+      setError(''); setMessage('');
+      try {
+        const result = await create.mutateAsync({ data: {} });
+        await qc.invalidateQueries({ queryKey: scoped(getGetMyPremiumQueryKey(), userId) });
+        setMessage(result.status === 'pending'
+          ? 'Ücretsiz başvurun yönetici incelemesine gönderildi.'
+          : 'Başvurun alındı.');
+      } catch (e) { setError(apiError(e, 'Başvuru gönderilemedi. Yeniden deneyebilirsin.')); }
+      return;
+    }
     if (!canApply || !selectedRow || !platform) return;
     setError(''); setMessage('');
     try {
@@ -266,7 +279,12 @@ function PremiumScreen() {
     } catch (e) { setError(apiError(e, 'Özellik durumu kaydedilemedi.')); }
   };
 
-  const statusTitle = freeAccess ? 'Ücretsiz erişim etkin' : premiumActive ? 'Premium hesabın etkin' : currentApp?.status === 'pending' ? 'Başvurun inceleniyor' : currentApp?.status === 'paid_approved' ? 'Satın alma adımı hazır' : currentApp?.status === 'rejected' ? 'Başvuru sonuçlandı' : currentApp?.status === 'expired' ? 'Premium süren sona erdi' : 'Afilli Premium';
+  const statusTitle = premiumActive ? 'Premium hesabın etkin'
+    : currentApp?.status === 'pending' ? 'Başvurun inceleniyor'
+      : currentApp?.status === 'paid_approved' ? 'Eski ödeme başvurusu inceleniyor'
+        : currentApp?.status === 'rejected' ? 'Başvuru sonuçlandı'
+          : currentApp?.status === 'expired' || currentApp?.status === 'active' ? 'Premium süren sona erdi'
+            : freeAccess ? 'Görünüm seçenekleri ücretsiz' : 'Afilli Premium';
 
   return (
     <View style={{ flex: 1, backgroundColor: P.background }}>
@@ -286,17 +304,19 @@ function PremiumScreen() {
             <View style={s.statusHead}><Feather name={premiumActive ? 'check-circle' : 'clock'} size={20} color={P.gold} /><Text style={[s.statusTitle, { color: P.text }]}>{statusTitle}</Text></View>
             {currentApp ? <Text style={[s.meta, { color: P.muted }]}>{currentApp.planName} · {new Date(currentApp.createdAt).toLocaleDateString('tr-TR')}</Text> : <Text style={[s.meta, { color: P.muted }]}>Henüz Premium başvurusu yok.</Text>}
             {currentApp?.status === 'pending' ? <Text style={[s.note, { color: P.muted }]}>Başvurun değerlendiriliyor. Onaylandığında burada yeni bir durum göreceksin.</Text> : null}
-            {currentApp?.status === 'paid_approved' ? <Text style={[s.note, { color: P.muted }]}>Ödeme adımı yönetici onayından sonra açıldı. Premium yalnızca sunucu doğrulamasıyla etkinleşir.</Text> : null}
+            {currentApp?.status === 'paid_approved' ? <Text style={[s.note, { color: P.muted }]}>{freeAccess
+              ? 'Bu eski bir ödeme başvurusu. Yeni ödeme alınmaz; yönetici incelemesi tamamlanınca durum güncellenir.'
+              : 'Ödeme adımı yönetici onayından sonra açıldı. Premium yalnızca sunucu doğrulamasıyla etkinleşir.'}</Text> : null}
             {currentApp?.status === 'rejected' ? <Text style={[s.note, { color: P.muted }]}>Başvurun onaylanmadı. Yeni başvuru için mevcut durumunu yöneticiyle görüşebilirsin.</Text> : null}
             {premiumActive && account.data?.expiresAt ? <>
               <Text style={[s.meta, { color: P.muted }]}>Bitiş: {new Date(account.data.expiresAt).toLocaleDateString('tr-TR')}</Text>
               <Text testID="premium-expiry-reminder-note" style={[s.note, { color: P.muted }]}>Süren dolmadan 3 gün önce Bildirimler bölümüne hatırlatma gönderilir.</Text>
             </> : null}
-            {currentApp?.status === 'paid_approved' ? (
+            {currentApp?.status === 'paid_approved' && billingActive ? (
               matchingPaidPackage ? <FoilButton label={busyPurchase ? 'Satın alma doğrulanıyor…' : 'Satın al'} icon="credit-card" testID="premium-purchase" busy={busyPurchase} onPress={() => void purchase()} style={{ flex: 0, marginTop: 12 }} />
                 : <Notice text={sdkMessage || 'Bu başvuruya ait eşleşen güncel mağaza teklifi bulunamadı; satın alma kullanılamıyor.'} />
             ) : null}
-            {currentApp && ['paid_approved', 'active', 'expired'].includes(currentApp.status) && publicKey ? (
+            {billingActive && currentApp && ['paid_approved', 'active', 'expired'].includes(currentApp.status) && publicKey ? (
               <FoilButton label={busyRestore ? 'Satın alımlar aranıyor…' : 'Satın alımları geri yükle'} icon="rotate-ccw" testID="premium-restore" busy={busyRestore} onPress={() => void restorePurchase()} style={{ flex: 0, marginTop: 8 }} />
             ) : null}
           </View>}
@@ -424,6 +444,10 @@ function PremiumScreen() {
             })}
           </View>
         </> : null}
+        {freeAccess && canFreeApply ? <View style={{ paddingHorizontal: 20, marginTop: 12, gap: 8 }}>
+          <Notice text="Premium başvurusu ücretsizdir. Erişim yalnızca yönetici onayından sonra açılır; görünüm seçenekleri herkese ücretsizdir." />
+          <FoilButton label={create.isPending ? 'Başvuru gönderiliyor…' : 'Ücretsiz başvuru gönder'} icon="send" testID="premium-free-apply" busy={create.isPending} disabled={!canFreeApply} onPress={() => void apply()} style={{ flex: 0 }} />
+        </View> : null}
         {billingActive && (!currentApp || ['rejected', 'expired'].includes(currentApp.status)) ? <View style={{ paddingHorizontal: 20, marginTop: 12 }}>
           <FoilButton label={create.isPending ? 'Başvuru gönderiliyor…' : 'Premium için başvur'} icon="arrow-right" testID="premium-apply" busy={create.isPending} disabled={!userId || !canApply} onPress={() => void apply()} style={{ flex: 0 }} />
         </View> : null}

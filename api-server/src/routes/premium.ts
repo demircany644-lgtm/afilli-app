@@ -203,8 +203,34 @@ router.put('/premium/feature-entitlements/:featureId', route(async (req, res) =>
 
 router.post('/premium/applications', route(async (req, res) => {
   const actor = await requirePerson(req);
-  if (!billingEnabled()) return fail(503, 'Premium abonelik satın alımları geçici olarak kapalı.');
   const input = parse(CreatePremiumApplicationBody, req.body);
+  if (!billingEnabled()) {
+    if (input.packageIdentifier || input.productIdentifier || input.platform) {
+      return fail(410, 'Ödeme başvuruları kapalı; ücretsiz yönetici incelemesi için plan bilgisi göndermeden başvur.');
+    }
+    const created = await transaction(async (db) => {
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`premium-application:${actor.id}`]);
+      const active = await db.query(`SELECT 1 FROM premium_memberships WHERE user_id=$1 AND status='active'
+        AND (source='free' OR expires_at>now()) FOR UPDATE`, [actor.id]);
+      const coinPassActive = await db.query(`SELECT 1 WHERE ${coinPremiumActiveSql('$1')}`, [actor.id]);
+      if (active.rowCount || coinPassActive.rowCount) return fail(409, 'Zaten etkin bir Afilli Premium üyeliğin var.');
+      const pending = await db.query(`SELECT 1 FROM premium_applications WHERE user_id=$1
+        AND status IN ('pending','paid_approved') FOR UPDATE`, [actor.id]);
+      if (pending.rowCount) return fail(409, 'Zaten sonuç bekleyen bir Afilli Premium başvurun var.');
+      const result = await db.query(`INSERT INTO premium_applications
+        (user_id,package_id,package_identifier,product_id,product_identifier,plan_name,status)
+        VALUES($1,NULL,NULL,NULL,NULL,'Ücretsiz Premium başvurusu','pending')
+        RETURNING id,package_identifier AS "packageIdentifier",product_identifier AS "productIdentifier",
+          plan_name AS "planName",status,created_at AS "createdAt"`, [actor.id]);
+      const application = result.rows[0];
+      await notifyPremiumStatus(db, actor.id, actor.id, application.id, 'pending');
+      return application;
+    });
+    return res.status(201).json(CreatePremiumApplicationResponse.parse(applicationRecord(created)));
+  }
+  if (!input.packageIdentifier || !input.productIdentifier || !input.platform) {
+    return fail(400, 'Güncel Premium planı seç.');
+  }
   const config = await revenueCatConfig();
   const selected = config.packages.find((item) =>
     item.packageIdentifier === input.packageIdentifier
@@ -229,7 +255,7 @@ router.post('/premium/applications', route(async (req, res) => {
       selected.productIdentifier, selected.productName]);
     return result.rows[0];
   });
-  res.status(201).json(CreatePremiumApplicationResponse.parse(applicationRecord(created)));
+  return res.status(201).json(CreatePremiumApplicationResponse.parse(applicationRecord(created)));
 }));
 
 router.post('/premium/applications/:id/verify', route(async (req, res) => {
