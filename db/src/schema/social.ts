@@ -104,6 +104,37 @@ export const directMessages = pgTable('direct_messages', {
   index('message_quote_target').on(t.replyToId),
   uniqueIndex('message_photo_once').on(t.photoId),
   check('message_nonempty_limit_v2', sql`length(trim(${t.body})) <= 4000 AND (length(trim(${t.body})) > 0 OR ${t.gif} IS NOT NULL OR ${t.photoId} IS NOT NULL OR ${t.sharedVideoId} IS NOT NULL OR ${t.deletedAt} IS NOT NULL OR ${t.mediaExpiredAt} IS NOT NULL)`)]);
+export const directMessageVoiceUploads = pgTable('direct_message_voice_uploads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  threadId: uuid('thread_id').references(() => conversations.id, { onDelete: 'set null' }),
+  ownerId: text('owner_id').references(() => communityUsers.id, { onDelete: 'set null' }),
+  clientId: uuid('client_id').notNull(),
+  size: integer('size').notNull(),
+  contentType: text('content_type').notNull(),
+  durationMs: integer('duration_ms').notNull(),
+  ready: boolean('ready').notNull().default(false),
+  messageId: uuid('message_id').references(() => directMessages.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  sourcePutUntil: timestamp('source_put_until', { withTimezone: true }).notNull().default(sql`now()+interval '16 minutes'`),
+  attachedAt: timestamp('attached_at', { withTimezone: true }),
+  deleteRequestedAt: timestamp('delete_requested_at', { withTimezone: true }),
+  purgedAt: timestamp('purged_at', { withTimezone: true }),
+}, t => [
+  uniqueIndex('direct_voice_upload_retry').on(t.threadId, t.ownerId, t.clientId),
+  uniqueIndex('direct_voice_message_once').on(t.messageId),
+  index('direct_voice_upload_cleanup').on(t.deleteRequestedAt, t.purgedAt),
+  check('direct_voice_upload_size', sql`${t.size} BETWEEN 1 AND 16777216`),
+  check('direct_voice_upload_type', sql`${t.contentType} IN ('audio/mp4','audio/m4a','audio/wav')`),
+  check('direct_voice_upload_duration', sql`${t.durationMs} BETWEEN 1000 AND 40000`),
+]);
+export const directMessageReactions = pgTable('direct_message_reactions', {
+  messageId: uuid('message_id').notNull().references(() => directMessages.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  emoji: text('emoji').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.messageId, t.userId] }),
+  check('direct_message_reaction_emoji', sql`${t.emoji} IN ('❤️','😍','😂','😮','😢','👏','📖','👍')`),
+]);
 export const socialNotifications = pgTable('social_notifications', {
   id: uuid('id').primaryKey().defaultRandom(),
   recipientId: text('recipient_id').notNull().references(() => communityUsers.id),

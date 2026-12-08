@@ -7,7 +7,10 @@
  */
 
 export interface AccountLogin {
-  /** @maxLength 254 */
+  /**
+     * @minLength 1
+     * @maxLength 254
+     */
   email: string;
   /**
      * @minLength 1

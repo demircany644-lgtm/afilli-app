@@ -18,6 +18,13 @@ import { assertCanCommunicate } from '../lib/account-restrictions';
 import { isPlatformOwner } from '../lib/platform-owner';
 import { staffIdentitySql } from '../lib/staff-styling';
 import { notifyAdminPublication } from '../lib/admin-publication-notifications';
+import {
+  assertCanPostBulletin,
+  assertNoDuplicateRecentBulletin,
+  createBulletinReport,
+  enforceBulletinRateLimit,
+  getBulletinPostingBan,
+} from '../lib/bulletin-moderation';
 
 const router: IRouter = Router();
 
@@ -48,6 +55,27 @@ router.get('/bulletins', route(async (req, res) => {
     items: await postData(page.map((p) => p.id), viewer(req)),
     nextCursor: result.rows.length > 15 && last ? `${last.created_at.toISOString()}|${last.id}` : null,
   });
+}));
+router.get('/bulletins/posting-status', route(async (req, res) => {
+  const person = await requirePerson(req);
+  const account = (await pool.query<{ email_verified: boolean; disabled: boolean }>(
+    'SELECT email_verified, disabled FROM afilli_auth_accounts WHERE user_id=$1',
+    [person.id],
+  )).rows[0];
+  if (!account || account.disabled) {
+    res.json({ canPost: false, reason: 'Hesabın aktif değil.' });
+    return;
+  }
+  if (!account.email_verified) {
+    res.json({ canPost: false, reason: 'Bülten paylaşabilmek için önce e-posta adresini doğrulamalısın.' });
+    return;
+  }
+  const ban = await getBulletinPostingBan(person.id);
+  if (ban) {
+    res.json({ canPost: false, reason: `Bülten paylaşma yetkin yönetici tarafından kaldırıldı. Gerekçe: ${ban.reason}` });
+    return;
+  }
+  res.json({ canPost: true, reason: null });
 }));
 router.get('/bulletins/:id', route(async (req, res) => {
   const id = uuid(req.params.id); await postOwner(id);
@@ -92,7 +120,10 @@ router.post('/bulletins', route(async (req, res) => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [person.id + input.clientId]);
     const previous = await client.query<{ id: string }>('SELECT id FROM bulletins WHERE author_id=$1 AND client_id=$2', [person.id, input.clientId]);
     if (previous.rows[0]) return previous.rows[0].id;
+    await assertCanPostBulletin(client, person.id);
     await assertCanCommunicate(client, person.id);
+    await enforceBulletinRateLimit(person.id, 'post');
+    await assertNoDuplicateRecentBulletin(client, person.id, input.body);
     await validateAttachments(client, person.id, input.photoIds, input.bookId, undefined, sourcesToDelete);
     const post = await client.query<{ id: string }>(
       'INSERT INTO bulletins(author_id,client_id,body,photo_ids,book_id) VALUES($1,$2,$3,$4,$5) RETURNING id',
@@ -115,6 +146,7 @@ router.patch('/bulletins/:id', route(async (req, res) => {
     const result = await client.query<{ author_id: string }>('SELECT author_id FROM bulletins WHERE id=$1 FOR UPDATE', [id]);
     if (!result.rows[0]) return fail(404, 'Bülten bulunamadı.');
     if (result.rows[0].author_id !== person.id) return fail(403, 'Bu bülteni düzenleyemezsin.');
+    await assertCanPostBulletin(client, person.id);
     await assertCanCommunicate(client, person.id);
     await validateAttachments(client, person.id, input.photoIds, input.bookId, id, sourcesToDelete);
     await client.query('UPDATE bulletin_uploads SET post_id=NULL WHERE post_id=$1 AND NOT(id=ANY($2::uuid[]))', [id, input.photoIds]);
@@ -161,6 +193,7 @@ router.post('/bulletins/:id/comments', route(async (req, res) => {
   const id = await transaction(async (client) => {
     const owner = await postOwner(postId, client);
     await assertCanCommunicate(client, person.id);
+    await enforceBulletinRateLimit(person.id, 'comment');
     let depth = 1, parentAuthor: string | null = null;
     if (input.parentId) {
       const result = await client.query<{ depth: number; author_id: string }>('SELECT depth,author_id FROM bulletin_comments WHERE id=$1 AND post_id=$2 AND NOT deleted FOR UPDATE', [uuid(input.parentId), postId]);
@@ -247,6 +280,14 @@ router.post('/bulletin-uploads', route(async (req, res) => {
   await pool.query(`INSERT INTO bulletin_uploads(id,owner_id,object_path,content_type,size,source_upload)
     VALUES($1,$2,$3,$4,$5,true)`, [id, person.id, `bulletins/${id}`, input.contentType, input.size]);
   res.json({ id, uploadURL });
+}));
+router.post('/bulletins/:id/report', route(async (req, res) => {
+  const person = await requirePerson(req), id = uuid(req.params.id);
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+  const details = typeof req.body?.details === 'string' ? req.body.details : '';
+  await enforceBulletinRateLimit(person.id, 'report');
+  const report = await transaction(async (client) => createBulletinReport(client, id, person.id, reason, details));
+  res.status(201).json(report);
 }));
 router.get('/bulletin-media/:id', route(async (req, res) => {
   const id = uuid(req.params.id);

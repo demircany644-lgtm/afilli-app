@@ -1372,6 +1372,27 @@ export interface AccountDeletionReceipt {
   deleted: boolean;
 }
 
+export interface AccountWebHandoffInput { [key: string]: unknown }
+
+export interface AccountWebHandoff {
+  /**
+     * @minLength 43
+     * @maxLength 43
+     * @pattern ^[A-Za-z0-9_-]{43}$
+     */
+  code: string;
+  expiresAt: string;
+}
+
+export interface ExchangeAccountWebHandoffInput {
+  /**
+     * @minLength 43
+     * @maxLength 43
+     * @pattern ^[A-Za-z0-9_-]{43}$
+     */
+  code: string;
+}
+
 export interface TypingInput {
   typing: boolean;
 }
@@ -1430,6 +1451,8 @@ export interface MessageInput {
   /** @nullable */
   photoId?: string | null;
   /** @nullable */
+  voiceUploadId?: string | null;
+  /** @nullable */
   sharedVideoId?: string | null;
 }
 
@@ -1449,10 +1472,50 @@ export interface DirectPhotoUpload {
   ready: boolean;
 }
 
+export type DirectVoiceInputContentType = typeof DirectVoiceInputContentType[keyof typeof DirectVoiceInputContentType];
+
+
+export const DirectVoiceInputContentType = {
+  'audio/mp4': 'audio/mp4',
+  'audio/m4a': 'audio/m4a',
+  'audio/wav': 'audio/wav',
+} as const;
+
+export interface DirectVoiceInput {
+  clientId: string;
+  /**
+     * @minimum 1
+     * @maximum 16777216
+     */
+  size: number;
+  contentType: DirectVoiceInputContentType;
+  /**
+     * @minimum 1000
+     * @maximum 40000
+     */
+  durationMs: number;
+}
+
+export interface DirectVoiceUpload {
+  id: string;
+  /** @nullable */
+  uploadUrl: string | null;
+  ready: boolean;
+}
+
 export interface MessagePhoto {
   id: string;
   width: number;
   height: number;
+}
+
+export interface MessageVoice {
+  id: string;
+  /**
+     * @minimum 1000
+     * @maximum 40000
+     */
+  durationMs: number;
 }
 
 export interface MediaCleanupResult {
@@ -1506,7 +1569,6 @@ export interface CommunityChatSettings {
 }
 
 export interface CommunityChatSettingsInput {
-  roomId?: string;
   /** @pattern ^#[0-9a-fA-F]{6}$ */
   backgroundColor: string;
   /** @nullable */
@@ -1762,16 +1824,10 @@ export type CommunityChatPreferencesInputRoomColor = typeof CommunityChatPrefere
 
 export const CommunityChatPreferencesInputRoomColor = {
   blue: 'blue',
-  green: 'green',
-  pink: 'pink',
   orange: 'orange',
   purple: 'purple',
-  lilac: 'lilac',
-  violet: 'violet',
-  aqua: 'aqua',
   ice_blue: 'ice_blue',
   burgundy: 'burgundy',
-  light_burgundy: 'light_burgundy',
 } as const;
 
 export interface CommunityChatPreferencesInput {
@@ -2365,6 +2421,26 @@ export interface Conversation {
   blockedMe: boolean;
 }
 
+export type DirectMessageReactionEmoji = typeof DirectMessageReactionEmoji[keyof typeof DirectMessageReactionEmoji];
+
+
+export const DirectMessageReactionEmoji = {
+  '❤️': '❤️',
+  '😍': '😍',
+  '😂': '😂',
+  '😮': '😮',
+  '😢': '😢',
+  '👏': '👏',
+  '📖': '📖',
+  '👍': '👍',
+} as const;
+
+export interface DirectMessageReaction {
+  emoji: DirectMessageReactionEmoji;
+  count: number;
+  selected: boolean;
+}
+
 export interface DirectMessage {
   id: string;
   threadId: string;
@@ -2378,6 +2454,7 @@ export interface DirectMessage {
   reply: MessageQuote | null;
   gif: MessageGif | null;
   photo: MessagePhoto | null;
+  voice: MessageVoice | null;
   sharedVideo: SharedVideo | null;
   changeSequence: string;
   /** @nullable */
@@ -2385,6 +2462,29 @@ export interface DirectMessage {
   /** @nullable */
   mediaExpiresAt: string | null;
   mediaExpired: boolean;
+  reactions: DirectMessageReaction[];
+}
+
+/**
+ * @nullable
+ */
+export type DirectMessageReactionInputEmoji = typeof DirectMessageReactionInputEmoji[keyof typeof DirectMessageReactionInputEmoji] | null;
+
+
+export const DirectMessageReactionInputEmoji = {
+  '❤️': '❤️',
+  '😍': '😍',
+  '😂': '😂',
+  '😮': '😮',
+  '😢': '😢',
+  '👏': '👏',
+  '📖': '📖',
+  '👍': '👍',
+} as const;
+
+export interface DirectMessageReactionInput {
+  /** @nullable */
+  emoji: DirectMessageReactionInputEmoji;
 }
 
 export interface MessageSyncPage {
@@ -4912,7 +5012,10 @@ export interface AccountSession {
 }
 
 export interface AccountLogin {
-  /** @maxLength 254 */
+  /**
+     * @minLength 1
+     * @maxLength 254
+     */
   email: string;
   /**
      * @minLength 1

@@ -26,4 +26,11 @@ DO $$ BEGIN
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS message_sequence_unique ON direct_messages(sequence);
 CREATE INDEX IF NOT EXISTS message_thread_sequence ON direct_messages(thread_id,sequence);
+CREATE TABLE IF NOT EXISTS direct_message_reactions (
+  message_id uuid NOT NULL REFERENCES direct_messages(id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,
+  emoji text NOT NULL CONSTRAINT direct_message_reaction_emoji
+    CHECK (emoji IN ('❤️','😍','😂','😮','😢','👏','📖','👍')),
+  PRIMARY KEY(message_id,user_id)
+);
 COMMIT;

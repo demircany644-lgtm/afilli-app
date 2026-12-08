@@ -41,6 +41,14 @@ export async function ensureConfiguredPlatformOwner(userId?: string) {
       await db.query(`UPDATE afilli_auth_sessions SET revoked_at=now()
         WHERE user_id=$1 AND revoked_at IS NULL`, [candidate.user_id]);
     }
+    await db.query(`INSERT INTO admin_audit(actor_id,action,target_type,target_id,reason,changes)
+      SELECT $1,'platform_owner.bootstrap','platform_owner',$1,
+        'Doğrulanmış platform sahibi sunucu yapılandırmasıyla eşleştirildi.',
+        jsonb_build_object('role','superadmin','verifiedEmailRequired',true)
+      WHERE NOT EXISTS (
+        SELECT 1 FROM admin_audit
+        WHERE action='platform_owner.bootstrap' AND target_id=$1
+      )`, [candidate.user_id]);
     return true;
   });
 }

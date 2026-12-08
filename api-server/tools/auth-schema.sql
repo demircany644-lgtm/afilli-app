@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS afilli_auth_codes (
   id uuid PRIMARY KEY,
   user_id text NOT NULL REFERENCES afilli_auth_accounts(user_id),
   purpose text NOT NULL DEFAULT 'password_reset'
-    CHECK (purpose IN ('password_reset','email_verification')),
+    CONSTRAINT afilli_auth_codes_purpose_check_v2
+    CHECK (purpose IN ('password_reset','email_verification','web_session_handoff')),
   code_hash text NOT NULL,
   attempts integer NOT NULL DEFAULT 0,
   expires_at timestamptz NOT NULL,
@@ -31,7 +32,12 @@ CREATE TABLE IF NOT EXISTS afilli_auth_codes (
 );
 ALTER TABLE afilli_auth_codes
   ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'password_reset'
-    CHECK (purpose IN ('password_reset','email_verification'));
+    CHECK (purpose IN ('password_reset','email_verification','web_session_handoff'));
+ALTER TABLE afilli_auth_codes
+  DROP CONSTRAINT IF EXISTS afilli_auth_codes_purpose_check,
+  DROP CONSTRAINT IF EXISTS afilli_auth_codes_purpose_check_v2,
+  ADD CONSTRAINT afilli_auth_codes_purpose_check_v2
+    CHECK (purpose IN ('password_reset','email_verification','web_session_handoff'));
 CREATE TABLE IF NOT EXISTS afilli_auth_limits (
   key text PRIMARY KEY,
   count integer NOT NULL,

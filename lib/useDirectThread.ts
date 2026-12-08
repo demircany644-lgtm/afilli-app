@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getConversation, getConversationMessages, getConversationChanges, deleteConversationMessage, setConversationBlock, syncConversationMessages, sendConversationMessage, readConversation, type Conversation, type DirectMessage } from '@workspace/api-client-react';
+import { getConversation, getConversationMessages, getConversationChanges, deleteConversationMessage, setConversationBlock, setConversationMessageReaction, syncConversationMessages, sendConversationMessage, readConversation, type Conversation, type DirectMessage, type DirectMessageReactionInputEmoji } from '@workspace/api-client-react';
 import { randomUUID } from 'expo-crypto';
 import { useDirectMessages } from '@/context/DirectMessagesContext';
 import { actorRequest, useFocusedForeground, useOwnerGuard } from '@/components/profile/hooks';
@@ -29,7 +29,10 @@ export function useDirectThread(id: string) {
   const recoveredAfter = useRef<string | null>(null);
   const changesAfter = useRef<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [reactionError, setReactionError] = useState<string | null>(null);
+  const [reactingMessageIds, setReactingMessageIds] = useState<string[]>([]);
   const deleting = useRef(new Set<string>());
+  const reacting = useRef(new Set<string>());
   const busy = useRef(false), dirty = useRef(false), olderBusy = useRef(false);
   const inFlight = useRef(new Set<string>());
   const controllers = useRef(new Set<AbortController>());
@@ -183,6 +186,26 @@ export function useDirectThread(id: string) {
     catch { if (alive()) setDeleteError('Mesaj silinemedi; mesaj korunuyor. Bağlantını kontrol edip tekrar dene.'); }
     finally { run.done(); deleting.current.delete(message.id); }
   }, [owner, alive, id, options, merge, refreshList, refresh]);
+  const reactToMessage = useCallback(async (message: DirectMessage, emoji: DirectMessageReactionInputEmoji) => {
+    if (!owner || !alive() || denied.current || message.deletedAt || reacting.current.has(message.id)) return false;
+    reacting.current.add(message.id);
+    setReactingMessageIds((current) => [...current, message.id]);
+    setReactionError(null);
+    const run = options();
+    try {
+      const updated = await setConversationMessageReaction(id, message.id, { emoji }, run.request);
+      if (!alive()) return false;
+      merge([updated]);
+      return true;
+    } catch {
+      if (alive()) setReactionError('Tepki kaydedilemedi; mesaj korunuyor. Yeniden dene.');
+      return false;
+    } finally {
+      run.done();
+      reacting.current.delete(message.id);
+      if (alive()) setReactingMessageIds((current) => current.filter((messageId) => messageId !== message.id));
+    }
+  }, [owner, alive, id, options, merge]);
   const setBlocked = useCallback(async (blocked: boolean) => {
     if (!owner || !alive() || !id) return;
     const run = options();
@@ -216,7 +239,7 @@ export function useDirectThread(id: string) {
   return {
     conv: { data: conversation, error, isLoading: loading, refetch: refresh },
     messages, pending: pending.filter(p => !owner || !acknowledged(messages, owner, p.clientId)),
-    deliver, withoutReply, deleteMessage, setBlocked, deleteError, outboxErr, reloadOutbox: () => setOutboxAttempt(n => n + 1),
+    deliver, withoutReply, deleteMessage, reactToMessage, reactingMessageIds, reactionError, setBlocked, deleteError, outboxErr, reloadOutbox: () => setOutboxAttempt(n => n + 1),
     loading, error, retry: () => { void refresh(); }, loadOlder, hasOlder, loadingOlder,
   };
 }

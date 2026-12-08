@@ -48,6 +48,9 @@ export function requestToken(req: Request) {
   if (authorization) return /^Bearer ([A-Za-z0-9_-]{43})$/.exec(authorization)?.[1] ?? null;
   return req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1) ?? null;
 }
+export function setSessionCookie(res: Response, token: string) {
+  res.cookie(cookieName, token, { httpOnly: true, secure: true, sameSite: 'none', maxAge: 90 * 86400_000, path: '/api' });
+}
 export const authMiddleware: RequestHandler = async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   const origin = req.header('Origin');
@@ -140,7 +143,7 @@ export async function createSession(userId: string, req: Request, res: Response,
   const token = sessionSecret();
   await pool.query(`INSERT INTO afilli_auth_sessions(token_hash,user_id,access_mode,expires_at)
     VALUES($1,$2,$3,now()+interval '90 days')`, [digest(token), userId, accessMode]);
-  res.cookie(cookieName, token, { httpOnly: true, secure: true, sameSite: 'none', maxAge: 90 * 86400_000, path: '/api' });
+  setSessionCookie(res, token);
   return req.header('X-Afilli-Client') === 'native' ? token : undefined;
 }
 export function clearSessionCookie(res: Response) {

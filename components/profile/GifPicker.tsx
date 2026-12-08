@@ -34,7 +34,7 @@ export function GifPicker({ onPick, onClose }: { onPick: (gif: MessageGif, query
 function KlipyPicker({ onPick, onClose }: { onPick: (gif: MessageGif, query: string) => void; onClose: () => void }) {
   const { magazine: P } = useTheme();
   const st = useStStyles();
-  const { allowed, setAllowed, customerId } = useGifPrivacy();
+  const { customerId } = useGifPrivacy();
   const { width } = useWindowDimensions();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
@@ -57,7 +57,7 @@ function KlipyPicker({ onPick, onClose }: { onPick: (gif: MessageGif, query: str
   };
 
   useEffect(() => {
-    if (!allowed || !customerId) return;
+    if (!customerId) return;
     const ac = new AbortController();
     setLoading(true); setError(null);
     searchGifs(query, page, ac.signal, customerId).then(
@@ -65,12 +65,10 @@ function KlipyPicker({ onPick, onClose }: { onPick: (gif: MessageGif, query: str
       (e) => { if (ac.signal.aborted) return; setError(e instanceof Error ? e.message : 'GIF’ler yüklenemedi.'); setLoading(false); },
     );
     return () => ac.abort();
-  }, [allowed, customerId, query, page, attempt]);
+  }, [customerId, query, page, attempt]);
 
   const cols = width < 380 ? 2 : 3;
   const cell = Math.floor((Math.min(width, 640) - 28 - (cols - 1) * 6) / cols);
-
-  if (!allowed) return <View style={st.sheet}><GifConsent onAccept={() => setAllowed(true)} onClose={onClose} /></View>;
 
   return (
     <View style={st.sheet} testID="gif-picker">
@@ -108,9 +106,6 @@ function KlipyPicker({ onPick, onClose }: { onPick: (gif: MessageGif, query: str
       />
       <View style={st.foot}>
         <PoweredByKlipy />
-        <Pressable testID="gif-withdraw" accessibilityRole="button" onPress={() => { setAllowed(false); onClose(); }} hitSlop={6}>
-          <Text style={st.withdraw}>GIF iznini geri çek</Text>
-        </Pressable>
       </View>
     </View>
   );

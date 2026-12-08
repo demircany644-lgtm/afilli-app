@@ -56,17 +56,10 @@ router.put('/admin/community-chat/room-payment-settings', route(async (req, res)
 
 router.put('/admin/community-chat/settings', route(async (req, res) => {
   const input = parse(UpdateCommunityChatSettingsBody, req.body);
-  const roomId = input.roomId ?? '00000000-0000-0000-0000-000000000000';
   await writeAdmin(req, false, async (db, actor) => {
-    if (!['admin', 'management', 'superadmin'].includes(actor.role)) {
-      return fail(403, 'Arka planı yalnızca yetkili yöneticiler değiştirebilir.');
-    }
-    const room = (await db.query(`SELECT id FROM community_chat_rooms WHERE id=$1 AND archived_at IS NULL FOR UPDATE`, [roomId])).rows[0];
-    if (!room) return fail(404, 'Oda bulunamadı.');
+    if (actor.role !== 'superadmin') return fail(403, 'Ortak sohbet arka planını yalnızca superadmin değiştirebilir.');
     const current = (await db.query<{ background_upload_id: string | null }>(
-      `SELECT background_upload_id FROM chat_room_themes WHERE room_id=$1
-       UNION ALL SELECT background_upload_id FROM community_chat_settings WHERE id=true
-         AND $1='00000000-0000-0000-0000-000000000000' LIMIT 1`, [roomId],
+      'SELECT background_upload_id FROM community_chat_settings WHERE id=true FOR UPDATE',
     )).rows[0]?.background_upload_id ?? null;
     if (input.backgroundUploadId) {
       const upload = (await db.query<{ id: string }>(`SELECT id FROM community_chat_uploads
@@ -75,16 +68,10 @@ router.put('/admin/community-chat/settings', route(async (req, res) => {
       [input.backgroundUploadId, actor.id, current])).rows[0];
       if (!upload) return fail(422, 'Arka plan görseli hazır değil veya sana ait değil.');
     }
-    const result = await db.query(`INSERT INTO chat_room_themes(room_id,background_color,background_upload_id,updated_by,updated_at)
-      VALUES($4,$1,$2,$3,now()) ON CONFLICT(room_id) DO UPDATE SET background_color=excluded.background_color,
+    const result = await db.query(`INSERT INTO community_chat_settings(id,background_color,background_upload_id,updated_by,updated_at)
+      VALUES(true,$1,$2,$3,now()) ON CONFLICT(id) DO UPDATE SET background_color=excluded.background_color,
       background_upload_id=excluded.background_upload_id,updated_by=excluded.updated_by,updated_at=now()`,
-    [input.backgroundColor, input.backgroundUploadId, actor.id, roomId]);
-    if (roomId === '00000000-0000-0000-0000-000000000000') {
-      await db.query(`INSERT INTO community_chat_settings(id,background_color,background_upload_id,updated_by,updated_at)
-        VALUES(true,$1,$2,$3,now()) ON CONFLICT(id) DO UPDATE SET background_color=excluded.background_color,
-        background_upload_id=excluded.background_upload_id,updated_by=excluded.updated_by,updated_at=now()`,
-      [input.backgroundColor, input.backgroundUploadId, actor.id]);
-    }
+    [input.backgroundColor, input.backgroundUploadId, actor.id]);
     if (current && current !== input.backgroundUploadId) {
       await db.query(`UPDATE community_chat_uploads SET delete_requested_at=coalesce(delete_requested_at,now())
         WHERE id=$1 AND kind='background'
@@ -92,11 +79,12 @@ router.put('/admin/community-chat/settings', route(async (req, res) => {
         AND NOT EXISTS(SELECT 1 FROM community_chat_settings WHERE background_upload_id=$1)`, [current]);
     }
     await audit(db, actor.id, 'community_chat.settings_update', 'community_chat', 'settings',
-      'Oda görünümü güncellendi.', { roomId, backgroundColor: input.backgroundColor, backgroundChanged: current !== input.backgroundUploadId });
-    await notifyCommunityChat(db, 'settings', roomId);
+      'Tüm sohbet odalarının ortak görünümü güncellendi.',
+      { backgroundColor: input.backgroundColor, backgroundChanged: current !== input.backgroundUploadId });
+    await notifyCommunityChat(db, 'settings');
     return result;
   });
-  res.json(UpdateCommunityChatSettingsResponse.parse(await getCommunityChatSettings(roomId)));
+  res.json(UpdateCommunityChatSettingsResponse.parse(await getCommunityChatSettings()));
 }));
 
 router.delete('/admin/community-chat/messages', route(async (req, res) => {

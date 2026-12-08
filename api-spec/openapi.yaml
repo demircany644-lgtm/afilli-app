@@ -1046,6 +1046,31 @@ paths:
       operationId: getAccountSession
       responses:
         "200": { description: Current account or guest, content: { application/json: { schema: { $ref: "#/components/schemas/AccountSession" } } } }
+  /auth/web-handoff:
+    post:
+      operationId: createAccountWebHandoff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountWebHandoffInput"
+      responses:
+        "201": { description: "Short-lived, single-use code for opening the signed-in web chat", content: { application/json: { schema: { $ref: "#/components/schemas/AccountWebHandoff" } } } }
+        "401": { description: A valid native account session is required }
+        "403": { description: Only an authenticated native client can create a handoff }
+  /auth/web-handoff/exchange:
+    post:
+      operationId: exchangeAccountWebHandoff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExchangeAccountWebHandoffInput"
+      responses:
+        "200": { description: Handoff consumed and browser session cookie issued, content: { application/json: { schema: { $ref: "#/components/schemas/AccountSession" } } } }
+        "401": { description: "Handoff is invalid, expired, or already used" }
   /auth/account/deletion:
     get:
       operationId: getMyAccountDeletion
@@ -1753,6 +1778,17 @@ paths:
       operationId: deleteConversationMessage
       responses:
         "200": { description: Sender-authorized tombstone visible to both participants, content: { application/json: { schema: { $ref: "#/components/schemas/DirectMessage" } } } }
+  /conversations/{id}/messages/{messageId}/reaction:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: messageId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: setConversationMessageReaction
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DirectMessageReactionInput" } } }
+      responses:
+        "200": { description: Updated message reactions for the acting participant, content: { application/json: { schema: { $ref: "#/components/schemas/DirectMessage" } } } }
   /conversations/{id}/photo-uploads:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -1762,6 +1798,21 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/DirectPhotoInput" } } }
       responses:
         "200": { description: Private direct-to-storage upload, content: { application/json: { schema: { $ref: "#/components/schemas/DirectPhotoUpload" } } } }
+  /conversations/{id}/voice-uploads:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: requestDirectVoiceUpload
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DirectVoiceInput" } } }
+      responses:
+        "200": { description: Private direct-to-storage voice upload, content: { application/json: { schema: { $ref: "#/components/schemas/DirectVoiceUpload" } } } }
+  /direct-voice-uploads/{id}/complete:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: completeDirectVoiceUpload
+      responses:
+        "200": { description: Validated voice recording, content: { application/json: { schema: { $ref: "#/components/schemas/MessageVoice" } } } }
   /direct-photo-uploads/{id}/complete:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -1773,7 +1824,7 @@ paths:
     get:
       operationId: getDirectPhoto
       responses:
-        "200": { description: Authenticated non-expired conversation image, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        "200": { description: Authenticated non-expired conversation image or voice recording, content: { image/jpeg: { schema: { type: string, format: binary } }, audio/mp4: { schema: { type: string, format: binary } }, audio/wav: { schema: { type: string, format: binary } } } }
   /message-media/cleanup:
     post:
       operationId: cleanupDirectMedia
@@ -2905,6 +2956,21 @@ components:
       required: [deleted]
       properties:
         deleted: { type: boolean }
+    AccountWebHandoffInput:
+      type: object
+      additionalProperties: false
+    AccountWebHandoff:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code: { type: string, minLength: 43, maxLength: 43, pattern: "^[A-Za-z0-9_-]{43}$" }
+        expiresAt: { type: string, format: date-time }
+    ExchangeAccountWebHandoffInput:
+      type: object
+      required: [code]
+      additionalProperties: false
+      properties:
+        code: { type: string, minLength: 43, maxLength: 43, pattern: "^[A-Za-z0-9_-]{43}$" }
     TypingInput:
       type: object
       required: [typing]
@@ -2922,6 +2988,7 @@ components:
         replyToId: { type: string, format: uuid, nullable: true }
         gif: { anyOf: [{ $ref: "#/components/schemas/MessageGif" }, { type: "null" }] }
         photoId: { type: string, format: uuid, nullable: true }
+        voiceUploadId: { type: string, format: uuid, nullable: true }
         sharedVideoId: { type: string, format: uuid, nullable: true }
     DirectPhotoInput:
       type: object
@@ -2936,6 +3003,21 @@ components:
         id: { type: string, format: uuid }
         uploadUrl: { type: string, nullable: true }
         ready: { type: boolean }
+    DirectVoiceInput:
+      type: object
+      required: [clientId, size, contentType, durationMs]
+      properties:
+        clientId: { type: string, format: uuid }
+        size: { type: integer, minimum: 1, maximum: 16777216 }
+        contentType: { type: string, enum: [audio/mp4, audio/m4a, audio/wav] }
+        durationMs: { type: integer, minimum: 1000, maximum: 40000 }
+    DirectVoiceUpload:
+      type: object
+      required: [id, uploadUrl, ready]
+      properties:
+        id: { type: string, format: uuid }
+        uploadUrl: { type: string, nullable: true }
+        ready: { type: boolean }
     MessagePhoto:
       type: object
       required: [id, width, height]
@@ -2943,6 +3025,12 @@ components:
         id: { type: string, format: uuid }
         width: { type: integer }
         height: { type: integer }
+    MessageVoice:
+      type: object
+      required: [id, durationMs]
+      properties:
+        id: { type: string, format: uuid }
+        durationMs: { type: integer, minimum: 1000, maximum: 40000 }
     MediaCleanupResult:
       type: object
       required: [hasMore, retryNeeded]
@@ -2993,7 +3081,6 @@ components:
       type: object
       required: [backgroundColor, backgroundUploadId]
       properties:
-        roomId: { type: string, format: uuid }
         backgroundColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
         backgroundUploadId: { type: string, format: uuid, nullable: true }
     RoomLifecycleInput:
@@ -3142,7 +3229,7 @@ components:
     CommunityChatPreferencesInput:
       type: object
       properties:
-        roomColor: { type: [string, "null"], enum: [blue, green, pink, orange, purple, lilac, violet, aqua, ice_blue, burgundy, light_burgundy, null] }
+        roomColor: { type: [string, "null"], enum: [blue, orange, purple, ice_blue, burgundy, null] }
         staffTextColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageTextColor" }], nullable: true }
         staffBubbleColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageBubbleColor" }], nullable: true }
     CommunityChatOnlineUser:
@@ -3531,7 +3618,7 @@ components:
         blockedMe: { type: boolean }
     DirectMessage:
       type: object
-      required: [id, threadId, sender, body, createdAt, readAt, clientId, sequence, reply, gif, photo, sharedVideo, changeSequence, deletedAt, mediaExpiresAt, mediaExpired]
+      required: [id, threadId, sender, body, createdAt, readAt, clientId, sequence, reply, gif, photo, voice, sharedVideo, changeSequence, deletedAt, mediaExpiresAt, mediaExpired, reactions]
       properties:
         id: { type: string }
         threadId: { type: string }
@@ -3544,11 +3631,25 @@ components:
         reply: { anyOf: [{ $ref: "#/components/schemas/MessageQuote" }, { type: "null" }] }
         gif: { anyOf: [{ $ref: "#/components/schemas/MessageGif" }, { type: "null" }] }
         photo: { anyOf: [{ $ref: "#/components/schemas/MessagePhoto" }, { type: "null" }] }
+        voice: { anyOf: [{ $ref: "#/components/schemas/MessageVoice" }, { type: "null" }] }
         sharedVideo: { anyOf: [{ $ref: "#/components/schemas/SharedVideo" }, { type: "null" }] }
         changeSequence: { type: string }
         deletedAt: { type: string, nullable: true }
         mediaExpiresAt: { type: string, nullable: true }
         mediaExpired: { type: boolean }
+        reactions: { type: array, items: { $ref: "#/components/schemas/DirectMessageReaction" } }
+    DirectMessageReactionInput:
+      type: object
+      required: [emoji]
+      properties:
+        emoji: { type: string, enum: ['❤️','😍','😂','😮','😢','👏','📖','👍'], nullable: true }
+    DirectMessageReaction:
+      type: object
+      required: [emoji, count, selected]
+      properties:
+        emoji: { type: string, enum: ['❤️','😍','😂','😮','😢','👏','📖','👍'] }
+        count: { type: integer }
+        selected: { type: boolean }
     MessageSyncPage:
       type: object
       required: [items, nextAfter, hasMore]
@@ -5214,7 +5315,7 @@ components:
       type: object
       required: [email, password]
       properties:
-        email: { type: string, format: email, maxLength: 254 }
+        email: { type: string, minLength: 1, maxLength: 254 }
         password: { type: string, minLength: 1, maxLength: 128 }
     AccountRegistration:
       type: object

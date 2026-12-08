@@ -50,6 +50,45 @@ export async function reserveGmailQuota() {
   }
 }
 
+function buildAuthEmailHtml(heading: string, intro: string, code: string, footerNote: string) {
+  return `<!DOCTYPE html>
+<html lang="tr">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#15090d;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f5ece8;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#15090d;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:480px;background-color:#210f15;border:1px solid #3c1f29;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="padding:28px 32px 20px;border-bottom:1px solid #351a23;text-align:left;">
+              <span style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:26px;font-weight:700;color:#f7efe9;letter-spacing:-0.02em;">Afilli<span style="color:#d9a94e;">.</span></span>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px 32px;">
+              <h1 style="margin:0 0 12px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:#f9f3ee;line-height:1.3;">${heading}</h1>
+              <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#d6c6c1;">${intro}</p>
+              <div style="margin:0 0 24px;padding:18px 20px;background-color:#160a0e;border:1px solid rgba(217,169,78,0.45);border-radius:12px;text-align:center;">
+                <div style="font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#d9a94e;margin-bottom:8px;">Doğrulama Kodu</div>
+                <div style="font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:700;letter-spacing:0.32em;color:#ffffff;padding-left:0.32em;">${code}</div>
+              </div>
+              <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#c2b0ab;">Bu kod <strong style="color:#f5ece8;">10 dakika</strong> boyunca geçerlidir ve yalnızca bir kez kullanılabilir.</p>
+              <p style="margin:0;font-size:13px;line-height:1.6;color:#9b8883;">${footerNote}</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 32px;background-color:#190b10;border-top:1px solid #351a23;font-size:12px;color:#8e7b76;">
+              Afilli · Okuma ve paylaşım salonu
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 export function createAuthMailer(proxy: MailProxy, reserve: () => Promise<void>) {
   async function verifySender(config: MailConfig) {
     if (config.provider !== 'gmail') return;
@@ -60,7 +99,7 @@ export function createAuthMailer(proxy: MailProxy, reserve: () => Promise<void>)
       throw new Error('Connected Gmail account does not match the configured sender');
     }
   }
-  async function sendCode(email: string, code: string, subject: string, text: string, env: MailEnvironment) {
+  async function sendCode(email: string, code: string, subject: string, text: string, html: string, env: MailEnvironment) {
     const config = authMailConfig(env);
     if (!config) throw new Error('Auth sender is not configured');
     // Strict, single-recipient headers prevent CRLF/header injection.
@@ -70,19 +109,32 @@ export function createAuthMailer(proxy: MailProxy, reserve: () => Promise<void>)
     if (config.provider === 'gmail') {
       await verifySender(config);
       await reserve();
+      const boundary = `afilli_alt_${Date.now().toString(36)}`;
+      const encodeB64 = (value: string) => Buffer.from(value, 'utf8').toString('base64').match(/.{1,76}/g)!.join('\r\n');
       const raw = [
         `From: Afilli <${config.from}>`, `To: ${email}`,
         `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`,
-        'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
-        'Content-Transfer-Encoding: base64', '',
-        Buffer.from(text).toString('base64').match(/.{1,76}/g)!.join('\r\n'),
+        'MIME-Version: 1.0',
+        `Content-Type: multipart/alternative; boundary="${boundary}"`,
+        '',
+        `--${boundary}`,
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+        '',
+        encodeB64(text),
+        `--${boundary}`,
+        'Content-Type: text/html; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+        '',
+        encodeB64(html),
+        `--${boundary}--`,
       ].join('\r\n');
       response = await proxy('google-mail', '/gmail/v1/users/me/messages/send', {
         method: 'POST', body: { raw: Buffer.from(raw).toString('base64url') },
       });
     } else {
       response = await proxy('resend', '/emails', {
-        method: 'POST', body: { from: `Afilli <${config.from}>`, to: [email], subject, text },
+        method: 'POST', body: { from: `Afilli <${config.from}>`, to: [email], subject, text, html },
       });
     }
     if (!response.ok) throw new Error('Authentication email delivery failed');
@@ -96,11 +148,33 @@ export function createAuthMailer(proxy: MailProxy, reserve: () => Promise<void>)
       await verifySender(config);
     },
     send: (email: string, code: string, env: MailEnvironment = process.env) =>
-      sendCode(email, code, 'Afilli şifre belirleme kodun',
-        `Afilli şifre belirleme kodun: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu işlemi sen başlatmadıysan kodu kimseyle paylaşma ve bu e-postayı dikkate alma.`, env),
+      sendCode(
+        email,
+        code,
+        'Afilli şifre belirleme kodun',
+        `Afilli şifre belirleme kodun: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu işlemi sen başlatmadıysan kodu kimseyle paylaşma ve bu e-postayı dikkate alma.`,
+        buildAuthEmailHtml(
+          'Şifreni yenile',
+          'Afilli hesabın için yeni bir şifre belirlemek üzere aşağıdaki 6 haneli doğrulama kodunu kullanabilirsin.',
+          code,
+          'Bu işlemi sen başlatmadıysan kodu kimseyle paylaşma ve bu e-postayı dikkate alma.',
+        ),
+        env,
+      ),
     sendEmailVerificationCode: (email: string, code: string, env: MailEnvironment = process.env) =>
-      sendCode(email, code, 'Afilli e-posta doğrulama kodun',
-        `Afilli e-posta doğrulama kodun: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu isteği sen başlatmadıysan kodu kimseyle paylaşma ve bu e-postayı dikkate alma.`, env),
+      sendCode(
+        email,
+        code,
+        'Afilli e-posta doğrulama kodun',
+        `Afilli e-posta doğrulama kodun: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu isteği sen başlatmadıysan kodu kimseyle paylaşma ve bu e-postayı dikkate alma.`,
+        buildAuthEmailHtml(
+          'Afilli’ye hoş geldin',
+          'Hesabını etkinleştirmek ve e-posta adresini doğrulamak için aşağıdaki 6 haneli kodu web sitesindeki doğrulama alanına gir.',
+          code,
+          'E-posta adresin doğrulanana kadar hesabın aktif hale gelmez. Bu isteği sen başlatmadıysan bu e-postayı dikkate alma.',
+        ),
+        env,
+      ),
   };
 }
 

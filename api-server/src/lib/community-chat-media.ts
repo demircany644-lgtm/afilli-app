@@ -9,7 +9,7 @@ import { logger } from './logger';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
 export const MIN_COMMUNITY_CHAT_VOICE_MS = 1_000;
-export const MAX_COMMUNITY_CHAT_VOICE_MS = 60_000;
+export const MAX_COMMUNITY_CHAT_VOICE_MS = 40_000;
 export function isCommunityChatVoiceDurationMs(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value)
     && value >= MIN_COMMUNITY_CHAT_VOICE_MS && value <= MAX_COMMUNITY_CHAT_VOICE_MS;
@@ -37,14 +37,14 @@ export function isCommunityChatContentType(kind: Upload['kind'], value: string) 
   return value === 'image/jpeg' || value === 'image/png' || value === 'image/webp';
 }
 
-export async function completeCommunityChatUpload(id: string, ownerId: string, isAdmin: boolean) {
+export async function completeCommunityChatUpload(id: string, ownerId: string, isSuperAdmin: boolean) {
   return transaction(async db => {
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`community-chat-upload:${id}`]);
     const row = (await db.query<Upload>(
       'SELECT * FROM community_chat_uploads WHERE id=$1 FOR UPDATE', [id],
     )).rows[0];
     if (!row || row.owner_id !== ownerId) return fail(404, 'Yükleme bulunamadı.');
-    if (row.kind === 'background' && !isAdmin) return fail(403, 'Bu yükleme yöneticilere özel.');
+    if (row.kind === 'background' && !isSuperAdmin) return fail(403, 'Ortak arka plan yüklemesini yalnızca superadmin tamamlayabilir.');
     if (row.delete_requested_at || row.purged_at) return fail(410, 'Yükleme artık kullanılamıyor.');
     if (row.ready) return { id, ready: true, kind: row.kind, durationMs: row.duration_ms };
     if (!isCommunityChatContentType(row.kind, row.content_type)) return fail(400, 'Desteklenmeyen dosya türü.');
@@ -71,15 +71,15 @@ export async function completeCommunityChatUpload(id: string, ownerId: string, i
       }
       durationMs = typeof duration === 'number' && Number.isFinite(duration) ? Math.round(duration * 1000) : null;
       if (durationMs === null || durationMs < MIN_COMMUNITY_CHAT_VOICE_MS) return fail(400, 'Sesli mesaj en az 1 saniye olmalı.');
-      if (durationMs > MAX_COMMUNITY_CHAT_VOICE_MS) return fail(400, 'Sesli mesaj en fazla 60 saniye olabilir.');
+       if (durationMs > MAX_COMMUNITY_CHAT_VOICE_MS) return fail(400, 'Sesli mesaj en fazla 40 saniye olabilir.');
     } else {
       const validImage = row.content_type === 'image/jpeg' ? bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))
         : row.content_type === 'image/png' ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
         : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
       if (!validImage) return fail(400, 'Geçerli bir JPEG, PNG veya WebP fotoğraf seçin.');
       const image = await sharp(bytes, { failOn: 'error', limitInputPixels: 16_000_000, animated: false })
-        .rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 78, mozjpeg: true }).toBuffer();
+        .rotate().resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 86, mozjpeg: true }).toBuffer();
       if (!image.length || image.length > MAX_IMAGE_BYTES) return fail(400, 'İşlenmiş fotoğraf boyutu geçersiz.');
       await communityChatObject(`${id}/image`).save(image, {
         resumable: false, contentType: 'image/jpeg', metadata: { cacheControl: 'private,no-store' },

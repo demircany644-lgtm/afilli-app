@@ -27,10 +27,8 @@ export function PoweredByKlipy({ testID = 'klipy-attribution' }: { testID?: stri
 export function GifMessage({ gif, maxW = 220, compact }: { gif: MessageGif; maxW?: number; compact?: boolean }) {
   const { magazine: P } = useTheme();
   const st = useStStyles();
-  const { allowed, setAllowed } = useGifPrivacy();
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
-  const [asking, setAsking] = useState(false);
   const w = compact ? Math.min(96, maxW) : maxW;
   const ratio = gif.width > 0 && gif.height > 0 ? gif.height / gif.width : 1;
   const h = Math.max(48, Math.min(Math.round(w * ratio), compact ? 96 : 280));
@@ -41,28 +39,10 @@ export function GifMessage({ gif, maxW = 220, compact }: { gif: MessageGif; maxW
     {!compact ? <Text style={st.powered}>Afilli GIF</Text> : null}
   </View>;
 
-  if (!allowed) {
-    return (
-      <View style={[st.locked, { width: w, minHeight: compact ? 48 : 96 }]}>
-        <Pressable testID={'gif-enable-' + gif.id} accessibilityRole="button" accessibilityLabel={label + '. GIF bilgilerini göster'}
-          onPress={() => { tap(); setAsking(true); }}>
-        <Feather name="image" size={compact ? 14 : 18} color={P.muted} />
-        <Text style={st.lockedTitle} numberOfLines={compact ? 1 : 2}>{gif.title || 'GIF'}</Text>
-        {!compact && !asking ? <Text style={st.lockedText}>GIF gizli. Harici hizmet bilgilerini görmek için dokun.</Text> : null}
-        </Pressable>
-        {asking ? <>
-          <Text style={st.lockedText}>GIF'ler KLIPY'den gelir. Açarsan IP adresin; arama yaptığında arama terimlerin ve takma hesap kimliğin KLIPY'ye iletilir. Mesaj metnin paylaşılmaz. GIF seçicisinden iznini geri çekebilirsin.</Text>
-          <Pressable testID="gif-consent" accessibilityRole="button" accessibilityLabel="Kabul et ve göster" onPress={() => setAllowed(true)} style={{ paddingVertical: 10 }}>
-            <Text style={st.lockedTitle}>Kabul et ve göster</Text>
-          </Pressable>
-        </> : null}
-      </View>
-    );
-  }
   return (
     <View style={{ width: w, gap: 3 }}>
       <View style={[st.frame, { width: w, height: h }]}>
-        <Image key={attempt} source={{ uri: gif.url }} cachePolicy="none" contentFit="cover" style={{ width: w, height: h }}
+        <Image key={attempt} source={{ uri: gif.url }} cachePolicy="none" contentFit="contain" style={{ width: w, height: h }}
           accessibilityLabel={label} onLoad={() => setState('ok')} onError={() => setState('error')} />
         {state === 'loading' ? <View style={[StyleSheet.absoluteFill, st.overlay]}><Text style={st.lockedText}>Yükleniyor...</Text></View> : null}
         {state === 'error' ? (

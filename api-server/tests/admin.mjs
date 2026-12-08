@@ -23,7 +23,7 @@ async function seed(role, n) {
   const id = `af_admincheck_${marker}_${n}`, email = `admin-${marker}-${n}@example.com`;
   users.push(id);
   await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `Denetim${n}`]);
-  await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role) VALUES($1,$2,$3,$4)', [id, email, await hashPassword(password), role]);
+  await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,email_verified) VALUES($1,$2,$3,$4,true)', [id, email, await hashPassword(password), role]);
   const login = await api('/auth/login', null, { email, password }, 200, 'POST');
   return { id, email, token: login.token };
 }
@@ -33,7 +33,7 @@ try {
   await api('/admin/overview', null, undefined, 401);
   await api('/admin/overview', reader.token, undefined, 403);
   assert.equal((await api('/admin/overview', admin.token)).role, 'admin');
-  await api('/admin/accounts', admin.token, undefined, 403);
+  assert.ok((await api('/admin/accounts', admin.token)).items.some(account => account.id === reader.id));
   await api(`/admin/accounts/${reader.id}`, admin.token, { role: 'admin', reason: 'Yetki testi' }, 403);
   await api('/admin/history', reader.token, undefined, 403);
   await api('/admin/content?kind=book', reader.token, undefined, 403);
@@ -56,7 +56,9 @@ try {
   assert.equal((await api(`/admin/accounts?q=${marker}`, owner.token)).items.find(u => u.id === reader.id).nickname, 'YeniDenetim');
   await api(`/admin/accounts/${reader.id}`, owner.token, { disabled: true, reason: 'Hesap askıya alma testi' });
   assert.equal((await api('/auth/session', reader.token)).user, null);
-  await api('/auth/login', null, { email: reader.email, password }, 401, 'POST');
+  const disabledLogin = await api('/auth/login', null, { email: reader.email, password }, 200, 'POST');
+  assert.equal(disabledLogin.user.id, reader.id);
+  assert.equal(disabledLogin.user.accessMode, 'appeal');
   await api(`/admin/accounts/${reader.id}`, owner.token, { role: 'admin', reason: 'Engelli hesabı yükseltme' }, 409);
   await api(`/admin/accounts/${reader.id}`, owner.token, { disabled: false, reason: 'Hesabı geri açma testi' });
   reader.token = (await api('/auth/login', null, { email: reader.email, password }, 200, 'POST')).token;

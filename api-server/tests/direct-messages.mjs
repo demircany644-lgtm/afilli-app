@@ -57,12 +57,47 @@ try {
   const input = { clientId: randomUUID(), body: 'Kalıcı özel ilk mesaj' };
   const [first, duplicate] = await Promise.all([api(`/conversations/${thread}/messages`, a, 'POST', input, 201), api(`/conversations/${thread}/messages`, a, 'POST', input, 201)]);
   assert.equal(first.id, duplicate.id); assert.equal(first.clientId, input.clientId); assert.match(first.sequence, /^[1-9]\d*$/);
+  assert.deepEqual(first.reactions, []); checks++;
   await Promise.all([until(() => sa.events.some(e => e.threadId === thread && e.kind === 'message')),
     until(() => sb.events.some(e => e.threadId === thread && e.kind === 'message'))]);
   assert.equal(sc.events.filter(e => e.threadId === thread).length, 0);
   assert.ok(!JSON.stringify(sb.events).includes(input.body)); // hints contain no private content
   assert.equal((await api('/book-notifications', b)).unreadCount, 0);
   assert.equal((await api('/conversations', b)).find(t => t.id === thread).unreadCount, 1);
+  await api(`/conversations/${thread}/messages/${first.id}/reaction`, c, 'PUT', { emoji: '❤️' }, 404);
+  const initialChangeSequence = first.changeSequence;
+  const firstReaction = await api(`/conversations/${thread}/messages/${first.id}/reaction`, b, 'PUT', { emoji: '❤️' });
+  assert.deepEqual(firstReaction.reactions, [{ emoji: '❤️', count: 1, selected: true }]);
+  assert.ok(BigInt(firstReaction.changeSequence) > BigInt(initialChangeSequence));
+  await sb.close();
+  const secondReaction = await api(`/conversations/${thread}/messages/${first.id}/reaction`, a, 'PUT', { emoji: '❤️' });
+  assert.deepEqual(secondReaction.reactions, [{ emoji: '❤️', count: 2, selected: true }]);
+  const liveAfterAdd = await stream(b);
+  const recoveredAdd = (await api(`/conversations/${thread}/changes?after=${firstReaction.changeSequence}`, b))
+    .items.find(item => item.id === first.id);
+  assert.deepEqual(recoveredAdd.reactions, [{ emoji: '❤️', count: 2, selected: true }]);
+  assert.equal(recoveredAdd.changeSequence, secondReaction.changeSequence);
+  await liveAfterAdd.close();
+  const removedWhileOffline = await api(`/conversations/${thread}/messages/${first.id}/reaction`, a, 'PUT', { emoji: null });
+  assert.deepEqual(removedWhileOffline.reactions, [{ emoji: '❤️', count: 1, selected: false }]);
+  const liveAfterRemove = await stream(b);
+  const recoveredRemove = (await api(`/conversations/${thread}/changes?after=${recoveredAdd.changeSequence}`, b))
+    .items.find(item => item.id === first.id);
+  assert.deepEqual(recoveredRemove.reactions, [{ emoji: '❤️', count: 1, selected: true }]);
+  assert.equal(recoveredRemove.changeSequence, removedWhileOffline.changeSequence);
+  const repeatedReaction = await api(`/conversations/${thread}/messages/${first.id}/reaction`, b, 'PUT', { emoji: '❤️' });
+  assert.equal(repeatedReaction.changeSequence, removedWhileOffline.changeSequence);
+  const changedReaction = await api(`/conversations/${thread}/messages/${first.id}/reaction`, b, 'PUT', { emoji: '👏' });
+  const changedByEmoji = Object.fromEntries(changedReaction.reactions.map(item => [item.emoji, { count: item.count, selected: item.selected }]));
+  assert.deepEqual(changedByEmoji, { '👏': { count: 1, selected: true } });
+  const removedReaction = await api(`/conversations/${thread}/messages/${first.id}/reaction`, b, 'PUT', { emoji: null });
+  assert.deepEqual(removedReaction.reactions, []);
+  const latestForA = (await api(`/conversations/${thread}/messages`, a)).items.find(item => item.id === first.id);
+  assert.deepEqual(latestForA.reactions, []);
+  const reactionChanges = await api(`/conversations/${thread}/changes?after=${initialChangeSequence}`, b);
+  assert.deepEqual(reactionChanges.items.find(item => item.id === first.id).reactions, []);
+  await Promise.all([until(() => sa.events.some(e => e.threadId === thread && e.kind === 'sync')),
+    until(() => liveAfterRemove.events.some(e => e.threadId === thread && e.kind === 'sync'))]);
   await api(`/conversations/${thread}/messages`, a, 'POST', { ...input, body: 'Changed payload' }, 409);
   await api(`/conversations/${thread}/sync?after=0`, c, 'GET', undefined, 404);
   await api(`/conversations/${thread}/messages`, c, 'POST', { clientId: randomUUID(), body: 'Unauthorized' }, 404);
@@ -74,7 +109,7 @@ try {
   await until(() => sa.events.some(e => e.kind === 'typing' && e.threadId === thread));
   // Same sender/clientId in another thread is a different legitimate message.
   await api(`/conversations/${other}/messages`, a, 'POST', input, 201);
-  await sb.close();
+  await liveAfterRemove.close();
   await pool.query(`INSERT INTO direct_messages(thread_id,sender_id,client_id,body,created_at)
     SELECT $1,$2,gen_random_uuid(),'Kaçırılan mesaj '||n,now()-interval '1 hour' FROM generate_series(1,155) n`, [thread, users[0]]);
   const liveAgain = await stream(b); assert.ok(liveAgain.events.some(e => e.kind === 'ready'));
@@ -122,6 +157,7 @@ try {
   const blockedConversation = await api(`/conversations/${thread}/block`, b, 'PUT', { blocked: true });
   assert.equal(blockedConversation.blockedByMe, true);
   assert.equal(blockedConversation.blockedMe, false);
+  await api(`/conversations/${thread}/messages/${first.id}/reaction`, b, 'PUT', { emoji: '😂' }, 403);
   const senderView = await api(`/conversations/${thread}`, a);
   assert.equal(senderView.blockedByMe, false);
   assert.equal(senderView.blockedMe, true);
@@ -135,8 +171,9 @@ try {
   const deletable = await api(`/conversations/${thread}/messages`, a, 'POST', { clientId: randomUUID(), body: 'Delete own message' }, 201);
   await api(`/conversations/${thread}/messages/${deletable.id}`, b, 'DELETE', undefined, 403);
   const tombstone = await api(`/conversations/${thread}/messages/${deletable.id}`, a, 'DELETE');
-  assert.equal(tombstone.body, '');
+  assert.equal(tombstone.body, ''); assert.deepEqual(tombstone.reactions, []);
   assert.ok(tombstone.deletedAt);
+  await api(`/conversations/${thread}/messages/${deletable.id}/reaction`, b, 'PUT', { emoji: '👏' }, 409);
   await api(`/conversations/${thread}`, c, 'DELETE', undefined, 404);
   const preservedBeforeHide = await pool.query('SELECT count(*)::int AS count FROM direct_messages WHERE thread_id=$1', [thread]);
   await api(`/conversations/${thread}`, a, 'DELETE', undefined, 204);

@@ -13,5 +13,7 @@ try {
   if (rows[0]?.n !== 9) throw new Error('Direct message schema verification failed.');
   const uploads = await pool.query("SELECT to_regclass('direct_message_uploads') IS NOT NULL AS ready");
   if (!uploads.rows[0]?.ready) throw new Error('Private message photo storage schema verification failed.');
-  console.log('Direct message columns and stable ordering are ready.');
+  const reactions = await pool.query("SELECT to_regclass('direct_message_reactions') IS NOT NULL AS ready");
+  if (!reactions.rows[0]?.ready) throw new Error('Private message reaction schema verification failed.');
+  console.log('Direct messages, media, and reaction schema are ready.');
 } finally { await pool.end(); }

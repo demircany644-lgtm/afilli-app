@@ -5,8 +5,9 @@ import { directEvent } from './direct-events';
 import { directPhotoObject } from './bulletin-storage';
 import { logger } from './logger';
 
-const due = `(m.gif IS NOT NULL OR m.photo_id IS NOT NULL) AND m.deleted_at IS NULL
-  AND m.media_expired_at IS NULL AND m.created_at<=now()-interval '30 days'`;
+const due = `(m.gif IS NOT NULL OR m.photo_id IS NOT NULL OR EXISTS(
+    SELECT 1 FROM direct_message_voice_uploads v WHERE v.message_id=m.id))
+  AND m.deleted_at IS NULL AND m.media_expired_at IS NULL AND m.created_at<=now()-interval '7 days'`;
 /** Server time is authoritative. DTOs/access checks redact at the deadline even if this sweep fails. */
 export async function expireDirectMedia(actor: string) {
   const threads = (await pool.query<{ id: string }>(`SELECT c.id FROM conversations c
@@ -20,6 +21,7 @@ export async function expireDirectMedia(actor: string) {
     if (!expired.length) return;
     await client.query("UPDATE direct_messages SET change_sequence=nextval('direct_message_change_seq') WHERE thread_id=$1 AND reply_to_id=ANY($2::uuid[])", [thread.id, expired.map(row => row.id)]);
     await client.query('UPDATE direct_message_uploads SET delete_requested_at=coalesce(delete_requested_at,clock_timestamp()) WHERE id=ANY($1::uuid[])', [expired.map(row => row.photo_id).filter(Boolean)]);
+    await client.query('UPDATE direct_message_voice_uploads SET delete_requested_at=coalesce(delete_requested_at,clock_timestamp()) WHERE message_id=ANY($1::uuid[])', [expired.map(row => row.id)]);
     await directEvent(client, pair, thread.id, 'sync');
   });
   return !!(await pool.query(`SELECT 1 FROM conversations c JOIN direct_messages m ON m.thread_id=c.id
@@ -61,6 +63,7 @@ export async function sweepExpiredDirectMedia(threadIds?: string[]) {
       if (photoIds.length) await client.query(
         'UPDATE direct_message_uploads SET delete_requested_at=coalesce(delete_requested_at,clock_timestamp()) WHERE id=ANY($1::uuid[])',
         [photoIds]);
+      await client.query('UPDATE direct_message_voice_uploads SET delete_requested_at=coalesce(delete_requested_at,clock_timestamp()) WHERE message_id=ANY($1::uuid[])', [messageIds]);
       const pair = (await client.query<{ user_low: string; user_high: string }>(
         'SELECT user_low,user_high FROM conversations WHERE id=$1', [threadId])).rows[0];
       if (pair) await directEvent(client, pair, threadId, 'sync');
@@ -98,7 +101,20 @@ export async function purgeDirectPhotoQueue(): Promise<{ hasMore: boolean; retry
         logger.warn('Özel mesaj fotoğrafının fiziksel temizliği yeniden denenecek');
       }
     }));
-    const hasMore = !!(await lock.query(`SELECT 1 FROM direct_message_uploads WHERE ${cleanupDue} LIMIT 1`)).rowCount;
+    const voiceRows = (await lock.query<{ id: string }>(`UPDATE direct_message_voice_uploads
+      SET delete_requested_at=coalesce(delete_requested_at,clock_timestamp()) WHERE id IN
+      (SELECT id FROM direct_message_voice_uploads WHERE ${cleanupDue} LIMIT 25 FOR UPDATE SKIP LOCKED) RETURNING id`)).rows;
+    await Promise.all(voiceRows.map(async row => {
+      try {
+        await Promise.all(['source', 'audio'].map(part => directPhotoObject(`${row.id}/${part}`).delete({ ignoreNotFound: true })));
+        await lock.query('UPDATE direct_message_voice_uploads SET purged_at=clock_timestamp() WHERE id=$1', [row.id]);
+      } catch {
+        retryNeeded = true;
+        logger.warn('Özel mesaj ses kaydının fiziksel temizliği yeniden denenecek');
+      }
+    }));
+    const hasMore = !!(await lock.query(`SELECT 1 FROM direct_message_uploads WHERE ${cleanupDue}
+      UNION ALL SELECT 1 FROM direct_message_voice_uploads WHERE ${cleanupDue} LIMIT 1`)).rowCount;
     return { hasMore: hasMore && !retryNeeded, retryNeeded };
   } finally {
     if (acquired) await lock.query("SELECT pg_advisory_unlock(hashtext('afilli:direct-media-cleanup'))");

@@ -28,6 +28,10 @@ import { isPlatformOwner } from '../lib/platform-owner';
 import { canAssignRole, canManageRole } from '../lib/role-policy';
 import { identityEvent } from '../lib/direct-events';
 import { notifyCommunityChat } from '../lib/community-chat-events';
+import {
+  restoreBulletinPostingPermission,
+  revokeBulletinPostingPermission,
+} from '../lib/bulletin-moderation';
 
 const router: IRouter = Router();
 router.get('/admin/overview', route(async (req, res) => {
@@ -324,4 +328,212 @@ router.put('/admin/settings', route(async (req, res) => {
   const input = parse(UpdateAdminSettingsBody, req.body);
   res.json(UpdateAdminSettingsResponse.parse(await saveAdminSettings(req, input)));
 }));
+
+router.get('/admin/bulletins', route(async (req, res) => {
+  await adminActor(req);
+  const { offset, search } = adminPage(req.query);
+  const filter = req.query.status === 'hidden' ? 'AND p.moderation_hidden'
+    : req.query.status === 'visible' ? 'AND NOT p.moderation_hidden' : '';
+  const rows = await pool.query<{
+    id: string;
+    authorId: string;
+    authorNickname: string;
+    authorAvatar: string | null;
+    authorPostingBanned: boolean;
+    body: string;
+    photos: Array<{ id: string; url: string }>;
+    likeCount: number;
+    commentCount: number;
+    reportCount: number;
+    hidden: boolean;
+    createdAt: Date;
+  }>(
+    `SELECT p.id, p.author_id AS "authorId", u.nickname AS "authorNickname", u.avatar AS "authorAvatar",
+       EXISTS(SELECT 1 FROM bulletin_posting_bans b WHERE b.user_id=p.author_id) AS "authorPostingBanned",
+       p.body,
+       coalesce((SELECT json_agg(json_build_object('id',x.id,'url','/api/bulletin-media/'||x.id) ORDER BY x.ord)
+         FROM unnest(p.photo_ids) WITH ORDINALITY x(id,ord)),'[]') AS photos,
+       (SELECT count(*)::int FROM bulletin_likes l WHERE l.post_id=p.id) AS "likeCount",
+       (SELECT count(*)::int FROM bulletin_comments c WHERE c.post_id=p.id AND NOT c.deleted AND NOT c.moderation_hidden) AS "commentCount",
+       (SELECT count(*)::int FROM bulletin_reports r WHERE r.bulletin_id=p.id AND r.status='pending') AS "reportCount",
+       p.moderation_hidden AS hidden,
+       p.created_at AS "createdAt"
+     FROM bulletins p
+     JOIN community_users u ON u.id=p.author_id
+     WHERE (p.body ILIKE $1 OR u.nickname ILIKE $1) ${filter}
+     ORDER BY p.created_at DESC, p.id DESC
+     LIMIT 25 OFFSET $2`,
+    [search, offset],
+  );
+  const total = (await pool.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM bulletins p JOIN community_users u ON u.id=p.author_id
+     WHERE (p.body ILIKE $1 OR u.nickname ILIKE $1) ${filter}`,
+    [search],
+  )).rows[0].n;
+  res.json({
+    items: rows.rows.map((r) => ({ ...r, createdAt: new Date(r.createdAt).toISOString() })),
+    total,
+    nextOffset: offset + 25 < total ? offset + 25 : null,
+  });
+}));
+
+router.delete('/admin/bulletins/:id', route(async (req, res) => {
+  const id = uuid(req.params.id);
+  const reason = reasonText(typeof req.body?.reason === 'string' ? req.body.reason : 'Yönetici tarafından kaldırıldı.');
+  await adminWrite(req, false, async (db, actor) => {
+    const found = (await db.query<{ author_id: string; body: string }>(
+      'SELECT author_id, left(body, 200) AS body FROM bulletins WHERE id=$1 FOR UPDATE',
+      [id],
+    )).rows[0];
+    if (!found) return fail(404, 'Bülten bulunamadı.');
+    await db.query(
+      `DELETE FROM bulletin_reactions WHERE (target_type='post' AND target_id=$1)
+        OR (target_type='comment' AND target_id IN (SELECT id FROM bulletin_comments WHERE post_id=$1))`,
+      [id],
+    );
+    await db.query('DELETE FROM bulletins WHERE id=$1', [id]);
+    await audit(db, actor.id, 'bulletin.delete', 'bulletin', id, reason, {
+      authorId: found.author_id,
+      bodyPreview: found.body,
+    });
+  });
+  res.status(204).end();
+}));
+
+router.get('/admin/bulletin-reports', route(async (req, res) => {
+  await adminActor(req);
+  const { offset } = adminPage(req.query);
+  const status = req.query.status === 'dismissed' || req.query.status === 'removed' || req.query.status === 'all'
+    ? String(req.query.status) : 'pending';
+  const where = status === 'all' ? '' : 'WHERE r.status=$1';
+  const params = status === 'all' ? [offset] : [status, offset];
+  const limitParam = status === 'all' ? '$1' : '$2';
+  const rows = await pool.query<{
+    id: string;
+    bulletinId: string;
+    bulletinBody: string;
+    bulletinHidden: boolean;
+    authorId: string;
+    authorNickname: string;
+    authorPostingBanned: boolean;
+    reporterId: string;
+    reporterNickname: string;
+    reason: string;
+    details: string;
+    status: string;
+    createdAt: Date;
+    reviewedAt: Date | null;
+  }>(
+    `SELECT r.id, r.bulletin_id AS "bulletinId", left(p.body, 500) AS "bulletinBody",
+       p.moderation_hidden AS "bulletinHidden",
+       p.author_id AS "authorId", a.nickname AS "authorNickname",
+       EXISTS(SELECT 1 FROM bulletin_posting_bans b WHERE b.user_id=p.author_id) AS "authorPostingBanned",
+       r.reporter_id AS "reporterId", rep.nickname AS "reporterNickname",
+       r.reason, r.details, r.status, r.created_at AS "createdAt", r.reviewed_at AS "reviewedAt"
+     FROM bulletin_reports r
+     JOIN bulletins p ON p.id=r.bulletin_id
+     JOIN community_users a ON a.id=p.author_id
+     JOIN community_users rep ON rep.id=r.reporter_id
+     ${where}
+     ORDER BY r.created_at DESC, r.id DESC
+     LIMIT 25 OFFSET ${limitParam}`,
+    params,
+  );
+  const totalRes = status === 'all'
+    ? await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM bulletin_reports')
+    : await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM bulletin_reports WHERE status=$1', [status]);
+  const total = totalRes.rows[0].n;
+  res.json({
+    items: rows.rows.map((r) => ({
+      ...r,
+      createdAt: new Date(r.createdAt).toISOString(),
+      reviewedAt: r.reviewedAt ? new Date(r.reviewedAt).toISOString() : null,
+    })),
+    total,
+    nextOffset: offset + 25 < total ? offset + 25 : null,
+  });
+}));
+
+router.post('/admin/bulletin-reports/:id/resolve', route(async (req, res) => {
+  const id = uuid(req.params.id);
+  const action = req.body?.action;
+  if (action !== 'dismiss' && action !== 'remove_bulletin' && action !== 'remove_and_ban_author') {
+    return fail(400, 'Geçersiz şikâyet işlemi.');
+  }
+  const reason = reasonText(typeof req.body?.reason === 'string' ? req.body.reason : 'Yönetici incelemesi tamamlandı.');
+  const result = await adminWrite(req, false, async (db, actor) => {
+    const report = (await db.query<{ id: string; bulletin_id: string; status: string; author_id: string }>(
+      `SELECT r.id, r.bulletin_id, r.status, p.author_id
+       FROM bulletin_reports r JOIN bulletins p ON p.id=r.bulletin_id
+       WHERE r.id=$1 FOR UPDATE OF r`,
+      [id],
+    )).rows[0];
+    if (!report) return fail(404, 'Şikâyet bulunamadı.');
+    if (action === 'dismiss') {
+      await db.query(
+        "UPDATE bulletin_reports SET status='dismissed', reviewed_by=$2, reviewed_at=now() WHERE id=$1",
+        [id, actor.id],
+      );
+      await audit(db, actor.id, 'bulletin.report.dismiss', 'bulletin', report.bulletin_id, reason, { reportId: id });
+      return { id, status: 'dismissed' };
+    }
+    await db.query(
+      `DELETE FROM bulletin_reactions WHERE (target_type='post' AND target_id=$1)
+        OR (target_type='comment' AND target_id IN (SELECT id FROM bulletin_comments WHERE post_id=$1))`,
+      [report.bulletin_id],
+    );
+    await db.query('DELETE FROM bulletins WHERE id=$1', [report.bulletin_id]);
+    await audit(db, actor.id, 'bulletin.report.remove', 'bulletin', report.bulletin_id, reason, {
+      reportId: id,
+      authorId: report.author_id,
+    });
+    if (action === 'remove_and_ban_author') {
+      await revokeBulletinPostingPermission(db, actor, report.author_id, reason);
+    }
+    return { id, status: 'removed' };
+  });
+  res.json(result);
+}));
+
+router.get('/admin/bulletin-bans', route(async (req, res) => {
+  await adminActor(req);
+  const rows = await pool.query<{
+    userId: string;
+    nickname: string;
+    email: string | null;
+    reason: string;
+    actorNickname: string;
+    createdAt: Date;
+  }>(
+    `SELECT b.user_id AS "userId", u.nickname, a.email, b.reason,
+       coalesce(act.nickname, 'Yönetici') AS "actorNickname", b.created_at AS "createdAt"
+     FROM bulletin_posting_bans b
+     JOIN community_users u ON u.id=b.user_id
+     LEFT JOIN afilli_auth_accounts a ON a.user_id=b.user_id
+     LEFT JOIN community_users act ON act.id=b.actor_id
+     ORDER BY b.created_at DESC`,
+  );
+  res.json({
+    items: rows.rows.map((r) => ({ ...r, createdAt: new Date(r.createdAt).toISOString() })),
+  });
+}));
+
+router.put('/admin/bulletin-bans/:userId', route(async (req, res) => {
+  const userId = personId(req.params.userId);
+  const reason = reasonText(typeof req.body?.reason === 'string' ? req.body.reason : '');
+  const result = await adminWrite(req, false, (db, actor) =>
+    revokeBulletinPostingPermission(db, actor, userId, reason),
+  );
+  res.json(result);
+}));
+
+router.delete('/admin/bulletin-bans/:userId', route(async (req, res) => {
+  const userId = personId(req.params.userId);
+  const reason = reasonText(typeof req.body?.reason === 'string' ? req.body.reason : 'Bülten paylaşım yetkisi geri verildi.');
+  const result = await adminWrite(req, false, (db, actor) =>
+    restoreBulletinPostingPermission(db, actor, userId, reason),
+  );
+  res.json(result);
+}));
+
 export default router;

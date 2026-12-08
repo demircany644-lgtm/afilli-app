@@ -26,7 +26,7 @@
     "test:book-community-local": "node tests/book-community-local.mjs",
     "test:direct-messages": "tsx tests/direct-messages.mjs",
     "test:videos": "tsx tests/videos.mjs",
-    "test:community-chat": "tsx --test tests/community-chat-schema.mjs && tsx tests/community-chat-clear-isolated.mjs && tsx tests/community-chat-book-share.mjs && tsx tests/community-chat-preferences.mjs && tsx tests/community-chat-rooms.mjs && tsx tests/community-chat.mjs",
+    "test:community-chat": "tsx --test tests/community-chat-schema.mjs && tsx tests/community-chat-clear-isolated.mjs && tsx tests/community-chat-background-isolated.mjs && tsx tests/community-chat-book-share.mjs && tsx tests/community-chat-preferences.mjs && tsx tests/community-chat-rooms.mjs && tsx tests/community-chat.mjs",
     "test:community-chat-moderation": "tsx tools/apply-community-chat-moderation-schema.ts && tsx --test tests/community-chat-moderation-local.mjs && tsx tests/community-chat-moderation.mjs",
     "test:community-chat-message-rights": "tsx tests/community-chat-message-rights.mjs",
     "test:direct-media": "tsx tests/direct-media.mjs",

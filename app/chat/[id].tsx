@@ -4,7 +4,7 @@ import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { useLocalSearchParams } from 'expo-router';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import type { DirectMessage, MessageQuote } from '@workspace/api-client-react';
+import type { DirectMessage, DirectMessageReactionInputEmoji, MessageQuote } from '@workspace/api-client-react';
 import { useCommunity } from '@/context/CommunityContext';
 import { useDirectMessages } from '@/context/DirectMessagesContext';
 import { useDirectThread } from '@/lib/useDirectThread';
@@ -21,6 +21,7 @@ import { SharedVideoMessage } from '@/components/video/VideoScreens';
 
 type Pending = ReturnType<typeof useDirectThread>['pending'][number];
 type Item = { kind: 'server'; m: DirectMessage } | { kind: 'pending'; p: Pending };
+const DIRECT_MESSAGE_REACTIONS: DirectMessageReactionInputEmoji[] = ['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍'];
 
 export default function ChatRoute() {
   const { id: raw } = useLocalSearchParams<{ id: string }>();
@@ -54,6 +55,7 @@ function Chat({ id }: { id: string }) {
   const { conv, messages, pending } = t;
   const [replyTo, setReplyTo] = useState<DirectMessage | null>(null);
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
+  const [activeReactionMessageId, setActiveReactionMessageId] = useState<string | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
   const [blockBusy, setBlockBusy] = useState(false);
   const peer = conv.data?.peer;
@@ -72,6 +74,11 @@ function Chat({ id }: { id: string }) {
     const explanation = 'Mesaj her iki taraftan silinecek. Bu işlem geri alınamaz.';
     if (Platform.OS === 'web') { if (window.confirm(explanation)) remove(); }
     else Alert.alert('Mesaj silinsin mi?', explanation, [{ text: 'Vazgeç', style: 'cancel' }, { text: 'Sil', style: 'destructive', onPress: remove }]);
+  };
+  const reactTo = async (m: DirectMessage, emoji: DirectMessageReactionInputEmoji) => {
+    const selected = m.reactions.some((reaction) => reaction.emoji === emoji && reaction.selected);
+    const saved = await t.reactToMessage(m, selected ? null : emoji);
+    if (saved) setActiveReactionMessageId(null);
   };
   const setPeerBlock = (blocked: boolean) => {
     if (!conv.data || blockBusy) return;
@@ -113,6 +120,7 @@ function Chat({ id }: { id: string }) {
       {t.error ? <Notice tone="error" text="Yeni mesajlar alınamıyor. İnternet bağlantısı yok, tekrar dene." action={{ label: 'Tekrar dene', onPress: t.retry }} />
         : connection === 'reconnecting' || connection === 'offline' ? <Text testID="chat-connection" style={st.meta}>{connection === 'offline' ? 'Çevrimdışı; doğrulanamayan gönderimleri Tekrar dene ile gönderebilirsin.' : 'Yeniden bağlanılıyor...'}</Text> : null}
       {t.deleteError ? <Notice tone="error" testID="chat-delete-error" text={t.deleteError} /> : null}
+      {t.reactionError ? <Notice tone="error" testID="chat-reaction-error" text={t.reactionError} /> : null}
       {blockError ? <Notice tone="error" testID="chat-block-error" text={blockError} /> : null}
       {mediaCleanupError ? <Text testID="chat-media-cleanup-status" style={st.meta}>{mediaCleanupError}</Text> : null}
       <FlatList
@@ -177,13 +185,39 @@ function Chat({ id }: { id: string }) {
                 <View style={st.metaRow}>
                   <Text style={[mine ? st.mineMeta : st.theirMeta, { color: messageTextColor }]}>{time}</Text>
                   {mine ? <MaterialCommunityIcons name={m.readAt ? 'check-all' : 'check'} size={14} color={m.readAt ? S.foilLight : S.bubbleMineText} accessibilityLabel={m.readAt ? 'Okundu' : 'İletildi'} /> : null}
+                  {!m.deletedAt ? <Pressable testID={'chat-message-react-open-' + m.id} accessibilityRole="button" accessibilityLabel="Mesaja tepki ekle"
+                    accessibilityState={{ expanded: activeReactionMessageId === m.id, disabled: conversationBlocked || t.reactingMessageIds.includes(m.id) }}
+                    disabled={conversationBlocked || t.reactingMessageIds.includes(m.id)} hitSlop={8}
+                    onPress={() => { tap(); setActiveMessageId(null); setActiveReactionMessageId(activeReactionMessageId === m.id ? null : m.id); }}
+                    style={{ minWidth: 30, minHeight: 28, alignItems: 'center', justifyContent: 'center' }}>
+                    <Feather name="smile" size={16} color={mine ? S.bubbleMineText : P.muted} />
+                  </Pressable> : null}
                   <Pressable testID={'chat-message-options-' + m.id} accessibilityRole="button" accessibilityLabel="Mesaj seçenekleri"
                     accessibilityState={{ expanded: activeMessageId === m.id }} hitSlop={8}
-                    onPress={() => { tap(); setActiveMessageId(activeMessageId === m.id ? null : m.id); }}
+                    onPress={() => { tap(); setActiveReactionMessageId(null); setActiveMessageId(activeMessageId === m.id ? null : m.id); }}
                     style={{ minWidth: 30, minHeight: 28, alignItems: 'center', justifyContent: 'center' }}>
                     <Feather name="more-horizontal" size={16} color={mine ? S.bubbleMineText : P.muted} />
                   </Pressable>
                 </View>
+                {!m.deletedAt && m.reactions.length > 0 ? <View testID={'chat-message-reactions-' + m.id} style={[st.reactionSummary, { alignSelf: mine ? 'flex-end' : 'flex-start' }]}>
+                  {m.reactions.map((reaction) => <Pressable key={reaction.emoji} testID={`chat-message-reaction-${m.id}-${reaction.emoji}`}
+                    accessibilityRole="button" accessibilityLabel={`${reaction.emoji} tepkisi, ${reaction.count}`}
+                    accessibilityState={{ selected: reaction.selected }} disabled={conversationBlocked || t.reactingMessageIds.includes(m.id)}
+                    onPress={() => void reactTo(m, reaction.emoji)} style={[st.reactionChip, { backgroundColor: P.card, borderColor: reaction.selected ? S.foilDeep : P.border }]}>
+                    <Text style={st.reactionEmoji}>{reaction.emoji}</Text><Text style={[st.reactionCount, { color: P.text }]}>{reaction.count}</Text>
+                  </Pressable>)}
+                </View> : null}
+                {!m.deletedAt && activeReactionMessageId === m.id ? <View testID={'chat-message-reaction-picker-' + m.id} style={[st.reactionPicker, { alignSelf: mine ? 'flex-end' : 'flex-start' }]}>
+                  {DIRECT_MESSAGE_REACTIONS.map((emoji) => {
+                    const selected = m.reactions.some((reaction) => reaction.emoji === emoji && reaction.selected);
+                    return <Pressable key={emoji} testID={`chat-message-react-${m.id}-${emoji}`} accessibilityRole="button"
+                      accessibilityLabel={`${emoji} tepkisi`} accessibilityState={{ selected }}
+                      disabled={conversationBlocked || t.reactingMessageIds.includes(m.id)}
+                      onPress={() => void reactTo(m, emoji)} style={[st.reactionChoice, { backgroundColor: selected ? P.card : 'transparent', borderColor: selected ? S.foilDeep : P.border }]}>
+                      <Text style={st.reactionEmoji}>{emoji}</Text>
+                    </Pressable>;
+                  })}
+                </View> : null}
                 {mine && lastMine?.id === m.id ? <Text testID="chat-read-status" style={st.mineMeta}>{m.readAt ? 'Okundu' : 'İletildi'}</Text> : null}
                 {activeMessageId === m.id ? <View testID={'chat-message-actions-' + m.id} style={st.messageActions}>
                   {mine ? (
@@ -278,6 +312,12 @@ const useStStyles = makeStyles((t) => {
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end' },
   mineMeta: { fontFamily: F.body, fontSize: 11, color: S.bubbleMineText, opacity: 0.8, alignSelf: 'flex-end' },
   theirMeta: { fontFamily: F.body, fontSize: 11, color: P.muted },
+  reactionSummary: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 3 },
+  reactionChip: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, borderWidth: 1, paddingHorizontal: 7 },
+  reactionEmoji: { fontSize: 13 },
+  reactionCount: { fontFamily: F.semi, fontSize: 10 },
+  reactionPicker: { maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 3 },
+  reactionChoice: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderWidth: 1 },
   retry: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 },
   retryText: { fontFamily: F.semi, fontSize: 12, color: S.igYellow },
   meta: { fontFamily: F.body, fontSize: 12, color: P.muted, textAlign: 'center', paddingVertical: 8 },
