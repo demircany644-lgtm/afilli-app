@@ -1,3 +1,9 @@
+# 1.2.9 (Android version code 16)
+
+Ücretsiz Premium başvuruları artık yönetici onayı bekler; onay gelmeden
+üyelik etkinleşmez. Görünüm seçenekleri ücretsiz kalır ve eski ödeme
+başvuruları otomatik üyelik vermez.
+
 # 1.2.5 (Android version code 10) — local release preparation
 
 The Android version was advanced from 1.2.4 (9) to 1.2.5 (10), preserving the

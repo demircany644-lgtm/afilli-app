@@ -6,7 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type PremiumApplicationInputPlatform = typeof PremiumApplicationInputPlatform[keyof typeof PremiumApplicationInputPlatform];
+/**
+ * @nullable
+ */
+export type PremiumApplicationInputPlatform = typeof PremiumApplicationInputPlatform[keyof typeof PremiumApplicationInputPlatform] | null;
 
 
 export const PremiumApplicationInputPlatform = {

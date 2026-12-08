@@ -10,5 +10,5 @@ export type AccountAppealConfigPriceAmount = typeof AccountAppealConfigPriceAmou
 
 
 export const AccountAppealConfigPriceAmount = {
-  NUMBER_200: 200,
+  NUMBER_0: 0,
 } as const;

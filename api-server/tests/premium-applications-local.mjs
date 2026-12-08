@@ -55,9 +55,49 @@ try {
     assert.equal(config.configured, false);
     assert.deepEqual(config.packages, []);
     assert.equal(config.androidPublicKey, null);
+    const freeApplication = await api('/premium/applications', freeUser.token, {}, 201);
+    applicationIds.push(freeApplication.id);
+    assert.equal(freeApplication.status, 'pending');
+    assert.equal(freeApplication.packageIdentifier, null);
+    assert.equal(freeApplication.productIdentifier, null);
+    assert.equal(freeApplication.planName, 'Ücretsiz Premium başvurusu');
+    assert.equal((await api('/premium/me', freeUser.token)).active, false,
+      'free application requests do not activate Premium before administrator approval');
+    await api('/premium/applications', freeUser.token, {}, 409);
     await api('/premium/applications', freeUser.token, {
       packageIdentifier: 'unused', productIdentifier: 'unused', platform: 'android',
-    }, 503);
+    }, 410);
+    await api(`/admin/premium-applications/${freeApplication.id}/decision`, freeUser.token,
+      { decision: 'free', reason: 'Kullanıcı yetkisi yok' }, 403);
+    await api(`/admin/premium-applications/${freeApplication.id}/decision`, admin.token,
+      { decision: 'paid', reason: 'Ödeme kapalı' }, 503);
+    const pendingQueue = await api('/admin/premium-applications', admin.token);
+    assert.ok(pendingQueue.items.some((item) => item.id === freeApplication.id
+      && item.packageIdentifier === null && item.productIdentifier === null));
+    const freeDecision = await api(`/admin/premium-applications/${freeApplication.id}/decision`, admin.token,
+      { decision: 'free', reason: 'Ücretsiz Premium başvurusu onaylandı' });
+    assert.equal(freeDecision.status, 'active');
+    const freeAccount = await api('/premium/me', freeUser.token);
+    assert.equal(freeAccount.active, true);
+    assert.equal(freeAccount.source, 'free');
+    assert.equal(freeAccount.expiresAt, null);
+    assert.ok((await api('/book-notifications', freeUser.token)).items
+      .some((item) => item.applicationId === freeApplication.id && item.body.includes('ücretsiz')));
+
+    const rejectedFreeRequest = await api('/premium/applications', rejectedUser.token, {}, 201);
+    applicationIds.push(rejectedFreeRequest.id);
+    const rejectedDecision = await api(`/admin/premium-applications/${rejectedFreeRequest.id}/decision`, admin.token,
+      { decision: 'reject', reason: 'Ücretsiz başvuru reddedildi' });
+    assert.equal(rejectedDecision.status, 'rejected');
+    assert.equal((await api('/premium/me', rejectedUser.token)).active, false);
+
+    const legacyPaymentId = await application(paidUser.id, 1, 'paid_approved');
+    assert.equal((await api('/premium/me', paidUser.token)).active, false,
+      'old payment-approved rows do not grant access without verified membership');
+    const legacyDecision = await api(`/admin/premium-applications/${legacyPaymentId}/decision`, admin.token,
+      { decision: 'reject', reason: 'Eski ödeme başvurusu yönetici tarafından kapatıldı' });
+    assert.equal(legacyDecision.status, 'rejected');
+    assert.equal((await api('/premium/me', paidUser.token)).active, false);
     await api('/premium/restore', freeUser.token, {}, 503);
     await api('/premium/feature-requests', freeUser.token, {
       featureIds: ['username_color'], packageIdentifier: 'unused',
@@ -67,7 +107,7 @@ try {
       { profileFrame: 'classic', profileBackground: 'classic', chatEffect: 'none', storeDesign: 'classic',
         usernameColor: 'default', usernameEffect: 'none' }, 200, 'PUT');
     const freeProfile = await api(`/profiles/${freeUser.id}`, freeUser.token);
-    assert.equal(freeProfile.premium, false);
+    assert.equal(freeProfile.premium, true, 'only the explicitly approved free request activates Premium membership');
     assert.equal(freeProfile.premiumPreferences.profileFrame, 'classic');
     assert.equal(freeProfile.premiumPreferences.usernameColor, 'default');
     const freeStyled = await api('/premium/preferences', freeUser.token,
@@ -75,7 +115,10 @@ try {
         usernameColor: 'gold', usernameEffect: 'rose' }, 200, 'PUT');
     assert.equal(freeStyled.profileFrame, 'gold');
     assert.equal((await api(`/profiles/${freeUser.id}`, freeUser.token)).premiumPreferences.usernameColor, 'gold');
-    console.log(`PASS ${checks} billing-off checks: subscriptions remain disabled, while every appearance choice saves without payment.`);
+    const freeHistory = await api('/admin/history', admin.token);
+    assert.ok(freeHistory.items.some((item) => item.targetType === 'premium_application'
+      && item.targetId === freeApplication.id));
+    console.log(`PASS ${checks} billing-off checks: free requests require administrator approval, legacy payment requests need explicit review, and appearance options remain free.`);
     return;
   }
   assert.equal(config.configured, config.packages.length > 0);

@@ -55,26 +55,14 @@ export async function assertAccountAppealsSchema() {
 }
 
 export async function accountAppealConfig(): Promise<AccountAppealConfig> {
-  if (!billingEnabled()) {
-    return {
-      billingEnabled: false, configured: false, message: 'Ödemeler geçici olarak kapalı. Engel itirazları ücretsiz gönderilebilir.',
-      iosPublicKey: null, androidPublicKey: null, packages: [], priceAmount: 200, currency: 'TRY',
-    };
-  }
-  const config = await accountAppealRevenueCatConfig();
   return {
-    billingEnabled: true,
-    configured: config.configured,
-    message: config.message,
-    iosPublicKey: config.iosPublicKey,
-    androidPublicKey: config.androidPublicKey,
-    packages: config.packages.map(item => ({
-      packageIdentifier: item.packageIdentifier,
-      productIdentifier: item.productIdentifier,
-      productName: item.productName,
-      platform: item.platform,
-    })),
-    priceAmount: 200,
+    billingEnabled: false,
+    configured: false,
+    message: 'Engel itirazları ücretsiz gönderilir ve yönetici tarafından incelenir.',
+    iosPublicKey: null,
+    androidPublicKey: null,
+    packages: [],
+    priceAmount: 0,
     currency: 'TRY',
   };
 }

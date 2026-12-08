@@ -7,16 +7,22 @@
  */
 import type { PremiumApplicationInputPlatform } from './premiumApplicationInputPlatform';
 
+/**
+ * When Premium billing is disabled, omit all fields to submit a free request for administrator review. When billing is enabled, provide all current store-plan fields.
+ */
 export interface PremiumApplicationInput {
   /**
      * @minLength 1
      * @maxLength 200
+     * @nullable
      */
-  packageIdentifier: string;
+  packageIdentifier?: string | null;
   /**
      * @minLength 1
      * @maxLength 255
+     * @nullable
      */
-  productIdentifier: string;
-  platform: PremiumApplicationInputPlatform;
+  productIdentifier?: string | null;
+  /** @nullable */
+  platform?: PremiumApplicationInputPlatform;
 }

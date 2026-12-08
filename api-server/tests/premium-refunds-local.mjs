@@ -64,8 +64,8 @@ try {
   ], ['gold', 'wine', 'rose', 'night', 'gold', 'rose']);
 
   const premium = await premiumAccount(users[0]);
-  assert.equal(premium.active, true, 'Premium page stays accessible while billing is disabled');
-  assert.equal(premium.source, 'free');
+  assert.equal(premium.active, false, 'a revoked paid membership does not become Premium automatically');
+  assert.equal(premium.source, null);
   assert.deepEqual([
     premium.preferences.profileFrame, premium.preferences.profileBackground,
     premium.preferences.chatEffect, premium.preferences.storeDesign,

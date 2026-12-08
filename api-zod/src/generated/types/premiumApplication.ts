@@ -9,8 +9,10 @@ import type { PremiumApplicationStatus } from './premiumApplicationStatus';
 
 export interface PremiumApplication {
   id: string;
-  packageIdentifier: string;
-  productIdentifier: string;
+  /** @nullable */
+  packageIdentifier: string | null;
+  /** @nullable */
+  productIdentifier: string | null;
   planName: string;
   status: PremiumApplicationStatus;
   createdAt: Date;
