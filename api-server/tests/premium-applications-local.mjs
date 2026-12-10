@@ -48,7 +48,34 @@ try {
   const admin = await seed('admin', 0), paidUser = await seed('user', 1), freeUser = await seed('user', 2),
     rejectedUser = await seed('user', 3), expiredUser = await seed('user', 4), renewedUser = await seed('user', 5),
     reminderUser = await seed('user', 6), cancelledUser = await seed('user', 7), featureUser = await seed('user', 8),
-    paidFeatureUser = await seed('user', 9);
+    paidFeatureUser = await seed('user', 9), paginationUser = await seed('user', 10),
+    emptyFeatureUser = await seed('user', 11);
+  const paginationIds = Array.from({ length: 27 }, () => randomUUID());
+  await pool.query(`INSERT INTO premium_feature_requests(user_id,id,feature_ids,status,created_at)
+    SELECT $1,id,ARRAY['username_color'],'rejected',
+      $3::timestamptz + ((ordinality-1)/2)*interval '1 microsecond'
+    FROM unnest($2::uuid[]) WITH ORDINALITY AS seed(id,ordinality)`,
+  [paginationUser.id, paginationIds, '2026-01-02T03:04:05.123Z']);
+  const expectedFeatureRequestOrder = (await pool.query(
+    'SELECT id FROM premium_feature_requests WHERE user_id=$1 ORDER BY created_at DESC,id DESC',
+    [paginationUser.id],
+  )).rows.map((row) => row.id);
+  const firstFeaturePage = await api('/premium/feature-requests/me', paginationUser.token);
+  assert.equal(firstFeaturePage.requests.length, 25);
+  assert.ok(firstFeaturePage.nextCursor);
+  const secondFeaturePage = await api(`/premium/feature-requests/me?${new URLSearchParams({ cursor: firstFeaturePage.nextCursor })}`,
+    paginationUser.token);
+  assert.equal(secondFeaturePage.requests.length, 2);
+  assert.equal(secondFeaturePage.nextCursor, null);
+  const allFeatureRequestIds = [...firstFeaturePage.requests, ...secondFeaturePage.requests].map((item) => item.id);
+  assert.deepEqual(allFeatureRequestIds, expectedFeatureRequestOrder,
+    'cursor pages must neither skip nor duplicate rows with tied or submillisecond created_at values');
+  await api(`/premium/feature-requests/me?${new URLSearchParams({ cursor: firstFeaturePage.nextCursor })}`,
+    freeUser.token, undefined, 400);
+  await api('/premium/feature-requests/me?cursor=not-a-cursor', paginationUser.token, undefined, 400);
+  const emptyFeatureHistory = await api('/premium/feature-requests/me', emptyFeatureUser.token);
+  assert.deepEqual(emptyFeatureHistory.requests, []);
+  assert.equal(emptyFeatureHistory.nextCursor, null);
   await api('/premium/config', null, undefined, 401);
   const config = await api('/premium/config', freeUser.token);
   if (!config.billingEnabled) {
@@ -138,6 +165,200 @@ try {
     const freeHistory = await api('/admin/history', admin.token);
     assert.ok(freeHistory.items.some((item) => item.targetType === 'premium_application'
       && item.targetId === freeApplication.id));
+
+    const concurrentUser = await seed('user', 12);
+    const submitConcurrentApplication = async () => {
+      const response = await fetch(`${base}/premium/applications`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Afilli-Client': 'native',
+          Authorization: `Bearer ${concurrentUser.token}`,
+        },
+        body: JSON.stringify({}),
+      });
+      const content = await response.text();
+      return { status: response.status, data: content ? JSON.parse(content) : null };
+    };
+    const concurrentResults = await Promise.all([
+      submitConcurrentApplication(),
+      submitConcurrentApplication(),
+    ]);
+    checks += concurrentResults.length;
+    const createdApplications = concurrentResults.filter((result) => result.status === 201);
+    applicationIds.push(...createdApplications.map((result) => result.data.id));
+    assert.deepEqual(
+      concurrentResults.map((result) => result.status).sort((a, b) => a - b),
+      [201, 409],
+      JSON.stringify(concurrentResults),
+    );
+    assert.match(concurrentResults.find((result) => result.status === 409).data.error,
+      /Zaten sonuç bekleyen bir Afilli Premium başvurun var/);
+    const persistedConcurrent = await pool.query(
+      `SELECT id,status FROM premium_applications WHERE user_id=$1 AND status IN ('pending','paid_approved')`,
+      [concurrentUser.id],
+    );
+    assert.equal(persistedConcurrent.rows.length, 1);
+    assert.equal(persistedConcurrent.rows[0].id, createdApplications[0].data.id);
+    assert.equal(persistedConcurrent.rows[0].status, 'pending');
+
+    const approvalRaceUser = await seed('user', 15);
+    const approvalRaceApplication = await api('/premium/applications', approvalRaceUser.token, {}, 201);
+    applicationIds.push(approvalRaceApplication.id);
+    const approvalRaceLock = await pool.connect();
+    const approvalRacePid = (await approvalRaceLock.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+    let approvalRequest, competingApplicationRequest;
+    const countAccountLockWaiters = async () => (await approvalRaceLock.query(`SELECT count(*)::int AS count
+      FROM pg_stat_activity a
+      WHERE $1=ANY(pg_blocking_pids(a.pid)) AND a.wait_event_type='Lock'`, [approvalRacePid])).rows[0].count;
+    const waitForAccountLockWaiters = async (expected) => {
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        if (await countAccountLockWaiters() >= expected) return true;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      return false;
+    };
+    try {
+      const lockName = `premium-application:${approvalRaceUser.id}`;
+      await approvalRaceLock.query('BEGIN');
+      await approvalRaceLock.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockName]);
+      approvalRequest = fetch(`${base}/admin/premium-applications/${approvalRaceApplication.id}/decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Afilli-Client': 'native',
+          Authorization: `Bearer ${admin.token}` },
+        body: JSON.stringify({ decision: 'free', reason: 'Yarış koşulu sentetik kontrolü' }),
+      }).then(async (response) => {
+        const content = await response.text();
+        return { status: response.status, data: content ? JSON.parse(content) : null };
+      });
+      assert.equal(await waitForAccountLockWaiters(1), true,
+        'administrator approval must wait on the same account lock as new applications');
+
+      competingApplicationRequest = fetch(`${base}/premium/applications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Afilli-Client': 'native',
+          Authorization: `Bearer ${approvalRaceUser.token}` },
+        body: JSON.stringify({}),
+      }).then(async (response) => {
+        const content = await response.text();
+        return { status: response.status, data: content ? JSON.parse(content) : null };
+      });
+      assert.equal(await waitForAccountLockWaiters(2), true,
+        'the competing application must queue behind the administrator approval');
+
+      await approvalRaceLock.query('COMMIT');
+      const [raceDecision, raceApplication] = await Promise.all([approvalRequest, competingApplicationRequest]);
+      checks += 2;
+      assert.equal(raceDecision.status, 200, JSON.stringify(raceDecision));
+      assert.equal(raceDecision.data.status, 'active');
+      assert.equal(raceApplication.status, 409, JSON.stringify(raceApplication));
+      assert.match(raceApplication.data.error, /Zaten etkin bir Afilli Premium üyeliğin var/);
+
+      const raceState = await pool.query(`SELECT
+          (SELECT count(*)::int FROM premium_memberships WHERE user_id=$1 AND status='active'
+            AND (source='free' OR expires_at>now())) AS active_memberships,
+          (SELECT count(*)::int FROM premium_applications WHERE user_id=$1
+            AND status IN ('pending','paid_approved')) AS open_applications`,
+      [approvalRaceUser.id]);
+      assert.deepEqual(raceState.rows[0], { active_memberships: 1, open_applications: 0 },
+        'approval and a competing request must leave one active membership and no open application');
+    } finally {
+      await approvalRaceLock.query('ROLLBACK').catch(() => {});
+      approvalRaceLock.release();
+      if (approvalRequest) await approvalRequest.catch(() => {});
+      if (competingApplicationRequest) await competingApplicationRequest.catch(() => {});
+    }
+
+    const isolatedUserA = await seed('user', 13), isolatedUserB = await seed('user', 14);
+    const submitFreeApplication = async (token) => {
+      const response = await fetch(`${base}/premium/applications`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Afilli-Client': 'native',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({}),
+      });
+      const content = await response.text();
+      return { status: response.status, data: content ? JSON.parse(content) : null };
+    };
+    const lockHolder = await pool.connect();
+    let blockedApplication;
+    try {
+      const lockName = `premium-application:${isolatedUserA.id}`;
+      await lockHolder.query('BEGIN');
+      await lockHolder.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockName]);
+      blockedApplication = submitFreeApplication(isolatedUserA.token);
+
+      let accountAIsWaitingForItsLock = false;
+      const waitDeadline = Date.now() + 5000;
+      while (!accountAIsWaitingForItsLock && Date.now() < waitDeadline) {
+        const waitingLock = await lockHolder.query(`SELECT EXISTS(
+          SELECT 1 FROM pg_locks l
+          JOIN pg_stat_activity a ON a.pid=l.pid
+          WHERE l.locktype='advisory' AND l.granted=false
+            AND l.classid=0::oid AND l.objid=(hashtext($1)::bigint & 4294967295)::oid
+            AND l.objsubid=1 AND a.wait_event_type='Lock'
+        ) AS waiting`, [lockName]);
+        accountAIsWaitingForItsLock = waitingLock.rows[0].waiting;
+        if (!accountAIsWaitingForItsLock) await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.equal(accountAIsWaitingForItsLock, true,
+        'the first account request must reach and wait on its own advisory lock');
+
+      let accountARequestSettled = false;
+      blockedApplication.then(
+        () => { accountARequestSettled = true; },
+        () => { accountARequestSettled = true; },
+      );
+      let timeout;
+      const independentApplication = await Promise.race([
+        submitFreeApplication(isolatedUserB.token),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('The second account was blocked by another account’s application lock')), 5000);
+        }),
+      ]).finally(() => clearTimeout(timeout));
+      checks++;
+      assert.equal(independentApplication.status, 201, JSON.stringify(independentApplication));
+      assert.equal(accountARequestSettled, false,
+        'the first account must remain blocked while the second account completes');
+      applicationIds.push(independentApplication.data.id);
+
+      await lockHolder.query('COMMIT');
+      const firstApplication = await blockedApplication;
+      checks++;
+      assert.equal(firstApplication.status, 201, JSON.stringify(firstApplication));
+      applicationIds.push(firstApplication.data.id);
+
+      const [accountA, accountB] = await Promise.all([
+        api('/premium/me', isolatedUserA.token),
+        api('/premium/me', isolatedUserB.token),
+      ]);
+      assert.equal(accountA.application.id, firstApplication.data.id);
+      assert.equal(accountB.application.id, independentApplication.data.id);
+      assert.notEqual(accountA.application.id, accountB.application.id);
+      assert.equal(accountA.application.status, 'pending');
+      assert.equal(accountB.application.status, 'pending');
+      const isolatedRows = await pool.query(`SELECT user_id,id,status FROM premium_applications
+        WHERE user_id=ANY($1::text[]) AND status IN ('pending','paid_approved')`, [
+        [isolatedUserA.id, isolatedUserB.id],
+      ]);
+      assert.equal(isolatedRows.rows.length, 2);
+      assert.deepEqual(
+        isolatedRows.rows.map((row) => [row.user_id, row.id, row.status]).sort((a, b) => a[0].localeCompare(b[0])),
+        [
+          [isolatedUserA.id, firstApplication.data.id, 'pending'],
+          [isolatedUserB.id, independentApplication.data.id, 'pending'],
+        ].sort((a, b) => a[0].localeCompare(b[0])),
+      );
+    } finally {
+      await lockHolder.query('ROLLBACK').catch(() => {});
+      lockHolder.release();
+      if (blockedApplication) await blockedApplication.catch(() => {});
+    }
+
     console.log(`PASS ${checks} billing-off checks: free requests require administrator approval, legacy payment requests need explicit review, and appearance options remain free.`);
     return;
   }

@@ -9,10 +9,11 @@ type StyledNicknameProps = Omit<TextProps, 'children'> & {
   effect?: string | null;
   staff?: StaffIdentity | null;
   usernameColor?: string | null;
+  nicknameColorOverride?: string | null;
 };
 
 /** Applies account-owned Premium name styling without changing default text styles. */
-export function StyledNickname({ children, color, effect, staff, usernameColor, style, ...props }: StyledNicknameProps) {
+export function StyledNickname({ children, color, effect, staff, usernameColor, nicknameColorOverride, style, ...props }: StyledNicknameProps) {
   const { light: L, social: S } = useTheme();
   const colors: Record<string, string> = {
     gold: L.gold,
@@ -26,7 +27,7 @@ export function StyledNickname({ children, color, effect, staff, usernameColor, 
     violet: S.igPurple,
   };
   const emphasis = effect && effect !== 'none' ? effects[effect] : null;
-  const roleColor = staff?.color ?? usernameColor ?? null;
+  const roleColor = nicknameColorOverride ?? staff?.color ?? usernameColor ?? null;
   return (
     <Text {...props}
       style={[style, roleColor ? { color: roleColor } : color && color !== 'default' && colors[color] ? { color: colors[color] } : null,

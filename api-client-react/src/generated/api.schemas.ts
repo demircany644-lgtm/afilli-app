@@ -819,6 +819,11 @@ export interface PremiumFeatureEntitlement {
 export interface PremiumFeatureAccount {
   requests: PremiumFeatureRequest[];
   entitlements: PremiumFeatureEntitlement[];
+  /**
+     * Cursor for loading the next page; null when history is complete.
+     * @nullable
+     */
+  nextCursor: string | null;
 }
 
 export interface PremiumFeatureEntitlementInput {
@@ -1720,6 +1725,17 @@ export interface ChatRoomPrivateInput {
      * @maxLength 4000
      */
   body: string;
+  /** @nullable */
+  replyToId?: string | null;
+}
+
+export interface ChatRoomPrivateReply {
+  id: string;
+  /** @maxLength 160 */
+  senderId: string;
+  senderNickname: string;
+  /** @maxLength 4000 */
+  body: string;
 }
 
 export interface ChatRoomPrivateMessage {
@@ -1729,6 +1745,9 @@ export interface ChatRoomPrivateMessage {
   senderId: string;
   recipientId: string;
   body: string;
+  /** @nullable */
+  replyToId: string | null;
+  reply: ChatRoomPrivateReply | null;
   createdAt: string;
 }
 
@@ -1736,6 +1755,40 @@ export interface ChatRoomPrivatePage {
   items: ChatRoomPrivateMessage[];
   /** @nullable */
   nextBefore: string | null;
+}
+
+export interface ChatRoomPrivateUnreadPeer {
+  peerId: string;
+  nickname: string;
+  /** @nullable */
+  avatar: string | null;
+  /** @minimum 1 */
+  unreadCount: number;
+  /** @pattern ^[0-9]{1,19}$ */
+  throughSequence: string;
+}
+
+export interface ChatRoomPrivateUnread {
+  /** @minimum 0 */
+  totalUnreadCount: number;
+  items: ChatRoomPrivateUnreadPeer[];
+}
+
+export interface ChatRoomPrivateReadInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  peerId: string;
+  /** @pattern ^[0-9]{1,19}$ */
+  throughSequence: string;
+}
+
+export interface ChatRoomPrivateReadResult {
+  /** @minimum 0 */
+  readCount: number;
+  /** @pattern ^[0-9]{1,19}$ */
+  throughSequence: string;
 }
 
 export type CommunityChatRoomColor = typeof CommunityChatRoomColor[keyof typeof CommunityChatRoomColor];
@@ -1837,6 +1890,30 @@ export interface CommunityChatPreferencesInput {
   staffBubbleColor?: StaffMessageBubbleColor | null;
 }
 
+/**
+ * @nullable
+ */
+export type CommunityChatOnlineUserMembershipTier = typeof CommunityChatOnlineUserMembershipTier[keyof typeof CommunityChatOnlineUserMembershipTier] | null;
+
+
+export const CommunityChatOnlineUserMembershipTier = {
+  vip: 'vip',
+  premium: 'premium',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CommunityChatOnlineUserAvatarFrame = typeof CommunityChatOnlineUserAvatarFrame[keyof typeof CommunityChatOnlineUserAvatarFrame] | null;
+
+
+export const CommunityChatOnlineUserAvatarFrame = {
+  none: 'none',
+  gold: 'gold',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
 export interface CommunityChatOnlineUser {
   id: string;
   nickname: string;
@@ -1852,6 +1929,11 @@ export interface CommunityChatOnlineUser {
   isGuest: boolean;
   staffStyle: StaffMessageStyle | null;
   isRoomOperator?: boolean;
+  /** @nullable */
+  membershipTier?: CommunityChatOnlineUserMembershipTier;
+  /** @nullable */
+  avatarFrame?: CommunityChatOnlineUserAvatarFrame;
+  isTyping?: boolean;
 }
 
 export interface CommunityChatOnline {
@@ -1868,6 +1950,55 @@ export interface SharedCommunityChatBook {
   author: CommunityChatOnlineUser;
 }
 
+export type CommunityChatMessageStyleBubbleTheme = typeof CommunityChatMessageStyleBubbleTheme[keyof typeof CommunityChatMessageStyleBubbleTheme];
+
+
+export const CommunityChatMessageStyleBubbleTheme = {
+  default: 'default',
+  gradient: 'gradient',
+  glass: 'glass',
+  gold: 'gold',
+  rose: 'rose',
+  midnight: 'midnight',
+} as const;
+
+export type CommunityChatMessageStyleTextColor = typeof CommunityChatMessageStyleTextColor[keyof typeof CommunityChatMessageStyleTextColor];
+
+
+export const CommunityChatMessageStyleTextColor = {
+  default: 'default',
+  white: 'white',
+  gold: 'gold',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
+export type CommunityChatMessageStyleFont = typeof CommunityChatMessageStyleFont[keyof typeof CommunityChatMessageStyleFont];
+
+
+export const CommunityChatMessageStyleFont = {
+  system: 'system',
+  serif: 'serif',
+  rounded: 'rounded',
+} as const;
+
+export type CommunityChatMessageStyleEffect = typeof CommunityChatMessageStyleEffect[keyof typeof CommunityChatMessageStyleEffect];
+
+
+export const CommunityChatMessageStyleEffect = {
+  none: 'none',
+  glow: 'glow',
+  celebration: 'celebration',
+} as const;
+
+export interface CommunityChatMessageStyle {
+  bubbleTheme: CommunityChatMessageStyleBubbleTheme;
+  textColor: CommunityChatMessageStyleTextColor;
+  font: CommunityChatMessageStyleFont;
+  effect: CommunityChatMessageStyleEffect;
+  largeEmoji: boolean;
+}
+
 export interface CommunityChatMessageInput {
   clientId: string;
   roomId?: string;
@@ -1880,6 +2011,12 @@ export interface CommunityChatMessageInput {
   bookId?: string | null;
   /** @nullable */
   replyToId?: string | null;
+  style?: CommunityChatMessageStyle | null;
+}
+
+export interface CommunityChatTypingInput {
+  roomId?: string;
+  typing: boolean;
 }
 
 export interface CommunityChatMessageEditInput {
@@ -1906,6 +2043,12 @@ export const CommunityChatMessageReactionInputEmoji = {
   '👏': '👏',
   '📖': '📖',
   '👍': '👍',
+  '💞': '💞',
+  '✨': '✨',
+  '⭐': '⭐',
+  '🔥': '🔥',
+  '🎉': '🎉',
+  '💎': '💎',
 } as const;
 
 export interface CommunityChatMessageReactionInput {
@@ -1955,6 +2098,12 @@ export const CommunityChatMessageReactionsItemEmoji = {
   '👏': '👏',
   '📖': '📖',
   '👍': '👍',
+  '💞': '💞',
+  '✨': '✨',
+  '⭐': '⭐',
+  '🔥': '🔥',
+  '🎉': '🎉',
+  '💎': '💎',
 } as const;
 
 export type CommunityChatMessageReactionsItem = {
@@ -1996,6 +2145,13 @@ export interface CommunityChatMessage {
   reactions: CommunityChatMessageReactionsItem[];
   /** @minimum 0 */
   replyCount: number;
+  style: CommunityChatMessageStyle | null;
+  /** @nullable */
+  highlightedUntil: string | null;
+}
+
+export interface CommunityChatMessageHighlightInput {
+  highlighted: boolean;
 }
 
 export interface CommunityChatMessagePage {
@@ -2178,6 +2334,10 @@ export const CommunityChatRoomNoticeKind = {
   room_expiring: 'room_expiring',
   room_request_approved: 'room_request_approved',
   room_request_rejected: 'room_request_rejected',
+  membership_approved: 'membership_approved',
+  membership_rejected: 'membership_rejected',
+  membership_revoked: 'membership_revoked',
+  room_payment_rejected: 'room_payment_rejected',
 } as const;
 
 export interface CommunityChatRoomNotice {
@@ -2197,6 +2357,7 @@ export const CommunityChatRoomRequestStatus = {
   pending: 'pending',
   approved: 'approved',
   rejected: 'rejected',
+  cancelled: 'cancelled',
 } as const;
 
 export interface CommunityChatRoomRequest {
@@ -2260,6 +2421,583 @@ export interface CommunityChatRoomPaymentSettings {
 
 export type CommunityChatRoomPaymentSettingsInput = CommunityChatRoomPaymentSettings;
 
+export type CommunityChatMembershipFeatureKey = typeof CommunityChatMembershipFeatureKey[keyof typeof CommunityChatMembershipFeatureKey];
+
+
+export const CommunityChatMembershipFeatureKey = {
+  badge: 'badge',
+  bubble: 'bubble',
+  reactions: 'reactions',
+  avatar_frame: 'avatar_frame',
+  highlight: 'highlight',
+  typing: 'typing',
+  gifs: 'gifs',
+  big_emoji: 'big_emoji',
+  voice_duration: 'voice_duration',
+  edit_window: 'edit_window',
+  send_effect: 'send_effect',
+  entry_greeting: 'entry_greeting',
+  text_color: 'text_color',
+  font: 'font',
+  profile_card: 'profile_card',
+  palette: 'palette',
+} as const;
+
+export type CommunityChatMembershipFeatureMinimumTier = typeof CommunityChatMembershipFeatureMinimumTier[keyof typeof CommunityChatMembershipFeatureMinimumTier];
+
+
+export const CommunityChatMembershipFeatureMinimumTier = {
+  vip: 'vip',
+  premium: 'premium',
+} as const;
+
+export interface CommunityChatMembershipFeature {
+  key: CommunityChatMembershipFeatureKey;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  label: string;
+  enabled: boolean;
+  minimumTier: CommunityChatMembershipFeatureMinimumTier;
+  /**
+     * @minimum 0
+     * @maximum 86400
+     */
+  limit: number;
+}
+
+export type CommunityChatMembershipPlanTier = typeof CommunityChatMembershipPlanTier[keyof typeof CommunityChatMembershipPlanTier];
+
+
+export const CommunityChatMembershipPlanTier = {
+  vip: 'vip',
+  premium: 'premium',
+} as const;
+
+export interface CommunityChatMembershipPlan {
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  planKey: string;
+  tier: CommunityChatMembershipPlanTier;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  priceTry: number;
+  /**
+     * @minimum 1
+     * @maximum 365
+     */
+  durationDays: number;
+  /** @items.maxLength 80 */
+  features: string[];
+  enabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  sortOrder: number;
+}
+
+export type CommunityChatMembershipTier = typeof CommunityChatMembershipTier[keyof typeof CommunityChatMembershipTier];
+
+
+export const CommunityChatMembershipTier = {
+  vip: 'vip',
+  premium: 'premium',
+} as const;
+
+export type CommunityChatMembershipSource = typeof CommunityChatMembershipSource[keyof typeof CommunityChatMembershipSource];
+
+
+export const CommunityChatMembershipSource = {
+  payment: 'payment',
+  admin: 'admin',
+} as const;
+
+export interface CommunityChatMembership {
+  id: string;
+  tier: CommunityChatMembershipTier;
+  planName: string;
+  source: CommunityChatMembershipSource;
+  startsAt: string;
+  expiresAt: string;
+}
+
+export type CommunityChatMembershipPreferencesBubbleTheme = typeof CommunityChatMembershipPreferencesBubbleTheme[keyof typeof CommunityChatMembershipPreferencesBubbleTheme];
+
+
+export const CommunityChatMembershipPreferencesBubbleTheme = {
+  default: 'default',
+  gradient: 'gradient',
+  glass: 'glass',
+  gold: 'gold',
+  rose: 'rose',
+  midnight: 'midnight',
+} as const;
+
+export type CommunityChatMembershipPreferencesTextColor = typeof CommunityChatMembershipPreferencesTextColor[keyof typeof CommunityChatMembershipPreferencesTextColor];
+
+
+export const CommunityChatMembershipPreferencesTextColor = {
+  default: 'default',
+  white: 'white',
+  gold: 'gold',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
+export type CommunityChatMembershipPreferencesFont = typeof CommunityChatMembershipPreferencesFont[keyof typeof CommunityChatMembershipPreferencesFont];
+
+
+export const CommunityChatMembershipPreferencesFont = {
+  system: 'system',
+  serif: 'serif',
+  rounded: 'rounded',
+} as const;
+
+export type CommunityChatMembershipPreferencesEffect = typeof CommunityChatMembershipPreferencesEffect[keyof typeof CommunityChatMembershipPreferencesEffect];
+
+
+export const CommunityChatMembershipPreferencesEffect = {
+  none: 'none',
+  glow: 'glow',
+  celebration: 'celebration',
+} as const;
+
+export type CommunityChatMembershipPreferencesAvatarFrame = typeof CommunityChatMembershipPreferencesAvatarFrame[keyof typeof CommunityChatMembershipPreferencesAvatarFrame];
+
+
+export const CommunityChatMembershipPreferencesAvatarFrame = {
+  none: 'none',
+  gold: 'gold',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
+export interface CommunityChatMembershipPreferences {
+  bubbleTheme: CommunityChatMembershipPreferencesBubbleTheme;
+  textColor: CommunityChatMembershipPreferencesTextColor;
+  font: CommunityChatMembershipPreferencesFont;
+  effect: CommunityChatMembershipPreferencesEffect;
+  avatarFrame: CommunityChatMembershipPreferencesAvatarFrame;
+  canCustomize: boolean;
+}
+
+export type CommunityChatMembershipPreferencesInputBubbleTheme = typeof CommunityChatMembershipPreferencesInputBubbleTheme[keyof typeof CommunityChatMembershipPreferencesInputBubbleTheme];
+
+
+export const CommunityChatMembershipPreferencesInputBubbleTheme = {
+  default: 'default',
+  gradient: 'gradient',
+  glass: 'glass',
+  gold: 'gold',
+  rose: 'rose',
+  midnight: 'midnight',
+} as const;
+
+export type CommunityChatMembershipPreferencesInputTextColor = typeof CommunityChatMembershipPreferencesInputTextColor[keyof typeof CommunityChatMembershipPreferencesInputTextColor];
+
+
+export const CommunityChatMembershipPreferencesInputTextColor = {
+  default: 'default',
+  white: 'white',
+  gold: 'gold',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
+export type CommunityChatMembershipPreferencesInputFont = typeof CommunityChatMembershipPreferencesInputFont[keyof typeof CommunityChatMembershipPreferencesInputFont];
+
+
+export const CommunityChatMembershipPreferencesInputFont = {
+  system: 'system',
+  serif: 'serif',
+  rounded: 'rounded',
+} as const;
+
+export type CommunityChatMembershipPreferencesInputEffect = typeof CommunityChatMembershipPreferencesInputEffect[keyof typeof CommunityChatMembershipPreferencesInputEffect];
+
+
+export const CommunityChatMembershipPreferencesInputEffect = {
+  none: 'none',
+  glow: 'glow',
+  celebration: 'celebration',
+} as const;
+
+export type CommunityChatMembershipPreferencesInputAvatarFrame = typeof CommunityChatMembershipPreferencesInputAvatarFrame[keyof typeof CommunityChatMembershipPreferencesInputAvatarFrame];
+
+
+export const CommunityChatMembershipPreferencesInputAvatarFrame = {
+  none: 'none',
+  gold: 'gold',
+  rose: 'rose',
+  violet: 'violet',
+} as const;
+
+export interface CommunityChatMembershipPreferencesInput {
+  bubbleTheme: CommunityChatMembershipPreferencesInputBubbleTheme;
+  textColor: CommunityChatMembershipPreferencesInputTextColor;
+  font: CommunityChatMembershipPreferencesInputFont;
+  effect: CommunityChatMembershipPreferencesInputEffect;
+  avatarFrame: CommunityChatMembershipPreferencesInputAvatarFrame;
+}
+
+export type CommunityChatPaymentRequestStatus = typeof CommunityChatPaymentRequestStatus[keyof typeof CommunityChatPaymentRequestStatus];
+
+
+export const CommunityChatPaymentRequestStatus = {
+  awaiting_payment: 'awaiting_payment',
+  awaiting_receipt: 'awaiting_receipt',
+  under_review: 'under_review',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export type CommunityChatPaymentRequestPurpose = typeof CommunityChatPaymentRequestPurpose[keyof typeof CommunityChatPaymentRequestPurpose];
+
+
+export const CommunityChatPaymentRequestPurpose = {
+  membership: 'membership',
+  room: 'room',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CommunityChatPaymentRequestTier = typeof CommunityChatPaymentRequestTier[keyof typeof CommunityChatPaymentRequestTier] | null;
+
+
+export const CommunityChatPaymentRequestTier = {
+  vip: 'vip',
+  premium: 'premium',
+} as const;
+
+export interface CommunityChatPaymentRequest {
+  id: string;
+  purpose: CommunityChatPaymentRequestPurpose;
+  /** @nullable */
+  planKey: string | null;
+  /** @nullable */
+  tier: CommunityChatPaymentRequestTier;
+  /** @nullable */
+  planName: string | null;
+  /** @minimum 1 */
+  amountTry: number;
+  /**
+     * @minimum 1
+     * @maximum 365
+     */
+  durationDays: number;
+  /** @nullable */
+  roomTitle: string | null;
+  roomDescription: string;
+  status: CommunityChatPaymentRequestStatus;
+  /**
+     * @minLength 8
+     * @maxLength 80
+     */
+  referenceCode: string;
+  /** @nullable */
+  paymentDate: string | null;
+  /** @nullable */
+  bankReference: string | null;
+  receiptReady: boolean;
+  /** @nullable */
+  decisionReason: string | null;
+  /** @nullable */
+  resultId: string | null;
+  createdAt: string;
+  /** @nullable */
+  submittedAt: string | null;
+  /** @nullable */
+  decidedAt: string | null;
+}
+
+export type CommunityChatPaymentRequestInputPurpose = typeof CommunityChatPaymentRequestInputPurpose[keyof typeof CommunityChatPaymentRequestInputPurpose];
+
+
+export const CommunityChatPaymentRequestInputPurpose = {
+  membership: 'membership',
+  room: 'room',
+} as const;
+
+export interface CommunityChatPaymentRequestInput {
+  clientId: string;
+  purpose: CommunityChatPaymentRequestInputPurpose;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  planKey?: string | null;
+  /**
+     * @maxLength 60
+     * @nullable
+     */
+  roomTitle?: string | null;
+  /** @maxLength 500 */
+  roomDescription?: string;
+}
+
+export interface CommunityChatPaymentTransferInput {
+  paymentDate: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  bankReference: string;
+}
+
+export type CommunityChatPaymentReceiptUploadInputContentType = typeof CommunityChatPaymentReceiptUploadInputContentType[keyof typeof CommunityChatPaymentReceiptUploadInputContentType];
+
+
+export const CommunityChatPaymentReceiptUploadInputContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface CommunityChatPaymentReceiptUploadInput {
+  clientId: string;
+  contentType: CommunityChatPaymentReceiptUploadInputContentType;
+  /**
+     * @minimum 1
+     * @maximum 5242880
+     */
+  size: number;
+}
+
+export interface CommunityChatPaymentReceiptUpload {
+  ready: boolean;
+  /** @nullable */
+  uploadUrl: string | null;
+}
+
+export interface CommunityChatPaymentReceiptCompleteInput {
+  clientId: string;
+}
+
+export interface CommunityChatPaymentReceiptUploadComplete {
+  ready: boolean;
+}
+
+export interface CommunityChatBankDetails {
+  bankName: string;
+  iban: string;
+  payeeName: string;
+  /** @minimum 1 */
+  amountTry: number;
+  description: string;
+  referenceCode: string;
+}
+
+export interface CommunityChatPaymentCheckout {
+  request: CommunityChatPaymentRequest;
+  bank: CommunityChatBankDetails;
+}
+
+export interface CommunityChatMembershipResponse {
+  plans: CommunityChatMembershipPlan[];
+  membership: CommunityChatMembership | null;
+  payments: CommunityChatPaymentRequest[];
+  preferences: CommunityChatMembershipPreferences;
+  features: CommunityChatMembershipFeature[];
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  roomFeeTry: number;
+  /**
+     * @minimum 1
+     * @maximum 365
+     */
+  roomDurationDays: number;
+}
+
+export interface AdminCommunityChatMembershipSettings {
+  /** @maxLength 160 */
+  bankName: string;
+  /** @maxLength 64 */
+  iban: string;
+  /** @maxLength 160 */
+  payeeName: string;
+  /** @maxLength 1000 */
+  paymentDescription: string;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  roomFeeTry: number;
+  /**
+     * @minimum 1
+     * @maximum 365
+     */
+  roomDurationDays: number;
+  plans: CommunityChatMembershipPlan[];
+  features: CommunityChatMembershipFeature[];
+}
+
+export type AdminCommunityChatMembershipPlanInputTier = typeof AdminCommunityChatMembershipPlanInputTier[keyof typeof AdminCommunityChatMembershipPlanInputTier];
+
+
+export const AdminCommunityChatMembershipPlanInputTier = {
+  vip: 'vip',
+  premium: 'premium',
+} as const;
+
+export interface AdminCommunityChatMembershipPlanInput {
+  id?: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  planKey: string;
+  tier: AdminCommunityChatMembershipPlanInputTier;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  priceTry: number;
+  /**
+     * @minimum 1
+     * @maximum 365
+     */
+  durationDays: number;
+  /** @items.maxLength 80 */
+  features: string[];
+  enabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  sortOrder: number;
+}
+
+export interface AdminCommunityChatMembershipSettingsInput {
+  /** @maxLength 160 */
+  bankName: string;
+  /** @maxLength 64 */
+  iban: string;
+  /** @maxLength 160 */
+  payeeName: string;
+  /** @maxLength 1000 */
+  paymentDescription: string;
+  /**
+     * @minimum 1
+     * @maximum 1000000
+     */
+  roomFeeTry: number;
+  /**
+     * @minimum 1
+     * @maximum 365
+     */
+  roomDurationDays: number;
+  plans: AdminCommunityChatMembershipPlanInput[];
+  features: CommunityChatMembershipFeature[];
+}
+
+export type AdminCommunityChatPaymentRequest = CommunityChatPaymentRequest & ({
+  userId: string;
+  nickname: string;
+  /** @nullable */
+  receiptClientId: string | null;
+  receiptReady: boolean;
+});
+
+export type CommunityChatPaymentDecisionInputDecision = typeof CommunityChatPaymentDecisionInputDecision[keyof typeof CommunityChatPaymentDecisionInputDecision];
+
+
+export const CommunityChatPaymentDecisionInputDecision = {
+  approve: 'approve',
+  reject: 'reject',
+} as const;
+
+export interface CommunityChatPaymentDecisionInput {
+  decision: CommunityChatPaymentDecisionInputDecision;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+}
+
+export type AdminCommunityChatMembershipGrantInputTier = typeof AdminCommunityChatMembershipGrantInputTier[keyof typeof AdminCommunityChatMembershipGrantInputTier];
+
+
+export const AdminCommunityChatMembershipGrantInputTier = {
+  vip: 'vip',
+  premium: 'premium',
+} as const;
+
+export interface AdminCommunityChatMembershipGrantInput {
+  tier: AdminCommunityChatMembershipGrantInputTier;
+  /**
+     * @minimum 1
+     * @maximum 365
+     */
+  durationDays: number;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+}
+
+export interface AdminCommunityChatMembershipRevokeInput {
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+}
+
+export type AdminCommunityChatMembershipRecordTier = typeof AdminCommunityChatMembershipRecordTier[keyof typeof AdminCommunityChatMembershipRecordTier];
+
+
+export const AdminCommunityChatMembershipRecordTier = {
+  vip: 'vip',
+  premium: 'premium',
+} as const;
+
+export type AdminCommunityChatMembershipRecordSource = typeof AdminCommunityChatMembershipRecordSource[keyof typeof AdminCommunityChatMembershipRecordSource];
+
+
+export const AdminCommunityChatMembershipRecordSource = {
+  payment: 'payment',
+  admin: 'admin',
+} as const;
+
+export interface AdminCommunityChatMembershipRecord {
+  userId: string;
+  nickname: string;
+  tier: AdminCommunityChatMembershipRecordTier;
+  planName: string;
+  source: AdminCommunityChatMembershipRecordSource;
+  startsAt: string;
+  expiresAt: string;
+  /** @nullable */
+  revokedAt: string | null;
+  active: boolean;
+}
+
+export interface AdminCommunityChatMembershipsResponse {
+  items: AdminCommunityChatMembershipRecord[];
+}
+
 export type CommunityChatRoomReceiptUploadInputContentType = typeof CommunityChatRoomReceiptUploadInputContentType[keyof typeof CommunityChatRoomReceiptUploadInputContentType];
 
 
@@ -2319,6 +3057,16 @@ export interface AdminCommunityChatRoomUpdate {
   description: string;
 }
 
+export interface AdminCommunityChatRoomDeleteInput {
+  clientId: string;
+}
+
+export interface AdminCommunityChatRoomDeleteResult {
+  roomId: string;
+  /** @minimum 0 */
+  deletedMessageCount: number;
+}
+
 export interface ClosedCommunityChatRoomResult {
   id: string;
   closedAt: string;
@@ -2341,6 +3089,15 @@ export const CommunityChatRoomDecisionInputDecision = {
 export interface CommunityChatRoomDecisionInput {
   decision: CommunityChatRoomDecisionInputDecision;
   /** @maxLength 300 */
+  reason: string;
+}
+
+export interface AdminCommunityChatRoomRequestCancelInput {
+  clientId: string;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
   reason: string;
 }
 
@@ -5104,6 +5861,14 @@ export type GetGifLibraryParams = {
 offset?: number;
 };
 
+export type GetMyPremiumFeatureRequestsParams = {
+/**
+ * Opaque cursor bound to the signed-in account.
+ * @maxLength 512
+ */
+cursor?: string;
+};
+
 export type GetWalletMeParams = {
 /**
  * @minimum 0
@@ -5470,6 +6235,30 @@ roomId?: string;
 export type GetCommunityChatEventsParams = {
 roomId?: string;
 };
+
+export type GetAdminCommunityChatPaymentRequestsParams = {
+purpose?: GetAdminCommunityChatPaymentRequestsPurpose;
+status?: GetAdminCommunityChatPaymentRequestsStatus;
+};
+
+export type GetAdminCommunityChatPaymentRequestsPurpose = typeof GetAdminCommunityChatPaymentRequestsPurpose[keyof typeof GetAdminCommunityChatPaymentRequestsPurpose];
+
+
+export const GetAdminCommunityChatPaymentRequestsPurpose = {
+  membership: 'membership',
+  room: 'room',
+} as const;
+
+export type GetAdminCommunityChatPaymentRequestsStatus = typeof GetAdminCommunityChatPaymentRequestsStatus[keyof typeof GetAdminCommunityChatPaymentRequestsStatus];
+
+
+export const GetAdminCommunityChatPaymentRequestsStatus = {
+  awaiting_payment: 'awaiting_payment',
+  awaiting_receipt: 'awaiting_receipt',
+  under_review: 'under_review',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
 
 export type ClearCommunityChatParams = {
 roomId?: string;

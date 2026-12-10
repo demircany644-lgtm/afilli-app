@@ -1,18 +1,110 @@
 import { Router, type IRouter } from 'express';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { pool } from '@workspace/db';
-import { RequestLibraryGifUploadBody, GetGifLibraryQueryParams, GetGifLibraryResponse, CompleteLibraryGifUploadResponse } from '@workspace/api-zod';
+import { RequestLibraryGifUploadBody, GetGifLibraryQueryParams, GetGifLibraryResponse, CompleteLibraryGifUploadResponse, type MessageGif } from '@workspace/api-zod';
 import { route, parse, fail, requirePerson, uuid } from '../lib/community';
 import { adminWrite, adminActor, audit } from '../lib/admin';
 import { libraryGifObject, libraryGifUploadUrl, libraryGif, validateGifBytes, MAX_GIF_BYTES, type GifRecord } from '../lib/gif-library';
 
+const KLIPY_MEDIA_HOSTS = new Set(['static.klipy.com', 'static1.klipy.com', 'static2.klipy.com']);
+
+function isValidKlipyMediaUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && KLIPY_MEDIA_HOSTS.has(url.hostname)
+      && !url.username && !url.password && !url.port;
+  } catch {
+    return false;
+  }
+}
+
+type KlipyFile = { url?: string; width?: number; height?: number };
+type KlipyItem = {
+  type?: string;
+  slug?: string;
+  title?: string;
+  file?: { sm?: { gif?: KlipyFile }; md?: { gif?: KlipyFile }; hd?: { gif?: KlipyFile } };
+};
+type KlipyResponse = { result?: boolean; data?: { data?: KlipyItem[]; has_next?: boolean } };
+
+function mapServerKlipyPage(payload: KlipyResponse): { items: MessageGif[]; hasMore: boolean } {
+  if (!payload?.result || !Array.isArray(payload.data?.data)) {
+    throw fail(502, 'KLIPY yanıtı beklenen biçimde değil.');
+  }
+  const items: MessageGif[] = [];
+  for (const item of payload.data.data) {
+    if (item?.type !== 'gif' || typeof item.slug !== 'string' || !item.slug || item.slug.length > 250) continue;
+    const file = item.file?.sm?.gif ?? item.file?.md?.gif ?? item.file?.hd?.gif;
+    if (!file?.url || !isValidKlipyMediaUrl(file.url)
+      || !Number.isInteger(file.width) || !Number.isInteger(file.height)
+      || file.width! < 1 || file.height! < 1 || file.width! > 4000 || file.height! > 4000) continue;
+    items.push({
+      provider: 'klipy',
+      id: item.slug,
+      title: String(item.title ?? 'GIF').slice(0, 250),
+      url: file.url,
+      width: file.width!,
+      height: file.height!,
+      sourceUrl: `https://klipy.com/gifs/${encodeURIComponent(item.slug)}`,
+      attribution: 'Powered by KLIPY',
+      license: null,
+    });
+  }
+  return { items, hasMore: payload.data?.has_next === true };
+}
+
 const router: IRouter = Router();
+router.get('/gifs/klipy', route(async (req, res) => {
+  const actor = await requirePerson(req);
+  const key = (process.env.EXPO_PUBLIC_KLIPY_APP_KEY ?? '').trim();
+  if (!key) return fail(503, 'GIF arama servisi şu anda yapılandırılmamış.');
+  const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 200) : '';
+  const rawPage = Number(req.query.page ?? 1);
+  const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 100 ? rawPage : 1;
+  const customerId = createHash('sha256').update(`afilli-klipy-v1:${actor.id}`).digest('hex');
+  const params = new URLSearchParams({
+    page: String(page),
+    per_page: '18',
+    locale: 'tr',
+    format_filter: 'gif',
+    content_filter: 'high',
+    customer_id: customerId,
+  });
+  if (rawQuery) params.set('q', rawQuery);
+  const endpoint = `https://api.klipy.com/api/v1/${encodeURIComponent(key)}/gifs/${rawQuery ? 'search' : 'trending'}?${params}`;
+  let response: Response;
+  try {
+    response = await fetch(endpoint, { signal: AbortSignal.timeout(15_000) });
+  } catch {
+    return fail(502, 'KLIPY servisine şu anda ulaşılamıyor. Biraz sonra tekrar dene.');
+  }
+  if (!response.ok) {
+    if (response.status === 429) return fail(429, 'GIF arama sınırına ulaşıldı. Kısa süre sonra tekrar dene.');
+    return fail(502, `KLIPY isteği tamamlanamadı (${response.status}).`);
+  }
+  const payload = await response.json().catch(() => null) as KlipyResponse | null;
+  if (!payload) return fail(502, 'KLIPY yanıtı okunamadı.');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json(mapServerKlipyPage(payload));
+}));
+
 router.get('/gif-library', route(async (req, res) => {
   await requirePerson(req);
   const { offset = 0 } = parse(GetGifLibraryQueryParams, req.query);
-  const rows = (await pool.query<GifRecord>('SELECT id,title,width,height FROM gif_library WHERE ready ORDER BY created_at DESC,id DESC LIMIT 13 OFFSET $1', [offset])).rows;
+  const rawLimit = Number(req.query.limit ?? 12);
+  const limit = Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 60 ? rawLimit : 12;
+  const search = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
+  const rows = search
+    ? (await pool.query<GifRecord>(
+      'SELECT id,title,width,height FROM gif_library WHERE ready AND title ILIKE $1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3',
+      [`%${search.replace(/[%_\\]/g, '\\$&')}%`, limit + 1, offset],
+    )).rows
+    : (await pool.query<GifRecord>(
+      'SELECT id,title,width,height FROM gif_library WHERE ready ORDER BY created_at DESC,id DESC LIMIT $1 OFFSET $2',
+      [limit + 1, offset],
+    )).rows;
   res.setHeader('Cache-Control', 'private, no-store');
-  res.json(GetGifLibraryResponse.parse({ items: rows.slice(0, 12).map(libraryGif), nextOffset: rows.length > 12 ? offset + 12 : null }));
+  res.json(GetGifLibraryResponse.parse({ items: rows.slice(0, limit).map(libraryGif), nextOffset: rows.length > limit ? offset + limit : null }));
 }));
 router.post('/admin/gif-uploads', route(async (req, res) => {
   await adminActor(req);

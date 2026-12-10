@@ -5,6 +5,7 @@ import { fail } from './community';
 import { audit } from './admin';
 import { isPlatformOwner } from './platform-owner';
 import { canManageRole } from './role-policy';
+import { AFILLI_BOT_ID } from './afilli-bot-identity';
 
 type Db = PoolClient | typeof pool;
 type RestrictionType = 'mute' | 'ban';
@@ -21,6 +22,16 @@ const ACTIVE_SQL = `SELECT id,restriction_type AS type,reason,created_at AS "cre
   WHERE user_id=$1 AND restriction_type=$2 AND ended_at IS NULL
     AND (expires_at IS NULL OR expires_at>clock_timestamp())
   ORDER BY created_at DESC,id DESC LIMIT 1`;
+const AUTOMATIC_TERM_MUTE_REASON = 'Yasaklı ifade tekrarı';
+
+export async function isAutomaticTermMuteExempt(db: Db, userId: string) {
+  if (userId === AFILLI_BOT_ID) return true;
+  const role = (await db.query<{ role: string }>(
+    'SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled',
+    [userId],
+  )).rows[0]?.role;
+  return role === 'admin' || role === 'management' || role === 'superadmin';
+}
 
 async function accountDetails(db: Db, userId: string) {
   const row = (await db.query<{ id: string; nickname: string; role: AdminRole }>(`SELECT u.id,u.nickname,a.role
@@ -65,16 +76,24 @@ export async function assertCanCommunicate(db: PoolClient, userId: string, recip
   if (await isPlatformOwner(db, userId)) return;
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`afilli-communication:${userId}`]);
   let row = (await db.query<RestrictionRow>(ACTIVE_SQL, [userId, 'mute'])).rows[0];
-  if (!row && recipientId) {
+  let automaticTermMute = false;
+  if (recipientId) {
     const chatMute = (await db.query<{ reason: string; createdAt: Date; expiresAt: Date }>(
       `SELECT reason,created_at AS "createdAt",muted_until AS "expiresAt"
        FROM community_chat_mutes WHERE user_id=$1 AND muted_until>clock_timestamp()`,
       [userId],
     )).rows[0];
-    if (chatMute) row = { id: userId, type: 'mute', ...chatMute };
+    if (chatMute?.reason === AUTOMATIC_TERM_MUTE_REASON) {
+      automaticTermMute = true;
+      if (await isAutomaticTermMuteExempt(db, userId)) {
+        if (!row) return;
+        automaticTermMute = false;
+      }
+    }
+    if (!row && chatMute) row = { id: userId, type: 'mute', ...chatMute };
   }
   if (!row) return;
-  if (recipientId) {
+  if (recipientId && !automaticTermMute) {
     const recipient = (await db.query<{ role: string }>(
       `SELECT a.role FROM afilli_auth_accounts a
        WHERE a.user_id=$1 AND NOT a.disabled

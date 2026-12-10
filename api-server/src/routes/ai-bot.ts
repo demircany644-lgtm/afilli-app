@@ -11,6 +11,8 @@ import { profileCanonicalObject, profileSourceObject, prepareProfileObject } fro
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
 import { AFILLI_BOT_ID, AFILLI_BOT_MODEL } from '../lib/afilli-bot-identity';
 import { getAfilliBotSettings, streamPrivateAfilliBotReply } from '../lib/afilli-bot-service';
+import { assertCanCommunicate } from '../lib/account-restrictions';
+import { notifyCommunityChat } from '../lib/community-chat-events';
 
 const router: IRouter = Router();
 const SendAfilliBotMessageBody = z.object({
@@ -63,6 +65,7 @@ router.delete('/ai-bot/messages', route(async (req, res) => {
 
 router.post('/ai-bot/messages', route(async (req, res) => {
   const actor = await requirePerson(req), input = parse(SendAfilliBotMessageBody, req.body);
+  await transaction(db => assertCanCommunicate(db, actor.id, AFILLI_BOT_ID));
   await streamPrivateAfilliBotReply(actor.id, input.clientId, input.content, res);
 }));
 
@@ -121,6 +124,8 @@ router.put('/admin/ai-bot/settings', route(async (req, res) => {
       [AFILLI_BOT_ID, input.nickname.trim(), avatar]);
     await db.query(`UPDATE ai_bot_settings SET greeting=$1,personality=$2,updated_by=$3,updated_at=clock_timestamp()
       WHERE id=true`, [input.greeting.trim(), input.personality.trim(), actor.id]);
+    await notifyCommunityChat(db, 'sync');
+    await notifyCommunityChat(db, 'presence');
     await audit(db, actor.id, 'settings.update', 'ai_bot', AFILLI_BOT_ID, 'Afilli Bot profili ve yanıt biçimi güncellendi.',
       { nicknameChanged: input.nickname.trim() !== before.nickname, avatarChanged: avatar !== before.avatar,
         greetingChanged: input.greeting.trim() !== before.greeting, personalityChanged: input.personality.trim() !== before.personality });

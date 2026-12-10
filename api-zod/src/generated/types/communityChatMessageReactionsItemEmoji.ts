@@ -18,4 +18,10 @@ export const CommunityChatMessageReactionsItemEmoji = {
   '👏': '👏',
   '📖': '📖',
   '👍': '👍',
+  '💞': '💞',
+  '✨': '✨',
+  '⭐': '⭐',
+  '🔥': '🔥',
+  '🎉': '🎉',
+  '💎': '💎',
 } as const;

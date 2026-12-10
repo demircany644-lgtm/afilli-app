@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
 import {
   useGetChatRoomWorkspace, useActChatRoomWorkspace, useGetChatRoomPrivateMessages, useSendChatRoomPrivateMessage,
   getChatRoomPrivateMessages, getGetChatRoomWorkspaceQueryKey, getGetChatRoomPrivateMessagesQueryKey,
@@ -18,6 +19,7 @@ import { F } from '@/components/ui';
 import { isRoomLifecycleAction, RoomLifecycleAttempts } from '@/lib/room-lifecycle-attempts';
 import { ChatRoomHistory } from '@/components/ChatRoomHistory';
 import { AdminChatWordModeration } from '@/components/AdminChatWordModeration';
+import { ReplySwipe } from '@/components/profile/ReplySwipe';
 
 function errorText(error: unknown) { return error instanceof Error ? error.message : 'İşlem tamamlanamadı. Tekrar dene.'; }
 export function ChatRoomWorkspace({ owner, roomId, targetId, muted, onClose, onAppearance }: {
@@ -184,7 +186,8 @@ function RoomConversation({ owner, roomId, peerId, muted, name, onBack }: {
   owner: string; roomId: string; peerId: string; muted: boolean; name: string; onBack: () => void;
 }) {
   const P = useTheme().magazine, cache = useQueryClient(), [body, setBody] = useState(''), [error, setError] = useState('');
-  const [pending, setPending] = useState<{ body: string; clientId: string } | null>(null);
+  const [replyTarget, setReplyTarget] = useState<ChatRoomPrivateMessage | null>(null);
+  const [pending, setPending] = useState<{ body: string; clientId: string; replyToId: string | null; replyPreview?: { senderNickname: string; body: string } } | null>(null);
   const [older, setOlder] = useState<ChatRoomPrivateMessage[]>([]), [olderNext, setOlderNext] = useState<string | null | undefined>();
   const [loading, setLoading] = useState(false);
   const params = { peerId };
@@ -196,11 +199,17 @@ function RoomConversation({ owner, roomId, peerId, muted, name, onBack }: {
     .sort((a,b) => BigInt(a.sequence) < BigInt(b.sequence) ? -1 : BigInt(a.sequence) > BigInt(b.sequence) ? 1 : 0), [older, query.data]);
   const text = { color: P.text, fontFamily: F.body, fontSize: 15 } as const;
   const submit = async () => {
-    const message = pending ?? { body: body.trim(), clientId: randomUUID() };
+    const message = pending ?? {
+      body: body.trim(),
+      clientId: randomUUID(),
+      replyToId: replyTarget?.id ?? null,
+      ...(replyTarget ? { replyPreview: { senderNickname: replyTarget.senderId === owner ? 'Sen' : name, body: replyTarget.body } } : {}),
+    };
     if (!message.body || muted) return;
     setError(''); setPending(message);
     try {
-      await send.mutateAsync({ roomId, data: { ...message, peerId } });
+      await send.mutateAsync({ roomId, data: { body: message.body, clientId: message.clientId, peerId, replyToId: message.replyToId } });
+      setReplyTarget(current => current?.id === message.replyToId ? null : current);
       setBody(''); setPending(null);
       await query.refetch();
       await cache.invalidateQueries({ queryKey: getGetChatRoomWorkspaceQueryKey(roomId) });
@@ -223,8 +232,31 @@ function RoomConversation({ owner, roomId, peerId, muted, name, onBack }: {
     {query.isLoading ? <ActivityIndicator color={P.text} /> : null}
     {rows.map(m => <View key={m.id} testID={`room-private-${m.id}`} style={{ alignSelf: m.senderId === owner ? 'flex-end' : 'flex-start',
       maxWidth: '90%', borderWidth: 1, borderColor: P.border, backgroundColor: P.card, padding: 12, borderRadius: 14 }}>
-      <Text selectable style={text}>{m.body}</Text><Text style={{ ...text, fontSize: 11, color: P.muted }}>{new Date(m.createdAt).toLocaleString('tr-TR')}</Text>
+      {m.reply && <View testID={`quote-room-private-${m.id}`} style={{ borderLeftWidth: 3, borderLeftColor: P.text, paddingLeft: 8, marginBottom: 6 }}>
+        <Text numberOfLines={1} style={{ ...text, fontFamily: F.semi, fontSize: 12 }}>{m.reply.senderNickname} kişisine yanıt</Text>
+        <Text numberOfLines={2} style={{ ...text, fontSize: 12, color: P.muted }}>{m.reply.body}</Text>
+      </View>}
+      <ReplySwipe testID={`gesture-reply-room-private-${m.id}`} disabled={muted} onReply={() => setReplyTarget(m)}><Text selectable style={text}>{m.body}</Text></ReplySwipe>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Bu oda özel mesajına yanıt ver" testID={`button-reply-room-private-${m.id}`}
+          disabled={muted} onPress={() => setReplyTarget(m)} style={{ paddingVertical: 4, opacity: muted ? .45 : 1 }}>
+          <Feather name="corner-up-left" size={14} color={P.muted} />
+        </Pressable>
+        <Text style={{ ...text, fontSize: 11, color: P.muted }}>{new Date(m.createdAt).toLocaleString('tr-TR')}</Text>
+      </View>
     </View>)}
+    {pending?.replyPreview ? <View testID="status-room-private-reply-pending" style={{ borderLeftWidth: 3, borderLeftColor: P.text, paddingLeft: 8 }}>
+      <Text style={{ ...text, fontFamily: F.semi, fontSize: 12 }}>{pending.replyPreview.senderNickname} kişisine yanıt</Text>
+      <Text numberOfLines={1} style={{ ...text, fontSize: 12, color: P.muted }}>{pending.replyPreview.body}</Text>
+    </View> : replyTarget ? <View testID="status-room-private-reply-preview" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderLeftWidth: 3, borderLeftColor: P.text, paddingLeft: 8 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ ...text, fontFamily: F.semi, fontSize: 12 }}>{replyTarget.senderId === owner ? 'Sen' : name} kişisine yanıt</Text>
+        <Text numberOfLines={1} style={{ ...text, fontSize: 12, color: P.muted }}>{replyTarget.body}</Text>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Yanıtı iptal et" testID="button-cancel-room-private-reply" onPress={() => setReplyTarget(null)}>
+        <Feather name="x" size={16} color={P.muted} />
+      </Pressable>
+    </View> : null}
     <TextInput testID="room-private-input" accessibilityLabel="Odaya özel mesaj" multiline value={body}
       editable={!muted && !send.isPending && !pending} onChangeText={setBody} maxLength={4000} placeholder="Bu odada özel mesaj yaz…" placeholderTextColor={P.muted}
       style={{ ...text, borderWidth: 1, borderColor: P.border, padding: 12, borderRadius: 12, minHeight: 64 }} />

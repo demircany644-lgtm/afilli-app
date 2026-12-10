@@ -84,10 +84,13 @@ try {
   }, 201);
   const hiddenBeforeApproval = await api('/community-chat/rooms', reader);
   assert.equal(hiddenBeforeApproval.rooms.some(room => room.title === requestA.title), false);
+  assert.equal(hiddenBeforeApproval.rooms.find(room => room.id === '00000000-0000-0000-0000-000000000000')?.title,
+    'Afilli – Ana Sohbet 1');
   assert.ok(hiddenBeforeApproval.rooms.some(room => room.isSystem),
     'an available system room remains listed before user-room approval.');
   await api('/admin/community-chat/room-requests', reader, 'GET', undefined, 403);
-  const queue = await api('/admin/community-chat/room-requests', admin);
+  await api('/admin/community-chat/room-requests', admin, 'GET', undefined, 403);
+  const queue = await api('/admin/community-chat/room-requests', superadmin);
   assert.ok(queue.some(item => item.id === requestA.id && item.requesterId === users[0]));
 
   await api(`/admin/community-chat/room-requests/${requestA.id}`, operatorA, 'PUT', {
@@ -96,20 +99,30 @@ try {
   await api(`/admin/community-chat/room-requests/${requestA.id}`, reader, 'PUT', {
     decision: 'approve', reason: 'Reader cannot approve requests',
   }, 403);
+  await api(`/admin/community-chat/room-requests/${requestA.id}`, admin, 'PUT', {
+    decision: 'approve', reason: 'Regular admins cannot approve room requests',
+  }, 403);
+  for (const [token, roleLabel] of [[operatorA, 'operator'], [reader, 'reader'], [admin, 'regular admin']]) {
+    await api(`/admin/community-chat/room-requests/${requestB.id}`, token, 'PUT', {
+      decision: 'reject', reason: `${roleLabel} cannot reject room requests`,
+    }, 403);
+  }
+  assert.equal((await pool.query('SELECT status FROM community_chat_room_requests WHERE id=$1', [requestB.id])).rows[0].status,
+    'pending', 'Denied rejection attempts must leave the request pending.');
   await api(`/community-chat/room-requests/${requestA.id}/receipt`, operatorA, 'POST', {
     clientId: randomUUID(), contentType: 'image/jpeg', size: 12,
   }, 410);
   await api(`/community-chat/room-requests/${requestA.id}/receipt/complete`, operatorA, 'POST', {
     clientId: randomUUID(),
   }, 410);
-  const receiptQueueItem = (await api('/admin/community-chat/room-requests', admin)).find(item => item.id === requestA.id);
+  const receiptQueueItem = (await api('/admin/community-chat/room-requests', superadmin)).find(item => item.id === requestA.id);
   assert.equal(receiptQueueItem.feeTry, 0);
   assert.equal(receiptQueueItem.receiptReady, false);
   assert.equal(receiptQueueItem.receiptClientId, null);
-  const approvedA = await api(`/admin/community-chat/room-requests/${requestA.id}`, admin, 'PUT', {
+  const approvedA = await api(`/admin/community-chat/room-requests/${requestA.id}`, superadmin, 'PUT', {
     decision: 'approve', reason: 'Synthetic approval',
   });
-  const approvedB = await api(`/admin/community-chat/room-requests/${requestB.id}`, admin, 'PUT', {
+  const approvedB = await api(`/admin/community-chat/room-requests/${requestB.id}`, superadmin, 'PUT', {
     decision: 'approve', reason: 'Synthetic approval',
   });
   rooms.push(approvedA.roomId, approvedB.roomId);
@@ -145,7 +158,7 @@ try {
   const secondRequestA = await api('/community-chat/room-requests', operatorA, 'POST', {
     title: `Oda A2 ${tag.slice(0, 6)}`, description: 'A second synthetic room by the same operator',
   }, 201);
-  const approvedSecondA = await api(`/admin/community-chat/room-requests/${secondRequestA.id}`, admin, 'PUT', {
+  const approvedSecondA = await api(`/admin/community-chat/room-requests/${secondRequestA.id}`, superadmin, 'PUT', {
     decision: 'approve', reason: 'Second room approved',
   });
   rooms.push(approvedSecondA.roomId);
@@ -199,9 +212,49 @@ try {
   }, 201);
   const pageAfterNewMessage = await api(`/community-chat/messages?roomId=${approvedSecondA.roomId}`, reader);
   assert.deepEqual(pageAfterNewMessage.items.map(item => item.id), [postClearMessage.id, pageAfterRoomClear.items[0].id]);
-  checks += 11;
+  const secondRoomMessageCount = (await pool.query('SELECT count(*)::int AS total FROM community_chat_messages WHERE room_id=$1', [approvedSecondA.roomId])).rows[0].total;
+  await api(`/admin/community-chat/room-requests/${secondRequestA.id}/cancel`, admin, 'POST', {
+    clientId: randomUUID(), reason: 'Regular admins cannot cancel room approvals',
+  }, 403);
+  const cancellationReason = 'Superadmin cancelled the approved room for a safety test.';
+  const cancellationClientId = randomUUID();
+  const cancelledRequest = await api(`/admin/community-chat/room-requests/${secondRequestA.id}/cancel`, superadmin, 'POST', {
+    clientId: cancellationClientId, reason: cancellationReason,
+  });
+  assert.equal(cancelledRequest.status, 'cancelled');
+  assert.match(cancelledRequest.decisionReason, /safety test/i);
+  const cancellationReplay = await api(`/admin/community-chat/room-requests/${secondRequestA.id}/cancel`, superadmin, 'POST', {
+    clientId: cancellationClientId, reason: cancellationReason,
+  });
+  assert.deepEqual(cancellationReplay, cancelledRequest, 'A cancellation retry returns the committed result.');
+  const cancellationAuditRows = await pool.query(`SELECT action,actor_id FROM admin_audit WHERE
+      (action='community_chat.room_request_cancel' AND target_type='community_chat_room_request' AND target_id=$1)
+      OR (action='community_chat.room_archive' AND target_type='community_chat_room' AND target_id=$2)
+    ORDER BY action`,
+  [secondRequestA.id, approvedSecondA.roomId]);
+  assert.deepEqual(cancellationAuditRows.rows, [
+    { action: 'community_chat.room_archive', actor_id: users[4] },
+    { action: 'community_chat.room_request_cancel', actor_id: users[4] },
+  ], 'Room archival and request cancellation each commit one superadmin audit record.');
+  await api(`/community-chat/state?roomId=${approvedSecondA.roomId}`, reader, 'GET', undefined, 410);
+  await api(`/community-chat/settings?roomId=${approvedSecondA.roomId}`, reader, 'GET', undefined, 410);
+  await api(`/community-chat/online?roomId=${approvedSecondA.roomId}`, reader, 'GET', undefined, 410);
+  await api(`/community-chat/messages?roomId=${approvedSecondA.roomId}`, reader, 'GET', undefined, 410);
+  await api(`/community-chat/changes?roomId=${approvedSecondA.roomId}&after=0`, reader, 'GET', undefined, 410);
+  await api(`/community-chat/rooms/${approvedSecondA.roomId}/workspace`, operatorA, 'GET', undefined, 410);
+  await api(`/community-chat/rooms/${approvedSecondA.roomId}/private-unread`, operatorA, 'GET', undefined, 410);
+  await api(`/community-chat/rooms/${approvedSecondA.roomId}/private-messages?peerId=${users[1]}`, operatorA, 'GET', undefined, 410);
+  const cancelledRoomMessageCount = (await pool.query('SELECT count(*)::int AS total FROM community_chat_messages WHERE room_id=$1', [approvedSecondA.roomId])).rows[0].total;
+  assert.equal(cancelledRoomMessageCount, secondRoomMessageCount, 'Cancelling an approval archives the room without deleting messages.');
+  const cancelledRequestRows = await pool.query('SELECT status FROM community_chat_room_requests WHERE id=$1', [secondRequestA.id]);
+  assert.equal(cancelledRequestRows.rows[0].status, 'cancelled');
+  const cancellationNotices = await api('/community-chat/rooms', operatorA);
+  assert.ok(cancellationNotices.roomNotices.some(notice => notice.roomId === approvedSecondA.roomId
+    && notice.kind === 'room_closed' && /arşiv/i.test(notice.message)));
+  await api('/community-chat/room-notices/read', operatorA, 'PATCH', undefined, 204);
+  checks += 16;
 
-  const rejected = await api(`/admin/community-chat/room-requests/${rejectedRequest.id}`, admin, 'PUT', {
+  const rejected = await api(`/admin/community-chat/room-requests/${rejectedRequest.id}`, superadmin, 'PUT', {
     decision: 'reject', reason: 'Synthetic rejection',
   });
   assert.equal(rejected.status, 'rejected');
@@ -263,7 +316,7 @@ try {
     clientId: randomUUID(), roomId: approvedB.roomId, body: 'Global mute still blocks all rooms',
   }, 403);
   await api(`/admin/community-chat/mutes/${users[2]}`, admin, 'DELETE', undefined, 204);
-  await api(`/admin/community-chat/room-requests/${rejectedRequest.id}`, admin, 'PUT', {
+  await api(`/admin/community-chat/room-requests/${rejectedRequest.id}`, superadmin, 'PUT', {
     decision: 'reject', reason: 'Repeated decision',
   }, 200);
 
@@ -340,8 +393,27 @@ try {
   assert.equal((await api('/community-chat/rooms', operatorA)).roomNotices.length, 0);
   const otherOwnerNotices = await api('/community-chat/rooms', operatorB);
   assert.equal(otherOwnerNotices.roomNotices.length, 0);
+  const roomDataBeforeArchive = (await pool.query('SELECT count(*)::int AS messages FROM community_chat_messages WHERE room_id=$1', [approvedA.roomId])).rows[0];
+  const archivedRoom = await api(`/community-chat/rooms/${approvedA.roomId}/workspace`, superadmin, 'POST', {
+    action: 'archive', clientId: randomUUID(), reason: 'Superadmin archived room for an access regression test.',
+  });
+  assert.equal(archivedRoom.ok, true);
+  const archivedRoomRow = (await pool.query('SELECT archived_at FROM community_chat_rooms WHERE id=$1', [approvedA.roomId])).rows[0];
+  assert.ok(Date.parse(archivedRoomRow.archived_at));
+  await api(`/community-chat/messages?roomId=${approvedA.roomId}`, reader, 'GET', undefined, 410);
+  await api('/community-chat/messages', operatorA, 'POST', {
+    clientId: randomUUID(), roomId: approvedA.roomId, body: 'Archived rooms reject new messages',
+  }, 410);
+  const roomDataAfterArchive = (await pool.query('SELECT count(*)::int AS messages FROM community_chat_messages WHERE room_id=$1', [approvedA.roomId])).rows[0];
+  assert.deepEqual(roomDataAfterArchive, roomDataBeforeArchive, 'Archiving must retain the complete message history.');
   await api('/admin/community-chat/rooms/00000000-0000-0000-0000-000000000000/reopen', admin, 'POST', undefined, 403);
   await api('/admin/community-chat/rooms/00000000-0000-0000-0000-000000000000/reopen', superadmin, 'POST', undefined, 409);
+  await api('/community-chat/rooms/00000000-0000-0000-0000-000000000000/workspace', admin, 'POST', {
+    action: 'archive', reason: 'Only the shared room owner may archive.',
+  }, 403);
+  await api('/community-chat/rooms/00000000-0000-0000-0000-000000000000/workspace', superadmin, 'POST', {
+    action: 'archive', clientId: randomUUID(), reason: 'The shared room must remain available.',
+  }, 409);
   const expiryDataBefore = (await pool.query(`SELECT
       (SELECT count(*)::int FROM community_chat_messages WHERE room_id=$1) AS messages,
       (SELECT count(*)::int FROM community_chat_room_requests WHERE room_id=$1 AND status='approved') AS requests`,

@@ -47,7 +47,9 @@ export const communityChatRoomNotices = pgTable('community_chat_room_notices', {
 }, (t) => [
   uniqueIndex('community_chat_room_notices_event').on(t.eventKey),
   index('community_chat_room_notices_recipient').on(t.recipientId, t.readAt, t.createdAt),
-  check('community_chat_room_notices_kind', sql`${t.kind} IN ('room_closed','room_reopened','room_expired','room_expiring','room_request_approved','room_request_rejected')`),
+  check('community_chat_room_notices_kind', sql`${t.kind} IN (
+    'room_closed','room_reopened','room_expired','room_expiring','room_request_approved','room_request_rejected',
+    'membership_approved','membership_rejected','membership_revoked','room_payment_rejected')`),
   check('community_chat_room_notices_message_length', sql`length(${t.message}) BETWEEN 1 AND 500`),
 ]);
 
@@ -72,7 +74,7 @@ export const communityChatRoomRequests = pgTable('community_chat_room_requests',
   index('community_chat_room_requests_queue').on(t.status, t.createdAt, t.id),
   uniqueIndex('community_chat_room_requests_one_pending').on(t.requesterId).where(sql`${t.status} = 'pending'`),
   uniqueIndex('community_chat_room_requests_room').on(t.roomId).where(sql`${t.roomId} IS NOT NULL`),
-  check('community_chat_room_request_status', sql`${t.status} IN ('pending','approved','rejected')`),
+  check('community_chat_room_request_status', sql`${t.status} IN ('pending','approved','rejected','cancelled')`),
   check('community_chat_room_request_title_length', sql`length(trim(${t.title})) BETWEEN 1 AND 60`),
   check('community_chat_room_request_description_length', sql`length(${t.description}) <= 500`),
   check('community_chat_room_request_fee', sql`${t.feeTry} BETWEEN 0 AND 1000000`),
@@ -130,7 +132,7 @@ export const communityChatUploads = pgTable('community_chat_uploads', {
   index('community_chat_upload_cleanup').on(t.deleteRequestedAt, t.sourcePutUntil, t.createdAt),
   check('community_chat_upload_kind', sql`${t.kind} IN ('photo','audio','background')`),
   check('community_chat_upload_size', sql`${t.size} BETWEEN 1 AND 16777216`),
-  check('community_chat_upload_duration_v2', sql`${t.durationMs} IS NULL OR ${t.durationMs} BETWEEN 1000 AND 60000`),
+  check('community_chat_upload_duration_v2', sql`${t.durationMs} IS NULL OR ${t.durationMs} BETWEEN 1000 AND 600000`),
 ]);
 
 export const communityChatMessages = pgTable('community_chat_messages', {
@@ -144,9 +146,11 @@ export const communityChatMessages = pgTable('community_chat_messages', {
   body: text('body').notNull().default(''),
   type: text('type').notNull().default('text'),
   gif: jsonb('gif'),
+  style: jsonb('style'),
   mediaId: uuid('media_id').references(() => communityChatUploads.id, { onDelete: 'set null' }),
   sharedBookId: uuid('shared_book_id').references(() => authoredBooks.id, { onDelete: 'set null' }),
   replyToId: uuid('reply_to_id').references((): AnyPgColumn => communityChatMessages.id, { onDelete: 'set null' }),
+  highlightedUntil: timestamp('highlighted_until', { withTimezone: true }),
   durationMs: integer('duration_ms'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -161,8 +165,9 @@ export const communityChatMessages = pgTable('community_chat_messages', {
   index('community_chat_message_media_expiry').on(t.mediaExpiresAt, t.id),
   index('community_chat_message_book').on(t.sharedBookId),
   index('community_chat_message_reply_to').on(t.replyToId, t.sequence),
+  index('community_chat_message_highlight').on(t.highlightedUntil, t.roomId),
   check('community_chat_message_type_v2', sql`${t.type} IN ('text','photo','gif','voice','book')`),
-  check('community_chat_message_duration_v2', sql`${t.durationMs} IS NULL OR ${t.durationMs} BETWEEN 1000 AND 60000`),
+  check('community_chat_message_duration_v2', sql`${t.durationMs} IS NULL OR ${t.durationMs} BETWEEN 1000 AND 600000`),
   check('community_chat_message_payload_v2', sql`length(trim(${t.body})) > 0 OR ${t.gif} IS NOT NULL OR ${t.mediaId} IS NOT NULL OR ${t.sharedBookId} IS NOT NULL OR ${t.type} = 'book' OR ${t.deletedAt} IS NOT NULL OR ${t.mediaExpiresAt} IS NOT NULL`),
 ]);
 
@@ -175,7 +180,7 @@ export const communityChatMessageReactions = pgTable('community_chat_message_rea
 }, (t) => [
   primaryKey({ columns: [t.messageId, t.userId, t.kind] }),
   check('community_chat_message_reaction_kind', sql`${t.kind} IN ('like','reaction')`),
-  check('community_chat_message_reaction_value', sql`(${t.kind} = 'like' AND ${t.emoji} IS NULL) OR (${t.kind} = 'reaction' AND ${t.emoji} IN ('❤️','😍','😂','😮','😢','👏','📖','👍'))`),
+  check('community_chat_message_reaction_value', sql`(${t.kind} = 'like' AND ${t.emoji} IS NULL) OR (${t.kind} = 'reaction' AND ${t.emoji} IN ('❤️','😍','😂','😮','😢','👏','📖','👍','💞','✨','⭐','🔥','🎉','💎'))`),
 ]);
 
 export const communityChatMutes = pgTable('community_chat_mutes', {

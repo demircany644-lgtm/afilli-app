@@ -60,9 +60,29 @@ try {
   assert.equal(exchanged.data.token, undefined);
   const browserCookie = exchanged.response.headers.get('set-cookie')?.split(';')[0];
   assert.match(exchanged.response.headers.get('set-cookie') ?? '', /HttpOnly/);
+  const browserToken = browserCookie?.split('=')[1];
+  assert.ok(browserToken);
+  const handoffSource = (await pool.query(
+    "SELECT source_session_hash FROM afilli_auth_codes WHERE purpose='web_session_handoff' AND code_hash=$1",
+    [hash(handoff.data.code)],
+  )).rows[0];
+  assert.equal(handoffSource.source_session_hash, hash(token));
+  const browserSessionRow = (await pool.query(
+    'SELECT parent_session_hash FROM afilli_auth_sessions WHERE token_hash=$1', [hash(browserToken)],
+  )).rows[0];
+  assert.equal(browserSessionRow.parent_session_hash, hash(token));
   const browserSession = await fetch(`${base}/auth/session`, { headers: { Cookie: browserCookie ?? '' } });
   assert.equal(browserSession.status, 200);
-  assert.equal((await browserSession.json()).user.id, userId);
+  const browserUser = (await browserSession.json()).user;
+  assert.equal(browserUser.id, userId);
+  assert.equal(browserUser.nickname, user.nickname);
+  assert.equal(browserUser.role, user.role);
+  const otherDevice = (await api('/auth/login', { email, password }, null)).data;
+  assert.notEqual(otherDevice.token, token);
+  await api('/auth/logout', undefined, otherDevice.token, 204);
+  const browserAfterOtherDeviceLogout = await fetch(`${base}/auth/session`, { headers: { Cookie: browserCookie ?? '' } });
+  assert.equal((await browserAfterOtherDeviceLogout.json()).user.id, userId);
+  tests++;
   await api('/auth/web-handoff/exchange', { code: handoff.data.code }, null, 401);
   const expiredHandoff = await api('/auth/web-handoff', {}, token, 201);
   await pool.query("UPDATE afilli_auth_codes SET expires_at=now()-interval '2 minutes' WHERE purpose='web_session_handoff' AND code_hash=$1", [hash(expiredHandoff.data.code)]);
@@ -70,8 +90,16 @@ try {
   assert.equal(expiredExchange.response.headers.get('set-cookie'), null); tests++;
   await api('/my-profile', undefined, token, 401, 'GET', { 'X-Afilli-Actor': 'different_account' });
   await api('/social-settings', { instagramUrl: 'https://www.instagram.com/afilli/' }, token, 403, 'PUT'); tests++;
+  const waitingHandoff = await api('/auth/web-handoff', {}, signed.token, 201);
   await api('/auth/logout', undefined, signed.token, 204);
   assert.equal((await api('/auth/session', undefined, signed.token, 200, 'GET')).data.user, null); tests++;
+  const browserAfterSourceLogout = await fetch(`${base}/auth/session`, { headers: { Cookie: browserCookie ?? '' } });
+  assert.equal(browserAfterSourceLogout.status, 200);
+  assert.equal((await browserAfterSourceLogout.json()).user, null);
+  const revokedChild = (await pool.query('SELECT revoked_at FROM afilli_auth_sessions WHERE token_hash=$1', [hash(browserToken)])).rows[0];
+  assert.ok(revokedChild.revoked_at);
+  await api('/auth/web-handoff/exchange', { code: waitingHandoff.data.code }, null, 401);
+  tests++;
   await api('/auth/login', { email, password }, null, 403, 'POST', { Origin: 'https://hostile.example.invalid' }); tests++;
   const exhausted = randomUUID();
   await pool.query("INSERT INTO afilli_auth_codes(id,user_id,code_hash,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')", [exhausted, user.id, hash(`${exhausted}:654321`)]);

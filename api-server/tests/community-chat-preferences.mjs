@@ -86,6 +86,9 @@ try {
     assert.deepEqual(saved, preference(roomColor));
     assert.deepEqual(await api('/community-chat/preferences', firstUser), preference(roomColor));
   }
+  const firstUserSecondDevice = (await api('/auth/login', null, 'POST', { email: emails[0], password })).token;
+  assert.deepEqual(await api('/community-chat/preferences', firstUserSecondDevice), preference('burgundy'),
+    'A second session for the same account must load its saved personal color.');
 
   const forgedOwnerAttempt = await api('/community-chat/preferences', firstUser, 'PUT', {
     roomColor: 'orange',
@@ -115,8 +118,16 @@ try {
   await api('/community-chat/preferences', firstUser, 'PUT', { roomColor: '#ffffff' }, 400);
   assert.deepEqual(await api('/community-chat/preferences', firstUser), preference('orange'),
     'Invalid color values must leave the saved preference unchanged.');
+  assert.deepEqual(await api('/community-chat/preferences', firstUser, 'PUT', { roomColor: null }), preference(null),
+    'Resetting the personal room color must clear the saved preference.');
+  assert.deepEqual(await api('/community-chat/preferences', firstUser), preference(null),
+    'A fresh preference read must return the shared default after reset.');
+  assert.deepEqual(await api('/community-chat/preferences', firstUserSecondDevice), preference(null),
+    'A second device session must observe the account-wide reset.');
+  assert.deepEqual(await api('/community-chat/preferences', secondUser), preference(null),
+    'Resetting one account must not affect another account.');
 
-  console.log(`PASS ${checks} community-chat preference API checks: palette, account isolation, role enforcement, WCAG contrast, style reset and invalid input rejection.`);
+  console.log(`PASS ${checks} community-chat preference API checks: palette, account isolation, role enforcement, WCAG contrast, preference resets and invalid input rejection.`);
 } finally {
   const cleanupErrors = [];
   try {

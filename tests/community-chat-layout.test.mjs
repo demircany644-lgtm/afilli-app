@@ -5,6 +5,7 @@ import { getCommunityChatScrollIntent } from '../lib/community-chat-scroll.ts';
 import { mergeCommunityChatChanges } from '../lib/community-chat-changes.ts';
 
 const source = readFileSync(new URL('../app/community-chat.tsx', import.meta.url), 'utf8');
+const contrastSource = readFileSync(new URL('../lib/community-chat-contrast.ts', import.meta.url), 'utf8');
 const homeSource = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
 const restrictionsSource = readFileSync(new URL('../components/profile/AdminAccountRestrictions.tsx', import.meta.url), 'utf8');
 const communityChatApiSource = readFileSync(new URL('../../api-server/src/routes/community-chat.ts', import.meta.url), 'utf8');
@@ -20,10 +21,8 @@ test('community messages use chronological order and a normal non-inverted list'
   assert.match(source, /onScroll=\{\(\{ nativeEvent \}\) => \{[\s\S]*messagesAtBottom\.current = contentSize\.height - layoutMeasurement\.height - contentOffset\.y <= 48/);
 });
 
-test('the home Dergi button opens the existing magazine page', () => {
-  assert.match(homeSource, /\{ key: 'dergi', label: 'Dergi', href: '\/dergi' \}/);
+test('the home CHT button opens the community chat', () => {
   assert.match(homeSource, /\{ key: 'cht', label: 'CHT', href: '\/community-chat' \}/);
-  assert.doesNotMatch(homeSource, /label: 'Özel'/);
   assert.match(homeSource, /const PILLS = \[/);
   assert.match(source, /const COMMUNITY_CHAT_CONTENT_VISIBLE = true;/);
   assert.match(homeSource, /testID=\{'pill-' \+ p\.key\}/);
@@ -31,20 +30,19 @@ test('the home Dergi button opens the existing magazine page', () => {
 });
 
 test('community controls sit beside Afilli as icon-only buttons', () => {
-  const header = source.match(/<View style=\{\[styles\.header,[\s\S]*?<\/View>/)?.[0] ?? '';
-  assert.match(header, /<Text accessibilityRole="header" numberOfLines=\{1\}[^>]*>\{writerOnly \? 'Yazar Sohbeti' : 'Afilli'\}<\/Text>/);
-  assert.match(header, /testID="community-online-open"[\s\S]*<Feather name="users"/);
-  assert.match(header, /testID="community-radio"[\s\S]*<Feather name=\{radioStatus\.playing \? 'volume-2' : 'radio'\}/);
-  assert.match(header, /testID="community-admin"[\s\S]*<Feather name="settings"/);
-  assert.match(header, /testID="community-menu"[\s\S]*<Feather name="more-horizontal"/);
-  assert.doesNotMatch(header, />\s*(?:\d+\s*)?çevrimiçi|>Radyo<|>Yönetim<|>Menü</);
+  assert.match(source, /writerOnly \? 'Yazar Sohbeti' : selectedRoomId === SHARED_ROOM_ID && selectedRoomAvailable \? 'Afilli – Ana Sohbet 1'/);
+  assert.match(source, /testID="community-online-open"[\s\S]*<Feather name="users"/);
+  assert.match(source, /testID="community-radio"[\s\S]*<Feather name=\{radioStatus\.playing \? 'volume-2' : 'radio'\}/);
+  assert.match(source, /testID="community-admin"[\s\S]*<Feather name="settings"/);
+  assert.match(source, /testID="community-menu"[\s\S]*<Feather name="more-horizontal"/);
+  assert.doesNotMatch(source, />\s*(?:\d+\s*)?çevrimiçi|>Radyo<|>Yönetim<|>Menü</);
   assert.doesNotMatch(source, /styles\.roomActions|styles\.roomActionText/);
   assert.match(source, /<View style=\{\[styles\.menuCard, \{ top: topSafeHeight \+ 55,/);
 });
 
 test('admin background selection previews locally and saves the selected shared settings', () => {
-  assert.match(source, /const bubbleColor = selectedRoomColorOption\?\.color \?\? bgColor;/);
-  assert.match(source, /<SharedBackground id=\{bgUpload\} owner=\{owner\} \/>/);
+  assert.match(source, /const bubbleColor = selectedRoomColorOption\?\.color \?\? roomBackground;/);
+  assert.match(source, /<SharedBackground id=\{selectedRoomColorOption \? null : roomBackgroundUpload\} owner=\{owner\} refreshKey=\{settings\.dataUpdatedAt\} \/>/);
   assert.match(source, /updateSettings\.mutateAsync\(\{ data: \{ backgroundColor: bgColor, backgroundUploadId: bgUpload \} \}\)/);
   assert.match(source, /queryClient\.setQueryData\(settingsKey, saved\)/);
   assert.match(source, /testID=\{`community-background-\$\{color\}`\}/);
@@ -61,9 +59,7 @@ test('authorized Android chat users have an in-app route to the existing protect
 test('every signed-in CHT user can save an account-only named room color', () => {
   const palette = source.match(/const ROOM_COLOR_OPTIONS = \[([\s\S]*?)\] as const/)?.[1] ?? '';
   for (const [key, label] of [
-    ['blue', 'Mavi'], ['green', 'Yeşil'], ['pink', 'Pembe'], ['orange', 'Turuncu'], ['purple', 'Mor'],
-    ['lilac', 'Lila'], ['violet', 'Eflatun'], ['aqua', 'Su mavisi'],
-    ['ice_blue', 'Buz mavisi'], ['burgundy', 'Bordo'], ['light_burgundy', 'Açık bordo'],
+    ['blue', 'Gri'], ['purple', 'Açık mor'], ['ice_blue', 'Açık mavi'], ['orange', 'Krem'], ['burgundy', 'Siyah'],
   ]) {
     assert.match(palette, new RegExp(`key: '${key}', label: '${label}'`));
   }
@@ -73,19 +69,38 @@ test('every signed-in CHT user can save an account-only named room color', () =>
   assert.match(source, /roomColor: roomColorDraft/);
   assert.match(source, /testID=\{`community-personal-color-\$\{option\.key\}`\}/);
   assert.match(source, /accessibilityLabel=\{`\$\{option\.label\} oda rengi`\}/);
-  assert.match(source, /const bubbleColor = selectedRoomColorOption\?\.color \?\? bgColor/);
+  assert.match(source, /const bubbleColor = selectedRoomColorOption\?\.color \?\? roomBackground/);
   assert.match(source, /testID="community-admin" accessibilityRole="button" accessibilityLabel="Oda ayarları"/);
-  assert.equal((source.match(/>ORTAK ARKA PLAN</g) ?? []).length, 1);
+});
+
+test('personal CHT colors persist across room changes and reset to that room background', () => {
+  assert.match(source, /const preferencesKey = useMemo\(\(\) => scoped\(getGetCommunityChatPreferencesQueryKey\(\), owner\), \[owner\]\)/);
+  assert.match(source, /useGetCommunityChatPreferences\(\{ query: \{ queryKey: preferencesKey, staleTime: 60000 \}, request: actorRequest\(owner\) \}\)/);
+  assert.match(source, /const selectedRoomColor = roomColorDraft \?\? resolvedPersonalRoomColor\(preferences\.data\?\.roomColor\)/);
+  assert.match(source, /const roomBackground = backgroundDraftRoom === selectedRoomId \? bgColor : settings\.data\?\.backgroundColor \?\? P\.background/);
+  assert.match(source, /const bubbleColor = selectedRoomColorOption\?\.color \?\? roomBackground/);
+  assert.match(source, /<SharedBackground id=\{selectedRoomColorOption \? null : roomBackgroundUpload\} owner=\{owner\} refreshKey=\{settings\.dataUpdatedAt\} \/>/);
+  assert.match(source, /updatePreferences\.mutateAsync\(\{ data: \{ roomColor: null \} \}\)/);
+  assert.match(source, /testID="community-personal-color-reset"/);
+});
+
+test('native chat reloads shared photos after reconnect and hides a previous upload ID', () => {
+  assert.match(source, /if \(event\.kind === 'ready'\) \{[\s\S]*?invalidateQueries\(\{ queryKey: settingsKey \}\)/);
+  assert.match(source, /function SharedBackground\(\{ id, owner, refreshKey \}/);
+  assert.match(source, /setBackground\(null\);[\s\S]*?getCommunityChatMedia\(id,[\s\S]*?await file\.write\([\s\S]*?setBackground\(\{ id, uri: objectUrl \}\)/);
+  assert.match(source, /}, \[id, owner, refreshKey\]\)/);
+  assert.match(source, /background\?\.id === id \? <Image source=\{\{ uri: background\.uri \}\}/);
+  assert.match(source, /<SharedBackground id=\{selectedRoomColorOption \? null : roomBackgroundUpload\} owner=\{owner\} refreshKey=\{settings\.dataUpdatedAt\} \/>/);
 });
 
 test('administrators can close and reopen user rooms while owners get private durable notices', () => {
-  assert.match(source, /useGetAdminCommunityChatRooms\(undefined, \{\s*query: \{ enabled: !!state\.data\?\.isAdmin/);
+  assert.match(source, /useGetAdminCommunityChatRooms\(adminRoomsParams, \{\s*query: \{ enabled: !!state\.data\?\.isSuperAdmin/);
   assert.match(source, /useCloseAdminCommunityChatRoom\(\{ request: actorRequest\(owner\) \}\)/);
   assert.match(source, /useReopenAdminCommunityChatRoom\(\{ request: actorRequest\(owner\) \}\)/);
   assert.match(source, /useReadCommunityChatRoomNotices\(\{ request: actorRequest\(owner\) \}\)/);
   assert.match(source, /roomNotices \?\? \[\]\)\.map\(notice =>/);
   assert.match(source, /community-room-notices-read/);
-  assert.match(source, /\{isAdmin \? <>[\s\S]*KULLANICI ODALARI[\s\S]*community-room-close-/);
+  assert.match(source, /\{isSuperAdmin \? <>[\s\S]*TÜM SOHBET ODALARI[\s\S]*community-room-close-/);
   assert.match(source, /closeAdminRoom\.mutate\(\{ roomId: roomToClose\.id, data: \{ clientId: attempt\.clientId \} \}/);
   assert.match(source, /community-room-reopen-\$\{room\.id\}/);
   assert.match(source, /reopenAdminRoom\.mutate\(\{ roomId: room\.id, data: \{ clientId: attempt\.clientId \} \}/);
@@ -105,7 +120,7 @@ test('eligible chat moderators can open audited account bans and mutes without e
 
 test('room operators and eligible administrators can eject a user without a rejoin restriction', () => {
   assert.match(source, /useKickCommunityChatRoomUser/);
-  assert.match(source, /canKickTarget = item\.id !== owner/);
+  assert.match(source, /const canKickTarget = !item\.isBot && item\.id !== owner && \(isAdmin/);
   assert.match(source, /testID="community-kick-confirmation"/);
   assert.match(source, /Yeniden hemen katılabilir; mesajları silinmez/);
   assert.match(source, /kick:\(\[0-9a-f\]/);
@@ -115,24 +130,13 @@ test('room operators and eligible administrators can eject a user without a rejo
   assert.match(communityChatEventsSource, /subscribers\.get\(event\.targetUserId\)/);
 });
 
-test('paid room requests show the requested labels, private proof flow, and the 30-day term', () => {
-  assert.match(source, /useGetCommunityChatRoomPaymentSettings\(/);
-  assert.match(source, /useGetAdminCommunityChatRoomRequests\(\{\s*query: \{ enabled: !!state\.data\?\.isAdmin/);
-  assert.match(source, /\{isSuperAdmin \? <>[\s\S]*ODA ÜCRETİ VE ÖDEME BİLGİLERİ/);
+test('room requests stay free and only superadmins can manage them', () => {
+  assert.match(source, /useGetAdminCommunityChatRoomRequests\(\{\s*query: \{ enabled: !!state\.data\?\.isSuperAdmin/);
+  assert.match(source, /\{isSuperAdmin \? <>[\s\S]*ÜCRETSİZ ODA İSTEKLERİ/);
   assert.match(source, /testID="community-room-request-submit"[\s\S]*Yöneticiye gönder/);
-  assert.match(source, /testID="community-room-payment-in"[^>]*placeholder="İn:"/);
-  assert.match(source, /testID="community-room-payee-name"[^>]*placeholder="İsim:"/);
-  assert.match(source, /testID="community-room-payment-description"[^>]*placeholder="Açıklama:"/);
-  assert.match(source, /testID="community-room-payment-in"[\s\S]*>İn:/);
-  assert.match(source, /testID="community-room-payment-name"[\s\S]*>İsim:/);
-  assert.match(source, /testID="community-room-payment-description"[\s\S]*>Açıklama:/);
-  assert.match(source, /testID="community-room-receipt-upload"[\s\S]*Resim paylaş/);
-  assert.match(source, /Resim: yüklendi · Yönetici onayı bekleniyor/);
-  assert.match(source, /testID=\{`community-room-receipt-\$\{request\.id\}`\}[\s\S]*Resim: \{request\.receiptReady/);
-  assert.match(source, /roomPaymentSettings\.data\?\.durationDays \?\? 30/);
-  assert.match(source, /testID=\{`community-room-expiry-\$\{selectedRoom\.id\}`\}/);
-  assert.match(source, /feeTry, durationDays, paymentIn: roomPaymentInDraft\.trim\(\)/);
-  assert.doesNotMatch(source, /IBAN|Dekont/);
+  assert.match(source, /İstek ücretsizdir\. Yönetici açıkça onaylamadan oda oluşturulmaz\./);
+  assert.match(source, /useCancelAdminCommunityChatRoomRequest/);
+  assert.doesNotMatch(source, /useGetCommunityChatRoomPaymentSettings|paymentInDraft|ODA ÜCRETİ VE ÖDEME BİLGİLERİ/);
 });
 
 test('selected-room clearing uses a visible confirmation and refreshes the open chat', () => {
@@ -229,7 +233,7 @@ test('community message text and names render in normal left-to-right order', ()
 });
 
 test('all CHT messages show the sender and the three-dot interaction menu', () => {
-  assert.match(source, /StyledNickname numberOfLines=\{1\}\s+style=\{\[styles\.sender,[\s\S]*item\.sender\.nickname/);
+  assert.match(source, /StyledNickname numberOfLines=\{1\}\s+nicknameColorOverride=\{senderColor\}\s+style=\{\[styles\.sender,[\s\S]*item\.sender\.nickname/);
   assert.match(source, /staff=\{item\.sender\.staff\}/);
   assert.match(source, /testID=\{`community-message-options-\$\{item\.id\}`\}/);
   assert.match(source, /testID=\{`community-message-react-open-\$\{item\.id\}`\}/);
@@ -238,4 +242,19 @@ test('all CHT messages show the sender and the three-dot interaction menu', () =
   assert.match(source, /testID="community-message-reply"/);
   assert.match(source, /replyTarget\?\.id \?\? null/);
   assert.match(source, /item\.replyCount > 0/);
+});
+
+test('message names and legacy staff colors receive readable contrast fallbacks', () => {
+  assert.match(contrastSource, /export function readableForeground\(/);
+  assert.match(source, /readableForeground\(item\.sender\.staff\?\.color \?\? item\.sender\.usernameColor/);
+  assert.match(source, /readableForeground\(item\.sender\.staffStyle\?\.textColor, messageBubbleColor, messageDefaultTextColor\)/);
+  assert.match(source, /nicknameColorOverride=\{senderColor\}/);
+  assert.match(source, /nicknameColorOverride=\{readableForeground\(item\.replyTo\.sender\.staff\?\.color/);
+});
+
+test('native community chat queues overlapping syncs and keeps latest messages visible above keyboard', () => {
+  assert.match(source, /const syncPending = useRef\(false\);/);
+  assert.match(source, /if \(syncingChanges\.current\) \{[\s\S]*?syncPending\.current = true;/);
+  assert.match(source, /if \(syncPending\.current\) \{[\s\S]*?syncPending\.current = false;[\s\S]*?syncChangesRef\.current\(\)/);
+  assert.match(source, /Keyboard\.addListener\('keyboardDidShow'/);
 });

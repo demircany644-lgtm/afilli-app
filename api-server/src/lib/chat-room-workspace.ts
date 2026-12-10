@@ -5,6 +5,7 @@ import { audit } from './admin';
 import { notifyCommunityChat, notifyCommunityChatKick } from './community-chat-events';
 import { requireRoomAccess, roomAdmin, activeRoomMember, requireRoomWrite } from './chat-room-access';
 import { isPlatformOwner } from './platform-owner';
+import { isAutomaticTermMuteExempt } from './account-restrictions';
 import { changeChatRoomLifecycle } from './chat-room-lifecycle';
 
 const memberSql = `SELECT u.id,u.nickname,u.avatar,coalesce(a.role,'user') AS role,
@@ -104,11 +105,58 @@ export async function roomAction(db: PoolClient, roomId: string, actorId: string
 
 export async function assertRoomPrivateSend(db: PoolClient, roomId: string, sender: string, recipient: string) {
   if (sender === recipient) return fail(400, 'Kendine özel mesaj gönderemezsin.');
-  await requireRoomWrite(db, roomId, sender);
-  await requireRoomWrite(db, roomId, recipient);
+  const established = await roomPrivateConversationExists(db, roomId, sender, recipient);
+  if (established) {
+    // A private DM that already exists belongs to its two participants, not to
+    // the room's current online roster or moderation state. Preserve account
+    // restrictions and global chat mutes, but do not re-check room membership.
+    await requirePrivateMessageAccount(db, sender);
+    await requirePrivateMessageAccount(db, recipient);
+    const globalMute = (await db.query<{ reason: string }>(
+      'SELECT reason FROM community_chat_mutes WHERE user_id=$1 AND muted_until>clock_timestamp()',
+      [sender],
+    )).rows[0];
+    if (globalMute && !await isPlatformOwner(db, sender)
+      && !(globalMute.reason === 'Yasaklı ifade tekrarı' && await isAutomaticTermMuteExempt(db, sender))) {
+      return fail(403, 'Genel sohbet kısıtlaman sürerken özel mesaj gönderemezsin.');
+    }
+  } else {
+    await requireRoomWrite(db, roomId, sender);
+    await requireRoomWrite(db, roomId, recipient);
+  }
   if ((await db.query(`SELECT 1 FROM direct_message_blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1)
     UNION ALL SELECT 1 FROM afilli_auth_accounts WHERE user_id=$2 AND disabled LIMIT 1`, [sender, recipient])).rowCount)
     return fail(403, 'Bu kullanıcıyla özel mesajlaşma izni yok.');
-  if (!await activeRoomMember(db, roomId, sender) || !await activeRoomMember(db, roomId, recipient))
+  if (!established && (!await activeRoomMember(db, roomId, sender) || !await activeRoomMember(db, roomId, recipient)))
     return fail(403, 'Özel mesaj için iki kullanıcı da aynı odada çevrimiçi olmalı.');
+}
+
+async function requirePrivateMessageAccount(db: PoolClient | typeof pool, userId: string) {
+  const account = await db.query(`SELECT 1 FROM community_users u
+    JOIN afilli_auth_accounts a ON a.user_id=u.id AND NOT a.disabled WHERE u.id=$1`, [userId]);
+  if (!account.rowCount) return fail(404, 'Bu konuşma artık yok.', 'ROOM_PRIVATE_CONVERSATION_GONE');
+}
+
+export async function roomPrivateConversationExists(db: PoolClient | typeof pool, roomId: string, actorId: string, peerId: string) {
+  return !!(await db.query(`SELECT 1 FROM chat_room_private_messages
+    WHERE room_id=$1 AND ((sender_id=$2 AND recipient_id=$3) OR (sender_id=$3 AND recipient_id=$2))
+    LIMIT 1`, [roomId, actorId, peerId])).rowCount;
+}
+
+export async function assertRoomPrivateConversationAccess(
+  db: PoolClient | typeof pool, roomId: string, actorId: string, peerId: string,
+  options: { allowNew: boolean; guest?: boolean },
+) {
+  if (options.guest) return fail(403, 'Misafirler özel mesajlara erişemez.');
+  if (actorId === peerId) return fail(400, 'Kendine özel mesaj gönderemezsin.');
+  await requirePrivateMessageAccount(db, actorId);
+  await requirePrivateMessageAccount(db, peerId);
+  const room = await db.query('SELECT id FROM community_chat_rooms WHERE id=$1', [roomId]);
+  if (!room.rowCount) return fail(404, 'Bu konuşma artık yok.', 'ROOM_PRIVATE_CONVERSATION_GONE');
+  if (await roomPrivateConversationExists(db, roomId, actorId, peerId)) return;
+  if (!options.allowNew) return fail(404, 'Bu konuşma artık yok.', 'ROOM_PRIVATE_CONVERSATION_GONE');
+  if (!await activeRoomMember(db, roomId, actorId) || !await activeRoomMember(db, roomId, peerId)) {
+    return fail(404, 'Bu konuşma artık yok.', 'ROOM_PRIVATE_CONVERSATION_GONE');
+  }
+  await requireRoomAccess(db, roomId, actorId);
 }

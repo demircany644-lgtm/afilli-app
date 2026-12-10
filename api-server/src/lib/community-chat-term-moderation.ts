@@ -4,6 +4,7 @@ import type { CommunityChatMessageInput } from '@workspace/api-zod';
 import { fail, transaction } from './community';
 import { notifyCommunityChat } from './community-chat-events';
 import { findCommunityChatBannedTerm, normalizeCommunityChatTerm } from './community-chat-term-matcher';
+import { AFILLI_BOT_ID } from './afilli-bot-identity';
 
 export { findCommunityChatBannedTerm, normalizeCommunityChatTerm } from './community-chat-term-matcher';
 
@@ -107,6 +108,13 @@ export async function checkAndRecordCommunityChatTermViolation(
   const match = findCommunityChatBannedTerm(input.body, termRows.rows);
   if (!match) return null;
 
+  if (actorId === AFILLI_BOT_ID) return null;
+  const actorRole = (await db.query<{ role: string }>(
+    `SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled`,
+    [actorId],
+  )).rows[0]?.role;
+  if (actorRole === 'admin' || actorRole === 'management' || actorRole === 'superadmin') return null;
+
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`community-chat-term-user:${actorId}`]);
   const activeMute = (await db.query<{ muted_until: Date }>(
     'SELECT muted_until FROM community_chat_mutes WHERE user_id=$1 AND muted_until>clock_timestamp() FOR UPDATE',
@@ -145,15 +153,15 @@ export async function checkAndRecordCommunityChatTermViolation(
     [actorId, mutedUntil, AUTOMATIC_MUTE_REASON]);
     await notifyCommunityChat(db, 'state');
   } else {
-    const warning = 'Mesajın topluluk sohbeti kurallarını ihlal eden yasaklı bir ifade içerdiği için gönderilmedi. Tekrarında sohbet erişimin bir saatliğine kapatılır.';
-    const requestId = randomUUID();
-    const botClientId = randomUUID();
-    const botPayloadHash = createHash('sha256').update(`community-chat-term-warning:${actorId}:${input.clientId}`).digest('hex');
-    await db.query(`INSERT INTO ai_bot_requests(id,owner_id,client_id,scope,payload_hash,status,created_at,updated_at)
-      VALUES($1,$2,$3,'private',$4,'completed',clock_timestamp(),clock_timestamp())`,
-    [requestId, actorId, botClientId, botPayloadHash]);
-    await db.query(`INSERT INTO ai_bot_private_messages(owner_id,request_id,role,content,created_at)
-      VALUES($1,$2,'assistant',$3,clock_timestamp())`, [actorId, requestId, warning]);
+    const warning = 'Lütfen argo / küfürlü kelime kullanma. Tekrarlarsan 1 saat susturulacaksın.';
+    const warningId = randomUUID();
+    const warningClientId = randomUUID();
+    const warningPayloadHash = createHash('sha256').update(`community-chat-term-warning:${actorId}:${input.clientId}`).digest('hex');
+    await db.query(`INSERT INTO community_chat_messages(
+        id,room_id,sender_id,client_id,payload_hash,body,type)
+      VALUES($1,$2,$3,$4,$5,$6,'text')`,
+    [warningId, roomId, AFILLI_BOT_ID, warningClientId, warningPayloadHash, warning]);
+    await notifyCommunityChat(db, 'sync', roomId);
   }
 
   return {

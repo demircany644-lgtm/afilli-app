@@ -40,6 +40,11 @@ async function until(fn) {
   const end = Date.now() + 7000;
   while (!fn()) { if (Date.now() > end) throw new Error('Server event did not arrive through the preview proxy'); await new Promise(r => setTimeout(r, 25)); }
 }
+function reactionState(message) {
+  return Object.fromEntries(message.reactions.map(reaction => [reaction.emoji, {
+    count: reaction.count, selected: reaction.selected,
+  }]));
+}
 try {
   const hash = await hashPassword(password);
   for (const [i, id] of users.entries()) {
@@ -136,6 +141,63 @@ try {
   await api(`/conversations/${thread}/read`, b, 'PUT', { throughSequence: after }, 204);
   assert.equal((await api('/conversations', b)).find(t => t.id === thread).unreadCount, 0);
   // A deleted quote keeps only an unavailable marker, not a copy of deleted text.
+  const concurrentTarget = await api(`/conversations/${thread}/messages`, a, 'POST', {
+    clientId: randomUUID(), body: 'Concurrent reaction target',
+  }, 201);
+  await Promise.all([
+    api(`/conversations/${thread}/messages/${concurrentTarget.id}/reaction`, a, 'PUT', { emoji: '❤️' }),
+    api(`/conversations/${thread}/messages/${concurrentTarget.id}/reaction`, b, 'PUT', { emoji: '😂' }),
+  ]);
+  const [addedViewA, addedViewB] = await Promise.all([
+    api(`/conversations/${thread}/messages`, a),
+    api(`/conversations/${thread}/messages`, b),
+  ]);
+  const addedA = addedViewA.items.find(item => item.id === concurrentTarget.id);
+  const addedB = addedViewB.items.find(item => item.id === concurrentTarget.id);
+  assert.deepEqual(reactionState(addedA), {
+    '❤️': { count: 1, selected: true }, '😂': { count: 1, selected: false },
+  });
+  assert.deepEqual(reactionState(addedB), {
+    '❤️': { count: 1, selected: false }, '😂': { count: 1, selected: true },
+  });
+  checks += 2;
+  const addedRows = await pool.query('SELECT user_id,emoji FROM direct_message_reactions WHERE message_id=$1 ORDER BY user_id', [concurrentTarget.id]);
+  assert.deepEqual(addedRows.rows.map(row => [row.user_id, row.emoji]), [[users[0], '❤️'], [users[1], '😂']]);
+  checks++;
+
+  await Promise.all([
+    api(`/conversations/${thread}/messages/${concurrentTarget.id}/reaction`, a, 'PUT', { emoji: '👏' }),
+    api(`/conversations/${thread}/messages/${concurrentTarget.id}/reaction`, b, 'PUT', { emoji: '😍' }),
+  ]);
+  const [changedViewA, changedViewB] = await Promise.all([
+    api(`/conversations/${thread}/messages`, a),
+    api(`/conversations/${thread}/messages`, b),
+  ]);
+  const changedA = changedViewA.items.find(item => item.id === concurrentTarget.id);
+  const changedB = changedViewB.items.find(item => item.id === concurrentTarget.id);
+  assert.deepEqual(reactionState(changedA), {
+    '👏': { count: 1, selected: true }, '😍': { count: 1, selected: false },
+  });
+  assert.deepEqual(reactionState(changedB), {
+    '👏': { count: 1, selected: false }, '😍': { count: 1, selected: true },
+  });
+  assert.equal(changedA.changeSequence, changedB.changeSequence);
+  checks += 3;
+  const changedRows = await pool.query('SELECT user_id,emoji FROM direct_message_reactions WHERE message_id=$1 ORDER BY user_id', [concurrentTarget.id]);
+  assert.deepEqual(changedRows.rows.map(row => [row.user_id, row.emoji]), [[users[0], '👏'], [users[1], '😍']]);
+  checks++;
+  const switchedA = (await api(`/conversations/${thread}/messages`, a)).items.find(item => item.id === concurrentTarget.id);
+  const switchedB = (await api(`/conversations/${thread}/messages`, b)).items.find(item => item.id === concurrentTarget.id);
+  const switchedBackA = (await api(`/conversations/${thread}/messages`, a)).items.find(item => item.id === concurrentTarget.id);
+  assert.deepEqual(reactionState(switchedA), {
+    '👏': { count: 1, selected: true }, '😍': { count: 1, selected: false },
+  });
+  assert.deepEqual(reactionState(switchedB), {
+    '👏': { count: 1, selected: false }, '😍': { count: 1, selected: true },
+  });
+  assert.deepEqual(reactionState(switchedBackA), reactionState(switchedA));
+  checks += 3;
+
   await pool.query('DELETE FROM direct_messages WHERE id=$1', [first.id]);
   const qrow = await pool.query('SELECT reply_to_id,has_reply FROM direct_messages WHERE id=$1', [quoted.id]);
   assert.equal(qrow.rows[0].reply_to_id, null); assert.equal(qrow.rows[0].has_reply, true);

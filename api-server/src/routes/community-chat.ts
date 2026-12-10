@@ -37,6 +37,9 @@ import {
   EditCommunityChatMessageResponse,
   SetCommunityChatMessageLikeBody,
   SetCommunityChatMessageReactionBody,
+  SetCommunityChatMessageHighlightBody,
+  SetCommunityChatMessageHighlightResponse,
+  SetCommunityChatTypingBody,
   UnmuteCommunityChatRoomUserParams,
   type AdminRole,
   type CommunityChatMessageInput,
@@ -61,19 +64,19 @@ import { canKickCommunityChatUser } from '../lib/community-chat-moderation';
 import { communityChatObject, communityChatUploadUrl, communityChatRoomProofObject, communityChatRoomProofUploadUrl } from '../lib/bulletin-storage';
 import {
   communityChatUploadLimit, completeCommunityChatUpload, isCommunityChatContentType,
-  isCommunityChatVoiceDurationMs,
 } from '../lib/community-chat-media';
 import { validateGif } from '../lib/direct-messages';
+import { resolveLibraryGif } from '../lib/gif-library';
 import { publicBook } from '../lib/book-access';
-import { assertCanCommunicate } from '../lib/account-restrictions';
+import { assertCanCommunicate, isAutomaticTermMuteExempt } from '../lib/account-restrictions';
 import { completeCommunityChatRoomReceiptUpload } from '../lib/community-chat-room-payments';
 import { isAccessibleStaffMessageStyle, isStaffRole } from '../lib/staff-styling';
 import { requireRoomAccess, requireRoomWrite } from '../lib/chat-room-access';
 import { CommunityError } from '../lib/community';
-import { maybeReplyToAfilliBotMention } from '../lib/afilli-bot-service';
 import {
   checkAndRecordCommunityChatTermViolation, getCommunityChatTermViolationReplay,
 } from '../lib/community-chat-term-moderation';
+import { resolveChatMessageStyle, getChatMembershipFeatureLimit, isChatMembershipFeatureEnabled } from '../lib/community-chat-membership-service';
 
 const router: IRouter = Router();
 const GUEST_TOKEN_HEADER = 'X-Afilli-Chat-Guest';
@@ -119,15 +122,17 @@ async function superAdminRole(userId: string, db: typeof pool | PoolClient = poo
 async function assertNotMuted(userId: string, db: typeof pool | PoolClient, roomId?: string) {
   if (roomId) await requireRoomWrite(db, roomId, userId);
   if (await isPlatformOwner(db, userId)) return;
-  const row = (await db.query<{ muted_until: Date; scope: string }>(
-    `SELECT muted_until,scope FROM (
-       SELECT muted_until,'global'::text AS scope,0 AS priority FROM community_chat_mutes
+  const row = (await db.query<{ muted_until: Date; scope: string; reason: string }>(
+    `SELECT muted_until,scope,reason FROM (
+       SELECT muted_until,reason,'global'::text AS scope,0 AS priority FROM community_chat_mutes
          WHERE user_id=$1 AND muted_until>now()
        UNION ALL
-       SELECT muted_until,'room'::text AS scope,1 AS priority FROM community_chat_room_mutes
+       SELECT muted_until,reason,'room'::text AS scope,1 AS priority FROM community_chat_room_mutes
          WHERE user_id=$1 AND room_id=$2::uuid AND muted_until>now()
      ) active ORDER BY priority LIMIT 1`, [userId, roomId ?? null],
   )).rows[0];
+  if (row?.scope === 'global' && row.reason === 'Yasaklı ifade tekrarı'
+    && await isAutomaticTermMuteExempt(db, userId)) return;
   if (row) return fail(403, row.scope === 'global'
     ? `Sohbet iznin ${new Date(row.muted_until).toLocaleString('tr-TR')} tarihine kadar kapalı.`
     : `Bu odada ${new Date(row.muted_until).toLocaleString('tr-TR')} tarihine kadar sessizsin.`);
@@ -207,31 +212,8 @@ router.patch('/community-chat/room-notices/read', route(async (req, res) => {
 }));
 
 router.post('/community-chat/room-requests', route(async (req, res) => {
-  const actor = await requirePerson(req);
-  const input = parse(RequestCommunityChatRoomBody, req.body);
-  const title = input.title.trim();
-  const description = input.description.trim();
-  if (!title) return fail(400, 'Oda adı boş olamaz.');
-  const request = await transaction(async db => {
-    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`community-chat-room-request:${actor.id}`]);
-    await assertCanCommunicate(db, actor.id);
-    const pending = (await db.query(`SELECT id,title,description,status,room_id AS "roomId",fee_try AS "feeTry",
-        duration_days AS "durationDays",receipt_client_id AS "receiptClientId",receipt_ready AS "receiptReady",
-        decision_reason AS "decisionReason",created_at AS "createdAt",decided_at AS "decidedAt"
-      FROM community_chat_room_requests WHERE requester_id=$1 AND status='pending'
-      ORDER BY created_at DESC LIMIT 1`, [actor.id])).rows[0];
-    if (pending) return pending;
-    const settings = (await db.query<{ duration_days: number }>(
-      'SELECT duration_days FROM community_chat_room_payment_settings WHERE id=true',
-    )).rows[0];
-    return (await db.query(`INSERT INTO community_chat_room_requests(requester_id,title,description,fee_try,duration_days)
-      VALUES($1,$2,$3,0,$4)
-      RETURNING id,title,description,status,room_id AS "roomId",fee_try AS "feeTry",
-        duration_days AS "durationDays",receipt_client_id AS "receiptClientId",receipt_ready AS "receiptReady",decision_reason AS "decisionReason",
-        created_at AS "createdAt",decided_at AS "decidedAt"`,
-    [actor.id, title, description, settings?.duration_days ?? 30])).rows[0];
-  });
-  res.status(201).json(RequestCommunityChatRoomResponse.parse(request));
+  await requirePerson(req);
+  return fail(410, 'Yeni özel odalar yalnızca IBAN ödemesi ve yönetici doğrulamasıyla açılır. Sohbet abonelik ekranını kullan.');
 }));
 
 router.post('/community-chat/room-requests/:id/receipt', route(async (req, res) => {
@@ -380,7 +362,8 @@ router.delete('/community-chat/rooms/:roomId/mutes/:userId', route(async (req, r
 router.get('/community-chat/settings', route(async (req, res) => {
   const actor = await requireChatPerson(req);
   const roomId = req.query.roomId ? uuid(req.query.roomId) : isGuestRequest(req) ? COMMUNITY_CHAT_WRITER_ROOM_ID : COMMUNITY_CHAT_SHARED_ROOM_ID;
-  await requireRoomAccess(pool, roomId, actor.id, isGuestRequest(req));
+  assertGuestWriterRoom(req, roomId);
+  await assertPublicRoom(pool, roomId, actor.id);
   res.json(GetCommunityChatSettingsResponse.parse(await getCommunityChatSettings()));
 }));
 
@@ -469,10 +452,13 @@ export async function persistCommunityChatMessage(db: Transaction, actorId: stri
   if (!body && !input.gif && !input.uploadId && !bookId) return fail(400, 'Boş mesaj gönderilemez.');
   if (input.gif && input.uploadId) return fail(400, 'Tek gönderimde bir fotoğraf veya GIF seç.');
   if (bookId && (input.gif || input.uploadId)) return fail(400, 'Kitap paylaşımını fotoğraf veya GIF ile aynı gönderime ekleyemezsin.');
-  const gif = validateGif(input.gif);
+  const gif = input.gif?.provider === 'afilli'
+    ? await resolveLibraryGif(input.gif, db)
+    : validateGif(input.gif);
   const hashInput: unknown[] = [body, gif, input.uploadId ?? null];
   if (bookId) hashInput.push(bookId);
   if (replyToId) hashInput.push(replyToId);
+  if (input.style) hashInput.push(input.style);
   if (roomId !== COMMUNITY_CHAT_SHARED_ROOM_ID) hashInput.push('room', roomId);
   const payloadHash = createHash('sha256').update(JSON.stringify(hashInput)).digest('hex');
 
@@ -495,6 +481,7 @@ export async function persistCommunityChatMessage(db: Transaction, actorId: stri
   if (moderationReplay) return moderationReplay;
   await assertNotMuted(actorId, db, roomId);
   await assertCanCommunicate(db, actorId);
+  const messageStyle = await resolveChatMessageStyle(actorId, input.style, roomId, db);
   const moderation = await checkAndRecordCommunityChatTermViolation(db, actorId, input, roomId, payloadHash);
   if (moderation) return moderation;
   if (replyToId) {
@@ -524,8 +511,11 @@ export async function persistCommunityChatMessage(db: Transaction, actorId: stri
       return fail(422, 'Dosya hazır değil veya bu gönderime ait değil.');
     }
     if (upload.kind === 'audio') {
-      if (!isCommunityChatVoiceDurationMs(upload.duration_ms)) {
-        return fail(422, 'Sesli mesaj 1–40 saniye arasında olmalı.');
+      const voiceLimitSeconds = roomId === COMMUNITY_CHAT_SHARED_ROOM_ID
+        ? await getChatMembershipFeatureLimit(actorId, 'voice_duration', db) : null;
+      const maxVoiceDuration = Math.min(600_000, Math.max(60, voiceLimitSeconds ?? 60) * 1000);
+      if (typeof upload.duration_ms !== 'number' || upload.duration_ms < 1_000 || upload.duration_ms > maxVoiceDuration) {
+        return fail(422, `Sesli mesaj 1–${Math.floor(maxVoiceDuration / 1000)} saniye arasında olmalı.`);
       }
       type = 'voice';
       durationMs = upload.duration_ms;
@@ -538,12 +528,12 @@ export async function persistCommunityChatMessage(db: Transaction, actorId: stri
   if (recent.count >= 60) return fail(429, 'Çok hızlı mesaj gönderiyorsun. Biraz bekleyip tekrar dene.');
 
   const result = (await db.query<{ id: string }>(`INSERT INTO community_chat_messages(
-      room_id,sender_id,client_id,payload_hash,body,type,gif,media_id,duration_ms,shared_book_id,reply_to_id,media_expires_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,
+      room_id,sender_id,client_id,payload_hash,body,type,gif,style,media_id,duration_ms,shared_book_id,reply_to_id,media_expires_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11,$12,
       CASE WHEN $6 IN ('photo','gif') THEN now()+interval '30 days' ELSE NULL END)
     RETURNING id`, [
     roomId, actorId, input.clientId, payloadHash, body, type, gif ? JSON.stringify(gif) : null,
-    input.uploadId ?? null, durationMs, bookId, replyToId,
+    messageStyle ? JSON.stringify(messageStyle) : null, input.uploadId ?? null, durationMs, bookId, replyToId,
   ])).rows[0];
   if (replyToId) {
     await db.query(`UPDATE community_chat_messages
@@ -576,9 +566,6 @@ router.post('/community-chat/messages', route(async (req, res) => {
       outcome.mutedUntil ? { mutedUntil: outcome.mutedUntil } : undefined);
   }
   const id = outcome;
-  if (roomId === COMMUNITY_CHAT_SHARED_ROOM_ID && /@AfilliBot\b/i.test(input.body)) {
-    await maybeReplyToAfilliBotMention(id, actor.id, roomId, input.body);
-  }
   const result = await getCommunityChatMessageById(id, actor.id);
   if (!result) return fail(500, 'Mesaj kaydedildi ancak okunamadı. Sohbeti yenile.');
   res.status(201).json(SendCommunityChatMessageResponse.parse(result));
@@ -614,6 +601,7 @@ router.put('/community-chat/messages/:id/like', route(async (req, res) => {
 router.put('/community-chat/messages/:id/reaction', route(async (req, res) => {
   const actor = await requirePerson(req), id = uuid(req.params.id);
   const input = parse(SetCommunityChatMessageReactionBody, req.body);
+  const vipReaction = input.emoji && ['💞', '✨', '⭐', '🔥', '🎉', '💎'].includes(input.emoji);
   await transaction(async db => {
     const message = (await db.query<{ id: string; room_id: string; sequence: string }>(
       'SELECT id,room_id,sequence::text FROM community_chat_messages WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [id],
@@ -623,6 +611,10 @@ router.put('/community-chat/messages/:id/reaction', route(async (req, res) => {
     if (clearEvent && BigInt(message.sequence) <= BigInt(clearEvent.sequence)) return fail(404, 'Mesaj bulunamadı veya silindi.');
     await assertNotMuted(actor.id, db, message.room_id);
     await assertCanCommunicate(db, actor.id);
+    if (vipReaction && (message.room_id !== COMMUNITY_CHAT_SHARED_ROOM_ID
+      || !(await isChatMembershipFeatureEnabled(actor.id, 'reactions', db)))) {
+      return fail(403, 'Bu tepki yalnızca etkin VIP/Premium ana sohbet üyelerine açıktır.');
+    }
     const changed = input.emoji
       ? await db.query(`INSERT INTO community_chat_message_reactions(message_id,user_id,kind,emoji)
           VALUES($1,$2,'reaction',$3)
@@ -639,6 +631,64 @@ router.put('/community-chat/messages/:id/reaction', route(async (req, res) => {
   const result = await getCommunityChatMessageById(id, actor.id);
   if (!result) return fail(404, 'Mesaj bulunamadı.');
   res.json(SendCommunityChatMessageResponse.parse(result));
+}));
+
+router.put('/community-chat/typing', route(async (req, res) => {
+  const actor = await requireChatPerson(req);
+  const input = parse(SetCommunityChatTypingBody, req.body);
+  const roomId = input.roomId ? uuid(input.roomId) : COMMUNITY_CHAT_SHARED_ROOM_ID;
+  if (roomId !== COMMUNITY_CHAT_SHARED_ROOM_ID) {
+    return fail(403, 'VIP yazıyor göstergesi yalnızca ana toplu sohbette kullanılabilir.');
+  }
+  await transaction(async (db) => {
+    if (input.typing) {
+      await assertPublicRoom(db, roomId, actor.id);
+      await assertNotMuted(actor.id, db, roomId);
+      await assertCanCommunicate(db, actor.id);
+      if (!(await isChatMembershipFeatureEnabled(actor.id, 'typing', db))) {
+        return fail(403, 'VIP yazıyor göstergesi için etkin sohbet üyeliği gerekir.');
+      }
+    }
+    const updated = await db.query(`UPDATE chat_room_presence
+      SET typing_until=CASE WHEN $3 THEN clock_timestamp()+interval '4 seconds' ELSE clock_timestamp() END
+      WHERE room_id=$1 AND user_id=$2 AND expires_at>clock_timestamp()`,
+    [roomId, actor.id, input.typing]);
+    if (!updated.rowCount && input.typing) return fail(409, 'Sohbet bağlantısı yenileniyor. Tekrar dene.');
+    if (updated.rowCount) await notifyCommunityChat(db, 'presence', roomId);
+  });
+  res.status(204).end();
+}));
+
+router.put('/community-chat/messages/:id/highlight', route(async (req, res) => {
+  const actor = await requireChatPerson(req), id = uuid(req.params.id);
+  const input = parse(SetCommunityChatMessageHighlightBody, req.body);
+  await transaction(async (db) => {
+    const row = (await db.query<{ sender_id: string; room_id: string; sequence: string; deleted_at: Date | null }>(
+      'SELECT sender_id,room_id,sequence::text,deleted_at FROM community_chat_messages WHERE id=$1 FOR UPDATE', [id],
+    )).rows[0];
+    if (!row || row.deleted_at) return fail(404, 'Mesaj bulunamadı veya silindi.');
+    if (row.sender_id !== actor.id) return fail(403, 'Yalnızca kendi mesajını öne çıkarabilirsin.');
+    if (row.room_id !== COMMUNITY_CHAT_SHARED_ROOM_ID) {
+      return fail(403, 'Mesaj öne çıkarma yalnızca ana toplu sohbette kullanılabilir.');
+    }
+    await assertPublicRoom(db, row.room_id, actor.id);
+    await assertNotMuted(actor.id, db, row.room_id);
+    await assertCanCommunicate(db, actor.id);
+    const limitSeconds = input.highlighted
+      ? await getChatMembershipFeatureLimit(actor.id, 'highlight', db)
+      : null;
+    if (input.highlighted && (limitSeconds === null || limitSeconds < 1)) {
+      return fail(403, 'Mesaj öne çıkarmak için etkin VIP/Premium hakkı gerekir.');
+    }
+    await db.query(`UPDATE community_chat_messages
+      SET highlighted_until=CASE WHEN $2 THEN clock_timestamp()+make_interval(secs=>$3)
+        ELSE NULL END,change_sequence=nextval('community_chat_messages_change_sequence_seq')
+      WHERE id=$1`, [id, input.highlighted, limitSeconds ?? 0]);
+    await notifyCommunityChat(db, 'sync', row.room_id);
+  });
+  const message = await getCommunityChatMessageById(id, actor.id);
+  if (!message) return fail(404, 'Mesaj bulunamadı.');
+  res.json(SetCommunityChatMessageHighlightResponse.parse(message));
 }));
 
 router.patch('/community-chat/messages/:id', route(async (req, res) => {
@@ -822,7 +872,13 @@ router.get('/community-chat/media/:id', route(async (req, res) => {
     'Content-Disposition': 'inline',
   });
   const key = row.kind === 'audio' ? `${id}/source` : `${id}/image`;
-  const stream = communityChatObject(key).createReadStream();
+  const file = communityChatObject(key);
+  const [metadata] = await file.getMetadata().catch(() => [null]);
+  const contentLength = Number(metadata?.size);
+  if (Number.isFinite(contentLength) && contentLength > 0) {
+    res.setHeader('Content-Length', String(contentLength));
+  }
+  const stream = file.createReadStream();
   stream.once('error', () => { if (!res.headersSent) res.status(404).end(); else res.destroy(); });
   res.once('close', () => stream.destroy());
   stream.pipe(res);

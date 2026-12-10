@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { pool, COMMUNITY_CHAT_SHARED_ROOM_ID, COMMUNITY_CHAT_WRITER_ROOM_ID, type PoolClient } from '@workspace/db';
 import { digest } from './auth-crypto';
 import { requestToken } from './auth-session';
-import { fail, transaction, uuid, type Transaction } from './community';
+import { CommunityError, fail, transaction, uuid, type Transaction } from './community';
 import { requireRoomAccess } from './chat-room-access';
 import { logger } from './logger';
 import { isWriterChatGuestRequest, requireWriterChatPerson, WRITER_CHAT_GUEST_HEADER } from './writer-chat-guest-auth';
 
-type CommunityChatEvent = 'sync' | 'settings' | 'state' | 'rooms' | 'appearance' | 'private' | 'presence';
+type CommunityChatEvent = 'sync' | 'settings' | 'state' | 'rooms' | 'appearance' | 'private' | 'presence' | 'room_closed' | 'room_archived' | 'room_deleted';
 type EventListener = (event: string | null) => void;
 const subscribers = new Map<string, Set<EventListener>>();
 let listening: PoolClient | null = null;
@@ -48,7 +48,7 @@ async function ensureListener() {
           for (const notify of [...(subscribers.get(event.targetUserId) ?? [])]) notify(`kick:${event.roomId}`);
           return;
         }
-        if (!['sync','settings','state','rooms','appearance','private','presence','room_closed'].includes(String(event.kind))) return;
+        if (!['sync','settings','state','rooms','appearance','private','presence','room_closed','room_archived','room_deleted'].includes(String(event.kind))) return;
         if (event.roomId !== undefined && (typeof event.roomId !== 'string' || !/^[0-9a-f-]{36}$/i.test(event.roomId))) return;
         const name = event.roomId ? `${event.kind}@${event.roomId}` : String(event.kind);
         for (const listeners of subscribers.values()) for (const notify of [...listeners]) notify(name);
@@ -67,7 +67,6 @@ export async function openCommunityChatEvents(req: Request, res: Response) {
   const actor = await requireWriterChatPerson(req);
   const guest = isWriterChatGuestRequest(req);
   const roomId = req.query.roomId ? uuid(req.query.roomId) : guest ? COMMUNITY_CHAT_WRITER_ROOM_ID : COMMUNITY_CHAT_SHARED_ROOM_ID;
-  await requireRoomAccess(pool, roomId, actor.id, guest);
   if ((subscribers.get(actor.id)?.size ?? 0) >= 5) return fail(429, 'Çok fazla açık topluluk sohbeti bağlantısı var.');
   await ensureListener();
   if (res.destroyed) return;
@@ -75,8 +74,15 @@ export async function openCommunityChatEvents(req: Request, res: Response) {
   const guestToken = req.header(WRITER_CHAT_GUEST_HEADER);
   if (!guest && !token) return fail(401, 'Sohbet için yeniden giriş yap.');
   const connectionId = randomUUID();
+  let roomScoped = false;
   await transaction(async db => {
-    await requireRoomAccess(db, roomId, actor.id, guest, true);
+    try {
+      await requireRoomAccess(db, roomId, actor.id, guest, true);
+    } catch (error) {
+      if (error instanceof CommunityError && [403, 404, 410].includes(error.status)) return;
+      throw error;
+    }
+    roomScoped = true;
     await db.query(`INSERT INTO chat_room_presence(room_id,user_id,connection_id,expires_at)
       VALUES($1,$2,$3,clock_timestamp()+interval '45 seconds')`, [roomId, actor.id, connectionId]);
     await notifyCommunityChat(db, 'presence', roomId);
@@ -96,6 +102,7 @@ export async function openCommunityChatEvents(req: Request, res: Response) {
     if (heartbeat) clearInterval(heartbeat);
     subscribers.get(actor.id)?.delete(notify);
     if (!subscribers.get(actor.id)?.size) subscribers.delete(actor.id);
+    if (!roomScoped) return;
     void transaction(async db => {
       await db.query(`UPDATE chat_room_presence SET expires_at=clock_timestamp()
         WHERE room_id=$1 AND user_id=$2 AND connection_id=$3`, [roomId, actor.id, connectionId]);
@@ -104,8 +111,12 @@ export async function openCommunityChatEvents(req: Request, res: Response) {
   };
   const end = () => { cleanup(); if (!res.writableEnded) res.end(); };
   const write = (kind: string) => {
-    if (closed) return;
-    if (!res.write(`data: ${JSON.stringify({ kind })}\n\n`)) end();
+    if (closed || res.destroyed || res.writableEnded) return;
+    try {
+      res.write(`data: ${JSON.stringify({ kind })}\n\n`);
+    } catch {
+      end();
+    }
   };
   const validSession = async () => {
     if (guest) {
@@ -124,6 +135,9 @@ export async function openCommunityChatEvents(req: Request, res: Response) {
     if (!event) { end(); return; }
     const [kind, scope] = event.split('@');
     if (scope && scope !== roomId) return;
+    if (!roomScoped && kind !== 'rooms') return;
+    if (kind === 'room_deleted') { write(`room_deleted:${roomId}`); end(); return; }
+    if (kind === 'room_archived') { write(`room_archived:${roomId}`); end(); return; }
     if (kind === 'room_closed') { write(`room_closed:${roomId}`); end(); return; }
     if (kind.startsWith('kick:')) {
       if (kind !== `kick:${roomId}`) return;
@@ -142,6 +156,7 @@ export async function openCommunityChatEvents(req: Request, res: Response) {
     try {
       if (!(await validSession())) { write('revoked'); end(); return; }
       if (closed) return;
+      if (!roomScoped) { write('heartbeat'); return; }
       const renewed = await transaction(async db => {
         await requireRoomAccess(db, roomId, actor.id, guest, true);
         if (closed) return false;

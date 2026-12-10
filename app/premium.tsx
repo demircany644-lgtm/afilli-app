@@ -103,7 +103,7 @@ function PremiumScreen() {
   const features = useGetPremiumFeatures({ query: {
     enabled: ready && !!userId, queryKey: scoped(getGetPremiumFeaturesQueryKey(), userId), staleTime: 60_000,
   }, request: actorRequest(userId) });
-  const featureAccount = useGetMyPremiumFeatureRequests({ query: {
+  const featureAccount = useGetMyPremiumFeatureRequests(undefined, { query: {
     enabled: ready && !!userId, queryKey: scoped(getGetMyPremiumFeatureRequestsQueryKey(), userId),
     staleTime: 0, refetchOnMount: 'always', refetchInterval: 20_000,
   }, request: actorRequest(userId) });

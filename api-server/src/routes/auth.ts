@@ -65,12 +65,14 @@ router.post('/auth/web-handoff', route(async (req, res) => {
   await limitAuth(req, 'web-session-handoff-create', actor.id, 12);
   const code = sessionSecret();
   const expiresAt = new Date(Date.now() + 90_000);
+  const sourceToken = requestToken(req);
+  if (!sourceToken) return fail(401, 'Uygulama oturumu doğrulanamadı. Yeniden giriş yap.');
   await pool.query(`DELETE FROM afilli_auth_codes
     WHERE purpose='web_session_handoff'
       AND (expires_at<=now() OR used_at<now()-interval '10 minutes')`);
-  await pool.query(`INSERT INTO afilli_auth_codes(id,user_id,purpose,code_hash,attempts,expires_at)
-    VALUES($1,$2,'web_session_handoff',$3,0,$4)`,
-  [randomUUID(), actor.id, digest(code), expiresAt]);
+  await pool.query(`INSERT INTO afilli_auth_codes(id,user_id,purpose,source_session_hash,code_hash,attempts,expires_at)
+    VALUES($1,$2,'web_session_handoff',$3,$4,0,$5)`,
+  [randomUUID(), actor.id, digest(sourceToken), digest(code), expiresAt]);
   res.status(201).json({ code, expiresAt: expiresAt.toISOString() });
 }));
 router.post('/auth/web-handoff/exchange', route(async (req, res) => {
@@ -78,13 +80,21 @@ router.post('/auth/web-handoff/exchange', route(async (req, res) => {
   await limitAuth(req, 'web-session-handoff-exchange', digest(code), 20);
   const token = sessionSecret();
   const userId = await transaction(async client => {
-    const handoff = (await client.query<{ id: string; user_id: string }>(
-      `SELECT id,user_id FROM afilli_auth_codes
+    const handoff = (await client.query<{ id: string; user_id: string; source_session_hash: string | null }>(
+      `SELECT id,user_id,source_session_hash FROM afilli_auth_codes
        WHERE purpose='web_session_handoff' AND code_hash=$1
          AND used_at IS NULL AND expires_at>now()
        FOR UPDATE`, [digest(code)],
     )).rows[0];
     if (!handoff) return fail(401, 'Bu bağlantı geçersiz veya süresi dolmuş. Uygulamadan yeniden aç.');
+    if (!handoff.source_session_hash) return fail(401, 'Bu bağlantının uygulama oturumu sona erdi. Sohbeti uygulamadan yeniden aç.');
+    const sourceSession = (await client.query<{ user_id: string }>(
+      `SELECT user_id FROM afilli_auth_sessions
+       WHERE token_hash=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at>now()
+       FOR UPDATE`,
+      [handoff.source_session_hash, handoff.user_id],
+    )).rows[0];
+    if (!sourceSession) return fail(401, 'Uygulama oturumu sona erdi. Sohbeti uygulamadan yeniden aç.');
     const account = (await client.query<{ disabled: boolean; email_verified: boolean }>(
       `SELECT disabled,email_verified FROM afilli_auth_accounts
        WHERE user_id=$1 FOR KEY SHARE`, [handoff.user_id],
@@ -95,8 +105,9 @@ router.post('/auth/web-handoff/exchange', route(async (req, res) => {
     const ban = await getActiveBan(handoff.user_id, client);
     if (ban) return fail(403, 'Bu hesap şu anda sohbete katılamaz.');
     await client.query('UPDATE afilli_auth_codes SET used_at=now() WHERE id=$1', [handoff.id]);
-    await client.query(`INSERT INTO afilli_auth_sessions(token_hash,user_id,access_mode,expires_at)
-      VALUES($1,$2,'normal',now()+interval '90 days')`, [digest(token), handoff.user_id]);
+    await client.query(`INSERT INTO afilli_auth_sessions(token_hash,user_id,access_mode,parent_session_hash,expires_at)
+      VALUES($1,$2,'normal',$3,now()+interval '90 days')`,
+    [digest(token), handoff.user_id, handoff.source_session_hash]);
     return handoff.user_id;
   });
   const user = await accountUser(userId);
@@ -158,7 +169,10 @@ router.post('/auth/email-verification/resend', route(async (req, res) => {
 }));
 router.post('/auth/logout', route(async (req, res) => {
   const token = requestToken(req);
-  if (token) await pool.query('UPDATE afilli_auth_sessions SET revoked_at=now() WHERE token_hash=$1', [digest(token)]);
+  if (token) await pool.query(
+    `UPDATE afilli_auth_sessions SET revoked_at=COALESCE(revoked_at,now())
+     WHERE token_hash=$1 OR parent_session_hash=$1`, [digest(token)],
+  );
   clearSessionCookie(res);
   res.status(204).end();
 }));

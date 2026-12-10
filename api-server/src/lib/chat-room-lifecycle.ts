@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { COMMUNITY_CHAT_SHARED_ROOM_ID, COMMUNITY_CHAT_WRITER_ROOM_ID, type PoolClient } from '@workspace/db';
+import { COMMUNITY_CHAT_SHARED_ROOM_ID, type PoolClient } from '@workspace/db';
 import { fail } from './community';
 import { notifyCommunityChat } from './community-chat-events';
 
@@ -39,11 +39,11 @@ export async function changeChatRoomLifecycle(db: PoolClient, roomId: string, ac
       return previous.result;
     }
   }
-  if (room.is_system || roomId === COMMUNITY_CHAT_SHARED_ROOM_ID || roomId === COMMUNITY_CHAT_WRITER_ROOM_ID)
-    return fail(409, 'Sistem odaları bu işlemle değiştirilemez.');
-  if (room.archived_at) return fail(409, 'Kalıcı arşivlenmiş oda yeniden açılamaz.');
+  if (roomId === COMMUNITY_CHAT_SHARED_ROOM_ID && (input.action !== 'reopen' || !room.closed_at))
+    return fail(409, 'Ana sohbet odası kapatılamaz veya arşivlenemez.');
+  if (room.archived_at && input.action !== 'archive') return fail(409, 'Kalıcı arşivlenmiş oda yeniden açılamaz.');
   let result = resultFor(room);
-  const changed = input.action === 'archive' || (input.action === 'close' ? !room.closed_at : !!room.closed_at);
+  const changed = !room.archived_at && (input.action === 'archive' || (input.action === 'close' ? !room.closed_at : !!room.closed_at));
   if (changed) {
     if (input.action === 'reopen') {
       const expired = (await db.query('SELECT $1::timestamptz<=clock_timestamp() AS expired', [room.expires_at])).rows[0].expired;
@@ -73,7 +73,7 @@ export async function changeChatRoomLifecycle(db: PoolClient, roomId: string, ac
     }
     if (input.action !== 'reopen') {
       await db.query('UPDATE chat_room_presence SET expires_at=clock_timestamp() WHERE room_id=$1', [roomId]);
-      await db.query('SELECT pg_notify($1,$2)', ['afilli_community_chat_v1', JSON.stringify({ kind: 'room_closed', roomId })]);
+      await notifyCommunityChat(db, input.action === 'archive' ? 'room_archived' : 'room_closed', roomId);
     }
     await notifyCommunityChat(db, 'rooms');
   }

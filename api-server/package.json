@@ -27,6 +27,7 @@
     "test:direct-messages": "tsx tests/direct-messages.mjs",
     "test:videos": "tsx tests/videos.mjs",
     "test:community-chat": "tsx --test tests/community-chat-schema.mjs && tsx tests/community-chat-clear-isolated.mjs && tsx tests/community-chat-background-isolated.mjs && tsx tests/community-chat-book-share.mjs && tsx tests/community-chat-preferences.mjs && tsx tests/community-chat-rooms.mjs && tsx tests/community-chat.mjs",
+    "test:community-chat-membership-layout": "tsx tests/community-chat-membership-layout.mjs",
     "test:community-chat-moderation": "tsx tools/apply-community-chat-moderation-schema.ts && tsx --test tests/community-chat-moderation-local.mjs && tsx tests/community-chat-moderation.mjs",
     "test:community-chat-message-rights": "tsx tests/community-chat-message-rights.mjs",
     "test:direct-media": "tsx tests/direct-media.mjs",
@@ -35,6 +36,7 @@
     "test:reading-local": "node tests/reading-progress.mjs && node tests/writer-clipboard.mjs",
     "test:writer-copy-local": "tsx tests/writer-copy-local.mjs",
     "test:community-chat:books": "tsx tests/community-chat-book-share.mjs",
+    "test:chat-room-private-replies": "tsx tests/chat-room-private-replies.mjs",
     "test:chat-room-history": "tsx tests/chat-room-history.mjs && tsx tests/chat-room-history-multi-instance.mjs",
     "test:account-recovery": "node tests/auth-deletion-recovery.mjs && node tests/account-local-delete.mjs && node tests/chat-drafts.mjs",
     "test:premium-revenuecat": "tsx --test tests/premium-revenuecat.mjs",
@@ -94,6 +96,7 @@
     "esbuild": "0.28.2",
     "esbuild-plugin-pino": "^2.3.3",
     "pino-pretty": "^13.2.0",
+    "playwright": "^1.65.2",
     "thread-stream": "3.1.0",
     "tsx": "4.23.15"
   }

@@ -11,4 +11,9 @@ import type { PremiumFeatureRequest } from './premiumFeatureRequest';
 export interface PremiumFeatureAccount {
   requests: PremiumFeatureRequest[];
   entitlements: PremiumFeatureEntitlement[];
+  /**
+     * Cursor for loading the next page; null when history is complete.
+     * @nullable
+     */
+  nextCursor: string | null;
 }

@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ChatRoomPrivateReply } from './chatRoomPrivateReply';
 
 export interface ChatRoomPrivateMessage {
   id: string;
@@ -13,5 +14,8 @@ export interface ChatRoomPrivateMessage {
   senderId: string;
   recipientId: string;
   body: string;
+  /** @nullable */
+  replyToId: string | null;
+  reply: ChatRoomPrivateReply | null;
   createdAt: string;
 }

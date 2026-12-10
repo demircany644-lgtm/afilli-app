@@ -227,6 +227,7 @@ try {
   for (const table of backgroundTables) {
     await adminPool.query(`CREATE TABLE ${schemaSql}."${table}" (LIKE public."${table}" INCLUDING ALL)`);
   }
+  await adminPool.query(`CREATE SEQUENCE ${schemaSql}.community_chat_messages_change_sequence_seq`);
 
   const readerId = `cht-bg-reader-${randomUUID()}`;
   const adminId = `cht-bg-superadmin-${randomUUID()}`;
@@ -291,9 +292,66 @@ try {
   assert.equal(retainedBytes.status, 200, 'The old photo stopped loading while a room still referenced it');
   assert.ok((await retainedBytes.arrayBuffer()).byteLength > 0);
 
+  // Replacing the now-unreferenced shared photo must queue it for deletion,
+  // while the older photo stays eligible for use through its room theme.
+  const thirdJpeg = await sharp({
+    create: { width: 12, height: 8, channels: 3, background: { r: 65, g: 145, b: 95 } },
+  }).jpeg().toBuffer();
+  const thirdId = await uploadBackground(base, adminToken, thirdJpeg);
+  const thirdSettings = await api(base, adminToken, '/admin/community-chat/settings', 'PUT', {
+    backgroundColor: '#41915F',
+    backgroundUploadId: thirdId,
+  });
+  assert.equal(thirdSettings.backgroundUploadId, thirdId);
+  await Promise.all(streams.map(stream => waitForEvent(stream, 'settings')));
+  const queued = (await adminPool.query(`SELECT delete_requested_at,purged_at
+    FROM ${schemaSql}.community_chat_uploads WHERE id=$1`, [secondId])).rows[0];
+  assert.ok(queued?.delete_requested_at, 'Replacing an unreferenced shared photo did not queue cleanup');
+  assert.equal(queued.purged_at, null, 'A replacement was purged before the media sweep');
+  await api(base, adminToken, '/admin/community-chat/settings', 'PUT', {
+    backgroundColor: '#AA5A37',
+    backgroundUploadId: secondId,
+  }, 422);
+
+  // The media sweep removes source uploads after their signed URLs expire, but
+  // it must preserve the canonical image for a photo still referenced by a room.
+  await adminPool.query(`UPDATE ${schemaSql}.community_chat_uploads
+    SET source_put_until=now()-interval '1 second' WHERE id=ANY($1::uuid[])`, [[firstId, secondId]]);
+  const sweep = await api(base, adminToken, '/__test/community-chat-media-sweep', 'POST',
+    { ids: [firstId, secondId] });
+  assert.equal(sweep.removed, 1, 'The sweep did not remove exactly the eligible old photo');
+  assert.equal(sweep.retryNeeded, false);
+  const cleanupRows = (await adminPool.query(`SELECT id,delete_requested_at,source_deleted_at,purged_at
+    FROM ${schemaSql}.community_chat_uploads WHERE id=ANY($1::uuid[])`, [[firstId, secondId]])).rows;
+  const kept = cleanupRows.find(row => row.id === firstId);
+  const removed = cleanupRows.find(row => row.id === secondId);
+  assert.ok(kept, 'The still-referenced photo row was removed');
+  assert.equal(kept.delete_requested_at, null, 'The sweep queued a photo still used by a room');
+  assert.ok(kept.source_deleted_at, 'The expired source upload was not cleaned');
+  assert.equal(kept.purged_at, null, 'The sweep purged a photo still used by a room');
+  assert.ok(removed?.delete_requested_at && removed.source_deleted_at && removed.purged_at,
+    'The eligible old photo was not recorded as fully removed');
+  const keptSourceExists = await communityChatObject(`${firstId}/source`).exists();
+  const keptImageExists = await communityChatObject(`${firstId}/image`).exists();
+  const removedSourceExists = await communityChatObject(`${secondId}/source`).exists();
+  const removedImageExists = await communityChatObject(`${secondId}/image`).exists();
+  assert.equal(keptSourceExists[0], false);
+  assert.equal(keptImageExists[0], true);
+  assert.equal(removedSourceExists[0], false);
+  assert.equal(removedImageExists[0], false);
+  const stillAvailable = await fetch(`${base}/api/community-chat/media/${firstId}`, {
+    headers: { Authorization: `Bearer ${readerToken}` },
+  });
+  assert.equal(stillAvailable.status, 200, 'The sweep removed media that a room theme still references');
+  assert.ok((await stillAvailable.arrayBuffer()).byteLength > 0);
+  const purgedMedia = await fetch(`${base}/api/community-chat/media/${secondId}`, {
+    headers: { Authorization: `Bearer ${readerToken}` },
+  });
+  assert.equal(purgedMedia.status, 404, 'A purged background remained available through the media endpoint');
+
   assert.deepEqual(await publicSnapshot(), sharedBefore,
     'The isolated test changed live shared-room messages, settings, uploads, or audit history');
-  console.log('PASS isolated shared CHT background: the reader loaded the shared photo in all three rooms; replacement reached every open room stream; an older room-referenced photo stayed available; public chat data remained unchanged.');
+  console.log('PASS isolated shared CHT background: shared-photo replacement respected room references; the media sweep removed and recorded the unreferenced photo while the referenced photo remained untouched; public chat data remained unchanged.');
 } finally {
   for (const stream of eventStreams) {
     stream.controller.abort();

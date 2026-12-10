@@ -51,9 +51,18 @@ import type {
   AdminBookPromotionDecisionInput,
   AdminBookPromotionRequestPage,
   AdminBookPromotionSettingsInput,
+  AdminCommunityChatMembershipGrantInput,
+  AdminCommunityChatMembershipRevokeInput,
+  AdminCommunityChatMembershipSettings,
+  AdminCommunityChatMembershipSettingsInput,
+  AdminCommunityChatMembershipsResponse,
   AdminCommunityChatModeration,
+  AdminCommunityChatPaymentRequest,
+  AdminCommunityChatRoomDeleteInput,
+  AdminCommunityChatRoomDeleteResult,
   AdminCommunityChatRoomInput,
   AdminCommunityChatRoomRequest,
+  AdminCommunityChatRoomRequestCancelInput,
   AdminCommunityChatRoomUpdate,
   AdminContent,
   AdminContentKind,
@@ -125,6 +134,9 @@ import type {
   ChatRoomPrivateInput,
   ChatRoomPrivateMessage,
   ChatRoomPrivatePage,
+  ChatRoomPrivateReadInput,
+  ChatRoomPrivateReadResult,
+  ChatRoomPrivateUnread,
   ChatRoomWorkspace,
   ClearCommunityChatParams,
   ClosedCommunityChatRoomResult,
@@ -136,8 +148,13 @@ import type {
   CommunityChatClearInput,
   CommunityChatClearResult,
   CommunityChatGuestSession,
+  CommunityChatMembership,
+  CommunityChatMembershipPreferences,
+  CommunityChatMembershipPreferencesInput,
+  CommunityChatMembershipResponse,
   CommunityChatMessage,
   CommunityChatMessageEditInput,
+  CommunityChatMessageHighlightInput,
   CommunityChatMessageInput,
   CommunityChatMessageLikeInput,
   CommunityChatMessagePage,
@@ -145,6 +162,15 @@ import type {
   CommunityChatMute,
   CommunityChatMuteInput,
   CommunityChatOnline,
+  CommunityChatPaymentCheckout,
+  CommunityChatPaymentDecisionInput,
+  CommunityChatPaymentReceiptCompleteInput,
+  CommunityChatPaymentReceiptUpload,
+  CommunityChatPaymentReceiptUploadComplete,
+  CommunityChatPaymentReceiptUploadInput,
+  CommunityChatPaymentRequest,
+  CommunityChatPaymentRequestInput,
+  CommunityChatPaymentTransferInput,
   CommunityChatPreferences,
   CommunityChatPreferencesInput,
   CommunityChatRoom,
@@ -161,6 +187,7 @@ import type {
   CommunityChatSettings,
   CommunityChatSettingsInput,
   CommunityChatState,
+  CommunityChatTypingInput,
   CommunityChatUpload,
   CommunityChatUploadComplete,
   CommunityChatUploadInput,
@@ -186,6 +213,7 @@ import type {
   GetAdminAccountsParams,
   GetAdminBookPromotionRequestsParams,
   GetAdminCoinPremiumPassesParams,
+  GetAdminCommunityChatPaymentRequestsParams,
   GetAdminCommunityChatRoomsParams,
   GetAdminContentParams,
   GetAdminHistoryParams,
@@ -221,6 +249,7 @@ import type {
   GetConversationMessagesParams,
   GetDiscoveryBooksParams,
   GetGifLibraryParams,
+  GetMyPremiumFeatureRequestsParams,
   GetMyWalletCoinCreditRequestsParams,
   GetPeopleParams,
   GetProfileConnectionsParams,
@@ -3148,17 +3177,24 @@ export function useGetPremiumFeatures<TData = Awaited<ReturnType<typeof getPremi
 
 
 
-export const getGetMyPremiumFeatureRequestsUrl = () => {
+export const getGetMyPremiumFeatureRequestsUrl = (params?: GetMyPremiumFeatureRequestsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/premium/feature-requests/me`
+  return stringifiedParams.length > 0 ? `/api/premium/feature-requests/me?${stringifiedParams}` : `/api/premium/feature-requests/me`
 }
 
-export const getMyPremiumFeatureRequests = async ( options?: Parameters<typeof customFetch>[1]): Promise<PremiumFeatureAccount> => {
+export const getMyPremiumFeatureRequests = async (params?: GetMyPremiumFeatureRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<PremiumFeatureAccount> => {
 
-  return customFetch<PremiumFeatureAccount>(getGetMyPremiumFeatureRequestsUrl(),
+  return customFetch<PremiumFeatureAccount>(getGetMyPremiumFeatureRequestsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -3171,23 +3207,23 @@ export const getMyPremiumFeatureRequests = async ( options?: Parameters<typeof c
 
 
 
-export const getGetMyPremiumFeatureRequestsQueryKey = () => {
+export const getGetMyPremiumFeatureRequestsQueryKey = (params?: GetMyPremiumFeatureRequestsParams,) => {
     return [
-    `/api/premium/feature-requests/me`
+    `/api/premium/feature-requests/me`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetMyPremiumFeatureRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetMyPremiumFeatureRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<void>>(params?: GetMyPremiumFeatureRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetMyPremiumFeatureRequestsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetMyPremiumFeatureRequestsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>> = ({ signal }) => getMyPremiumFeatureRequests({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>> = ({ signal }) => getMyPremiumFeatureRequests(params, { signal, ...requestOptions });
 
 
 
@@ -3197,11 +3233,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetMyPremiumFeatureRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>>
-export type GetMyPremiumFeatureRequestsQueryError = ErrorType<unknown>
+export type GetMyPremiumFeatureRequestsQueryError = ErrorType<void>
 
 
-export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>> & Pick<
+export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<void>>(
+ params: undefined |  GetMyPremiumFeatureRequestsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>,
           TError,
@@ -3210,8 +3246,8 @@ export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>> & Pick<
+export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<void>>(
+ params?: GetMyPremiumFeatureRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>,
           TError,
@@ -3220,17 +3256,17 @@ export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<void>>(
+ params?: GetMyPremiumFeatureRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 
-export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export function useGetMyPremiumFeatureRequests<TData = Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError = ErrorType<void>>(
+ params?: GetMyPremiumFeatureRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyPremiumFeatureRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetMyPremiumFeatureRequestsQueryOptions(options)
+  const queryOptions = getGetMyPremiumFeatureRequestsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -14926,6 +14962,704 @@ export function useGetCommunityChatRooms<TData = Awaited<ReturnType<typeof getCo
 
 
 
+export const getGetCommunityChatMembershipUrl = () => {
+
+
+
+
+  return `/api/community-chat/membership`
+}
+
+export const getCommunityChatMembership = async ( options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatMembershipResponse> => {
+
+  return customFetch<CommunityChatMembershipResponse>(getGetCommunityChatMembershipUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCommunityChatMembershipQueryKey = () => {
+    return [
+    `/api/community-chat/membership`
+    ] as const;
+    }
+
+
+export const getGetCommunityChatMembershipQueryOptions = <TData = Awaited<ReturnType<typeof getCommunityChatMembership>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatMembership>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCommunityChatMembershipQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCommunityChatMembership>>> = ({ signal }) => getCommunityChatMembership({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatMembership>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCommunityChatMembershipQueryResult = NonNullable<Awaited<ReturnType<typeof getCommunityChatMembership>>>
+export type GetCommunityChatMembershipQueryError = ErrorType<unknown>
+
+
+export function useGetCommunityChatMembership<TData = Awaited<ReturnType<typeof getCommunityChatMembership>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatMembership>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommunityChatMembership>>,
+          TError,
+          Awaited<ReturnType<typeof getCommunityChatMembership>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommunityChatMembership<TData = Awaited<ReturnType<typeof getCommunityChatMembership>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatMembership>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommunityChatMembership>>,
+          TError,
+          Awaited<ReturnType<typeof getCommunityChatMembership>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommunityChatMembership<TData = Awaited<ReturnType<typeof getCommunityChatMembership>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatMembership>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetCommunityChatMembership<TData = Awaited<ReturnType<typeof getCommunityChatMembership>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatMembership>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCommunityChatMembershipQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateCommunityChatMembershipPreferencesUrl = () => {
+
+
+
+
+  return `/api/community-chat/membership/preferences`
+}
+
+export const updateCommunityChatMembershipPreferences = async (communityChatMembershipPreferencesInput: CommunityChatMembershipPreferencesInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatMembershipPreferences> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatMembershipPreferences>(getUpdateCommunityChatMembershipPreferencesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatMembershipPreferencesInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateCommunityChatMembershipPreferencesMutationKey = () => ['updateCommunityChatMembershipPreferences'] as const;
+
+export const getUpdateCommunityChatMembershipPreferencesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCommunityChatMembershipPreferences>>, TError,UpdateCommunityChatMembershipPreferencesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCommunityChatMembershipPreferences>>, TError,UpdateCommunityChatMembershipPreferencesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateCommunityChatMembershipPreferencesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCommunityChatMembershipPreferences>>, UpdateCommunityChatMembershipPreferencesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateCommunityChatMembershipPreferences(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCommunityChatMembershipPreferencesMutationResult = NonNullable<Awaited<ReturnType<typeof updateCommunityChatMembershipPreferences>>>
+    export type UpdateCommunityChatMembershipPreferencesMutationBody = BodyType<CommunityChatMembershipPreferencesInput>
+    export type UpdateCommunityChatMembershipPreferencesMutationError = ErrorType<unknown>
+    export type UpdateCommunityChatMembershipPreferencesMutationVariables = {data: BodyType<CommunityChatMembershipPreferencesInput>}
+
+    export const useUpdateCommunityChatMembershipPreferences = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCommunityChatMembershipPreferences>>, TError,UpdateCommunityChatMembershipPreferencesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateCommunityChatMembershipPreferences>>,
+        TError,
+        UpdateCommunityChatMembershipPreferencesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateCommunityChatMembershipPreferencesMutationOptions(options), queryClient);
+    }
+
+export const getCreateCommunityChatPaymentRequestUrl = () => {
+
+
+
+
+  return `/api/community-chat/payment-requests`
+}
+
+export const createCommunityChatPaymentRequest = async (communityChatPaymentRequestInput: CommunityChatPaymentRequestInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatPaymentCheckout> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatPaymentCheckout>(getCreateCommunityChatPaymentRequestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatPaymentRequestInput)
+  }
+);}
+
+
+
+
+
+export const getCreateCommunityChatPaymentRequestMutationKey = () => ['createCommunityChatPaymentRequest'] as const;
+
+export const getCreateCommunityChatPaymentRequestMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCommunityChatPaymentRequest>>, TError,CreateCommunityChatPaymentRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCommunityChatPaymentRequest>>, TError,CreateCommunityChatPaymentRequestMutationVariables, TContext> => {
+
+const mutationKey = getCreateCommunityChatPaymentRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCommunityChatPaymentRequest>>, CreateCommunityChatPaymentRequestMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createCommunityChatPaymentRequest(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCommunityChatPaymentRequestMutationResult = NonNullable<Awaited<ReturnType<typeof createCommunityChatPaymentRequest>>>
+    export type CreateCommunityChatPaymentRequestMutationBody = BodyType<CommunityChatPaymentRequestInput>
+    export type CreateCommunityChatPaymentRequestMutationError = ErrorType<unknown>
+    export type CreateCommunityChatPaymentRequestMutationVariables = {data: BodyType<CommunityChatPaymentRequestInput>}
+
+    export const useCreateCommunityChatPaymentRequest = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCommunityChatPaymentRequest>>, TError,CreateCommunityChatPaymentRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createCommunityChatPaymentRequest>>,
+        TError,
+        CreateCommunityChatPaymentRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateCommunityChatPaymentRequestMutationOptions(options), queryClient);
+    }
+
+export const getGetCommunityChatPaymentCheckoutUrl = (id: string,) => {
+
+
+
+
+  return `/api/community-chat/payment-requests/${id}/checkout`
+}
+
+export const getCommunityChatPaymentCheckout = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatPaymentCheckout> => {
+
+  return customFetch<CommunityChatPaymentCheckout>(getGetCommunityChatPaymentCheckoutUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCommunityChatPaymentCheckoutQueryKey = (id: string,) => {
+    return [
+    `/api/community-chat/payment-requests/${id}/checkout`
+    ] as const;
+    }
+
+
+export const getGetCommunityChatPaymentCheckoutQueryOptions = <TData = Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError = ErrorType<void>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCommunityChatPaymentCheckoutQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>> = ({ signal }) => getCommunityChatPaymentCheckout(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCommunityChatPaymentCheckoutQueryResult = NonNullable<Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>>
+export type GetCommunityChatPaymentCheckoutQueryError = ErrorType<void>
+
+
+export function useGetCommunityChatPaymentCheckout<TData = Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError = ErrorType<void>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>,
+          TError,
+          Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommunityChatPaymentCheckout<TData = Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>,
+          TError,
+          Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommunityChatPaymentCheckout<TData = Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetCommunityChatPaymentCheckout<TData = Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentCheckout>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCommunityChatPaymentCheckoutQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSubmitCommunityChatPaymentTransferUrl = (id: string,) => {
+
+
+
+
+  return `/api/community-chat/payment-requests/${id}/transfer`
+}
+
+export const submitCommunityChatPaymentTransfer = async (id: string,
+    communityChatPaymentTransferInput: CommunityChatPaymentTransferInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatPaymentRequest> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatPaymentRequest>(getSubmitCommunityChatPaymentTransferUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatPaymentTransferInput)
+  }
+);}
+
+
+
+
+
+export const getSubmitCommunityChatPaymentTransferMutationKey = () => ['submitCommunityChatPaymentTransfer'] as const;
+
+export const getSubmitCommunityChatPaymentTransferMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitCommunityChatPaymentTransfer>>, TError,SubmitCommunityChatPaymentTransferMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitCommunityChatPaymentTransfer>>, TError,SubmitCommunityChatPaymentTransferMutationVariables, TContext> => {
+
+const mutationKey = getSubmitCommunityChatPaymentTransferMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitCommunityChatPaymentTransfer>>, SubmitCommunityChatPaymentTransferMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  submitCommunityChatPaymentTransfer(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitCommunityChatPaymentTransferMutationResult = NonNullable<Awaited<ReturnType<typeof submitCommunityChatPaymentTransfer>>>
+    export type SubmitCommunityChatPaymentTransferMutationBody = BodyType<CommunityChatPaymentTransferInput>
+    export type SubmitCommunityChatPaymentTransferMutationError = ErrorType<unknown>
+    export type SubmitCommunityChatPaymentTransferMutationVariables = {id: string;data: BodyType<CommunityChatPaymentTransferInput>}
+
+    export const useSubmitCommunityChatPaymentTransfer = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitCommunityChatPaymentTransfer>>, TError,SubmitCommunityChatPaymentTransferMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof submitCommunityChatPaymentTransfer>>,
+        TError,
+        SubmitCommunityChatPaymentTransferMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubmitCommunityChatPaymentTransferMutationOptions(options), queryClient);
+    }
+
+export const getRequestCommunityChatPaymentReceiptUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/community-chat/payment-requests/${id}/receipt`
+}
+
+export const requestCommunityChatPaymentReceiptUpload = async (id: string,
+    communityChatPaymentReceiptUploadInput: CommunityChatPaymentReceiptUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatPaymentReceiptUpload> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatPaymentReceiptUpload>(getRequestCommunityChatPaymentReceiptUploadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatPaymentReceiptUploadInput)
+  }
+);}
+
+
+
+
+
+export const getRequestCommunityChatPaymentReceiptUploadMutationKey = () => ['requestCommunityChatPaymentReceiptUpload'] as const;
+
+export const getRequestCommunityChatPaymentReceiptUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestCommunityChatPaymentReceiptUpload>>, TError,RequestCommunityChatPaymentReceiptUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestCommunityChatPaymentReceiptUpload>>, TError,RequestCommunityChatPaymentReceiptUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestCommunityChatPaymentReceiptUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestCommunityChatPaymentReceiptUpload>>, RequestCommunityChatPaymentReceiptUploadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestCommunityChatPaymentReceiptUpload(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestCommunityChatPaymentReceiptUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestCommunityChatPaymentReceiptUpload>>>
+    export type RequestCommunityChatPaymentReceiptUploadMutationBody = BodyType<CommunityChatPaymentReceiptUploadInput>
+    export type RequestCommunityChatPaymentReceiptUploadMutationError = ErrorType<unknown>
+    export type RequestCommunityChatPaymentReceiptUploadMutationVariables = {id: string;data: BodyType<CommunityChatPaymentReceiptUploadInput>}
+
+    export const useRequestCommunityChatPaymentReceiptUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestCommunityChatPaymentReceiptUpload>>, TError,RequestCommunityChatPaymentReceiptUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestCommunityChatPaymentReceiptUpload>>,
+        TError,
+        RequestCommunityChatPaymentReceiptUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestCommunityChatPaymentReceiptUploadMutationOptions(options), queryClient);
+    }
+
+export const getGetCommunityChatPaymentReceiptUrl = (id: string,) => {
+
+
+
+
+  return `/api/community-chat/payment-requests/${id}/receipt`
+}
+
+export const getCommunityChatPaymentReceipt = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetCommunityChatPaymentReceiptUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCommunityChatPaymentReceiptQueryKey = (id: string,) => {
+    return [
+    `/api/community-chat/payment-requests/${id}/receipt`
+    ] as const;
+    }
+
+
+export const getGetCommunityChatPaymentReceiptQueryOptions = <TData = Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCommunityChatPaymentReceiptQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>> = ({ signal }) => getCommunityChatPaymentReceipt(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCommunityChatPaymentReceiptQueryResult = NonNullable<Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>>
+export type GetCommunityChatPaymentReceiptQueryError = ErrorType<unknown>
+
+
+export function useGetCommunityChatPaymentReceipt<TData = Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>,
+          TError,
+          Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommunityChatPaymentReceipt<TData = Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>,
+          TError,
+          Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommunityChatPaymentReceipt<TData = Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetCommunityChatPaymentReceipt<TData = Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommunityChatPaymentReceipt>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCommunityChatPaymentReceiptQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCompleteCommunityChatPaymentReceiptUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/community-chat/payment-requests/${id}/receipt/complete`
+}
+
+export const completeCommunityChatPaymentReceiptUpload = async (id: string,
+    communityChatPaymentReceiptCompleteInput: CommunityChatPaymentReceiptCompleteInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatPaymentReceiptUploadComplete> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatPaymentReceiptUploadComplete>(getCompleteCommunityChatPaymentReceiptUploadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatPaymentReceiptCompleteInput)
+  }
+);}
+
+
+
+
+
+export const getCompleteCommunityChatPaymentReceiptUploadMutationKey = () => ['completeCommunityChatPaymentReceiptUpload'] as const;
+
+export const getCompleteCommunityChatPaymentReceiptUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeCommunityChatPaymentReceiptUpload>>, TError,CompleteCommunityChatPaymentReceiptUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeCommunityChatPaymentReceiptUpload>>, TError,CompleteCommunityChatPaymentReceiptUploadMutationVariables, TContext> => {
+
+const mutationKey = getCompleteCommunityChatPaymentReceiptUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeCommunityChatPaymentReceiptUpload>>, CompleteCommunityChatPaymentReceiptUploadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  completeCommunityChatPaymentReceiptUpload(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteCommunityChatPaymentReceiptUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeCommunityChatPaymentReceiptUpload>>>
+    export type CompleteCommunityChatPaymentReceiptUploadMutationBody = BodyType<CommunityChatPaymentReceiptCompleteInput>
+    export type CompleteCommunityChatPaymentReceiptUploadMutationError = ErrorType<unknown>
+    export type CompleteCommunityChatPaymentReceiptUploadMutationVariables = {id: string;data: BodyType<CommunityChatPaymentReceiptCompleteInput>}
+
+    export const useCompleteCommunityChatPaymentReceiptUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeCommunityChatPaymentReceiptUpload>>, TError,CompleteCommunityChatPaymentReceiptUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeCommunityChatPaymentReceiptUpload>>,
+        TError,
+        CompleteCommunityChatPaymentReceiptUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteCommunityChatPaymentReceiptUploadMutationOptions(options), queryClient);
+    }
+
 export const getGetCommunityChatRoomPaymentSettingsUrl = () => {
 
 
@@ -16030,6 +16764,184 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getSendChatRoomPrivateMessageMutationOptions(options), queryClient);
     }
 
+export const getGetChatRoomPrivateUnreadUrl = (roomId: string,) => {
+
+
+
+
+  return `/api/community-chat/rooms/${roomId}/private-unread`
+}
+
+export const getChatRoomPrivateUnread = async (roomId: string, options?: Parameters<typeof customFetch>[1]): Promise<ChatRoomPrivateUnread> => {
+
+  return customFetch<ChatRoomPrivateUnread>(getGetChatRoomPrivateUnreadUrl(roomId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChatRoomPrivateUnreadQueryKey = (roomId: string,) => {
+    return [
+    `/api/community-chat/rooms/${roomId}/private-unread`
+    ] as const;
+    }
+
+
+export const getGetChatRoomPrivateUnreadQueryOptions = <TData = Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError = ErrorType<void>>(roomId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChatRoomPrivateUnreadQueryKey(roomId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChatRoomPrivateUnread>>> = ({ signal }) => getChatRoomPrivateUnread(roomId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: roomId !== null && roomId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChatRoomPrivateUnreadQueryResult = NonNullable<Awaited<ReturnType<typeof getChatRoomPrivateUnread>>>
+export type GetChatRoomPrivateUnreadQueryError = ErrorType<void>
+
+
+export function useGetChatRoomPrivateUnread<TData = Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError = ErrorType<void>>(
+ roomId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChatRoomPrivateUnread>>,
+          TError,
+          Awaited<ReturnType<typeof getChatRoomPrivateUnread>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChatRoomPrivateUnread<TData = Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError = ErrorType<void>>(
+ roomId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChatRoomPrivateUnread>>,
+          TError,
+          Awaited<ReturnType<typeof getChatRoomPrivateUnread>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChatRoomPrivateUnread<TData = Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError = ErrorType<void>>(
+ roomId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChatRoomPrivateUnread<TData = Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError = ErrorType<void>>(
+ roomId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChatRoomPrivateUnread>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChatRoomPrivateUnreadQueryOptions(roomId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadChatRoomPrivateMessagesUrl = (roomId: string,) => {
+
+
+
+
+  return `/api/community-chat/rooms/${roomId}/private-messages/read`
+}
+
+export const readChatRoomPrivateMessages = async (roomId: string,
+    chatRoomPrivateReadInput: ChatRoomPrivateReadInput, options?: Parameters<typeof customFetch>[1]): Promise<ChatRoomPrivateReadResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ChatRoomPrivateReadResult>(getReadChatRoomPrivateMessagesUrl(roomId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(chatRoomPrivateReadInput)
+  }
+);}
+
+
+
+
+
+export const getReadChatRoomPrivateMessagesMutationKey = () => ['readChatRoomPrivateMessages'] as const;
+
+export const getReadChatRoomPrivateMessagesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readChatRoomPrivateMessages>>, TError,ReadChatRoomPrivateMessagesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof readChatRoomPrivateMessages>>, TError,ReadChatRoomPrivateMessagesMutationVariables, TContext> => {
+
+const mutationKey = getReadChatRoomPrivateMessagesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readChatRoomPrivateMessages>>, ReadChatRoomPrivateMessagesMutationVariables> = (props) => {
+          const {roomId,data} = props ?? {};
+
+          return  readChatRoomPrivateMessages(roomId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadChatRoomPrivateMessagesMutationResult = NonNullable<Awaited<ReturnType<typeof readChatRoomPrivateMessages>>>
+    export type ReadChatRoomPrivateMessagesMutationBody = BodyType<ChatRoomPrivateReadInput>
+    export type ReadChatRoomPrivateMessagesMutationError = ErrorType<void>
+    export type ReadChatRoomPrivateMessagesMutationVariables = {roomId: string;data: BodyType<ChatRoomPrivateReadInput>}
+
+    export const useReadChatRoomPrivateMessages = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readChatRoomPrivateMessages>>, TError,ReadChatRoomPrivateMessagesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readChatRoomPrivateMessages>>,
+        TError,
+        ReadChatRoomPrivateMessagesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadChatRoomPrivateMessagesMutationOptions(options), queryClient);
+    }
+
 export const getGetCommunityChatPreferencesUrl = () => {
 
 
@@ -16308,6 +17220,88 @@ export function useGetCommunityChatOnline<TData = Awaited<ReturnType<typeof getC
 
 
 
+
+export const getSetCommunityChatTypingUrl = () => {
+
+
+
+
+  return `/api/community-chat/typing`
+}
+
+export const setCommunityChatTyping = async (communityChatTypingInput: CommunityChatTypingInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getSetCommunityChatTypingUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatTypingInput)
+  }
+);}
+
+
+
+
+
+export const getSetCommunityChatTypingMutationKey = () => ['setCommunityChatTyping'] as const;
+
+export const getSetCommunityChatTypingMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setCommunityChatTyping>>, TError,SetCommunityChatTypingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setCommunityChatTyping>>, TError,SetCommunityChatTypingMutationVariables, TContext> => {
+
+const mutationKey = getSetCommunityChatTypingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setCommunityChatTyping>>, SetCommunityChatTypingMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setCommunityChatTyping(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetCommunityChatTypingMutationResult = NonNullable<Awaited<ReturnType<typeof setCommunityChatTyping>>>
+    export type SetCommunityChatTypingMutationBody = BodyType<CommunityChatTypingInput>
+    export type SetCommunityChatTypingMutationError = ErrorType<unknown>
+    export type SetCommunityChatTypingMutationVariables = {data: BodyType<CommunityChatTypingInput>}
+
+    export const useSetCommunityChatTyping = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setCommunityChatTyping>>, TError,SetCommunityChatTypingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setCommunityChatTyping>>,
+        TError,
+        SetCommunityChatTypingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetCommunityChatTypingMutationOptions(options), queryClient);
+    }
 
 export const getGetCommunityChatMessagesUrl = (params?: GetCommunityChatMessagesParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -16827,6 +17821,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSetCommunityChatMessageLikeMutationOptions(options), queryClient);
+    }
+
+export const getSetCommunityChatMessageHighlightUrl = (id: string,) => {
+
+
+
+
+  return `/api/community-chat/messages/${id}/highlight`
+}
+
+export const setCommunityChatMessageHighlight = async (id: string,
+    communityChatMessageHighlightInput: CommunityChatMessageHighlightInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatMessage> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatMessage>(getSetCommunityChatMessageHighlightUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatMessageHighlightInput)
+  }
+);}
+
+
+
+
+
+export const getSetCommunityChatMessageHighlightMutationKey = () => ['setCommunityChatMessageHighlight'] as const;
+
+export const getSetCommunityChatMessageHighlightMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setCommunityChatMessageHighlight>>, TError,SetCommunityChatMessageHighlightMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setCommunityChatMessageHighlight>>, TError,SetCommunityChatMessageHighlightMutationVariables, TContext> => {
+
+const mutationKey = getSetCommunityChatMessageHighlightMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setCommunityChatMessageHighlight>>, SetCommunityChatMessageHighlightMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setCommunityChatMessageHighlight(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetCommunityChatMessageHighlightMutationResult = NonNullable<Awaited<ReturnType<typeof setCommunityChatMessageHighlight>>>
+    export type SetCommunityChatMessageHighlightMutationBody = BodyType<CommunityChatMessageHighlightInput>
+    export type SetCommunityChatMessageHighlightMutationError = ErrorType<unknown>
+    export type SetCommunityChatMessageHighlightMutationVariables = {id: string;data: BodyType<CommunityChatMessageHighlightInput>}
+
+    export const useSetCommunityChatMessageHighlight = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setCommunityChatMessageHighlight>>, TError,SetCommunityChatMessageHighlightMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setCommunityChatMessageHighlight>>,
+        TError,
+        SetCommunityChatMessageHighlightMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetCommunityChatMessageHighlightMutationOptions(options), queryClient);
     }
 
 export const getSetCommunityChatMessageReactionUrl = (id: string,) => {
@@ -17424,6 +18501,629 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateCommunityChatRoomPaymentSettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminCommunityChatMembershipSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/community-chat/membership-settings`
+}
+
+export const getAdminCommunityChatMembershipSettings = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminCommunityChatMembershipSettings> => {
+
+  return customFetch<AdminCommunityChatMembershipSettings>(getGetAdminCommunityChatMembershipSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminCommunityChatMembershipSettingsQueryKey = () => {
+    return [
+    `/api/admin/community-chat/membership-settings`
+    ] as const;
+    }
+
+
+export const getGetAdminCommunityChatMembershipSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminCommunityChatMembershipSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>> = ({ signal }) => getAdminCommunityChatMembershipSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminCommunityChatMembershipSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>>
+export type GetAdminCommunityChatMembershipSettingsQueryError = ErrorType<unknown>
+
+
+export function useGetAdminCommunityChatMembershipSettings<TData = Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminCommunityChatMembershipSettings<TData = Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminCommunityChatMembershipSettings<TData = Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminCommunityChatMembershipSettings<TData = Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMembershipSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminCommunityChatMembershipSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminCommunityChatMembershipSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/community-chat/membership-settings`
+}
+
+export const updateAdminCommunityChatMembershipSettings = async (adminCommunityChatMembershipSettingsInput: AdminCommunityChatMembershipSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminCommunityChatMembershipSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminCommunityChatMembershipSettings>(getUpdateAdminCommunityChatMembershipSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminCommunityChatMembershipSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminCommunityChatMembershipSettingsMutationKey = () => ['updateAdminCommunityChatMembershipSettings'] as const;
+
+export const getUpdateAdminCommunityChatMembershipSettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatMembershipSettings>>, TError,UpdateAdminCommunityChatMembershipSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatMembershipSettings>>, TError,UpdateAdminCommunityChatMembershipSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminCommunityChatMembershipSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminCommunityChatMembershipSettings>>, UpdateAdminCommunityChatMembershipSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminCommunityChatMembershipSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminCommunityChatMembershipSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminCommunityChatMembershipSettings>>>
+    export type UpdateAdminCommunityChatMembershipSettingsMutationBody = BodyType<AdminCommunityChatMembershipSettingsInput>
+    export type UpdateAdminCommunityChatMembershipSettingsMutationError = ErrorType<unknown>
+    export type UpdateAdminCommunityChatMembershipSettingsMutationVariables = {data: BodyType<AdminCommunityChatMembershipSettingsInput>}
+
+    export const useUpdateAdminCommunityChatMembershipSettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatMembershipSettings>>, TError,UpdateAdminCommunityChatMembershipSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminCommunityChatMembershipSettings>>,
+        TError,
+        UpdateAdminCommunityChatMembershipSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminCommunityChatMembershipSettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminCommunityChatMembershipsUrl = () => {
+
+
+
+
+  return `/api/admin/community-chat/memberships`
+}
+
+export const getAdminCommunityChatMemberships = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminCommunityChatMembershipsResponse> => {
+
+  return customFetch<AdminCommunityChatMembershipsResponse>(getGetAdminCommunityChatMembershipsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminCommunityChatMembershipsQueryKey = () => {
+    return [
+    `/api/admin/community-chat/memberships`
+    ] as const;
+    }
+
+
+export const getGetAdminCommunityChatMembershipsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminCommunityChatMembershipsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>> = ({ signal }) => getAdminCommunityChatMemberships({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminCommunityChatMembershipsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>>
+export type GetAdminCommunityChatMembershipsQueryError = ErrorType<unknown>
+
+
+export function useGetAdminCommunityChatMemberships<TData = Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminCommunityChatMemberships<TData = Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminCommunityChatMemberships<TData = Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminCommunityChatMemberships<TData = Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatMemberships>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminCommunityChatMembershipsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminCommunityChatPaymentRequestsUrl = (params?: GetAdminCommunityChatPaymentRequestsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/community-chat/payment-requests?${stringifiedParams}` : `/api/admin/community-chat/payment-requests`
+}
+
+export const getAdminCommunityChatPaymentRequests = async (params?: GetAdminCommunityChatPaymentRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminCommunityChatPaymentRequest[]> => {
+
+  return customFetch<AdminCommunityChatPaymentRequest[]>(getGetAdminCommunityChatPaymentRequestsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminCommunityChatPaymentRequestsQueryKey = (params?: GetAdminCommunityChatPaymentRequestsParams,) => {
+    return [
+    `/api/admin/community-chat/payment-requests`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminCommunityChatPaymentRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError = ErrorType<unknown>>(params?: GetAdminCommunityChatPaymentRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminCommunityChatPaymentRequestsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>> = ({ signal }) => getAdminCommunityChatPaymentRequests(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminCommunityChatPaymentRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>>
+export type GetAdminCommunityChatPaymentRequestsQueryError = ErrorType<unknown>
+
+
+export function useGetAdminCommunityChatPaymentRequests<TData = Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetAdminCommunityChatPaymentRequestsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminCommunityChatPaymentRequests<TData = Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError = ErrorType<unknown>>(
+ params?: GetAdminCommunityChatPaymentRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminCommunityChatPaymentRequests<TData = Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError = ErrorType<unknown>>(
+ params?: GetAdminCommunityChatPaymentRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminCommunityChatPaymentRequests<TData = Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError = ErrorType<unknown>>(
+ params?: GetAdminCommunityChatPaymentRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatPaymentRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminCommunityChatPaymentRequestsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDecideAdminCommunityChatPaymentRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/community-chat/payment-requests/${id}`
+}
+
+export const decideAdminCommunityChatPaymentRequest = async (id: string,
+    communityChatPaymentDecisionInput: CommunityChatPaymentDecisionInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminCommunityChatPaymentRequest> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminCommunityChatPaymentRequest>(getDecideAdminCommunityChatPaymentRequestUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatPaymentDecisionInput)
+  }
+);}
+
+
+
+
+
+export const getDecideAdminCommunityChatPaymentRequestMutationKey = () => ['decideAdminCommunityChatPaymentRequest'] as const;
+
+export const getDecideAdminCommunityChatPaymentRequestMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideAdminCommunityChatPaymentRequest>>, TError,DecideAdminCommunityChatPaymentRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof decideAdminCommunityChatPaymentRequest>>, TError,DecideAdminCommunityChatPaymentRequestMutationVariables, TContext> => {
+
+const mutationKey = getDecideAdminCommunityChatPaymentRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decideAdminCommunityChatPaymentRequest>>, DecideAdminCommunityChatPaymentRequestMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decideAdminCommunityChatPaymentRequest(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecideAdminCommunityChatPaymentRequestMutationResult = NonNullable<Awaited<ReturnType<typeof decideAdminCommunityChatPaymentRequest>>>
+    export type DecideAdminCommunityChatPaymentRequestMutationBody = BodyType<CommunityChatPaymentDecisionInput>
+    export type DecideAdminCommunityChatPaymentRequestMutationError = ErrorType<unknown>
+    export type DecideAdminCommunityChatPaymentRequestMutationVariables = {id: string;data: BodyType<CommunityChatPaymentDecisionInput>}
+
+    export const useDecideAdminCommunityChatPaymentRequest = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideAdminCommunityChatPaymentRequest>>, TError,DecideAdminCommunityChatPaymentRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decideAdminCommunityChatPaymentRequest>>,
+        TError,
+        DecideAdminCommunityChatPaymentRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecideAdminCommunityChatPaymentRequestMutationOptions(options), queryClient);
+    }
+
+export const getGrantAdminCommunityChatMembershipUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/community-chat/memberships/${userId}`
+}
+
+export const grantAdminCommunityChatMembership = async (userId: string,
+    adminCommunityChatMembershipGrantInput: AdminCommunityChatMembershipGrantInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatMembership> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatMembership>(getGrantAdminCommunityChatMembershipUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminCommunityChatMembershipGrantInput)
+  }
+);}
+
+
+
+
+
+export const getGrantAdminCommunityChatMembershipMutationKey = () => ['grantAdminCommunityChatMembership'] as const;
+
+export const getGrantAdminCommunityChatMembershipMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof grantAdminCommunityChatMembership>>, TError,GrantAdminCommunityChatMembershipMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof grantAdminCommunityChatMembership>>, TError,GrantAdminCommunityChatMembershipMutationVariables, TContext> => {
+
+const mutationKey = getGrantAdminCommunityChatMembershipMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof grantAdminCommunityChatMembership>>, GrantAdminCommunityChatMembershipMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  grantAdminCommunityChatMembership(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GrantAdminCommunityChatMembershipMutationResult = NonNullable<Awaited<ReturnType<typeof grantAdminCommunityChatMembership>>>
+    export type GrantAdminCommunityChatMembershipMutationBody = BodyType<AdminCommunityChatMembershipGrantInput>
+    export type GrantAdminCommunityChatMembershipMutationError = ErrorType<unknown>
+    export type GrantAdminCommunityChatMembershipMutationVariables = {userId: string;data: BodyType<AdminCommunityChatMembershipGrantInput>}
+
+    export const useGrantAdminCommunityChatMembership = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof grantAdminCommunityChatMembership>>, TError,GrantAdminCommunityChatMembershipMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof grantAdminCommunityChatMembership>>,
+        TError,
+        GrantAdminCommunityChatMembershipMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGrantAdminCommunityChatMembershipMutationOptions(options), queryClient);
+    }
+
+export const getRevokeAdminCommunityChatMembershipUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/community-chat/memberships/${userId}`
+}
+
+export const revokeAdminCommunityChatMembership = async (userId: string,
+    adminCommunityChatMembershipRevokeInput: AdminCommunityChatMembershipRevokeInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatMembership> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatMembership>(getRevokeAdminCommunityChatMembershipUrl(userId),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminCommunityChatMembershipRevokeInput)
+  }
+);}
+
+
+
+
+
+export const getRevokeAdminCommunityChatMembershipMutationKey = () => ['revokeAdminCommunityChatMembership'] as const;
+
+export const getRevokeAdminCommunityChatMembershipMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeAdminCommunityChatMembership>>, TError,RevokeAdminCommunityChatMembershipMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeAdminCommunityChatMembership>>, TError,RevokeAdminCommunityChatMembershipMutationVariables, TContext> => {
+
+const mutationKey = getRevokeAdminCommunityChatMembershipMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeAdminCommunityChatMembership>>, RevokeAdminCommunityChatMembershipMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  revokeAdminCommunityChatMembership(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeAdminCommunityChatMembershipMutationResult = NonNullable<Awaited<ReturnType<typeof revokeAdminCommunityChatMembership>>>
+    export type RevokeAdminCommunityChatMembershipMutationBody = BodyType<AdminCommunityChatMembershipRevokeInput>
+    export type RevokeAdminCommunityChatMembershipMutationError = ErrorType<unknown>
+    export type RevokeAdminCommunityChatMembershipMutationVariables = {userId: string;data: BodyType<AdminCommunityChatMembershipRevokeInput>}
+
+    export const useRevokeAdminCommunityChatMembership = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeAdminCommunityChatMembership>>, TError,RevokeAdminCommunityChatMembershipMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeAdminCommunityChatMembership>>,
+        TError,
+        RevokeAdminCommunityChatMembershipMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeAdminCommunityChatMembershipMutationOptions(options), queryClient);
     }
 
 export const getClearCommunityChatUrl = (params?: ClearCommunityChatParams,) => {
@@ -18656,6 +20356,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getDecideAdminCommunityChatRoomRequestMutationOptions(options), queryClient);
     }
 
+export const getCancelAdminCommunityChatRoomRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/community-chat/room-requests/${id}/cancel`
+}
+
+export const cancelAdminCommunityChatRoomRequest = async (id: string,
+    adminCommunityChatRoomRequestCancelInput: AdminCommunityChatRoomRequestCancelInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminCommunityChatRoomRequest> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminCommunityChatRoomRequest>(getCancelAdminCommunityChatRoomRequestUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminCommunityChatRoomRequestCancelInput)
+  }
+);}
+
+
+
+
+
+export const getCancelAdminCommunityChatRoomRequestMutationKey = () => ['cancelAdminCommunityChatRoomRequest'] as const;
+
+export const getCancelAdminCommunityChatRoomRequestMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelAdminCommunityChatRoomRequest>>, TError,CancelAdminCommunityChatRoomRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelAdminCommunityChatRoomRequest>>, TError,CancelAdminCommunityChatRoomRequestMutationVariables, TContext> => {
+
+const mutationKey = getCancelAdminCommunityChatRoomRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelAdminCommunityChatRoomRequest>>, CancelAdminCommunityChatRoomRequestMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  cancelAdminCommunityChatRoomRequest(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelAdminCommunityChatRoomRequestMutationResult = NonNullable<Awaited<ReturnType<typeof cancelAdminCommunityChatRoomRequest>>>
+    export type CancelAdminCommunityChatRoomRequestMutationBody = BodyType<AdminCommunityChatRoomRequestCancelInput>
+    export type CancelAdminCommunityChatRoomRequestMutationError = ErrorType<unknown>
+    export type CancelAdminCommunityChatRoomRequestMutationVariables = {id: string;data: BodyType<AdminCommunityChatRoomRequestCancelInput>}
+
+    export const useCancelAdminCommunityChatRoomRequest = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelAdminCommunityChatRoomRequest>>, TError,CancelAdminCommunityChatRoomRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelAdminCommunityChatRoomRequest>>,
+        TError,
+        CancelAdminCommunityChatRoomRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelAdminCommunityChatRoomRequestMutationOptions(options), queryClient);
+    }
+
 export const getGetAdminCommunityChatRoomsUrl = (params?: GetAdminCommunityChatRoomsParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -18921,6 +20704,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateAdminCommunityChatRoomMutationOptions(options), queryClient);
+    }
+
+export const getDeleteAdminCommunityChatRoomUrl = (roomId: string,) => {
+
+
+
+
+  return `/api/admin/community-chat/rooms/${roomId}`
+}
+
+export const deleteAdminCommunityChatRoom = async (roomId: string,
+    adminCommunityChatRoomDeleteInput: AdminCommunityChatRoomDeleteInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminCommunityChatRoomDeleteResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminCommunityChatRoomDeleteResult>(getDeleteAdminCommunityChatRoomUrl(roomId),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminCommunityChatRoomDeleteInput)
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminCommunityChatRoomMutationKey = () => ['deleteAdminCommunityChatRoom'] as const;
+
+export const getDeleteAdminCommunityChatRoomMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminCommunityChatRoom>>, TError,DeleteAdminCommunityChatRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminCommunityChatRoom>>, TError,DeleteAdminCommunityChatRoomMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAdminCommunityChatRoomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminCommunityChatRoom>>, DeleteAdminCommunityChatRoomMutationVariables> = (props) => {
+          const {roomId,data} = props ?? {};
+
+          return  deleteAdminCommunityChatRoom(roomId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminCommunityChatRoomMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminCommunityChatRoom>>>
+    export type DeleteAdminCommunityChatRoomMutationBody = BodyType<AdminCommunityChatRoomDeleteInput>
+    export type DeleteAdminCommunityChatRoomMutationError = ErrorType<void>
+    export type DeleteAdminCommunityChatRoomMutationVariables = {roomId: string;data: BodyType<AdminCommunityChatRoomDeleteInput>}
+
+    export const useDeleteAdminCommunityChatRoom = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminCommunityChatRoom>>, TError,DeleteAdminCommunityChatRoomMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminCommunityChatRoom>>,
+        TError,
+        DeleteAdminCommunityChatRoomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAdminCommunityChatRoomMutationOptions(options), queryClient);
     }
 
 export const getCloseAdminCommunityChatRoomUrl = (roomId: string,) => {

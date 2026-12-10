@@ -65,8 +65,12 @@ try {
     FROM unnest($2::uuid[]) AS rooms(room_id)`, [users[2], rooms]);
 
   await api('/admin/community-chat/moderation', reader, 'GET', undefined, 403);
-  await api('/admin/community-chat/moderation', admin, 'GET', undefined, 403);
-  await api('/admin/community-chat/terms', admin, 'POST', { term: 'Kötü söz' }, 403);
+  const adminModeration = await api('/admin/community-chat/moderation', admin);
+  assert.ok(Array.isArray(adminModeration.terms)); checks++;
+  const adminTerm = await api('/admin/community-chat/terms', admin, 'POST', { term: 'Yönetici deneme ifadesi' }, 201);
+  termIds.push(adminTerm.id);
+  await api(`/admin/community-chat/terms/${adminTerm.id}`, admin, 'PATCH', { term: 'Yönetici güncel ifadesi' });
+  await api(`/admin/community-chat/terms/${adminTerm.id}`, admin, 'DELETE', undefined, 204);
   const createdTerm = await api('/admin/community-chat/terms', superadmin, 'POST', { term: 'Kötü söz' }, 201);
   termIds.push(createdTerm.id);
   const renamed = await api(`/admin/community-chat/terms/${createdTerm.id}`, superadmin, 'PATCH', { term: 'Kötü ifade' });
@@ -75,6 +79,29 @@ try {
   const duplicateTerm = await api('/admin/community-chat/terms', superadmin, 'POST', { term: 'K0tü---söz' }, 409);
   assert.match(duplicateTerm.error, /zaten yasaklı/i); checks++;
   await api('/admin/community-chat/terms', superadmin, 'POST', { term: '.*' }, 400);
+
+  const adminMessage = await api('/community-chat/messages', admin, 'POST', {
+    clientId: randomUUID(), roomId: rooms[0], body: 'KÖTÜ SÖZ',
+  }, 201);
+  assert.equal(adminMessage.body, 'KÖTÜ SÖZ');
+  assert.equal(await count('SELECT count(*)::int AS count FROM community_chat_term_violations WHERE user_id=$1', [users[1]]), 0);
+  await pool.query(`INSERT INTO community_chat_mutes(user_id,muted_until,reason,muted_by,created_at)
+    VALUES($1,clock_timestamp()+interval '1 hour','Yasaklı ifade tekrarı',NULL,clock_timestamp())`,
+  [users[1]]);
+  const adminDuringAutoMute = await api('/community-chat/messages', admin, 'POST', {
+    clientId: randomUUID(), roomId: rooms[0], body: `Admin remains able to write ${tag}`,
+  }, 201);
+  assert.match(adminDuringAutoMute.body, /Admin remains able to write/);
+  const adminConversation = await api('/conversations', admin, 'POST', { peerId: users[0] });
+  await api(`/conversations/${adminConversation.id}/messages`, admin, 'POST', {
+    clientId: randomUUID(), body: 'Admin remains able to send a direct message',
+  }, 201);
+  for (const roomId of [COMMUNITY_CHAT_SHARED_ROOM_ID, ...rooms]) {
+    const roomOnline = await api(`/community-chat/online?roomId=${roomId}`, reader);
+    assert.ok(roomOnline.items.some(person => person.id === 'afilli_system_bot' && person.isBot), `Afilli Bot should be present in ${roomId}.`);
+    checks++;
+  }
+  checks += 4;
 
   const sharedRoomBlock = await api('/community-chat/messages', roomReader, 'POST', {
     clientId: randomUUID(), roomId: COMMUNITY_CHAT_SHARED_ROOM_ID, body: 'KÖTÜ SÖZ',
@@ -100,12 +127,23 @@ try {
   assert.ok(duplicateFirst.every(result => result.code === 'COMMUNITY_CHAT_BANNED_TERM'));
   assert.equal(await count('SELECT count(*)::int AS count FROM community_chat_term_violations WHERE user_id=$1', [users[0]]), 1);
   assert.equal(await count(`SELECT count(*)::int AS count FROM ai_bot_private_messages
-    WHERE owner_id=$1 AND content LIKE 'Mesajın topluluk sohbeti kurallarını ihlal%'`, [users[0]]), 1);
+    WHERE owner_id=$1 AND content LIKE 'Lütfen argo / küfürlü kelime kullanma%'`, [users[0]]), 0);
+  const publicWarningHistory = await api(`/community-chat/messages?roomId=${rooms[0]}`, roomReader);
+  const warning = publicWarningHistory.items.find(message => message.sender.id === 'afilli_system_bot'
+    && message.body === 'Lütfen argo / küfürlü kelime kullanma. Tekrarlarsan 1 saat susturulacaksın.');
+  assert.ok(warning, 'The first strike must create a visible bot warning in the same room.');
+  const botRoomIdentity = await api(`/community-chat/online?roomId=${rooms[0]}`, roomReader);
+  assert.equal(warning.sender.nickname,
+    botRoomIdentity.items.find(person => person.id === 'afilli_system_bot')?.nickname);
   const botHistory = await api('/ai-bot/messages', reader);
   assert.equal(botHistory.items.filter(message => message.content.startsWith(
-    'Mesajın topluluk sohbeti kurallarını ihlal eden yasaklı bir ifade',
-  )).length, 1);
-  checks += 3;
+    'Lütfen argo / küfürlü kelime kullanma',
+  )).length, 0);
+  await api('/community-chat/messages', reader, 'POST', {
+    clientId: randomUUID(), roomId: rooms[0], body: '@AfilliBot please answer this room message',
+  }, 201);
+  assert.equal(await count('SELECT count(*)::int AS count FROM ai_bot_requests WHERE owner_id=$1', [users[0]]), 0);
+  checks += 6;
 
   const changedReplay = await api('/community-chat/messages', reader, 'POST', {
     clientId: firstClientId, roomId: rooms[0], body: 'A different body with the same request id',
@@ -124,6 +162,14 @@ try {
   const remaining = new Date(firstMute.muted_until).getTime() - Date.now();
   assert.ok(remaining > 59 * 60_000 && remaining <= 60 * 60_000);
   assert.equal(await count('SELECT count(*)::int AS count FROM community_chat_term_violations WHERE user_id=$1', [users[0]]), 2);
+  const directConversation = await api('/conversations', reader, 'POST', { peerId: users[1] });
+  const directBlocked = await api(`/conversations/${directConversation.id}/messages`, reader, 'POST', {
+    clientId: randomUUID(), body: 'Direct message during automatic mute',
+  }, 403);
+  assert.equal(directBlocked.code, 'account_muted');
+  await api('/ai-bot/messages', reader, 'POST', {
+    clientId: randomUUID(), content: 'Private bot message during automatic mute',
+  }, 403);
   const restartedProcess = spawnSync(process.execPath,
     ['--import', 'tsx', 'tests/community-chat-moderation-restart-check.mjs', users[0]],
     { cwd: process.cwd(), env: process.env, encoding: 'utf8' });
@@ -132,7 +178,7 @@ try {
     clientId: randomUUID(), roomId: rooms[1], body: `A different room is blocked ${tag}`,
   }, 403);
   await api(`/admin/community-chat/moderation/mutes/${users[0]}`, admin, 'DELETE', undefined, 403);
-  checks += 4;
+  checks += 6;
 
   const snapshot = await api('/admin/community-chat/moderation', superadmin);
   assert.ok(snapshot.terms.some(term => term.id === createdTerm.id));
@@ -156,7 +202,7 @@ try {
   assert.deepEqual(persistedViolations.rows.map(row => row.violation_number), [1, 2]);
   assert.equal(await count('SELECT count(*)::int AS count FROM community_chat_mutes WHERE user_id=$1', [users[0]]), 1);
   assert.equal(await count(`SELECT count(*)::int AS count FROM ai_bot_private_messages
-    WHERE owner_id=$1 AND content LIKE 'Mesajın topluluk sohbeti kurallarını ihlal%'`, [users[0]]), 2);
+    WHERE owner_id=$1 AND content LIKE 'Lütfen argo / küfürlü kelime kullanma%'`, [users[0]]), 0);
   checks += 4;
 
   await pool.query(`UPDATE community_chat_mutes SET muted_until=clock_timestamp()-interval '1 second'
@@ -182,7 +228,7 @@ try {
     WHERE user_id=$1 ORDER BY created_at,id`, [users[0]]);
   assert.ok(retainedHistory.rows.every(row => row.matched_term === 'Kötü söz'));
   checks++;
-  console.log(`PASS ${checks} isolated chat-term moderation checks: Turkish normalization, role limits, CRUD, private bot warning, retry safety, one-hour global mute, concurrent strikes, expiry reset, and cleanup readiness.`);
+  console.log(`PASS ${checks} isolated chat-term moderation checks: normalization, administrator exemptions, CRUD, public warnings, room presence, retry safety, global chat mute, private-message blocking, expiry reset, and cleanup readiness.`);
 } finally {
   const cleanupErrors = [];
   try {
@@ -196,6 +242,7 @@ try {
     await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[]) OR target_id=ANY($1::text[])', [users]);
     if (termIds.length) await pool.query("DELETE FROM admin_audit WHERE target_type='community_chat_banned_term' AND target_id=ANY($1::text[])", [termIds]);
     await pool.query('DELETE FROM community_chat_rooms WHERE id=ANY($1::uuid[])', [rooms]);
+    await pool.query('DELETE FROM conversations WHERE user_low=ANY($1::text[]) OR user_high=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM afilli_auth_accounts WHERE user_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM community_users WHERE id=ANY($1::text[])', [users]);

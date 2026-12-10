@@ -2,7 +2,7 @@
   "expo": {
     "name": "Afilli",
     "slug": "bilmem",
-    "version": "1.2.10",
+    "version": "1.2.11",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "splash": {
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "com.afilli.app",
-      "versionCode": 17
+      "versionCode": 18
     },
     "web": {
       "favicon": "./assets/images/icon.png",

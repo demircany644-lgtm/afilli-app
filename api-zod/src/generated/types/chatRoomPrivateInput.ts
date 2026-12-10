@@ -18,4 +18,6 @@ export interface ChatRoomPrivateInput {
      * @maxLength 4000
      */
   body: string;
+  /** @nullable */
+  replyToId?: string | null;
 }

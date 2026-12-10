@@ -1,4 +1,4 @@
-import type { MessageGif } from '@workspace/api-client-react';
+import { customFetch, type MessageGif } from '@workspace/api-client-react';
 import { fetch as expoFetch } from 'expo/fetch';
 
 // Public, client-side application key by provider design. Never log request URLs or this value.
@@ -39,28 +39,27 @@ function mapGif(item: any): MessageGif {
     url: file.url, width: file.width, height: file.height, sourceUrl: `https://klipy.com/gifs/${encodeURIComponent(slug)}`,
     attribution: 'Powered by KLIPY', license: null };
 }
-export async function searchGifs(query: string, page: number, signal: AbortSignal, customerId: string): Promise<{ items: MessageGif[]; hasMore: boolean }> {
-  const params = new URLSearchParams({ page: String(page), per_page: '18', customer_id: customerId, locale: 'tr', format_filter: 'gif', content_filter: 'high' });
+export async function searchGifs(query: string, page: number, signal: AbortSignal, _customerId: string): Promise<{ items: MessageGif[]; hasMore: boolean }> {
+  const params = new URLSearchParams({ page: String(page) });
   if (query.trim()) params.set('q', query.trim());
-  // Resolve configuration before the network catch so a missing build-time key
-  // cannot be mistaken for an internet connection problem.
-  const url = endpoint(query.trim() ? 'search' : 'trending') + '?' + params;
-  let response: Response;
-  try { response = await expoFetch(url, { signal, credentials: 'omit' }); }
-  catch (e) { if (signal.aborted) throw e; throw klipyError('NETWORK', 'KLIPY’ye bağlanılamadı. İnternet bağlantısını kontrol edip tekrar dene.'); }
-  if (!response.ok) {
-    const detail = response.status === 429
-      ? 'istek sınırına ulaşıldı'
-      : response.status === 401 || response.status === 403
-        ? 'erişim reddedildi; üretim erişimi ve sağlayıcı onayını kontrol edin'
-        : 'istek tamamlanamadı';
-    throw klipyError('HTTP_ERROR', `KLIPY ${detail} (HTTP ${response.status}).`, response.status);
+  try {
+    const payload = await customFetch<{ items: MessageGif[]; hasMore: boolean }>(`/api/gifs/klipy?${params}`, {
+      method: 'GET',
+      signal,
+      fetcher: expoFetch as typeof globalThis.fetch,
+    });
+    if (!payload || !Array.isArray(payload.items)) {
+      throw klipyError('INVALID_RESPONSE', 'GIF yanıtı beklenen biçimde değil.');
+    }
+    return { items: payload.items, hasMore: payload.hasMore === true };
+  } catch (error) {
+    if (signal.aborted || error instanceof KlipyClientError) throw error;
+    const status = error && typeof error === 'object' && 'status' in error
+      ? Number((error as { status?: unknown }).status)
+      : null;
+    const message = error instanceof Error ? error.message.replace(/^HTTP \d+(?: [^:]+)?:\s*/, '') : 'GIF’ler yüklenemedi.';
+    throw klipyError(status ? 'HTTP_ERROR' : 'NETWORK', message, status);
   }
-  let payload: any;
-  try { payload = await response.json(); }
-  catch { throw klipyError('INVALID_RESPONSE', 'KLIPY yanıtı okunamadı.'); }
-  if (!payload.result || !Array.isArray(payload.data?.data)) throw klipyError('INVALID_RESPONSE', 'KLIPY yanıtı beklenen biçimde değil.');
-  return { items: payload.data.data.map(mapGif), hasMore: payload.data.has_next === true };
 }
 export async function notifyGifShared(gif: MessageGif, query: string, customerId: string, signal?: AbortSignal): Promise<void> {
   if (gif.provider !== 'klipy') return;

@@ -51,13 +51,51 @@ export async function ensureCommunityChatGuestSessionsSchema(db: typeof pool | P
     ON community_chat_guest_sessions(expires_at)`);
 }
 
+export async function ensureCommunityChatRoomRequestStatusSchema(db: typeof pool | PoolClient = pool) {
+  const requestStatusCheck = await db.query<{ definition: string }>(`SELECT pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint WHERE conrelid='community_chat_room_requests'::regclass
+      AND conname='community_chat_room_request_status'`);
+  if (!requestStatusCheck.rows[0]?.definition.includes('cancelled')) {
+    await db.query(`ALTER TABLE community_chat_room_requests
+      DROP CONSTRAINT IF EXISTS community_chat_room_request_status;
+      ALTER TABLE community_chat_room_requests ADD CONSTRAINT community_chat_room_request_status
+      CHECK (status IN ('pending','approved','rejected','cancelled'))`);
+  }
+}
+
+export async function ensureChatRoomPrivateReadSchema(db: typeof pool | PoolClient = pool) {
+  await db.query(`ALTER TABLE chat_room_private_messages
+    ADD COLUMN IF NOT EXISTS read_at timestamptz DEFAULT now()`);
+  await db.query(`CREATE INDEX IF NOT EXISTS chat_room_private_unread
+    ON chat_room_private_messages(room_id,recipient_id,sender_id,sequence) WHERE read_at IS NULL`);
+}
+
 export async function ensureWriterChatRoom(db: typeof pool | PoolClient = pool) {
-  await db.query(`INSERT INTO community_chat_rooms(id,title,description,is_system)
-    VALUES($1,'Yazar Sohbeti','Afilli içinden açılan ortak yazar sohbeti.',true)
-    ON CONFLICT(id) DO NOTHING`, [COMMUNITY_CHAT_WRITER_ROOM_ID]);
-  await db.query(`INSERT INTO community_chat_rooms(id,title,description,is_system)
-    VALUES($1,'Yazar sohbeti','Afilli ortak sohbet odası',true)
-    ON CONFLICT(id) DO NOTHING`, [COMMUNITY_CHAT_SHARED_ROOM_ID]);
+  const ownsTransaction = db === pool;
+  const connection: PoolClient = ownsTransaction ? await pool.connect() : db as PoolClient;
+  try {
+    if (ownsTransaction) await connection.query('BEGIN');
+    for (const roomId of [COMMUNITY_CHAT_SHARED_ROOM_ID, COMMUNITY_CHAT_WRITER_ROOM_ID]) {
+      await connection.query('SELECT pg_advisory_xact_lock(hashtext($1))',
+        [`community-chat-room-content:${roomId}`]);
+    }
+    await connection.query(`INSERT INTO community_chat_rooms(id,title,description,is_system)
+      SELECT $1,'Yazar Sohbeti','Afilli içinden açılan ortak yazar sohbeti.',true
+      WHERE NOT EXISTS(SELECT 1 FROM admin_audit WHERE action='community_chat.room_delete'
+        AND target_type='community_chat_room' AND target_id=$1::uuid::text)
+      ON CONFLICT(id) DO NOTHING`, [COMMUNITY_CHAT_WRITER_ROOM_ID]);
+    await connection.query(`INSERT INTO community_chat_rooms(id,title,description,is_system)
+      SELECT $1,'Afilli – Ana Sohbet 1','Afilli ortak sohbet odası',true
+      WHERE NOT EXISTS(SELECT 1 FROM admin_audit WHERE action='community_chat.room_delete'
+        AND target_type='community_chat_room' AND target_id=$1::uuid::text)
+      ON CONFLICT(id) DO UPDATE SET title=excluded.title`, [COMMUNITY_CHAT_SHARED_ROOM_ID]);
+    if (ownsTransaction) await connection.query('COMMIT');
+  } catch (error) {
+    if (ownsTransaction) await connection.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    if (ownsTransaction) connection.release();
+  }
 }
 
 export async function assertCommunityChatSchema() {
@@ -99,6 +137,8 @@ export async function assertCommunityChatSchema() {
   if (!paymentColumns.rows[0]?.request_columns || !paymentColumns.rows[0]?.settings_columns) {
     throw new Error('Community chat schema is missing paid-room request or payment configuration columns.');
   }
+  await ensureChatRoomPrivateReadSchema();
+  await ensureCommunityChatRoomRequestStatusSchema();
   await ensureCommunityChatPreferencesSchema();
   await ensureWriterChatRoom();
   await assertCommunityChatTermModerationSchema();
@@ -113,12 +153,16 @@ type MessageRow = {
   username_color: string | null;
   is_guest: boolean;
   staff_style: CommunityChatMessage['sender']['staffStyle'];
+  membership_tier: CommunityChatMessage['sender']['membershipTier'];
+  avatar_frame: CommunityChatMessage['sender']['avatarFrame'];
   client_id: string;
   sequence: string;
   change_sequence: string;
   body: string;
   type: CommunityChatMessage['type'];
   gif: CommunityChatMessage['gif'];
+  style: CommunityChatMessage['style'];
+  highlighted_until: Date | null;
   media_id: string | null;
   shared_book: CommunityChatMessage['sharedBook'] | null;
   reply_to: CommunityChatMessage['replyTo'] | null;
@@ -140,6 +184,8 @@ function message(row: MessageRow): CommunityChatMessage {
     id: row.id,
     sender: { id: row.sender_id, nickname: row.nickname, avatar: row.avatar, staff: row.staff,
       usernameColor: row.username_color, isGuest: row.is_guest, staffStyle: row.staff_style,
+      membershipTier: row.membership_tier,
+      avatarFrame: row.avatar_frame,
       ...(row.is_room_operator ? { isRoomOperator: true } : {}) },
     clientId: row.client_id,
     sequence: String(row.sequence),
@@ -159,6 +205,8 @@ function message(row: MessageRow): CommunityChatMessage {
     likedByMe: row.deleted_at ? false : row.liked_by_me,
     reactions: row.deleted_at ? [] : row.reactions,
     replyCount: row.deleted_at ? 0 : row.reply_count,
+    style: row.deleted_at ? null : row.style,
+    highlightedUntil: row.deleted_at ? null : row.highlighted_until ? new Date(row.highlighted_until) : null,
   };
 }
 
@@ -167,8 +215,23 @@ const replyIdentity = staffIdentitySql('ru.id');
 const bookAuthorIdentity = staffIdentitySql('bu.id');
 const MESSAGE_SELECT = `SELECT m.id,m.sender_id,u.nickname,u.avatar,
   ${senderIdentity.staff} AS staff,${senderIdentity.usernameColor} AS username_color,
-  ${senderIdentity.isGuest} AS is_guest,${senderIdentity.staffStyle} AS staff_style,m.client_id,
-  m.sequence::text,m.change_sequence::text,m.body,m.type,m.gif,m.media_id,m.duration_ms,
+  ${senderIdentity.isGuest} AS is_guest,${senderIdentity.staffStyle} AS staff_style,
+  CASE WHEN m.room_id='00000000-0000-0000-0000-000000000000'::uuid THEN
+    (SELECT cm.tier FROM community_chat_memberships cm WHERE cm.user_id=u.id AND cm.revoked_at IS NULL
+      AND cm.expires_at>clock_timestamp() ORDER BY cm.expires_at DESC,cm.created_at DESC LIMIT 1)
+    ELSE NULL END AS membership_tier,
+  CASE WHEN m.room_id='00000000-0000-0000-0000-000000000000'::uuid THEN
+    (SELECT CASE
+        WHEN p.preferences->>'avatarFrame'='violet' AND cm.tier<>'premium' THEN NULL
+        ELSE p.preferences->>'avatarFrame'
+      END
+      FROM community_chat_memberships cm
+      JOIN community_chat_membership_preferences p ON p.user_id=cm.user_id
+      WHERE cm.user_id=u.id AND cm.revoked_at IS NULL AND cm.expires_at>clock_timestamp()
+      ORDER BY cm.expires_at DESC,cm.created_at DESC LIMIT 1)
+    ELSE NULL END AS avatar_frame,
+  m.client_id,m.sequence::text,m.change_sequence::text,m.body,m.type,m.gif,m.style,m.media_id,m.duration_ms,
+  CASE WHEN m.highlighted_until>clock_timestamp() THEN m.highlighted_until ELSE NULL END AS highlighted_until,
   CASE WHEN b.id IS NULL OR m.deleted_at IS NOT NULL OR NOT ${publicBook('b')} THEN NULL
     ELSE json_build_object('id',b.id,'title',b.title,'coverUrl',b.cover,
       'author',json_build_object('id',bu.id,'nickname',bu.nickname,'avatar',bu.avatar,
@@ -282,6 +345,8 @@ function clearEventMessage(row: ClearEventRow): CommunityChatMessage {
     likedByMe: false,
     reactions: [],
     replyCount: 0,
+    style: null,
+    highlightedUntil: null,
   };
 }
 
@@ -390,23 +455,39 @@ export async function getCommunityChatOnline(roomId = COMMUNITY_CHAT_SHARED_ROOM
   }>(`SELECT
       u.id,u.nickname,u.avatar,${identity.staff} AS staff,${identity.usernameColor} AS "usernameColor",
       ${identity.isGuest} AS "isGuest",${identity.staffStyle} AS "staffStyle",
+      CASE WHEN $1::uuid='00000000-0000-0000-0000-000000000000'::uuid THEN
+        (SELECT cm.tier FROM community_chat_memberships cm WHERE cm.user_id=u.id AND cm.revoked_at IS NULL
+          AND cm.expires_at>clock_timestamp() ORDER BY cm.expires_at DESC,cm.created_at DESC LIMIT 1)
+        ELSE NULL END AS "membershipTier",
+      CASE WHEN $1::uuid='00000000-0000-0000-0000-000000000000'::uuid THEN
+        (SELECT CASE
+            WHEN p.preferences->>'avatarFrame'='violet' AND cm.tier<>'premium' THEN NULL
+            ELSE p.preferences->>'avatarFrame'
+          END
+          FROM community_chat_memberships cm
+          JOIN community_chat_membership_preferences p ON p.user_id=cm.user_id
+          WHERE cm.user_id=u.id AND cm.revoked_at IS NULL AND cm.expires_at>clock_timestamp()
+          ORDER BY cm.expires_at DESC,cm.created_at DESC LIMIT 1)
+        ELSE NULL END AS "avatarFrame",
+      coalesce((SELECT bool_or(p.typing_until>clock_timestamp()) FROM chat_room_presence p
+        WHERE p.room_id=$1 AND p.user_id=u.id AND p.expires_at>clock_timestamp()),false) AS "isTyping",
       count(*) OVER()::text AS total,(r.owner_id=u.id) AS "isRoomOperator"
     FROM community_users u
     LEFT JOIN community_chat_rooms r ON r.id=$1
     WHERE u.online_visible AND EXISTS(SELECT 1 FROM chat_room_presence p
       WHERE p.room_id=$1 AND p.user_id=u.id AND p.expires_at>clock_timestamp())
     ORDER BY u.last_seen DESC,u.id LIMIT 100`, [roomId]);
-  const items: Array<CommunityChatOnline['items'][number] & { isBot?: boolean }> = result.rows.map(({ id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, isRoomOperator }) => ({
-    id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, ...(isRoomOperator ? { isRoomOperator: true } : {}),
+  const items: Array<CommunityChatOnline['items'][number] & { isBot?: boolean }> = result.rows.map(({ id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, isRoomOperator, membershipTier, avatarFrame, isTyping }) => ({
+    id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, membershipTier, avatarFrame, isTyping,
+    ...(isRoomOperator ? { isRoomOperator: true } : {}),
   }));
-  const hasBot = roomId === COMMUNITY_CHAT_SHARED_ROOM_ID;
   let botAdded = false;
-  if (hasBot && !items.some(item => item.id === AFILLI_BOT_ID)) {
+  if (!items.some(item => item.id === AFILLI_BOT_ID)) {
     const bot = (await pool.query<{ id: string; nickname: string; avatar: string | null }>(
       'SELECT id,nickname,avatar FROM community_users WHERE id=$1', [AFILLI_BOT_ID],
     )).rows[0];
     if (bot) {
-      items.unshift({ ...bot, staff: null, usernameColor: null, isGuest: false, staffStyle: null, isBot: true });
+      items.unshift({ ...bot, staff: null, usernameColor: null, isGuest: false, staffStyle: null, membershipTier: null, isBot: true });
       botAdded = true;
     }
   }

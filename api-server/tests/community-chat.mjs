@@ -558,6 +558,42 @@ try {
   assert.deepEqual(reactionChanged.reactions, [{ emoji: '👏', count: 1, selected: true }]); checks++;
   const reactionRemoved = await api(`/community-chat/messages/${first.id}/reaction`, peer, 'PUT', { emoji: null });
   assert.deepEqual(reactionRemoved.reactions, []); checks++;
+  await Promise.all([
+    api(`/community-chat/messages/${first.id}/reaction`, reader, 'PUT', { emoji: '❤️' }),
+    api(`/community-chat/messages/${first.id}/reaction`, peer, 'PUT', { emoji: '❤️' }),
+    api(`/community-chat/messages/${first.id}/reaction`, reader, 'PUT', { emoji: '❤️' }),
+    api(`/community-chat/messages/${first.id}/reaction`, peer, 'PUT', { emoji: '❤️' }),
+  ]);
+  const [readerAfterConcurrentAdds, peerAfterConcurrentAdds] = await Promise.all([
+    api('/community-chat/messages', reader),
+    api('/community-chat/messages', peer),
+  ]);
+  const readerReactionAfterReload = readerAfterConcurrentAdds.items.find((item) => item.id === first.id)?.reactions;
+  const peerReactionAfterReload = peerAfterConcurrentAdds.items.find((item) => item.id === first.id)?.reactions;
+  assert.deepEqual(readerReactionAfterReload, [{ emoji: '❤️', count: 2, selected: true }]);
+  assert.deepEqual(peerReactionAfterReload, [{ emoji: '❤️', count: 2, selected: true }]);
+  checks += 2;
+  await liveReader.waitForVisible((items) => {
+    const reactions = items.find((item) => item.id === first.id)?.reactions;
+    return reactions?.length === 1 && reactions[0]?.emoji === '❤️' && reactions[0]?.count === 2
+      && reactions[0]?.selected === true;
+  });
+  checks++;
+  await Promise.all([
+    api(`/community-chat/messages/${first.id}/reaction`, reader, 'PUT', { emoji: null }),
+    api(`/community-chat/messages/${first.id}/reaction`, peer, 'PUT', { emoji: null }),
+    api(`/community-chat/messages/${first.id}/reaction`, reader, 'PUT', { emoji: null }),
+    api(`/community-chat/messages/${first.id}/reaction`, peer, 'PUT', { emoji: null }),
+  ]);
+  const [readerAfterConcurrentRemoves, peerAfterConcurrentRemoves] = await Promise.all([
+    api('/community-chat/messages', reader),
+    api('/community-chat/messages', peer),
+  ]);
+  assert.deepEqual(readerAfterConcurrentRemoves.items.find((item) => item.id === first.id)?.reactions, []);
+  assert.deepEqual(peerAfterConcurrentRemoves.items.find((item) => item.id === first.id)?.reactions, []);
+  checks += 2;
+  await liveReader.waitForVisible((items) => items.find((item) => item.id === first.id)?.reactions.length === 0);
+  checks++;
   const reply = await api('/community-chat/messages', peer, 'POST', {
     clientId: randomUUID(), body: `Synthetic reply ${tag}`, replyToId: first.id,
   }, 201);
@@ -677,18 +713,18 @@ try {
     clientId: randomUUID(), body: '', uploadId: shortAudioId,
   }, 201);
   assert.equal(shortVoiceMessage.type, 'voice');
-  assert.ok(shortVoiceMessage.durationMs >= 1_000 && shortVoiceMessage.durationMs <= 40_000); checks += 2;
+  assert.ok(shortVoiceMessage.durationMs >= 1_000 && shortVoiceMessage.durationMs <= 60_000); checks += 2;
   const shortUploadRow = await pool.query('SELECT ready FROM community_chat_uploads WHERE id=$1', [shortAudioId]);
   assert.equal(shortUploadRow.rows[0].ready, true); checks++;
-  const longAudioId = await upload(reader, 'audio', 'audio/wav', makeWav(40.1), 400);
+  const longAudioId = await upload(reader, 'audio', 'audio/wav', makeWav(60.1), 400);
   const longUploadRow = await pool.query('SELECT ready FROM community_chat_uploads WHERE id=$1', [longAudioId]);
   assert.equal(longUploadRow.rows[0].ready, false); checks++;
-  const audioId = await upload(reader, 'audio', 'audio/wav', makeWav(40));
+  const audioId = await upload(reader, 'audio', 'audio/wav', makeWav(60));
   const voiceInput = { clientId: randomUUID(), body: '', uploadId: audioId };
   const voiceMessage = await api('/community-chat/messages', reader, 'POST', voiceInput, 201);
   const retriedVoiceMessage = await api('/community-chat/messages', reader, 'POST', voiceInput, 201);
   assert.equal(retriedVoiceMessage.id, voiceMessage.id, 'Retrying a voice send must not create a duplicate message'); checks++;
-  assert.equal(voiceMessage.type, 'voice'); assert.equal(voiceMessage.durationMs, 40_000); checks += 2;
+  assert.equal(voiceMessage.type, 'voice'); assert.equal(voiceMessage.durationMs, 60_000); checks += 2;
   const voiceResponse = await fetch(`${base}/community-chat/media/${audioId}`, {
     headers: { Authorization: `Bearer ${reader}`, 'X-Afilli-Client': 'native' },
   });

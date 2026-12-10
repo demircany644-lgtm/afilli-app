@@ -44,14 +44,16 @@ test('community chat rooms retain one shared-room identity and scoped operator m
   const closedAt = rooms.columns.find(column => column.name === 'closed_at');
   assert.ok(closedAt);
   assert.equal(closedAt.notNull, false, 'Existing rooms stay open by default without rewriting room data.');
+  assert.ok(rooms.columns.find(column => column.name === 'archived_at'));
   assert.ok(rooms.columns.find(column => column.name === 'reopened_at'));
   assert.ok(rooms.columns.find(column => column.name === 'expires_at'));
   assert.ok(!rooms.indexes.some(index => index.config.name === 'community_chat_rooms_one_per_owner'),
     'a user may own multiple approved rooms');
   const requests = getTableConfig(communityChatRoomRequests);
   assert.ok(requests.indexes.some(index => index.config.name === 'community_chat_room_requests_one_pending'));
-  assert.equal(requests.columns.find(column => column.name === 'fee_try')?.default, 100);
+  assert.equal(requests.columns.find(column => column.name === 'fee_try')?.default, 0);
   assert.equal(requests.columns.find(column => column.name === 'duration_days')?.default, 30);
+  assert.ok(requests.checks.some(check => check.name === 'community_chat_room_request_status'));
   assert.ok(requests.checks.some(check => check.name === 'community_chat_room_request_receipt_ready'));
   const paymentSettings = getTableConfig(communityChatRoomPaymentSettings);
   assert.equal(paymentSettings.columns.find(column => column.name === 'id')?.primary, true);

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, text, uuid, timestamp, index, uniqueIndex, check, primaryKey, bigserial } from 'drizzle-orm/pg-core';
+import { AnyPgColumn, pgTable, text, uuid, timestamp, index, uniqueIndex, check, primaryKey, bigserial } from 'drizzle-orm/pg-core';
 import { createInsertSchema } from 'drizzle-zod';
 import { communityChatRooms, communityChatUploads } from './community-chat';
 import { communityUsers } from './community';
@@ -9,6 +9,7 @@ export const chatRoomPresence = pgTable('chat_room_presence', {
   userId: text('user_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
   connectionId: uuid('connection_id').notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  typingUntil: timestamp('typing_until', { withTimezone: true }),
 }, t => [primaryKey({ columns: [t.roomId, t.userId, t.connectionId] }), index('chat_room_presence_active').on(t.roomId, t.expiresAt)]);
 
 export const chatRoomBans = pgTable('chat_room_bans', {
@@ -40,10 +41,14 @@ export const chatRoomPrivateMessages = pgTable('chat_room_private_messages', {
   recipientId: text('recipient_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
   clientId: uuid('client_id').notNull(),
   body: text('body').notNull(),
+  replyToId: uuid('reply_to_id').references((): AnyPgColumn => chatRoomPrivateMessages.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  readAt: timestamp('read_at', { withTimezone: true }).defaultNow(),
 }, t => [uniqueIndex('chat_room_private_retry').on(t.roomId, t.senderId, t.clientId),
   index('chat_room_private_pair').on(t.roomId, t.senderId, t.recipientId, t.sequence),
   index('chat_room_private_recipient').on(t.roomId, t.recipientId, t.senderId, t.sequence),
+  index('chat_room_private_reply_target').on(t.replyToId),
+  index('chat_room_private_unread').on(t.roomId, t.recipientId, t.senderId, t.sequence).where(sql`${t.readAt} IS NULL`),
   check('chat_room_private_body', sql`length(trim(${t.body})) BETWEEN 1 AND 4000`),
   check('chat_room_private_not_self', sql`${t.senderId} <> ${t.recipientId}`)]);
 export const insertChatRoomPrivateMessageSchema = createInsertSchema(chatRoomPrivateMessages).omit({ id: true, sequence: true, createdAt: true });

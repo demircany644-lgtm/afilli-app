@@ -5,6 +5,8 @@ import {
   ClearCommunityChatQueryParams,
   CreateAdminCommunityChatRoomBody,
   UpdateAdminCommunityChatRoomBody,
+  DeleteAdminCommunityChatRoomBody,
+  DeleteAdminCommunityChatRoomResponse,
   CloseAdminCommunityChatRoomResponse,
   CloseAdminCommunityChatRoomBody,
   ReopenAdminCommunityChatRoomResponse,
@@ -19,6 +21,9 @@ import {
   DecideAdminCommunityChatRoomRequestBody,
   DecideAdminCommunityChatRoomRequestParams,
   DecideAdminCommunityChatRoomRequestResponse,
+  CancelAdminCommunityChatRoomRequestBody,
+  CancelAdminCommunityChatRoomRequestParams,
+  CancelAdminCommunityChatRoomRequestResponse,
   UpdateCommunityChatSettingsBody,
   UpdateCommunityChatSettingsResponse,
   ClearCommunityChatResponse,
@@ -230,6 +235,79 @@ router.patch('/admin/community-chat/rooms/:roomId', route(async (req, res) => {
   }));
 }));
 
+router.delete('/admin/community-chat/rooms/:roomId', route(async (req, res) => {
+  const roomId = uuid(req.params.roomId);
+  const input = parse(DeleteAdminCommunityChatRoomBody, req.body);
+  const result = await writeAdmin(req, true, async (db, actor) => {
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      `community-chat-room-content:${roomId}`,
+    ]);
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      `community-chat-room-delete:${actor.id}:${input.clientId}`,
+    ]);
+    const previous = (await db.query<{ target_id: string; changes: { deletedMessageCount?: number } }>(`
+      SELECT target_id,changes FROM admin_audit
+      WHERE actor_id=$1 AND action='community_chat.room_delete' AND target_type='community_chat_room'
+        AND changes->>'clientId'=$2
+      ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE`,
+    [actor.id, input.clientId])).rows[0];
+    if (previous) {
+      if (previous.target_id !== roomId) return fail(409, 'Bu istek kimliği farklı bir oda için kullanılmış.');
+      return { roomId, deletedMessageCount: Number(previous.changes.deletedMessageCount ?? 0) };
+    }
+
+    const room = (await db.query<{ title: string; description: string; is_system: boolean }>(
+      'SELECT title,description,is_system FROM community_chat_rooms WHERE id=$1 FOR UPDATE', [roomId],
+    )).rows[0];
+    if (!room) return fail(404, 'Oda bulunamadı.');
+
+    const messageCount = Number((await db.query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM community_chat_messages WHERE room_id=$1', [roomId],
+    )).rows[0]?.count ?? 0);
+    const uploads = (await db.query<{ id: string }>(`
+      SELECT media_id AS id FROM community_chat_messages WHERE room_id=$1 AND media_id IS NOT NULL
+      UNION
+      SELECT background_upload_id AS id FROM chat_room_themes WHERE room_id=$1 AND background_upload_id IS NOT NULL
+      UNION
+      SELECT u.id FROM community_chat_room_requests q
+      JOIN community_chat_uploads u ON u.owner_id=q.requester_id AND u.client_id=q.receipt_client_id
+      WHERE q.room_id=$1 AND q.receipt_client_id IS NOT NULL`,
+    [roomId])).rows.map(row => row.id);
+
+    await db.query('DELETE FROM chat_room_private_messages WHERE room_id=$1', [roomId]);
+    await db.query('DELETE FROM chat_room_presence WHERE room_id=$1', [roomId]);
+    await db.query('DELETE FROM chat_room_bans WHERE room_id=$1', [roomId]);
+    await db.query('DELETE FROM chat_room_themes WHERE room_id=$1', [roomId]);
+    await db.query('DELETE FROM community_chat_room_requests WHERE room_id=$1', [roomId]);
+    await db.query('DELETE FROM community_chat_room_notices WHERE room_id=$1', [roomId]);
+    await db.query('DELETE FROM community_chat_room_mutes WHERE room_id=$1', [roomId]);
+    await db.query('DELETE FROM community_chat_term_violations WHERE room_id=$1', [roomId]);
+    await db.query('DELETE FROM chat_room_lifecycle_requests WHERE room_id=$1', [roomId]);
+    await db.query(`DELETE FROM community_chat_message_reactions r
+      USING community_chat_messages m WHERE r.message_id=m.id AND m.room_id=$1`, [roomId]);
+    await db.query('DELETE FROM community_chat_messages WHERE room_id=$1', [roomId]);
+    if (uploads.length) {
+      await db.query(`UPDATE community_chat_uploads u
+        SET delete_requested_at=coalesce(u.delete_requested_at,clock_timestamp())
+        WHERE u.id=ANY($1::uuid[])
+          AND NOT EXISTS(SELECT 1 FROM community_chat_messages m WHERE m.media_id=u.id)
+          AND NOT EXISTS(SELECT 1 FROM community_chat_settings s WHERE s.background_upload_id=u.id)
+          AND NOT EXISTS(SELECT 1 FROM chat_room_themes t WHERE t.background_upload_id=u.id)`, [uploads]);
+    }
+    await db.query('DELETE FROM community_chat_rooms WHERE id=$1', [roomId]);
+    await db.query(`DELETE FROM admin_audit
+      WHERE (target_type='community_chat_room' AND target_id=$1)
+        OR changes->>'roomId'=$1`, [roomId]);
+    await audit(db, actor.id, 'community_chat.room_delete', 'community_chat_room', roomId,
+      'En üst yönetici sohbet odasını ve ilişkili içeriği kalıcı olarak sildi.',
+      { clientId: input.clientId, title: room.title, isSystem: room.is_system, deletedMessageCount: messageCount });
+    await notifyCommunityChat(db, 'room_deleted', roomId);
+    await notifyCommunityChat(db, 'rooms');
+    return { roomId, deletedMessageCount: messageCount };
+  });
+  res.json(DeleteAdminCommunityChatRoomResponse.parse(result));
+}));
+
 router.post('/admin/community-chat/rooms/:roomId/close', route(async (req, res) => {
   const roomId = uuid(req.params.roomId);
   const result = await writeAdmin(req, true, (db, actor) => changeChatRoomLifecycle(db, roomId, actor.id, {
@@ -247,13 +325,15 @@ router.post('/admin/community-chat/rooms/:roomId/reopen', route(async (req, res)
 }));
 
 router.get('/admin/community-chat/room-requests', route(async (req, res) => {
-  await adminActor(req);
+  const actor = await adminActor(req);
+  if (actor.role !== 'superadmin') return fail(403, 'Oda isteklerini yalnızca superadmin yönetebilir.');
   const result = await pool.query(`SELECT q.id,q.title,q.description,q.status,q.room_id AS "roomId",
       q.decision_reason AS "decisionReason",q.created_at AS "createdAt",q.decided_at AS "decidedAt",
       q.fee_try AS "feeTry",q.duration_days AS "durationDays",q.receipt_client_id AS "receiptClientId",q.receipt_ready AS "receiptReady",
       q.requester_id AS "requesterId",u.nickname AS "requesterNickname"
     FROM community_chat_room_requests q JOIN community_users u ON u.id=q.requester_id
-    WHERE q.status='pending' ORDER BY q.created_at,q.id LIMIT 100`);
+    WHERE q.status IN ('pending','approved')
+    ORDER BY CASE WHEN q.status='pending' THEN 0 ELSE 1 END,q.created_at,q.id LIMIT 100`);
   res.json(GetAdminCommunityChatRoomRequestsResponse.parse(result.rows.map(row => ({
     ...row,
     createdAt: new Date(row.createdAt),
@@ -266,7 +346,7 @@ router.put('/admin/community-chat/room-requests/:id', route(async (req, res) => 
   const input = parse(DecideAdminCommunityChatRoomRequestBody, req.body);
   const requestId = uuid(params.id);
   const reason = reasonText(input.reason);
-  const result = await writeAdmin(req, false, async (db, actor) => {
+  const result = await writeAdmin(req, true, async (db, actor) => {
     const request = (await db.query<{
       id: string; requester_id: string; title: string; description: string; status: string; room_id: string | null;
        duration_days: number;
@@ -275,6 +355,9 @@ router.put('/admin/community-chat/room-requests/:id', route(async (req, res) => 
       [requestId],
     )).rows[0];
     if (!request) return fail(404, 'Oda isteği bulunamadı.');
+    if (request.status === 'pending' && input.decision === 'approve') {
+      return fail(409, 'Eski ücretsiz oda isteği banka ödemesi doğrulanmadan onaylanamaz. Kullanıcı ücretli talep oluşturmalı.');
+    }
     const expectedStatus = input.decision === 'approve' ? 'approved' : 'rejected';
     if (request.status !== 'pending' && request.status !== expectedStatus) return fail(409, 'Bu istek daha önce farklı şekilde sonuçlandırılmış.');
     let roomId = request.room_id;
@@ -313,6 +396,58 @@ router.put('/admin/community-chat/room-requests/:id', route(async (req, res) => 
     };
   });
   res.json(DecideAdminCommunityChatRoomRequestResponse.parse(result));
+}));
+
+router.post('/admin/community-chat/room-requests/:id/cancel', route(async (req, res) => {
+  const params = parse(CancelAdminCommunityChatRoomRequestParams, req.params);
+  const input = parse(CancelAdminCommunityChatRoomRequestBody, req.body);
+  const requestId = uuid(params.id);
+  const reason = reasonText(input.reason);
+  const result = await writeAdmin(req, true, async (db, actor) => {
+    await db.query('SELECT pg_advisory_xact_lock(1128813137,hashtext($1))',
+      [`chat-room-request-cancel:${actor.id}:${input.clientId}`]);
+    const previous = (await db.query<{ target_id: string; changes: Record<string, unknown> | null }>(
+      `SELECT target_id,changes FROM admin_audit WHERE actor_id=$1
+        AND action='community_chat.room_request_cancel' AND target_type='community_chat_room_request'
+        AND changes->>'clientId'=$2 LIMIT 1`, [actor.id, input.clientId],
+    )).rows[0];
+    if (previous) {
+      if (previous.target_id !== requestId || previous.changes?.reason !== reason)
+        return fail(409, 'İstek kimliği farklı bir iptal işlemi için kullanılmış.');
+      const replay = (await db.query(`SELECT q.id,q.title,q.description,q.status,q.room_id AS "roomId",
+          q.fee_try AS "feeTry",q.duration_days AS "durationDays",q.receipt_client_id AS "receiptClientId",q.receipt_ready AS "receiptReady",
+          q.decision_reason AS "decisionReason",q.created_at AS "createdAt",q.decided_at AS "decidedAt",
+          q.requester_id AS "requesterId",u.nickname AS "requesterNickname"
+        FROM community_chat_room_requests q JOIN community_users u ON u.id=q.requester_id WHERE q.id=$1`,
+      [requestId])).rows[0];
+      if (!replay) return fail(404, 'Oda isteği bulunamadı.');
+      return { ...replay, createdAt: new Date(replay.createdAt), decidedAt: replay.decidedAt ? new Date(replay.decidedAt) : null };
+    }
+    const request = (await db.query<{ id: string; requester_id: string; title: string; status: string; room_id: string | null }>(
+      'SELECT id,requester_id,title,status,room_id FROM community_chat_room_requests WHERE id=$1 FOR UPDATE',
+      [requestId],
+    )).rows[0];
+    if (!request) return fail(404, 'Oda isteği bulunamadı.');
+    if (request.status !== 'approved' || !request.room_id)
+      return fail(409, 'Yalnızca onaylanmış oda istekleri iptal edilebilir.');
+    await changeChatRoomLifecycle(db, request.room_id, actor.id, {
+      action: 'archive', clientId: input.clientId, reason,
+    });
+    await db.query(`UPDATE community_chat_room_requests SET status='cancelled',decision_reason=$2,
+      decided_by=$3,decided_at=clock_timestamp() WHERE id=$1 AND status='approved'`,
+    [request.id, reason, actor.id]);
+    await audit(db, actor.id, 'community_chat.room_request_cancel', 'community_chat_room_request', request.id,
+      reason, { clientId: input.clientId, reason, roomId: request.room_id, requesterId: request.requester_id });
+    await notifyCommunityChat(db, 'rooms');
+    const row = (await db.query(`SELECT q.id,q.title,q.description,q.status,q.room_id AS "roomId",
+        q.fee_try AS "feeTry",q.duration_days AS "durationDays",q.receipt_client_id AS "receiptClientId",q.receipt_ready AS "receiptReady",
+        q.decision_reason AS "decisionReason",q.created_at AS "createdAt",q.decided_at AS "decidedAt",
+        q.requester_id AS "requesterId",u.nickname AS "requesterNickname"
+      FROM community_chat_room_requests q JOIN community_users u ON u.id=q.requester_id WHERE q.id=$1`,
+    [request.id])).rows[0];
+    return { ...row, createdAt: new Date(row.createdAt), decidedAt: row.decidedAt ? new Date(row.decidedAt) : null };
+  });
+  res.json(CancelAdminCommunityChatRoomRequestResponse.parse(result));
 }));
 
 router.get('/admin/community-chat/mutes', route(async (req, res) => {
@@ -378,7 +513,7 @@ router.delete('/admin/community-chat/mutes/:userId', route(async (req, res) => {
 }));
 
 router.get('/admin/community-chat/moderation', route(async (req, res) => {
-  await adminActor(req, pool, true);
+  await adminActor(req);
   const [termRows, violationRows, muteRows] = await Promise.all([
     pool.query<CommunityChatBannedTerm>(`SELECT id,term,created_at AS "createdAt",updated_at AS "updatedAt"
       FROM community_chat_banned_terms ORDER BY term,id`),
@@ -418,7 +553,7 @@ router.post('/admin/community-chat/terms', route(async (req, res) => {
   if (normalizedTerm.length < 2 || normalizedTerm.length > 80) {
     return fail(400, 'Yasaklı ifade noktalama ve boşluklar temizlendikten sonra 2–80 harf veya rakam içermeli.');
   }
-  const created = await writeAdmin(req, true, async (db, actor) => {
+  const created = await writeAdmin(req, false, async (db, actor) => {
     const count = (await db.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM community_chat_banned_terms',
     )).rows[0].count;
@@ -444,7 +579,7 @@ router.patch('/admin/community-chat/terms/:termId', route(async (req, res) => {
   if (normalizedTerm.length < 2 || normalizedTerm.length > 80) {
     return fail(400, 'Yasaklı ifade noktalama ve boşluklar temizlendikten sonra 2–80 harf veya rakam içermeli.');
   }
-  const updated = await writeAdmin(req, true, async (db, actor) => {
+  const updated = await writeAdmin(req, false, async (db, actor) => {
     const before = (await db.query<{ term: string; normalized_term: string }>(
       'SELECT term,normalized_term FROM community_chat_banned_terms WHERE id=$1 FOR UPDATE', [termId],
     )).rows[0];
@@ -463,7 +598,7 @@ router.patch('/admin/community-chat/terms/:termId', route(async (req, res) => {
 
 router.delete('/admin/community-chat/terms/:termId', route(async (req, res) => {
   const termId = uuid(req.params.termId);
-  await writeAdmin(req, true, async (db, actor) => {
+  await writeAdmin(req, false, async (db, actor) => {
     const removed = (await db.query<{ term: string }>(
       'DELETE FROM community_chat_banned_terms WHERE id=$1 RETURNING term', [termId],
     )).rows[0];
