@@ -162,6 +162,11 @@ router.post('/admin/premium-applications/:id/decision', route(async (req, res) =
   if (input.decision === 'paid' && !billingEnabled()) return fail(503, 'Ödeme işlemleri geçici olarak kapalı; başvuru ücretsiz onaylanabilir veya reddedilebilir.');
   const reason = reasonText(input.reason);
   const result = await adminWrite(req, false, async (db, actor) => {
+    const owner = (await db.query<{ userId: string }>(
+      'SELECT user_id AS "userId" FROM premium_applications WHERE id=$1', [id],
+    )).rows[0];
+    if (!owner) return fail(404, 'Başvuru bulunamadı.');
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`premium-application:${owner.userId}`]);
     const application = (await db.query<{
       id: string; userId: string; status: string; planName: string; packageIdentifier: string | null;
       productIdentifier: string | null; nickname: string; email: string; createdAt: Date;
@@ -171,6 +176,7 @@ router.post('/admin/premium-applications/:id/decision', route(async (req, res) =
       FROM premium_applications p JOIN community_users u ON u.id=p.user_id
       LEFT JOIN afilli_auth_accounts a ON a.user_id=p.user_id WHERE p.id=$1 FOR UPDATE OF p`, [id])).rows[0];
     if (!application) return fail(404, 'Başvuru bulunamadı.');
+    if (application.userId !== owner.userId) return fail(409, 'Başvurunun hesabı değişti. Listeyi yenile.');
     const legacyPaymentReview = !billingEnabled() && application.status === 'paid_approved'
       && input.decision !== 'paid';
     if (application.status !== 'pending' && !legacyPaymentReview) {

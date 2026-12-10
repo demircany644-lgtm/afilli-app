@@ -125,7 +125,7 @@ paths:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         "200": { description: Authorized administrator video-report inbox, content: { application/json: { schema: { $ref: "#/components/schemas/AdminVideoReportPage" } } } }
-        "403": { description: Administrator access required }
+        "403": { description: Superadmin access required to list all rooms }
   /admin/video-publish-access-requests:
     get:
       operationId: getAdminVideoPublishAccessRequests
@@ -249,8 +249,11 @@ paths:
   /premium/feature-requests/me:
     get:
       operationId: getMyPremiumFeatureRequests
+      parameters:
+        - { name: cursor, in: query, description: Opaque cursor bound to the signed-in account., schema: { type: string, maxLength: 512 } }
       responses:
-        "200": { description: The signed-in user's feature requests and granted features, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumFeatureAccount" } } } }
+        "200": { description: The signed-in user's feature-request page and granted features, content: { application/json: { schema: { $ref: "#/components/schemas/PremiumFeatureAccount" } } } }
+        "400": { description: Cursor is invalid or belongs to another account }
   /premium/feature-requests:
     post:
       operationId: createPremiumFeatureRequest
@@ -1283,6 +1286,66 @@ paths:
       operationId: getCommunityChatRooms
       responses:
         "200": { description: "Public rooms, the current user's latest request, and private room notices", content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomsResponse" } } } }
+  /community-chat/membership:
+    get:
+      operationId: getCommunityChatMembership
+      responses:
+        "200": { description: "Chat-only membership, available plans, preferences, and the authenticated user's payment history", content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMembershipResponse" } } } }
+  /community-chat/membership/preferences:
+    put:
+      operationId: updateCommunityChatMembershipPreferences
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMembershipPreferencesInput" } } }
+      responses:
+        "200": { description: Updated chat-only personalization settings, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMembershipPreferences" } } } }
+  /community-chat/payment-requests:
+    post:
+      operationId: createCommunityChatPaymentRequest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPaymentRequestInput" } } }
+      responses:
+        "201": { description: Payment request and bank details for this checkout; receipt upload never approves payment, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPaymentCheckout" } } } }
+  /community-chat/payment-requests/{id}/checkout:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getCommunityChatPaymentCheckout
+      responses:
+        "200": { description: Retrieve the signed-in owner's current payment details, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPaymentCheckout" } } } }
+        "404": { description: Request not found or not owned by the caller. }
+        "409": { description: Request is no longer open. }
+  /community-chat/payment-requests/{id}/transfer:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      operationId: submitCommunityChatPaymentTransfer
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPaymentTransferInput" } } }
+      responses:
+        "200": { description: Saved transfer date and bank reference, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPaymentRequest" } } } }
+  /community-chat/payment-requests/{id}/receipt:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: requestCommunityChatPaymentReceiptUpload
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPaymentReceiptUploadInput" } } }
+      responses:
+        "200": { description: Private receipt upload target, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPaymentReceiptUpload" } } } }
+    get:
+      operationId: getCommunityChatPaymentReceipt
+      responses:
+        "200": { description: Private payment receipt available to its owner or an authorized reviewer, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+  /community-chat/payment-requests/{id}/receipt/complete:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: completeCommunityChatPaymentReceiptUpload
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPaymentReceiptCompleteInput" } } }
+      responses:
+        "200": { description: Verified private receipt ready for review, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPaymentReceiptUploadComplete" } } } }
   /community-chat/room-payment-settings:
     get:
       operationId: getCommunityChatRoomPaymentSettings
@@ -1380,6 +1443,30 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomPrivateInput" } } }
       responses:
         "201": { description: Idempotent room private message persisted, content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomPrivateMessage" } } } }
+  /community-chat/rooms/{roomId}/private-unread:
+    get:
+      operationId: getChatRoomPrivateUnread
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Unread room-private conversations for the authenticated recipient only, content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomPrivateUnread" } } } }
+        "401": { description: Sign-in required }
+        "403": { description: Room access denied }
+        "404": { description: Room not found }
+  /community-chat/rooms/{roomId}/private-messages/read:
+    post:
+      operationId: readChatRoomPrivateMessages
+      parameters:
+        - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomPrivateReadInput" } } }
+      responses:
+        "200": { description: Incoming messages through the requested sequence were marked read, content: { application/json: { schema: { $ref: "#/components/schemas/ChatRoomPrivateReadResult" } } } }
+        "400": { description: Invalid peer or sequence }
+        "401": { description: Sign-in required }
+        "403": { description: Room or message access denied }
+        "404": { description: Room not found }
   /community-chat/preferences:
     get:
       operationId: getCommunityChatPreferences
@@ -1399,6 +1486,14 @@ paths:
         - { name: roomId, in: query, schema: { type: string, format: uuid } }
       responses:
         "200": { description: Online users whose presence is visible, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatOnline" } } } }
+  /community-chat/typing:
+    put:
+      operationId: setCommunityChatTyping
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatTypingInput" } } }
+      responses:
+        "204": { description: VIP typing state updated for the shared room. }
   /community-chat/messages:
     get:
       operationId: getCommunityChatMessages
@@ -1447,6 +1542,15 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessageLikeInput" } } }
       responses:
         "200": { description: Updated message reactions, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessage" } } } }
+  /community-chat/messages/{id}/highlight:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: setCommunityChatMessageHighlight
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessageHighlightInput" } } }
+      responses:
+        "200": { description: VIP message highlight updated, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMessage" } } } }
   /community-chat/messages/{id}/reaction:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     put:
@@ -1500,6 +1604,57 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomPaymentSettingsInput" } } }
       responses:
         "200": { description: Room payment terms updated by a superadministrator, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomPaymentSettings" } } } }
+  /admin/community-chat/membership-settings:
+    get:
+      operationId: getAdminCommunityChatMembershipSettings
+      responses:
+        "200": { description: Private bank and chat membership settings for authorized administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatMembershipSettings" } } } }
+    put:
+      operationId: updateAdminCommunityChatMembershipSettings
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatMembershipSettingsInput" } } }
+      responses:
+        "200": { description: "Updated bank, package, feature, and room terms", content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatMembershipSettings" } } } }
+  /admin/community-chat/memberships:
+    get:
+      operationId: getAdminCommunityChatMemberships
+      responses:
+        "200": { description: Recent and active chat-only memberships, content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatMembershipsResponse" } } } }
+  /admin/community-chat/payment-requests:
+    get:
+      operationId: getAdminCommunityChatPaymentRequests
+      parameters:
+        - { name: purpose, in: query, schema: { type: string, enum: [membership, room] } }
+        - { name: status, in: query, schema: { type: string, enum: [awaiting_payment, awaiting_receipt, under_review, approved, rejected] } }
+      responses:
+        "200": { description: Payment requests and historical decisions for authorized reviewers, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AdminCommunityChatPaymentRequest" } } } } }
+  /admin/community-chat/payment-requests/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: decideAdminCommunityChatPaymentRequest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPaymentDecisionInput" } } }
+      responses:
+        "200": { description: "Audited administrator decision; chat membership or private room created only after approval", content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatPaymentRequest" } } } }
+  /admin/community-chat/memberships/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 160 } }
+    post:
+      operationId: grantAdminCommunityChatMembership
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatMembershipGrantInput" } } }
+      responses:
+        "201": { description: Audited manual chat-only membership grant, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMembership" } } } }
+    delete:
+      operationId: revokeAdminCommunityChatMembership
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatMembershipRevokeInput" } } }
+      responses:
+        "200": { description: Audited membership revocation, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatMembership" } } } }
   /admin/community-chat/messages:
     delete:
       operationId: clearCommunityChat
@@ -1549,8 +1704,8 @@ paths:
     get:
       operationId: getAdminCommunityChatModeration
       responses:
-        "200": { description: "Superadmin-only banned terms, recent violation records, and active automatic mutes", content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatModeration" } } } }
-        "403": { description: Superadmin access required }
+        "200": { description: "Administrator-only banned terms, recent violation records, and active automatic mutes", content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatModeration" } } } }
+        "403": { description: Administrator access required }
   /admin/community-chat/terms:
     post:
       operationId: createAdminCommunityChatBannedTerm
@@ -1559,7 +1714,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatBannedTermInput" } } }
       responses:
         "201": { description: Added banned word or phrase, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatBannedTerm" } } } }
-        "403": { description: Superadmin access required }
+        "403": { description: Administrator access required }
         "409": { description: Equivalent normalized term already exists }
   /admin/community-chat/terms/{termId}:
     parameters:
@@ -1571,14 +1726,14 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatBannedTermInput" } } }
       responses:
         "200": { description: Updated banned word or phrase, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatBannedTerm" } } } }
-        "403": { description: Superadmin access required }
+        "403": { description: Administrator access required }
         "404": { description: Term not found }
         "409": { description: Equivalent normalized term already exists }
     delete:
       operationId: deleteAdminCommunityChatBannedTerm
       responses:
         "204": { description: Removed banned word or phrase; historic violations remain }
-        "403": { description: Superadmin access required }
+        "403": { description: Administrator access required }
   /admin/community-chat/moderation/mutes/{userId}:
     parameters:
       - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 160 } }
@@ -1604,7 +1759,7 @@ paths:
     get:
       operationId: getAdminCommunityChatRoomRequests
       responses:
-        "200": { description: Pending public-room requests, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AdminCommunityChatRoomRequest" } } } } }
+        "200": { description: Pending and approved public-room requests, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AdminCommunityChatRoomRequest" } } } } }
   /admin/community-chat/room-requests/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     put:
@@ -1614,6 +1769,15 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoomDecisionInput" } } }
       responses:
         "200": { description: Request decision and resulting public room, content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatRoomRequest" } } } }
+  /admin/community-chat/room-requests/{id}/cancel:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: cancelAdminCommunityChatRoomRequest
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatRoomRequestCancelInput" } } }
+      responses:
+        "200": { description: Approved request cancelled and its room archived without deleting history, content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatRoomRequest" } } } }
   /admin/community-chat/rooms:
     get:
       operationId: getAdminCommunityChatRooms
@@ -1621,7 +1785,7 @@ paths:
         - { name: includeAll, in: query, schema: { type: boolean } }
       responses:
         "200": { description: All rooms for the superadmin, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CommunityChatRoom" } } } } }
-        "403": { description: Administrator access required }
+        "403": { description: Superadmin access required }
     post:
       operationId: createAdminCommunityChatRoom
       requestBody:
@@ -1642,6 +1806,16 @@ paths:
         "200": { description: Renamed room, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatRoom" } } } }
         "403": { description: Superadmin access required }
         "404": { description: Room not found }
+    delete:
+      operationId: deleteAdminCommunityChatRoom
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatRoomDeleteInput" } } }
+      responses:
+        "200": { description: Permanently deleted room and room-scoped content, content: { application/json: { schema: { $ref: "#/components/schemas/AdminCommunityChatRoomDeleteResult" } } } }
+        "403": { description: Superadmin access required }
+        "404": { description: Room not found }
+        "409": { description: Request id was already used for a different room }
   /admin/community-chat/rooms/{roomId}/close:
     parameters:
       - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1652,9 +1826,9 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/RoomLifecycleInput" } } }
       responses:
         "200": { description: Closed room; history and request records are preserved, content: { application/json: { schema: { $ref: "#/components/schemas/ClosedCommunityChatRoomResult" } } } }
-        "403": { description: Administrator access required }
+        "403": { description: Superadmin access required }
         "404": { description: Room not found }
-        "409": { description: The shared system room cannot be closed }
+        "409": { description: The room is archived or its paid term has expired }
   /admin/community-chat/rooms/{roomId}/reopen:
     parameters:
       - { name: roomId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1667,7 +1841,7 @@ paths:
         "200": { description: Reopened room; messages and request records are preserved, content: { application/json: { schema: { $ref: "#/components/schemas/ReopenedCommunityChatRoomResult" } } } }
         "403": { description: Administrator access required }
         "404": { description: Room not found }
-        "409": { description: The shared system room or an expired room cannot be reopened }
+        "409": { description: The room is archived or its paid term has expired }
   /ai-bot/messages:
     get:
       operationId: getAfilliBotHistory
@@ -2661,10 +2835,11 @@ components:
         grantedAt: { type: string, format: date-time }
     PremiumFeatureAccount:
       type: object
-      required: [requests, entitlements]
+      required: [requests, entitlements, nextCursor]
       properties:
         requests: { type: array, items: { $ref: "#/components/schemas/PremiumFeatureRequest" } }
         entitlements: { type: array, items: { $ref: "#/components/schemas/PremiumFeatureEntitlement" } }
+        nextCursor: { type: [string, "null"], description: Cursor for loading the next page; null when history is complete. }
     PremiumFeatureEntitlementInput:
       type: object
       required: [enabled]
@@ -3175,9 +3350,10 @@ components:
         peerId: { type: string, minLength: 1, maxLength: 160 }
         clientId: { type: string, format: uuid }
         body: { type: string, minLength: 1, maxLength: 4000 }
+        replyToId: { type: string, format: uuid, nullable: true }
     ChatRoomPrivateMessage:
       type: object
-      required: [id, sequence, roomId, senderId, recipientId, body, createdAt]
+      required: [id, sequence, roomId, senderId, recipientId, body, replyToId, reply, createdAt]
       properties:
         id: { type: string }
         sequence: { type: string }
@@ -3185,13 +3361,51 @@ components:
         senderId: { type: string }
         recipientId: { type: string }
         body: { type: string }
+        replyToId: { type: string, format: uuid, nullable: true }
+        reply: { allOf: [{ $ref: "#/components/schemas/ChatRoomPrivateReply" }], nullable: true }
         createdAt: { type: string }
+    ChatRoomPrivateReply:
+      type: object
+      required: [id, senderId, senderNickname, body]
+      properties:
+        id: { type: string, format: uuid }
+        senderId: { type: string, maxLength: 160 }
+        senderNickname: { type: string }
+        body: { type: string, maxLength: 4000 }
     ChatRoomPrivatePage:
       type: object
       required: [items, nextBefore]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ChatRoomPrivateMessage" } }
         nextBefore: { type: string, nullable: true }
+    ChatRoomPrivateUnreadPeer:
+      type: object
+      required: [peerId, nickname, avatar, unreadCount, throughSequence]
+      properties:
+        peerId: { type: string }
+        nickname: { type: string }
+        avatar: { type: string, nullable: true }
+        unreadCount: { type: integer, minimum: 1 }
+        throughSequence: { type: string, pattern: '^[0-9]{1,19}$' }
+    ChatRoomPrivateUnread:
+      type: object
+      required: [totalUnreadCount, items]
+      properties:
+        totalUnreadCount: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: "#/components/schemas/ChatRoomPrivateUnreadPeer" } }
+    ChatRoomPrivateReadInput:
+      type: object
+      additionalProperties: false
+      required: [peerId, throughSequence]
+      properties:
+        peerId: { type: string, minLength: 1, maxLength: 160 }
+        throughSequence: { type: string, pattern: '^[0-9]{1,19}$' }
+    ChatRoomPrivateReadResult:
+      type: object
+      required: [readCount, throughSequence]
+      properties:
+        readCount: { type: integer, minimum: 0 }
+        throughSequence: { type: string, pattern: '^[0-9]{1,19}$' }
     CommunityChatRoomColor:
       type: string
       enum: [blue, green, pink, orange, purple, lilac, violet, aqua, ice_blue, burgundy, light_burgundy]
@@ -3245,6 +3459,9 @@ components:
         isGuest: { type: boolean }
         staffStyle: { allOf: [{ $ref: "#/components/schemas/StaffMessageStyle" }], nullable: true }
         isRoomOperator: { type: boolean }
+        membershipTier: { type: string, enum: [vip, premium], nullable: true }
+        avatarFrame: { type: string, enum: [none, gold, rose, violet], nullable: true }
+        isTyping: { type: boolean }
     CommunityChatOnline:
       type: object
       required: [count, items]
@@ -3270,6 +3487,13 @@ components:
         uploadId: { type: string, format: uuid, nullable: true }
         bookId: { type: string, format: uuid, nullable: true }
         replyToId: { type: string, format: uuid, nullable: true }
+        style: { allOf: [{ $ref: "#/components/schemas/CommunityChatMessageStyle" }], nullable: true }
+    CommunityChatTypingInput:
+      type: object
+      required: [typing]
+      properties:
+        roomId: { type: string, format: uuid }
+        typing: { type: boolean }
     CommunityChatMessageEditInput:
       type: object
       additionalProperties: false
@@ -3285,10 +3509,10 @@ components:
       type: object
       required: [emoji]
       properties:
-        emoji: { type: string, enum: ['❤️','😍','😂','😮','😢','👏','📖','👍'], nullable: true }
+        emoji: { type: string, enum: ['❤️','😍','😂','😮','😢','👏','📖','👍','💞','✨','⭐','🔥','🎉','💎'], nullable: true }
     CommunityChatMessage:
       type: object
-      required: [id, sender, clientId, sequence, changeSequence, body, type, gif, mediaId, sharedBook, replyTo, durationMs, createdAt, deletedAt, mediaExpiresAt, mediaExpired, likeCount, likedByMe, reactions, replyCount]
+      required: [id, sender, clientId, sequence, changeSequence, body, type, gif, mediaId, sharedBook, replyTo, durationMs, createdAt, deletedAt, mediaExpiresAt, mediaExpired, likeCount, likedByMe, reactions, replyCount, style, highlightedUntil]
       properties:
         id: { type: string, format: uuid }
         sender: { $ref: "#/components/schemas/CommunityChatOnlineUser" }
@@ -3323,10 +3547,28 @@ components:
             type: object
             required: [emoji, count, selected]
             properties:
-              emoji: { type: string, enum: ['❤️','😍','😂','😮','😢','👏','📖','👍'] }
+              emoji: { type: string, enum: ['❤️','😍','😂','😮','😢','👏','📖','👍','💞','✨','⭐','🔥','🎉','💎'] }
               count: { type: integer, minimum: 1 }
               selected: { type: boolean }
         replyCount: { type: integer, minimum: 0 }
+        style: { allOf: [{ $ref: "#/components/schemas/CommunityChatMessageStyle" }], nullable: true }
+        highlightedUntil: { type: string, format: date-time, nullable: true }
+    CommunityChatMessageHighlightInput:
+      type: object
+      additionalProperties: false
+      required: [highlighted]
+      properties:
+        highlighted: { type: boolean }
+    CommunityChatMessageStyle:
+      type: object
+      additionalProperties: false
+      required: [bubbleTheme, textColor, font, effect, largeEmoji]
+      properties:
+        bubbleTheme: { type: string, enum: [default, gradient, glass, gold, rose, midnight] }
+        textColor: { type: string, enum: [default, white, gold, rose, violet] }
+        font: { type: string, enum: [system, serif, rounded] }
+        effect: { type: string, enum: [none, glow, celebration] }
+        largeEmoji: { type: boolean }
     CommunityChatMessagePage:
       type: object
       required: [items, nextCursor, changeCursor]
@@ -3452,7 +3694,7 @@ components:
       required: [id, kind, roomId, roomTitle, message, createdAt]
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [room_closed, room_reopened, room_expired, room_expiring, room_request_approved, room_request_rejected] }
+        kind: { type: string, enum: [room_closed, room_reopened, room_expired, room_expiring, room_request_approved, room_request_rejected, membership_approved, membership_rejected, membership_revoked, room_payment_rejected] }
         roomId: { type: string, format: uuid, nullable: true }
         roomTitle: { type: string }
         message: { type: string }
@@ -3464,7 +3706,7 @@ components:
         id: { type: string, format: uuid }
         title: { type: string }
         description: { type: string }
-        status: { type: string, enum: [pending, approved, rejected] }
+        status: { type: string, enum: [pending, approved, rejected, cancelled] }
         roomId: { type: string, format: uuid, nullable: true }
         feeTry: { type: integer, minimum: 0 }
         durationDays: { type: integer, minimum: 1, maximum: 365 }
@@ -3498,6 +3740,241 @@ components:
     CommunityChatRoomPaymentSettingsInput:
       allOf:
         - { $ref: "#/components/schemas/CommunityChatRoomPaymentSettings" }
+    CommunityChatMembershipFeature:
+      type: object
+      required: [key, label, enabled, minimumTier, limit]
+      properties:
+        key: { type: string, enum: [badge, bubble, reactions, avatar_frame, highlight, typing, gifs, big_emoji, voice_duration, edit_window, send_effect, entry_greeting, text_color, font, profile_card, palette] }
+        label: { type: string, minLength: 1, maxLength: 80 }
+        enabled: { type: boolean }
+        minimumTier: { type: string, enum: [vip, premium] }
+        limit: { type: integer, minimum: 0, maximum: 86400 }
+    CommunityChatMembershipPlan:
+      type: object
+      required: [id, planKey, tier, name, priceTry, durationDays, features, enabled, sortOrder]
+      properties:
+        id: { type: string, format: uuid }
+        planKey: { type: string, minLength: 1, maxLength: 80 }
+        tier: { type: string, enum: [vip, premium] }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        priceTry: { type: integer, minimum: 1, maximum: 1000000 }
+        durationDays: { type: integer, minimum: 1, maximum: 365 }
+        features: { type: array, items: { type: string, maxLength: 80 } }
+        enabled: { type: boolean }
+        sortOrder: { type: integer, minimum: 0, maximum: 10000 }
+    CommunityChatMembership:
+      type: object
+      required: [id, tier, planName, source, startsAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        tier: { type: string, enum: [vip, premium] }
+        planName: { type: string }
+        source: { type: string, enum: [payment, admin] }
+        startsAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    CommunityChatMembershipPreferences:
+      type: object
+      required: [bubbleTheme, textColor, font, effect, avatarFrame, canCustomize]
+      properties:
+        bubbleTheme: { type: string, enum: [default, gradient, glass, gold, rose, midnight] }
+        textColor: { type: string, enum: [default, white, gold, rose, violet] }
+        font: { type: string, enum: [system, serif, rounded] }
+        effect: { type: string, enum: [none, glow, celebration] }
+        avatarFrame: { type: string, enum: [none, gold, rose, violet] }
+        canCustomize: { type: boolean }
+    CommunityChatMembershipPreferencesInput:
+      type: object
+      additionalProperties: false
+      required: [bubbleTheme, textColor, font, effect, avatarFrame]
+      properties:
+        bubbleTheme: { type: string, enum: [default, gradient, glass, gold, rose, midnight] }
+        textColor: { type: string, enum: [default, white, gold, rose, violet] }
+        font: { type: string, enum: [system, serif, rounded] }
+        effect: { type: string, enum: [none, glow, celebration] }
+        avatarFrame: { type: string, enum: [none, gold, rose, violet] }
+    CommunityChatPaymentRequestStatus:
+      type: string
+      enum: [awaiting_payment, awaiting_receipt, under_review, approved, rejected]
+    CommunityChatPaymentRequest:
+      type: object
+      required: [id, purpose, planKey, tier, planName, amountTry, durationDays, roomTitle, roomDescription, status, referenceCode, paymentDate, bankReference, receiptReady, decisionReason, resultId, createdAt, submittedAt, decidedAt]
+      properties:
+        id: { type: string, format: uuid }
+        purpose: { type: string, enum: [membership, room] }
+        planKey: { type: string, nullable: true }
+        tier: { type: string, enum: [vip, premium], nullable: true }
+        planName: { type: string, nullable: true }
+        amountTry: { type: integer, minimum: 1 }
+        durationDays: { type: integer, minimum: 1, maximum: 365 }
+        roomTitle: { type: string, nullable: true }
+        roomDescription: { type: string }
+        status: { $ref: "#/components/schemas/CommunityChatPaymentRequestStatus" }
+        referenceCode: { type: string, minLength: 8, maxLength: 80 }
+        paymentDate: { type: string, format: date, nullable: true }
+        bankReference: { type: string, nullable: true }
+        receiptReady: { type: boolean }
+        decisionReason: { type: string, nullable: true }
+        resultId: { type: string, format: uuid, nullable: true }
+        createdAt: { type: string, format: date-time }
+        submittedAt: { type: string, format: date-time, nullable: true }
+        decidedAt: { type: string, format: date-time, nullable: true }
+    CommunityChatPaymentRequestInput:
+      type: object
+      additionalProperties: false
+      required: [clientId, purpose]
+      properties:
+        clientId: { type: string, format: uuid }
+        purpose: { type: string, enum: [membership, room] }
+        planKey: { type: string, maxLength: 80, nullable: true }
+        roomTitle: { type: string, maxLength: 60, nullable: true }
+        roomDescription: { type: string, maxLength: 500 }
+    CommunityChatPaymentTransferInput:
+      type: object
+      additionalProperties: false
+      required: [paymentDate, bankReference]
+      properties:
+        paymentDate: { type: string, format: date }
+        bankReference: { type: string, minLength: 1, maxLength: 120 }
+    CommunityChatPaymentReceiptUploadInput:
+      type: object
+      additionalProperties: false
+      required: [clientId, contentType, size]
+      properties:
+        clientId: { type: string, format: uuid }
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+        size: { type: integer, minimum: 1, maximum: 5242880 }
+    CommunityChatPaymentReceiptUpload:
+      type: object
+      required: [ready, uploadUrl]
+      properties:
+        ready: { type: boolean }
+        uploadUrl: { type: string, format: uri, nullable: true }
+    CommunityChatPaymentReceiptCompleteInput:
+      type: object
+      additionalProperties: false
+      required: [clientId]
+      properties:
+        clientId: { type: string, format: uuid }
+    CommunityChatPaymentReceiptUploadComplete:
+      type: object
+      required: [ready]
+      properties:
+        ready: { type: boolean }
+    CommunityChatBankDetails:
+      type: object
+      required: [bankName, iban, payeeName, amountTry, description, referenceCode]
+      properties:
+        bankName: { type: string }
+        iban: { type: string }
+        payeeName: { type: string }
+        amountTry: { type: integer, minimum: 1 }
+        description: { type: string }
+        referenceCode: { type: string }
+    CommunityChatPaymentCheckout:
+      type: object
+      required: [request, bank]
+      properties:
+        request: { $ref: "#/components/schemas/CommunityChatPaymentRequest" }
+        bank: { $ref: "#/components/schemas/CommunityChatBankDetails" }
+    CommunityChatMembershipResponse:
+      type: object
+      required: [plans, membership, payments, preferences, features, roomFeeTry, roomDurationDays]
+      properties:
+        plans: { type: array, items: { $ref: "#/components/schemas/CommunityChatMembershipPlan" } }
+        membership: { allOf: [{ $ref: "#/components/schemas/CommunityChatMembership" }], nullable: true }
+        payments: { type: array, items: { $ref: "#/components/schemas/CommunityChatPaymentRequest" } }
+        preferences: { $ref: "#/components/schemas/CommunityChatMembershipPreferences" }
+        features: { type: array, items: { $ref: "#/components/schemas/CommunityChatMembershipFeature" } }
+        roomFeeTry: { type: integer, minimum: 1, maximum: 1000000 }
+        roomDurationDays: { type: integer, minimum: 1, maximum: 365 }
+    AdminCommunityChatMembershipSettings:
+      type: object
+      required: [bankName, iban, payeeName, paymentDescription, roomFeeTry, roomDurationDays, plans, features]
+      properties:
+        bankName: { type: string, maxLength: 160 }
+        iban: { type: string, maxLength: 64 }
+        payeeName: { type: string, maxLength: 160 }
+        paymentDescription: { type: string, maxLength: 1000 }
+        roomFeeTry: { type: integer, minimum: 1, maximum: 1000000 }
+        roomDurationDays: { type: integer, minimum: 1, maximum: 365 }
+        plans: { type: array, items: { $ref: "#/components/schemas/CommunityChatMembershipPlan" } }
+        features: { type: array, items: { $ref: "#/components/schemas/CommunityChatMembershipFeature" } }
+    AdminCommunityChatMembershipSettingsInput:
+      type: object
+      additionalProperties: false
+      required: [bankName, iban, payeeName, paymentDescription, roomFeeTry, roomDurationDays, plans, features]
+      properties:
+        bankName: { type: string, maxLength: 160 }
+        iban: { type: string, maxLength: 64 }
+        payeeName: { type: string, maxLength: 160 }
+        paymentDescription: { type: string, maxLength: 1000 }
+        roomFeeTry: { type: integer, minimum: 1, maximum: 1000000 }
+        roomDurationDays: { type: integer, minimum: 1, maximum: 365 }
+        plans: { type: array, items: { $ref: "#/components/schemas/AdminCommunityChatMembershipPlanInput" } }
+        features: { type: array, items: { $ref: "#/components/schemas/CommunityChatMembershipFeature" } }
+    AdminCommunityChatMembershipPlanInput:
+      type: object
+      additionalProperties: false
+      required: [planKey, tier, name, priceTry, durationDays, features, enabled, sortOrder]
+      properties:
+        id: { type: string, format: uuid }
+        planKey: { type: string, minLength: 1, maxLength: 80 }
+        tier: { type: string, enum: [vip, premium] }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        priceTry: { type: integer, minimum: 1, maximum: 1000000 }
+        durationDays: { type: integer, minimum: 1, maximum: 365 }
+        features: { type: array, items: { type: string, maxLength: 80 } }
+        enabled: { type: boolean }
+        sortOrder: { type: integer, minimum: 0, maximum: 10000 }
+    AdminCommunityChatPaymentRequest:
+      allOf:
+        - { $ref: "#/components/schemas/CommunityChatPaymentRequest" }
+        - type: object
+          required: [userId, nickname, receiptClientId, receiptReady]
+          properties:
+            userId: { type: string }
+            nickname: { type: string }
+            receiptClientId: { type: string, format: uuid, nullable: true }
+            receiptReady: { type: boolean }
+    CommunityChatPaymentDecisionInput:
+      type: object
+      additionalProperties: false
+      required: [decision, reason]
+      properties:
+        decision: { type: string, enum: [approve, reject] }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    AdminCommunityChatMembershipGrantInput:
+      type: object
+      additionalProperties: false
+      required: [tier, durationDays, reason]
+      properties:
+        tier: { type: string, enum: [vip, premium] }
+        durationDays: { type: integer, minimum: 1, maximum: 365 }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    AdminCommunityChatMembershipRevokeInput:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    AdminCommunityChatMembershipRecord:
+      type: object
+      required: [userId, nickname, tier, planName, source, startsAt, expiresAt, revokedAt, active]
+      properties:
+        userId: { type: string }
+        nickname: { type: string }
+        tier: { type: string, enum: [vip, premium] }
+        planName: { type: string }
+        source: { type: string, enum: [payment, admin] }
+        startsAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: string, format: date-time, nullable: true }
+        active: { type: boolean }
+    AdminCommunityChatMembershipsResponse:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminCommunityChatMembershipRecord" } }
     CommunityChatRoomReceiptUploadInput:
       type: object
       required: [clientId, contentType, size]
@@ -3542,6 +4019,17 @@ components:
       properties:
         title: { type: string, minLength: 1, maxLength: 60 }
         description: { type: string, maxLength: 500 }
+    AdminCommunityChatRoomDeleteInput:
+      type: object
+      required: [clientId]
+      properties:
+        clientId: { type: string, format: uuid }
+    AdminCommunityChatRoomDeleteResult:
+      type: object
+      required: [roomId, deletedMessageCount]
+      properties:
+        roomId: { type: string, format: uuid }
+        deletedMessageCount: { type: integer, minimum: 0 }
     ClosedCommunityChatRoomResult:
       type: object
       required: [id, closedAt]
@@ -3560,6 +4048,12 @@ components:
       properties:
         decision: { type: string, enum: [approve, reject] }
         reason: { type: string, maxLength: 300 }
+    AdminCommunityChatRoomRequestCancelInput:
+      type: object
+      required: [clientId, reason]
+      properties:
+        clientId: { type: string, format: uuid }
+        reason: { type: string, minLength: 3, maxLength: 300 }
     LibraryGifInput:
       type: object
       required: [clientId, title, size]

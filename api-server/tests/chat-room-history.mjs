@@ -209,8 +209,10 @@ try {
       eq(filtered.items.map(e => e.id), [record], `${role}: archived room remains readable with combined filters`);
       eq((await api(`/community-chat/rooms/${room}/history?action=${actions[0]}`, role)).items, [], 'API action filter excludes non-matching records');
     }
-    const workspace = await api(`/community-chat/rooms/${room}/workspace`, role, allowed.includes(role) ? 200 : 404);
-    if (allowed.includes(role)) eq(workspace.isAdmin, true, 'UI workspace confirms administrative visibility');
+    const workspaceStatus = role === 'superadmin' ? 200 : 410;
+    const workspace = await api(`/community-chat/rooms/${room}/workspace`, role, workspaceStatus);
+    if (role === 'superadmin') eq(workspace.isAdmin, true, 'Superadmin can inspect archived room workspace');
+    else eq(workspace.error, 'Bu oda arşivlendi.', `${role}: archived rooms are unavailable in the workspace`);
   }
   await api(`/community-chat/rooms/${room}/history`, null, 401);
   await api(`/community-chat/rooms/${room}/history?role=superadmin&actorId=${who('superadmin')}`, 'operator', 403);

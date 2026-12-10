@@ -869,6 +869,14 @@ export const GetPremiumFeaturesResponse = zod.object({
 })
 
 
+export const getMyPremiumFeatureRequestsQueryCursorMax = 512;
+
+
+
+export const GetMyPremiumFeatureRequestsQueryParams = zod.object({
+  "cursor": zod.coerce.string().max(getMyPremiumFeatureRequestsQueryCursorMax).optional().describe('Opaque cursor bound to the signed-in account.')
+})
+
 export const GetMyPremiumFeatureRequestsResponse = zod.object({
   "requests": zod.array(zod.object({
   "id": zod.uuid(),
@@ -883,7 +891,8 @@ export const GetMyPremiumFeatureRequestsResponse = zod.object({
   "source": zod.enum(['free', 'paid']),
   "enabled": zod.boolean(),
   "grantedAt": zod.coerce.date()
-}))
+})),
+  "nextCursor": zod.string().nullable().describe('Cursor for loading the next page; null when history is complete.')
 })
 
 
@@ -4179,7 +4188,7 @@ export const GetCommunityChatRoomsResponse = zod.object({
   "id": zod.uuid(),
   "title": zod.string(),
   "description": zod.string(),
-  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled']),
   "roomId": zod.uuid().nullable(),
   "feeTry": zod.int().min(getCommunityChatRoomsResponseMyRequestOneFeeTryMin),
   "durationDays": zod.int().min(1).max(getCommunityChatRoomsResponseMyRequestOneDurationDaysMax),
@@ -4191,12 +4200,309 @@ export const GetCommunityChatRoomsResponse = zod.object({
 }),zod.null()]),
   "roomNotices": zod.array(zod.object({
   "id": zod.uuid(),
-  "kind": zod.enum(['room_closed', 'room_reopened', 'room_expired', 'room_expiring', 'room_request_approved', 'room_request_rejected']),
+  "kind": zod.enum(['room_closed', 'room_reopened', 'room_expired', 'room_expiring', 'room_request_approved', 'room_request_rejected', 'membership_approved', 'membership_rejected', 'membership_revoked', 'room_payment_rejected']),
   "roomId": zod.uuid().nullable(),
   "roomTitle": zod.string(),
   "message": zod.string(),
   "createdAt": zod.coerce.date()
 }))
+})
+
+
+export const getCommunityChatMembershipResponsePlansItemPlanKeyMax = 80;
+
+export const getCommunityChatMembershipResponsePlansItemNameMax = 80;
+
+export const getCommunityChatMembershipResponsePlansItemPriceTryMax = 1000000;
+
+export const getCommunityChatMembershipResponsePlansItemDurationDaysMax = 365;
+
+export const getCommunityChatMembershipResponsePlansItemFeaturesItemMax = 80;
+
+export const getCommunityChatMembershipResponsePlansItemSortOrderMin = 0;
+export const getCommunityChatMembershipResponsePlansItemSortOrderMax = 10000;
+
+
+export const getCommunityChatMembershipResponsePaymentsItemDurationDaysMax = 365;
+
+export const getCommunityChatMembershipResponsePaymentsItemReferenceCodeMin = 8;
+export const getCommunityChatMembershipResponsePaymentsItemReferenceCodeMax = 80;
+
+export const getCommunityChatMembershipResponseFeaturesItemLabelMax = 80;
+
+export const getCommunityChatMembershipResponseFeaturesItemLimitMin = 0;
+export const getCommunityChatMembershipResponseFeaturesItemLimitMax = 86400;
+
+export const getCommunityChatMembershipResponseRoomFeeTryMax = 1000000;
+
+export const getCommunityChatMembershipResponseRoomDurationDaysMax = 365;
+
+
+
+export const GetCommunityChatMembershipResponse = zod.object({
+  "plans": zod.array(zod.object({
+  "id": zod.uuid(),
+  "planKey": zod.string().min(1).max(getCommunityChatMembershipResponsePlansItemPlanKeyMax),
+  "tier": zod.enum(['vip', 'premium']),
+  "name": zod.string().min(1).max(getCommunityChatMembershipResponsePlansItemNameMax),
+  "priceTry": zod.int().min(1).max(getCommunityChatMembershipResponsePlansItemPriceTryMax),
+  "durationDays": zod.int().min(1).max(getCommunityChatMembershipResponsePlansItemDurationDaysMax),
+  "features": zod.array(zod.string().max(getCommunityChatMembershipResponsePlansItemFeaturesItemMax)),
+  "enabled": zod.boolean(),
+  "sortOrder": zod.int().min(getCommunityChatMembershipResponsePlansItemSortOrderMin).max(getCommunityChatMembershipResponsePlansItemSortOrderMax)
+})),
+  "membership": zod.union([zod.object({
+  "id": zod.uuid(),
+  "tier": zod.enum(['vip', 'premium']),
+  "planName": zod.string(),
+  "source": zod.enum(['payment', 'admin']),
+  "startsAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+}),zod.null()]),
+  "payments": zod.array(zod.object({
+  "id": zod.uuid(),
+  "purpose": zod.enum(['membership', 'room']),
+  "planKey": zod.string().nullable(),
+  "tier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullable(),
+  "planName": zod.string().nullable(),
+  "amountTry": zod.int().min(1),
+  "durationDays": zod.int().min(1).max(getCommunityChatMembershipResponsePaymentsItemDurationDaysMax),
+  "roomTitle": zod.string().nullable(),
+  "roomDescription": zod.string(),
+  "status": zod.enum(['awaiting_payment', 'awaiting_receipt', 'under_review', 'approved', 'rejected']),
+  "referenceCode": zod.string().min(getCommunityChatMembershipResponsePaymentsItemReferenceCodeMin).max(getCommunityChatMembershipResponsePaymentsItemReferenceCodeMax),
+  "paymentDate": zod.coerce.date().nullable(),
+  "bankReference": zod.string().nullable(),
+  "receiptReady": zod.boolean(),
+  "decisionReason": zod.string().nullable(),
+  "resultId": zod.uuid().nullable(),
+  "createdAt": zod.coerce.date(),
+  "submittedAt": zod.coerce.date().nullable(),
+  "decidedAt": zod.coerce.date().nullable()
+})),
+  "preferences": zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "avatarFrame": zod.enum(['none', 'gold', 'rose', 'violet']),
+  "canCustomize": zod.boolean()
+}),
+  "features": zod.array(zod.object({
+  "key": zod.enum(['badge', 'bubble', 'reactions', 'avatar_frame', 'highlight', 'typing', 'gifs', 'big_emoji', 'voice_duration', 'edit_window', 'send_effect', 'entry_greeting', 'text_color', 'font', 'profile_card', 'palette']),
+  "label": zod.string().min(1).max(getCommunityChatMembershipResponseFeaturesItemLabelMax),
+  "enabled": zod.boolean(),
+  "minimumTier": zod.enum(['vip', 'premium']),
+  "limit": zod.int().min(getCommunityChatMembershipResponseFeaturesItemLimitMin).max(getCommunityChatMembershipResponseFeaturesItemLimitMax)
+})),
+  "roomFeeTry": zod.int().min(1).max(getCommunityChatMembershipResponseRoomFeeTryMax),
+  "roomDurationDays": zod.int().min(1).max(getCommunityChatMembershipResponseRoomDurationDaysMax)
+})
+
+
+export const UpdateCommunityChatMembershipPreferencesBody = zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "avatarFrame": zod.enum(['none', 'gold', 'rose', 'violet'])
+})
+
+export const UpdateCommunityChatMembershipPreferencesResponse = zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "avatarFrame": zod.enum(['none', 'gold', 'rose', 'violet']),
+  "canCustomize": zod.boolean()
+})
+
+
+export const createCommunityChatPaymentRequestBodyPlanKeyMax = 80;
+
+export const createCommunityChatPaymentRequestBodyRoomTitleMax = 60;
+
+export const createCommunityChatPaymentRequestBodyRoomDescriptionMax = 500;
+
+
+
+export const CreateCommunityChatPaymentRequestBody = zod.object({
+  "clientId": zod.uuid(),
+  "purpose": zod.enum(['membership', 'room']),
+  "planKey": zod.string().max(createCommunityChatPaymentRequestBodyPlanKeyMax).nullish(),
+  "roomTitle": zod.string().max(createCommunityChatPaymentRequestBodyRoomTitleMax).nullish(),
+  "roomDescription": zod.string().max(createCommunityChatPaymentRequestBodyRoomDescriptionMax).optional()
+})
+
+
+export const createCommunityChatPaymentRequestResponseRequestDurationDaysMax = 365;
+
+export const createCommunityChatPaymentRequestResponseRequestReferenceCodeMin = 8;
+export const createCommunityChatPaymentRequestResponseRequestReferenceCodeMax = 80;
+
+
+
+
+export const CreateCommunityChatPaymentRequestResponse = zod.object({
+  "request": zod.object({
+  "id": zod.uuid(),
+  "purpose": zod.enum(['membership', 'room']),
+  "planKey": zod.string().nullable(),
+  "tier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullable(),
+  "planName": zod.string().nullable(),
+  "amountTry": zod.int().min(1),
+  "durationDays": zod.int().min(1).max(createCommunityChatPaymentRequestResponseRequestDurationDaysMax),
+  "roomTitle": zod.string().nullable(),
+  "roomDescription": zod.string(),
+  "status": zod.enum(['awaiting_payment', 'awaiting_receipt', 'under_review', 'approved', 'rejected']),
+  "referenceCode": zod.string().min(createCommunityChatPaymentRequestResponseRequestReferenceCodeMin).max(createCommunityChatPaymentRequestResponseRequestReferenceCodeMax),
+  "paymentDate": zod.coerce.date().nullable(),
+  "bankReference": zod.string().nullable(),
+  "receiptReady": zod.boolean(),
+  "decisionReason": zod.string().nullable(),
+  "resultId": zod.uuid().nullable(),
+  "createdAt": zod.coerce.date(),
+  "submittedAt": zod.coerce.date().nullable(),
+  "decidedAt": zod.coerce.date().nullable()
+}),
+  "bank": zod.object({
+  "bankName": zod.string(),
+  "iban": zod.string(),
+  "payeeName": zod.string(),
+  "amountTry": zod.int().min(1),
+  "description": zod.string(),
+  "referenceCode": zod.string()
+})
+})
+
+
+export const GetCommunityChatPaymentCheckoutParams = zod.object({
+  "id": zod.string()
+})
+
+
+export const getCommunityChatPaymentCheckoutResponseRequestDurationDaysMax = 365;
+
+export const getCommunityChatPaymentCheckoutResponseRequestReferenceCodeMin = 8;
+export const getCommunityChatPaymentCheckoutResponseRequestReferenceCodeMax = 80;
+
+
+
+
+export const GetCommunityChatPaymentCheckoutResponse = zod.object({
+  "request": zod.object({
+  "id": zod.uuid(),
+  "purpose": zod.enum(['membership', 'room']),
+  "planKey": zod.string().nullable(),
+  "tier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullable(),
+  "planName": zod.string().nullable(),
+  "amountTry": zod.int().min(1),
+  "durationDays": zod.int().min(1).max(getCommunityChatPaymentCheckoutResponseRequestDurationDaysMax),
+  "roomTitle": zod.string().nullable(),
+  "roomDescription": zod.string(),
+  "status": zod.enum(['awaiting_payment', 'awaiting_receipt', 'under_review', 'approved', 'rejected']),
+  "referenceCode": zod.string().min(getCommunityChatPaymentCheckoutResponseRequestReferenceCodeMin).max(getCommunityChatPaymentCheckoutResponseRequestReferenceCodeMax),
+  "paymentDate": zod.coerce.date().nullable(),
+  "bankReference": zod.string().nullable(),
+  "receiptReady": zod.boolean(),
+  "decisionReason": zod.string().nullable(),
+  "resultId": zod.uuid().nullable(),
+  "createdAt": zod.coerce.date(),
+  "submittedAt": zod.coerce.date().nullable(),
+  "decidedAt": zod.coerce.date().nullable()
+}),
+  "bank": zod.object({
+  "bankName": zod.string(),
+  "iban": zod.string(),
+  "payeeName": zod.string(),
+  "amountTry": zod.int().min(1),
+  "description": zod.string(),
+  "referenceCode": zod.string()
+})
+})
+
+
+export const SubmitCommunityChatPaymentTransferParams = zod.object({
+  "id": zod.string()
+})
+
+export const submitCommunityChatPaymentTransferBodyBankReferenceMax = 120;
+
+
+
+export const SubmitCommunityChatPaymentTransferBody = zod.object({
+  "paymentDate": zod.coerce.date(),
+  "bankReference": zod.string().min(1).max(submitCommunityChatPaymentTransferBodyBankReferenceMax)
+})
+
+
+export const submitCommunityChatPaymentTransferResponseDurationDaysMax = 365;
+
+export const submitCommunityChatPaymentTransferResponseReferenceCodeMin = 8;
+export const submitCommunityChatPaymentTransferResponseReferenceCodeMax = 80;
+
+
+
+export const SubmitCommunityChatPaymentTransferResponse = zod.object({
+  "id": zod.uuid(),
+  "purpose": zod.enum(['membership', 'room']),
+  "planKey": zod.string().nullable(),
+  "tier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullable(),
+  "planName": zod.string().nullable(),
+  "amountTry": zod.int().min(1),
+  "durationDays": zod.int().min(1).max(submitCommunityChatPaymentTransferResponseDurationDaysMax),
+  "roomTitle": zod.string().nullable(),
+  "roomDescription": zod.string(),
+  "status": zod.enum(['awaiting_payment', 'awaiting_receipt', 'under_review', 'approved', 'rejected']),
+  "referenceCode": zod.string().min(submitCommunityChatPaymentTransferResponseReferenceCodeMin).max(submitCommunityChatPaymentTransferResponseReferenceCodeMax),
+  "paymentDate": zod.coerce.date().nullable(),
+  "bankReference": zod.string().nullable(),
+  "receiptReady": zod.boolean(),
+  "decisionReason": zod.string().nullable(),
+  "resultId": zod.uuid().nullable(),
+  "createdAt": zod.coerce.date(),
+  "submittedAt": zod.coerce.date().nullable(),
+  "decidedAt": zod.coerce.date().nullable()
+})
+
+
+export const RequestCommunityChatPaymentReceiptUploadParams = zod.object({
+  "id": zod.string()
+})
+
+export const requestCommunityChatPaymentReceiptUploadBodySizeMax = 5242880;
+
+
+
+export const RequestCommunityChatPaymentReceiptUploadBody = zod.object({
+  "clientId": zod.uuid(),
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp']),
+  "size": zod.int().min(1).max(requestCommunityChatPaymentReceiptUploadBodySizeMax)
+})
+
+export const RequestCommunityChatPaymentReceiptUploadResponse = zod.object({
+  "ready": zod.boolean(),
+  "uploadUrl": zod.url().nullable()
+})
+
+
+export const GetCommunityChatPaymentReceiptParams = zod.object({
+  "id": zod.string()
+})
+
+export const GetCommunityChatPaymentReceiptResponse = zod.unknown()
+
+
+export const CompleteCommunityChatPaymentReceiptUploadParams = zod.object({
+  "id": zod.string()
+})
+
+export const CompleteCommunityChatPaymentReceiptUploadBody = zod.object({
+  "clientId": zod.uuid()
+})
+
+export const CompleteCommunityChatPaymentReceiptUploadResponse = zod.object({
+  "ready": zod.boolean()
 })
 
 
@@ -4285,7 +4591,7 @@ export const RequestCommunityChatRoomResponse = zod.object({
   "id": zod.uuid(),
   "title": zod.string(),
   "description": zod.string(),
-  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled']),
   "roomId": zod.uuid().nullable(),
   "feeTry": zod.int().min(requestCommunityChatRoomResponseFeeTryMin),
   "durationDays": zod.int().min(1).max(requestCommunityChatRoomResponseDurationDaysMax),
@@ -4444,6 +4750,12 @@ export const GetChatRoomPrivateMessagesQueryParams = zod.object({
   "before": zod.coerce.string().regex(getChatRoomPrivateMessagesQueryBeforeRegExp).optional()
 })
 
+export const getChatRoomPrivateMessagesResponseItemsItemReplyOneSenderIdMax = 160;
+
+export const getChatRoomPrivateMessagesResponseItemsItemReplyOneBodyMax = 4000;
+
+
+
 export const GetChatRoomPrivateMessagesResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
@@ -4452,6 +4764,13 @@ export const GetChatRoomPrivateMessagesResponse = zod.object({
   "senderId": zod.string(),
   "recipientId": zod.string(),
   "body": zod.string(),
+  "replyToId": zod.uuid().nullable(),
+  "reply": zod.union([zod.object({
+  "id": zod.uuid(),
+  "senderId": zod.string().max(getChatRoomPrivateMessagesResponseItemsItemReplyOneSenderIdMax),
+  "senderNickname": zod.string(),
+  "body": zod.string().max(getChatRoomPrivateMessagesResponseItemsItemReplyOneBodyMax)
+}),zod.null()]),
   "createdAt": zod.string()
 })),
   "nextBefore": zod.string().nullable()
@@ -4471,8 +4790,15 @@ export const sendChatRoomPrivateMessageBodyBodyMax = 4000;
 export const SendChatRoomPrivateMessageBody = zod.object({
   "peerId": zod.string().min(1).max(sendChatRoomPrivateMessageBodyPeerIdMax),
   "clientId": zod.uuid(),
-  "body": zod.string().min(1).max(sendChatRoomPrivateMessageBodyBodyMax)
+  "body": zod.string().min(1).max(sendChatRoomPrivateMessageBodyBodyMax),
+  "replyToId": zod.uuid().nullish()
 })
+
+export const sendChatRoomPrivateMessageResponseReplyOneSenderIdMax = 160;
+
+export const sendChatRoomPrivateMessageResponseReplyOneBodyMax = 4000;
+
+
 
 export const SendChatRoomPrivateMessageResponse = zod.object({
   "id": zod.string(),
@@ -4481,7 +4807,61 @@ export const SendChatRoomPrivateMessageResponse = zod.object({
   "senderId": zod.string(),
   "recipientId": zod.string(),
   "body": zod.string(),
+  "replyToId": zod.uuid().nullable(),
+  "reply": zod.union([zod.object({
+  "id": zod.uuid(),
+  "senderId": zod.string().max(sendChatRoomPrivateMessageResponseReplyOneSenderIdMax),
+  "senderNickname": zod.string(),
+  "body": zod.string().max(sendChatRoomPrivateMessageResponseReplyOneBodyMax)
+}),zod.null()]),
   "createdAt": zod.string()
+})
+
+
+export const GetChatRoomPrivateUnreadParams = zod.object({
+  "roomId": zod.uuid()
+})
+
+export const getChatRoomPrivateUnreadResponseTotalUnreadCountMin = 0;
+
+
+export const getChatRoomPrivateUnreadResponseItemsItemThroughSequenceRegExp = new RegExp('^[0-9]{1,19}$');
+
+
+export const GetChatRoomPrivateUnreadResponse = zod.object({
+  "totalUnreadCount": zod.int().min(getChatRoomPrivateUnreadResponseTotalUnreadCountMin),
+  "items": zod.array(zod.object({
+  "peerId": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "unreadCount": zod.int().min(1),
+  "throughSequence": zod.string().regex(getChatRoomPrivateUnreadResponseItemsItemThroughSequenceRegExp)
+}))
+})
+
+
+export const ReadChatRoomPrivateMessagesParams = zod.object({
+  "roomId": zod.uuid()
+})
+
+export const readChatRoomPrivateMessagesBodyPeerIdMax = 160;
+
+export const readChatRoomPrivateMessagesBodyThroughSequenceRegExp = new RegExp('^[0-9]{1,19}$');
+
+
+export const ReadChatRoomPrivateMessagesBody = zod.object({
+  "peerId": zod.string().min(1).max(readChatRoomPrivateMessagesBodyPeerIdMax),
+  "throughSequence": zod.string().regex(readChatRoomPrivateMessagesBodyThroughSequenceRegExp)
+})
+
+export const readChatRoomPrivateMessagesResponseReadCountMin = 0;
+
+export const readChatRoomPrivateMessagesResponseThroughSequenceRegExp = new RegExp('^[0-9]{1,19}$');
+
+
+export const ReadChatRoomPrivateMessagesResponse = zod.object({
+  "readCount": zod.int().min(readChatRoomPrivateMessagesResponseReadCountMin),
+  "throughSequence": zod.string().regex(readChatRoomPrivateMessagesResponseThroughSequenceRegExp)
 })
 
 
@@ -4539,9 +4919,20 @@ export const GetCommunityChatOnlineResponse = zod.object({
   "textColor": zod.string().regex(getCommunityChatOnlineResponseItemsItemStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(getCommunityChatOnlineResponseItemsItemStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }))
 })
+
+
+export const SetCommunityChatTypingBody = zod.object({
+  "roomId": zod.uuid().optional(),
+  "typing": zod.boolean()
+})
+
+export const SetCommunityChatTypingResponse = zod.void()
 
 
 export const getCommunityChatMessagesQueryCursorRegExp = new RegExp('^[0-9]{1,19}$');
@@ -4615,7 +5006,10 @@ export const GetCommunityChatMessagesResponse = zod.object({
   "textColor": zod.string().regex(getCommunityChatMessagesResponseItemsItemSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(getCommunityChatMessagesResponseItemsItemSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "clientId": zod.uuid(),
   "sequence": zod.string().regex(getCommunityChatMessagesResponseItemsItemSequenceRegExp),
@@ -4655,7 +5049,10 @@ export const GetCommunityChatMessagesResponse = zod.object({
   "textColor": zod.string().regex(getCommunityChatMessagesResponseItemsItemSharedBookOneAuthorStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(getCommunityChatMessagesResponseItemsItemSharedBookOneAuthorStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 })
 }),zod.null()]),
   "replyTo": zod.union([zod.object({
@@ -4677,7 +5074,10 @@ export const GetCommunityChatMessagesResponse = zod.object({
   "textColor": zod.string().regex(getCommunityChatMessagesResponseItemsItemReplyToOneSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(getCommunityChatMessagesResponseItemsItemReplyToOneSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "body": zod.string(),
   "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book'])
@@ -4690,11 +5090,19 @@ export const GetCommunityChatMessagesResponse = zod.object({
   "likeCount": zod.int().min(getCommunityChatMessagesResponseItemsItemLikeCountMin),
   "likedByMe": zod.boolean(),
   "reactions": zod.array(zod.object({
-  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍', '💞', '✨', '⭐', '🔥', '🎉', '💎']),
   "count": zod.int().min(1),
   "selected": zod.boolean()
 })),
-  "replyCount": zod.int().min(getCommunityChatMessagesResponseItemsItemReplyCountMin)
+  "replyCount": zod.int().min(getCommunityChatMessagesResponseItemsItemReplyCountMin),
+  "style": zod.union([zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "largeEmoji": zod.boolean()
+}),zod.null()]),
+  "highlightedUntil": zod.coerce.date().nullable()
 })),
   "nextCursor": zod.string().nullable(),
   "changeCursor": zod.string().regex(getCommunityChatMessagesResponseChangeCursorRegExp)
@@ -4738,7 +5146,14 @@ export const SendCommunityChatMessageBody = zod.object({
 }),zod.null()]).optional(),
   "uploadId": zod.uuid().nullish(),
   "bookId": zod.uuid().nullish(),
-  "replyToId": zod.uuid().nullish()
+  "replyToId": zod.uuid().nullish(),
+  "style": zod.union([zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "largeEmoji": zod.boolean()
+}),zod.null()]).optional()
 })
 
 export const sendCommunityChatMessageResponseSenderStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
@@ -4802,7 +5217,10 @@ export const SendCommunityChatMessageResponse = zod.object({
   "textColor": zod.string().regex(sendCommunityChatMessageResponseSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(sendCommunityChatMessageResponseSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "clientId": zod.uuid(),
   "sequence": zod.string().regex(sendCommunityChatMessageResponseSequenceRegExp),
@@ -4842,7 +5260,10 @@ export const SendCommunityChatMessageResponse = zod.object({
   "textColor": zod.string().regex(sendCommunityChatMessageResponseSharedBookOneAuthorStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(sendCommunityChatMessageResponseSharedBookOneAuthorStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 })
 }),zod.null()]),
   "replyTo": zod.union([zod.object({
@@ -4864,7 +5285,10 @@ export const SendCommunityChatMessageResponse = zod.object({
   "textColor": zod.string().regex(sendCommunityChatMessageResponseReplyToOneSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(sendCommunityChatMessageResponseReplyToOneSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "body": zod.string(),
   "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book'])
@@ -4877,11 +5301,19 @@ export const SendCommunityChatMessageResponse = zod.object({
   "likeCount": zod.int().min(sendCommunityChatMessageResponseLikeCountMin),
   "likedByMe": zod.boolean(),
   "reactions": zod.array(zod.object({
-  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍', '💞', '✨', '⭐', '🔥', '🎉', '💎']),
   "count": zod.int().min(1),
   "selected": zod.boolean()
 })),
-  "replyCount": zod.int().min(sendCommunityChatMessageResponseReplyCountMin)
+  "replyCount": zod.int().min(sendCommunityChatMessageResponseReplyCountMin),
+  "style": zod.union([zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "largeEmoji": zod.boolean()
+}),zod.null()]),
+  "highlightedUntil": zod.coerce.date().nullable()
 })
 
 
@@ -4956,7 +5388,10 @@ export const GetCommunityChatChangesResponse = zod.object({
   "textColor": zod.string().regex(getCommunityChatChangesResponseItemsItemSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(getCommunityChatChangesResponseItemsItemSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "clientId": zod.uuid(),
   "sequence": zod.string().regex(getCommunityChatChangesResponseItemsItemSequenceRegExp),
@@ -4996,7 +5431,10 @@ export const GetCommunityChatChangesResponse = zod.object({
   "textColor": zod.string().regex(getCommunityChatChangesResponseItemsItemSharedBookOneAuthorStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(getCommunityChatChangesResponseItemsItemSharedBookOneAuthorStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 })
 }),zod.null()]),
   "replyTo": zod.union([zod.object({
@@ -5018,7 +5456,10 @@ export const GetCommunityChatChangesResponse = zod.object({
   "textColor": zod.string().regex(getCommunityChatChangesResponseItemsItemReplyToOneSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(getCommunityChatChangesResponseItemsItemReplyToOneSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "body": zod.string(),
   "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book'])
@@ -5031,11 +5472,19 @@ export const GetCommunityChatChangesResponse = zod.object({
   "likeCount": zod.int().min(getCommunityChatChangesResponseItemsItemLikeCountMin),
   "likedByMe": zod.boolean(),
   "reactions": zod.array(zod.object({
-  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍', '💞', '✨', '⭐', '🔥', '🎉', '💎']),
   "count": zod.int().min(1),
   "selected": zod.boolean()
 })),
-  "replyCount": zod.int().min(getCommunityChatChangesResponseItemsItemReplyCountMin)
+  "replyCount": zod.int().min(getCommunityChatChangesResponseItemsItemReplyCountMin),
+  "style": zod.union([zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "largeEmoji": zod.boolean()
+}),zod.null()]),
+  "highlightedUntil": zod.coerce.date().nullable()
 })),
   "nextAfter": zod.string().regex(getCommunityChatChangesResponseNextAfterRegExp),
   "hasMore": zod.boolean()
@@ -5115,7 +5564,10 @@ export const EditCommunityChatMessageResponse = zod.object({
   "textColor": zod.string().regex(editCommunityChatMessageResponseSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(editCommunityChatMessageResponseSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "clientId": zod.uuid(),
   "sequence": zod.string().regex(editCommunityChatMessageResponseSequenceRegExp),
@@ -5155,7 +5607,10 @@ export const EditCommunityChatMessageResponse = zod.object({
   "textColor": zod.string().regex(editCommunityChatMessageResponseSharedBookOneAuthorStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(editCommunityChatMessageResponseSharedBookOneAuthorStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 })
 }),zod.null()]),
   "replyTo": zod.union([zod.object({
@@ -5177,7 +5632,10 @@ export const EditCommunityChatMessageResponse = zod.object({
   "textColor": zod.string().regex(editCommunityChatMessageResponseReplyToOneSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(editCommunityChatMessageResponseReplyToOneSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "body": zod.string(),
   "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book'])
@@ -5190,11 +5648,19 @@ export const EditCommunityChatMessageResponse = zod.object({
   "likeCount": zod.int().min(editCommunityChatMessageResponseLikeCountMin),
   "likedByMe": zod.boolean(),
   "reactions": zod.array(zod.object({
-  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍', '💞', '✨', '⭐', '🔥', '🎉', '💎']),
   "count": zod.int().min(1),
   "selected": zod.boolean()
 })),
-  "replyCount": zod.int().min(editCommunityChatMessageResponseReplyCountMin)
+  "replyCount": zod.int().min(editCommunityChatMessageResponseReplyCountMin),
+  "style": zod.union([zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "largeEmoji": zod.boolean()
+}),zod.null()]),
+  "highlightedUntil": zod.coerce.date().nullable()
 })
 
 
@@ -5263,7 +5729,10 @@ export const DeleteCommunityChatMessageResponse = zod.object({
   "textColor": zod.string().regex(deleteCommunityChatMessageResponseSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(deleteCommunityChatMessageResponseSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "clientId": zod.uuid(),
   "sequence": zod.string().regex(deleteCommunityChatMessageResponseSequenceRegExp),
@@ -5303,7 +5772,10 @@ export const DeleteCommunityChatMessageResponse = zod.object({
   "textColor": zod.string().regex(deleteCommunityChatMessageResponseSharedBookOneAuthorStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(deleteCommunityChatMessageResponseSharedBookOneAuthorStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 })
 }),zod.null()]),
   "replyTo": zod.union([zod.object({
@@ -5325,7 +5797,10 @@ export const DeleteCommunityChatMessageResponse = zod.object({
   "textColor": zod.string().regex(deleteCommunityChatMessageResponseReplyToOneSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(deleteCommunityChatMessageResponseReplyToOneSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "body": zod.string(),
   "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book'])
@@ -5338,11 +5813,19 @@ export const DeleteCommunityChatMessageResponse = zod.object({
   "likeCount": zod.int().min(deleteCommunityChatMessageResponseLikeCountMin),
   "likedByMe": zod.boolean(),
   "reactions": zod.array(zod.object({
-  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍', '💞', '✨', '⭐', '🔥', '🎉', '💎']),
   "count": zod.int().min(1),
   "selected": zod.boolean()
 })),
-  "replyCount": zod.int().min(deleteCommunityChatMessageResponseReplyCountMin)
+  "replyCount": zod.int().min(deleteCommunityChatMessageResponseReplyCountMin),
+  "style": zod.union([zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "largeEmoji": zod.boolean()
+}),zod.null()]),
+  "highlightedUntil": zod.coerce.date().nullable()
 })
 
 
@@ -5415,7 +5898,10 @@ export const SetCommunityChatMessageLikeResponse = zod.object({
   "textColor": zod.string().regex(setCommunityChatMessageLikeResponseSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(setCommunityChatMessageLikeResponseSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "clientId": zod.uuid(),
   "sequence": zod.string().regex(setCommunityChatMessageLikeResponseSequenceRegExp),
@@ -5455,7 +5941,10 @@ export const SetCommunityChatMessageLikeResponse = zod.object({
   "textColor": zod.string().regex(setCommunityChatMessageLikeResponseSharedBookOneAuthorStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(setCommunityChatMessageLikeResponseSharedBookOneAuthorStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 })
 }),zod.null()]),
   "replyTo": zod.union([zod.object({
@@ -5477,7 +5966,10 @@ export const SetCommunityChatMessageLikeResponse = zod.object({
   "textColor": zod.string().regex(setCommunityChatMessageLikeResponseReplyToOneSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(setCommunityChatMessageLikeResponseReplyToOneSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "body": zod.string(),
   "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book'])
@@ -5490,11 +5982,188 @@ export const SetCommunityChatMessageLikeResponse = zod.object({
   "likeCount": zod.int().min(setCommunityChatMessageLikeResponseLikeCountMin),
   "likedByMe": zod.boolean(),
   "reactions": zod.array(zod.object({
-  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍', '💞', '✨', '⭐', '🔥', '🎉', '💎']),
   "count": zod.int().min(1),
   "selected": zod.boolean()
 })),
-  "replyCount": zod.int().min(setCommunityChatMessageLikeResponseReplyCountMin)
+  "replyCount": zod.int().min(setCommunityChatMessageLikeResponseReplyCountMin),
+  "style": zod.union([zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "largeEmoji": zod.boolean()
+}),zod.null()]),
+  "highlightedUntil": zod.coerce.date().nullable()
+})
+
+
+export const SetCommunityChatMessageHighlightParams = zod.object({
+  "id": zod.string()
+})
+
+export const SetCommunityChatMessageHighlightBody = zod.object({
+  "highlighted": zod.boolean()
+})
+
+export const setCommunityChatMessageHighlightResponseSenderStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseSenderStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseSenderUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseSenderStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseSenderStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseSequenceRegExp = new RegExp('^[0-9]{1,19}$');
+export const setCommunityChatMessageHighlightResponseChangeSequenceRegExp = new RegExp('^[0-9]{1,19}$');
+export const setCommunityChatMessageHighlightResponseGifOneIdMax = 250;
+
+export const setCommunityChatMessageHighlightResponseGifOneTitleMax = 250;
+
+export const setCommunityChatMessageHighlightResponseGifOneUrlMax = 2048;
+
+export const setCommunityChatMessageHighlightResponseGifOneWidthMax = 4000;
+
+export const setCommunityChatMessageHighlightResponseGifOneHeightMax = 4000;
+
+export const setCommunityChatMessageHighlightResponseGifOneSourceUrlMax = 2048;
+
+export const setCommunityChatMessageHighlightResponseGifOneAttributionMax = 500;
+
+export const setCommunityChatMessageHighlightResponseGifOneLicenseMax = 100;
+
+export const setCommunityChatMessageHighlightResponseSharedBookOneAuthorStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseSharedBookOneAuthorStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseSharedBookOneAuthorUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseSharedBookOneAuthorStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseSharedBookOneAuthorStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseReplyToOneSenderStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseReplyToOneSenderStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseReplyToOneSenderUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseReplyToOneSenderStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseReplyToOneSenderStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const setCommunityChatMessageHighlightResponseDurationMsMin = 0;
+
+export const setCommunityChatMessageHighlightResponseLikeCountMin = 0;
+
+
+export const setCommunityChatMessageHighlightResponseReplyCountMin = 0;
+
+
+
+export const SetCommunityChatMessageHighlightResponse = zod.object({
+  "id": zod.uuid(),
+  "sender": zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
+  "staff": zod.union([zod.object({
+  "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
+  "label": zod.string(),
+  "color": zod.string().regex(setCommunityChatMessageHighlightResponseSenderStaffOneColorRegExp),
+  "badgeTextColor": zod.string().regex(setCommunityChatMessageHighlightResponseSenderStaffOneBadgeTextColorRegExp)
+}),zod.null()]),
+  "usernameColor": zod.string().regex(setCommunityChatMessageHighlightResponseSenderUsernameColorRegExp).nullable(),
+  "isGuest": zod.boolean(),
+  "staffStyle": zod.union([zod.object({
+  "textColor": zod.string().regex(setCommunityChatMessageHighlightResponseSenderStaffStyleOneTextColorRegExp).nullable(),
+  "bubbleColor": zod.string().regex(setCommunityChatMessageHighlightResponseSenderStaffStyleOneBubbleColorRegExp).nullable()
+}),zod.null()]),
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
+}),
+  "clientId": zod.uuid(),
+  "sequence": zod.string().regex(setCommunityChatMessageHighlightResponseSequenceRegExp),
+  "changeSequence": zod.string().regex(setCommunityChatMessageHighlightResponseChangeSequenceRegExp),
+  "body": zod.string(),
+  "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book', 'system']),
+  "gif": zod.union([zod.object({
+  "provider": zod.enum(['klipy', 'afilli']),
+  "id": zod.string().min(1).max(setCommunityChatMessageHighlightResponseGifOneIdMax),
+  "title": zod.string().max(setCommunityChatMessageHighlightResponseGifOneTitleMax),
+  "url": zod.url().max(setCommunityChatMessageHighlightResponseGifOneUrlMax),
+  "width": zod.int().min(1).max(setCommunityChatMessageHighlightResponseGifOneWidthMax),
+  "height": zod.int().min(1).max(setCommunityChatMessageHighlightResponseGifOneHeightMax),
+  "sourceUrl": zod.url().max(setCommunityChatMessageHighlightResponseGifOneSourceUrlMax),
+  "attribution": zod.string().max(setCommunityChatMessageHighlightResponseGifOneAttributionMax),
+  "license": zod.string().max(setCommunityChatMessageHighlightResponseGifOneLicenseMax).nullable()
+}),zod.null()]),
+  "mediaId": zod.uuid().nullable(),
+  "sharedBook": zod.union([zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "coverUrl": zod.string().nullable(),
+  "author": zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
+  "staff": zod.union([zod.object({
+  "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
+  "label": zod.string(),
+  "color": zod.string().regex(setCommunityChatMessageHighlightResponseSharedBookOneAuthorStaffOneColorRegExp),
+  "badgeTextColor": zod.string().regex(setCommunityChatMessageHighlightResponseSharedBookOneAuthorStaffOneBadgeTextColorRegExp)
+}),zod.null()]),
+  "usernameColor": zod.string().regex(setCommunityChatMessageHighlightResponseSharedBookOneAuthorUsernameColorRegExp).nullable(),
+  "isGuest": zod.boolean(),
+  "staffStyle": zod.union([zod.object({
+  "textColor": zod.string().regex(setCommunityChatMessageHighlightResponseSharedBookOneAuthorStaffStyleOneTextColorRegExp).nullable(),
+  "bubbleColor": zod.string().regex(setCommunityChatMessageHighlightResponseSharedBookOneAuthorStaffStyleOneBubbleColorRegExp).nullable()
+}),zod.null()]),
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
+})
+}),zod.null()]),
+  "replyTo": zod.union([zod.object({
+  "id": zod.uuid(),
+  "sender": zod.object({
+  "id": zod.string(),
+  "nickname": zod.string(),
+  "avatar": zod.string().nullable(),
+  "isBot": zod.boolean().optional(),
+  "staff": zod.union([zod.object({
+  "role": zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),
+  "label": zod.string(),
+  "color": zod.string().regex(setCommunityChatMessageHighlightResponseReplyToOneSenderStaffOneColorRegExp),
+  "badgeTextColor": zod.string().regex(setCommunityChatMessageHighlightResponseReplyToOneSenderStaffOneBadgeTextColorRegExp)
+}),zod.null()]),
+  "usernameColor": zod.string().regex(setCommunityChatMessageHighlightResponseReplyToOneSenderUsernameColorRegExp).nullable(),
+  "isGuest": zod.boolean(),
+  "staffStyle": zod.union([zod.object({
+  "textColor": zod.string().regex(setCommunityChatMessageHighlightResponseReplyToOneSenderStaffStyleOneTextColorRegExp).nullable(),
+  "bubbleColor": zod.string().regex(setCommunityChatMessageHighlightResponseReplyToOneSenderStaffStyleOneBubbleColorRegExp).nullable()
+}),zod.null()]),
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
+}),
+  "body": zod.string(),
+  "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book'])
+}),zod.null()]),
+  "durationMs": zod.int().min(setCommunityChatMessageHighlightResponseDurationMsMin).nullable(),
+  "createdAt": zod.coerce.date(),
+  "deletedAt": zod.coerce.date().nullable(),
+  "mediaExpiresAt": zod.coerce.date().nullable(),
+  "mediaExpired": zod.boolean(),
+  "likeCount": zod.int().min(setCommunityChatMessageHighlightResponseLikeCountMin),
+  "likedByMe": zod.boolean(),
+  "reactions": zod.array(zod.object({
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍', '💞', '✨', '⭐', '🔥', '🎉', '💎']),
+  "count": zod.int().min(1),
+  "selected": zod.boolean()
+})),
+  "replyCount": zod.int().min(setCommunityChatMessageHighlightResponseReplyCountMin),
+  "style": zod.union([zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "largeEmoji": zod.boolean()
+}),zod.null()]),
+  "highlightedUntil": zod.coerce.date().nullable()
 })
 
 
@@ -5503,7 +6172,7 @@ export const SetCommunityChatMessageReactionParams = zod.object({
 })
 
 export const SetCommunityChatMessageReactionBody = zod.object({
-  "emoji": zod.union([zod.literal('❤️'),zod.literal('😍'),zod.literal('😂'),zod.literal('😮'),zod.literal('😢'),zod.literal('👏'),zod.literal('📖'),zod.literal('👍'),zod.literal(null)]).nullable()
+  "emoji": zod.union([zod.literal('❤️'),zod.literal('😍'),zod.literal('😂'),zod.literal('😮'),zod.literal('😢'),zod.literal('👏'),zod.literal('📖'),zod.literal('👍'),zod.literal('💞'),zod.literal('✨'),zod.literal('⭐'),zod.literal('🔥'),zod.literal('🎉'),zod.literal('💎'),zod.literal(null)]).nullable()
 })
 
 export const setCommunityChatMessageReactionResponseSenderStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
@@ -5567,7 +6236,10 @@ export const SetCommunityChatMessageReactionResponse = zod.object({
   "textColor": zod.string().regex(setCommunityChatMessageReactionResponseSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(setCommunityChatMessageReactionResponseSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "clientId": zod.uuid(),
   "sequence": zod.string().regex(setCommunityChatMessageReactionResponseSequenceRegExp),
@@ -5607,7 +6279,10 @@ export const SetCommunityChatMessageReactionResponse = zod.object({
   "textColor": zod.string().regex(setCommunityChatMessageReactionResponseSharedBookOneAuthorStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(setCommunityChatMessageReactionResponseSharedBookOneAuthorStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 })
 }),zod.null()]),
   "replyTo": zod.union([zod.object({
@@ -5629,7 +6304,10 @@ export const SetCommunityChatMessageReactionResponse = zod.object({
   "textColor": zod.string().regex(setCommunityChatMessageReactionResponseReplyToOneSenderStaffStyleOneTextColorRegExp).nullable(),
   "bubbleColor": zod.string().regex(setCommunityChatMessageReactionResponseReplyToOneSenderStaffStyleOneBubbleColorRegExp).nullable()
 }),zod.null()]),
-  "isRoomOperator": zod.boolean().optional()
+  "isRoomOperator": zod.boolean().optional(),
+  "membershipTier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullish(),
+  "avatarFrame": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
+  "isTyping": zod.boolean().optional()
 }),
   "body": zod.string(),
   "type": zod.enum(['text', 'photo', 'gif', 'voice', 'book'])
@@ -5642,11 +6320,19 @@ export const SetCommunityChatMessageReactionResponse = zod.object({
   "likeCount": zod.int().min(setCommunityChatMessageReactionResponseLikeCountMin),
   "likedByMe": zod.boolean(),
   "reactions": zod.array(zod.object({
-  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍']),
+  "emoji": zod.enum(['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍', '💞', '✨', '⭐', '🔥', '🎉', '💎']),
   "count": zod.int().min(1),
   "selected": zod.boolean()
 })),
-  "replyCount": zod.int().min(setCommunityChatMessageReactionResponseReplyCountMin)
+  "replyCount": zod.int().min(setCommunityChatMessageReactionResponseReplyCountMin),
+  "style": zod.union([zod.object({
+  "bubbleTheme": zod.enum(['default', 'gradient', 'glass', 'gold', 'rose', 'midnight']),
+  "textColor": zod.enum(['default', 'white', 'gold', 'rose', 'violet']),
+  "font": zod.enum(['system', 'serif', 'rounded']),
+  "effect": zod.enum(['none', 'glow', 'celebration']),
+  "largeEmoji": zod.boolean()
+}),zod.null()]),
+  "highlightedUntil": zod.coerce.date().nullable()
 })
 
 
@@ -5755,6 +6441,350 @@ export const UpdateCommunityChatRoomPaymentSettingsResponse = zod.object({
   "paymentIn": zod.string().max(updateCommunityChatRoomPaymentSettingsResponsePaymentInMax),
   "payeeName": zod.string().max(updateCommunityChatRoomPaymentSettingsResponsePayeeNameMax),
   "paymentDescription": zod.string().max(updateCommunityChatRoomPaymentSettingsResponsePaymentDescriptionMax)
+})
+
+
+export const getAdminCommunityChatMembershipSettingsResponseBankNameMax = 160;
+
+export const getAdminCommunityChatMembershipSettingsResponseIbanMax = 64;
+
+export const getAdminCommunityChatMembershipSettingsResponsePayeeNameMax = 160;
+
+export const getAdminCommunityChatMembershipSettingsResponsePaymentDescriptionMax = 1000;
+
+export const getAdminCommunityChatMembershipSettingsResponseRoomFeeTryMax = 1000000;
+
+export const getAdminCommunityChatMembershipSettingsResponseRoomDurationDaysMax = 365;
+
+export const getAdminCommunityChatMembershipSettingsResponsePlansItemPlanKeyMax = 80;
+
+export const getAdminCommunityChatMembershipSettingsResponsePlansItemNameMax = 80;
+
+export const getAdminCommunityChatMembershipSettingsResponsePlansItemPriceTryMax = 1000000;
+
+export const getAdminCommunityChatMembershipSettingsResponsePlansItemDurationDaysMax = 365;
+
+export const getAdminCommunityChatMembershipSettingsResponsePlansItemFeaturesItemMax = 80;
+
+export const getAdminCommunityChatMembershipSettingsResponsePlansItemSortOrderMin = 0;
+export const getAdminCommunityChatMembershipSettingsResponsePlansItemSortOrderMax = 10000;
+
+export const getAdminCommunityChatMembershipSettingsResponseFeaturesItemLabelMax = 80;
+
+export const getAdminCommunityChatMembershipSettingsResponseFeaturesItemLimitMin = 0;
+export const getAdminCommunityChatMembershipSettingsResponseFeaturesItemLimitMax = 86400;
+
+
+
+export const GetAdminCommunityChatMembershipSettingsResponse = zod.object({
+  "bankName": zod.string().max(getAdminCommunityChatMembershipSettingsResponseBankNameMax),
+  "iban": zod.string().max(getAdminCommunityChatMembershipSettingsResponseIbanMax),
+  "payeeName": zod.string().max(getAdminCommunityChatMembershipSettingsResponsePayeeNameMax),
+  "paymentDescription": zod.string().max(getAdminCommunityChatMembershipSettingsResponsePaymentDescriptionMax),
+  "roomFeeTry": zod.int().min(1).max(getAdminCommunityChatMembershipSettingsResponseRoomFeeTryMax),
+  "roomDurationDays": zod.int().min(1).max(getAdminCommunityChatMembershipSettingsResponseRoomDurationDaysMax),
+  "plans": zod.array(zod.object({
+  "id": zod.uuid(),
+  "planKey": zod.string().min(1).max(getAdminCommunityChatMembershipSettingsResponsePlansItemPlanKeyMax),
+  "tier": zod.enum(['vip', 'premium']),
+  "name": zod.string().min(1).max(getAdminCommunityChatMembershipSettingsResponsePlansItemNameMax),
+  "priceTry": zod.int().min(1).max(getAdminCommunityChatMembershipSettingsResponsePlansItemPriceTryMax),
+  "durationDays": zod.int().min(1).max(getAdminCommunityChatMembershipSettingsResponsePlansItemDurationDaysMax),
+  "features": zod.array(zod.string().max(getAdminCommunityChatMembershipSettingsResponsePlansItemFeaturesItemMax)),
+  "enabled": zod.boolean(),
+  "sortOrder": zod.int().min(getAdminCommunityChatMembershipSettingsResponsePlansItemSortOrderMin).max(getAdminCommunityChatMembershipSettingsResponsePlansItemSortOrderMax)
+})),
+  "features": zod.array(zod.object({
+  "key": zod.enum(['badge', 'bubble', 'reactions', 'avatar_frame', 'highlight', 'typing', 'gifs', 'big_emoji', 'voice_duration', 'edit_window', 'send_effect', 'entry_greeting', 'text_color', 'font', 'profile_card', 'palette']),
+  "label": zod.string().min(1).max(getAdminCommunityChatMembershipSettingsResponseFeaturesItemLabelMax),
+  "enabled": zod.boolean(),
+  "minimumTier": zod.enum(['vip', 'premium']),
+  "limit": zod.int().min(getAdminCommunityChatMembershipSettingsResponseFeaturesItemLimitMin).max(getAdminCommunityChatMembershipSettingsResponseFeaturesItemLimitMax)
+}))
+})
+
+
+export const updateAdminCommunityChatMembershipSettingsBodyBankNameMax = 160;
+
+export const updateAdminCommunityChatMembershipSettingsBodyIbanMax = 64;
+
+export const updateAdminCommunityChatMembershipSettingsBodyPayeeNameMax = 160;
+
+export const updateAdminCommunityChatMembershipSettingsBodyPaymentDescriptionMax = 1000;
+
+export const updateAdminCommunityChatMembershipSettingsBodyRoomFeeTryMax = 1000000;
+
+export const updateAdminCommunityChatMembershipSettingsBodyRoomDurationDaysMax = 365;
+
+export const updateAdminCommunityChatMembershipSettingsBodyPlansItemPlanKeyMax = 80;
+
+export const updateAdminCommunityChatMembershipSettingsBodyPlansItemNameMax = 80;
+
+export const updateAdminCommunityChatMembershipSettingsBodyPlansItemPriceTryMax = 1000000;
+
+export const updateAdminCommunityChatMembershipSettingsBodyPlansItemDurationDaysMax = 365;
+
+export const updateAdminCommunityChatMembershipSettingsBodyPlansItemFeaturesItemMax = 80;
+
+export const updateAdminCommunityChatMembershipSettingsBodyPlansItemSortOrderMin = 0;
+export const updateAdminCommunityChatMembershipSettingsBodyPlansItemSortOrderMax = 10000;
+
+export const updateAdminCommunityChatMembershipSettingsBodyFeaturesItemLabelMax = 80;
+
+export const updateAdminCommunityChatMembershipSettingsBodyFeaturesItemLimitMin = 0;
+export const updateAdminCommunityChatMembershipSettingsBodyFeaturesItemLimitMax = 86400;
+
+
+
+export const UpdateAdminCommunityChatMembershipSettingsBody = zod.object({
+  "bankName": zod.string().max(updateAdminCommunityChatMembershipSettingsBodyBankNameMax),
+  "iban": zod.string().max(updateAdminCommunityChatMembershipSettingsBodyIbanMax),
+  "payeeName": zod.string().max(updateAdminCommunityChatMembershipSettingsBodyPayeeNameMax),
+  "paymentDescription": zod.string().max(updateAdminCommunityChatMembershipSettingsBodyPaymentDescriptionMax),
+  "roomFeeTry": zod.int().min(1).max(updateAdminCommunityChatMembershipSettingsBodyRoomFeeTryMax),
+  "roomDurationDays": zod.int().min(1).max(updateAdminCommunityChatMembershipSettingsBodyRoomDurationDaysMax),
+  "plans": zod.array(zod.object({
+  "id": zod.uuid().optional(),
+  "planKey": zod.string().min(1).max(updateAdminCommunityChatMembershipSettingsBodyPlansItemPlanKeyMax),
+  "tier": zod.enum(['vip', 'premium']),
+  "name": zod.string().min(1).max(updateAdminCommunityChatMembershipSettingsBodyPlansItemNameMax),
+  "priceTry": zod.int().min(1).max(updateAdminCommunityChatMembershipSettingsBodyPlansItemPriceTryMax),
+  "durationDays": zod.int().min(1).max(updateAdminCommunityChatMembershipSettingsBodyPlansItemDurationDaysMax),
+  "features": zod.array(zod.string().max(updateAdminCommunityChatMembershipSettingsBodyPlansItemFeaturesItemMax)),
+  "enabled": zod.boolean(),
+  "sortOrder": zod.int().min(updateAdminCommunityChatMembershipSettingsBodyPlansItemSortOrderMin).max(updateAdminCommunityChatMembershipSettingsBodyPlansItemSortOrderMax)
+})),
+  "features": zod.array(zod.object({
+  "key": zod.enum(['badge', 'bubble', 'reactions', 'avatar_frame', 'highlight', 'typing', 'gifs', 'big_emoji', 'voice_duration', 'edit_window', 'send_effect', 'entry_greeting', 'text_color', 'font', 'profile_card', 'palette']),
+  "label": zod.string().min(1).max(updateAdminCommunityChatMembershipSettingsBodyFeaturesItemLabelMax),
+  "enabled": zod.boolean(),
+  "minimumTier": zod.enum(['vip', 'premium']),
+  "limit": zod.int().min(updateAdminCommunityChatMembershipSettingsBodyFeaturesItemLimitMin).max(updateAdminCommunityChatMembershipSettingsBodyFeaturesItemLimitMax)
+}))
+})
+
+export const updateAdminCommunityChatMembershipSettingsResponseBankNameMax = 160;
+
+export const updateAdminCommunityChatMembershipSettingsResponseIbanMax = 64;
+
+export const updateAdminCommunityChatMembershipSettingsResponsePayeeNameMax = 160;
+
+export const updateAdminCommunityChatMembershipSettingsResponsePaymentDescriptionMax = 1000;
+
+export const updateAdminCommunityChatMembershipSettingsResponseRoomFeeTryMax = 1000000;
+
+export const updateAdminCommunityChatMembershipSettingsResponseRoomDurationDaysMax = 365;
+
+export const updateAdminCommunityChatMembershipSettingsResponsePlansItemPlanKeyMax = 80;
+
+export const updateAdminCommunityChatMembershipSettingsResponsePlansItemNameMax = 80;
+
+export const updateAdminCommunityChatMembershipSettingsResponsePlansItemPriceTryMax = 1000000;
+
+export const updateAdminCommunityChatMembershipSettingsResponsePlansItemDurationDaysMax = 365;
+
+export const updateAdminCommunityChatMembershipSettingsResponsePlansItemFeaturesItemMax = 80;
+
+export const updateAdminCommunityChatMembershipSettingsResponsePlansItemSortOrderMin = 0;
+export const updateAdminCommunityChatMembershipSettingsResponsePlansItemSortOrderMax = 10000;
+
+export const updateAdminCommunityChatMembershipSettingsResponseFeaturesItemLabelMax = 80;
+
+export const updateAdminCommunityChatMembershipSettingsResponseFeaturesItemLimitMin = 0;
+export const updateAdminCommunityChatMembershipSettingsResponseFeaturesItemLimitMax = 86400;
+
+
+
+export const UpdateAdminCommunityChatMembershipSettingsResponse = zod.object({
+  "bankName": zod.string().max(updateAdminCommunityChatMembershipSettingsResponseBankNameMax),
+  "iban": zod.string().max(updateAdminCommunityChatMembershipSettingsResponseIbanMax),
+  "payeeName": zod.string().max(updateAdminCommunityChatMembershipSettingsResponsePayeeNameMax),
+  "paymentDescription": zod.string().max(updateAdminCommunityChatMembershipSettingsResponsePaymentDescriptionMax),
+  "roomFeeTry": zod.int().min(1).max(updateAdminCommunityChatMembershipSettingsResponseRoomFeeTryMax),
+  "roomDurationDays": zod.int().min(1).max(updateAdminCommunityChatMembershipSettingsResponseRoomDurationDaysMax),
+  "plans": zod.array(zod.object({
+  "id": zod.uuid(),
+  "planKey": zod.string().min(1).max(updateAdminCommunityChatMembershipSettingsResponsePlansItemPlanKeyMax),
+  "tier": zod.enum(['vip', 'premium']),
+  "name": zod.string().min(1).max(updateAdminCommunityChatMembershipSettingsResponsePlansItemNameMax),
+  "priceTry": zod.int().min(1).max(updateAdminCommunityChatMembershipSettingsResponsePlansItemPriceTryMax),
+  "durationDays": zod.int().min(1).max(updateAdminCommunityChatMembershipSettingsResponsePlansItemDurationDaysMax),
+  "features": zod.array(zod.string().max(updateAdminCommunityChatMembershipSettingsResponsePlansItemFeaturesItemMax)),
+  "enabled": zod.boolean(),
+  "sortOrder": zod.int().min(updateAdminCommunityChatMembershipSettingsResponsePlansItemSortOrderMin).max(updateAdminCommunityChatMembershipSettingsResponsePlansItemSortOrderMax)
+})),
+  "features": zod.array(zod.object({
+  "key": zod.enum(['badge', 'bubble', 'reactions', 'avatar_frame', 'highlight', 'typing', 'gifs', 'big_emoji', 'voice_duration', 'edit_window', 'send_effect', 'entry_greeting', 'text_color', 'font', 'profile_card', 'palette']),
+  "label": zod.string().min(1).max(updateAdminCommunityChatMembershipSettingsResponseFeaturesItemLabelMax),
+  "enabled": zod.boolean(),
+  "minimumTier": zod.enum(['vip', 'premium']),
+  "limit": zod.int().min(updateAdminCommunityChatMembershipSettingsResponseFeaturesItemLimitMin).max(updateAdminCommunityChatMembershipSettingsResponseFeaturesItemLimitMax)
+}))
+})
+
+
+export const GetAdminCommunityChatMembershipsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "userId": zod.string(),
+  "nickname": zod.string(),
+  "tier": zod.enum(['vip', 'premium']),
+  "planName": zod.string(),
+  "source": zod.enum(['payment', 'admin']),
+  "startsAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date(),
+  "revokedAt": zod.coerce.date().nullable(),
+  "active": zod.boolean()
+}))
+})
+
+
+export const GetAdminCommunityChatPaymentRequestsQueryParams = zod.object({
+  "purpose": zod.enum(['membership', 'room']).optional(),
+  "status": zod.enum(['awaiting_payment', 'awaiting_receipt', 'under_review', 'approved', 'rejected']).optional()
+})
+
+
+export const getAdminCommunityChatPaymentRequestsResponseOneDurationDaysMax = 365;
+
+export const getAdminCommunityChatPaymentRequestsResponseOneReferenceCodeMin = 8;
+export const getAdminCommunityChatPaymentRequestsResponseOneReferenceCodeMax = 80;
+
+
+
+export const GetAdminCommunityChatPaymentRequestsResponseItem = zod.object({
+  "id": zod.uuid(),
+  "purpose": zod.enum(['membership', 'room']),
+  "planKey": zod.string().nullable(),
+  "tier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullable(),
+  "planName": zod.string().nullable(),
+  "amountTry": zod.int().min(1),
+  "durationDays": zod.int().min(1).max(getAdminCommunityChatPaymentRequestsResponseOneDurationDaysMax),
+  "roomTitle": zod.string().nullable(),
+  "roomDescription": zod.string(),
+  "status": zod.enum(['awaiting_payment', 'awaiting_receipt', 'under_review', 'approved', 'rejected']),
+  "referenceCode": zod.string().min(getAdminCommunityChatPaymentRequestsResponseOneReferenceCodeMin).max(getAdminCommunityChatPaymentRequestsResponseOneReferenceCodeMax),
+  "paymentDate": zod.coerce.date().nullable(),
+  "bankReference": zod.string().nullable(),
+  "receiptReady": zod.boolean(),
+  "decisionReason": zod.string().nullable(),
+  "resultId": zod.uuid().nullable(),
+  "createdAt": zod.coerce.date(),
+  "submittedAt": zod.coerce.date().nullable(),
+  "decidedAt": zod.coerce.date().nullable()
+}).and(zod.object({
+  "userId": zod.string(),
+  "nickname": zod.string(),
+  "receiptClientId": zod.uuid().nullable(),
+  "receiptReady": zod.boolean()
+}))
+export const GetAdminCommunityChatPaymentRequestsResponse = zod.array(GetAdminCommunityChatPaymentRequestsResponseItem)
+
+
+export const DecideAdminCommunityChatPaymentRequestParams = zod.object({
+  "id": zod.string()
+})
+
+export const decideAdminCommunityChatPaymentRequestBodyReasonMin = 3;
+export const decideAdminCommunityChatPaymentRequestBodyReasonMax = 300;
+
+
+
+export const DecideAdminCommunityChatPaymentRequestBody = zod.object({
+  "decision": zod.enum(['approve', 'reject']),
+  "reason": zod.string().min(decideAdminCommunityChatPaymentRequestBodyReasonMin).max(decideAdminCommunityChatPaymentRequestBodyReasonMax)
+})
+
+
+export const decideAdminCommunityChatPaymentRequestResponseOneDurationDaysMax = 365;
+
+export const decideAdminCommunityChatPaymentRequestResponseOneReferenceCodeMin = 8;
+export const decideAdminCommunityChatPaymentRequestResponseOneReferenceCodeMax = 80;
+
+
+
+export const DecideAdminCommunityChatPaymentRequestResponse = zod.object({
+  "id": zod.uuid(),
+  "purpose": zod.enum(['membership', 'room']),
+  "planKey": zod.string().nullable(),
+  "tier": zod.union([zod.literal('vip'),zod.literal('premium'),zod.literal(null)]).nullable(),
+  "planName": zod.string().nullable(),
+  "amountTry": zod.int().min(1),
+  "durationDays": zod.int().min(1).max(decideAdminCommunityChatPaymentRequestResponseOneDurationDaysMax),
+  "roomTitle": zod.string().nullable(),
+  "roomDescription": zod.string(),
+  "status": zod.enum(['awaiting_payment', 'awaiting_receipt', 'under_review', 'approved', 'rejected']),
+  "referenceCode": zod.string().min(decideAdminCommunityChatPaymentRequestResponseOneReferenceCodeMin).max(decideAdminCommunityChatPaymentRequestResponseOneReferenceCodeMax),
+  "paymentDate": zod.coerce.date().nullable(),
+  "bankReference": zod.string().nullable(),
+  "receiptReady": zod.boolean(),
+  "decisionReason": zod.string().nullable(),
+  "resultId": zod.uuid().nullable(),
+  "createdAt": zod.coerce.date(),
+  "submittedAt": zod.coerce.date().nullable(),
+  "decidedAt": zod.coerce.date().nullable()
+}).and(zod.object({
+  "userId": zod.string(),
+  "nickname": zod.string(),
+  "receiptClientId": zod.uuid().nullable(),
+  "receiptReady": zod.boolean()
+}))
+
+
+export const grantAdminCommunityChatMembershipPathUserIdMax = 160;
+
+
+
+export const GrantAdminCommunityChatMembershipParams = zod.object({
+  "userId": zod.string().min(1).max(grantAdminCommunityChatMembershipPathUserIdMax)
+})
+
+export const grantAdminCommunityChatMembershipBodyDurationDaysMax = 365;
+
+export const grantAdminCommunityChatMembershipBodyReasonMin = 3;
+export const grantAdminCommunityChatMembershipBodyReasonMax = 300;
+
+
+
+export const GrantAdminCommunityChatMembershipBody = zod.object({
+  "tier": zod.enum(['vip', 'premium']),
+  "durationDays": zod.int().min(1).max(grantAdminCommunityChatMembershipBodyDurationDaysMax),
+  "reason": zod.string().min(grantAdminCommunityChatMembershipBodyReasonMin).max(grantAdminCommunityChatMembershipBodyReasonMax)
+})
+
+export const GrantAdminCommunityChatMembershipResponse = zod.object({
+  "id": zod.uuid(),
+  "tier": zod.enum(['vip', 'premium']),
+  "planName": zod.string(),
+  "source": zod.enum(['payment', 'admin']),
+  "startsAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const revokeAdminCommunityChatMembershipPathUserIdMax = 160;
+
+
+
+export const RevokeAdminCommunityChatMembershipParams = zod.object({
+  "userId": zod.string().min(1).max(revokeAdminCommunityChatMembershipPathUserIdMax)
+})
+
+export const revokeAdminCommunityChatMembershipBodyReasonMin = 3;
+export const revokeAdminCommunityChatMembershipBodyReasonMax = 300;
+
+
+
+export const RevokeAdminCommunityChatMembershipBody = zod.object({
+  "reason": zod.string().min(revokeAdminCommunityChatMembershipBodyReasonMin).max(revokeAdminCommunityChatMembershipBodyReasonMax)
+})
+
+export const RevokeAdminCommunityChatMembershipResponse = zod.object({
+  "id": zod.uuid(),
+  "tier": zod.enum(['vip', 'premium']),
+  "planName": zod.string(),
+  "source": zod.enum(['payment', 'admin']),
+  "startsAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
 })
 
 
@@ -6000,7 +7030,7 @@ export const GetAdminCommunityChatRoomRequestsResponseItem = zod.object({
   "id": zod.uuid(),
   "title": zod.string(),
   "description": zod.string(),
-  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled']),
   "roomId": zod.uuid().nullable(),
   "feeTry": zod.int().min(getAdminCommunityChatRoomRequestsResponseOneFeeTryMin),
   "durationDays": zod.int().min(1).max(getAdminCommunityChatRoomRequestsResponseOneDurationDaysMax),
@@ -6039,10 +7069,49 @@ export const DecideAdminCommunityChatRoomRequestResponse = zod.object({
   "id": zod.uuid(),
   "title": zod.string(),
   "description": zod.string(),
-  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled']),
   "roomId": zod.uuid().nullable(),
   "feeTry": zod.int().min(decideAdminCommunityChatRoomRequestResponseOneFeeTryMin),
   "durationDays": zod.int().min(1).max(decideAdminCommunityChatRoomRequestResponseOneDurationDaysMax),
+  "receiptClientId": zod.uuid().nullable(),
+  "receiptReady": zod.boolean(),
+  "decisionReason": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "decidedAt": zod.coerce.date().nullable()
+}).and(zod.object({
+  "requesterId": zod.string(),
+  "requesterNickname": zod.string()
+}))
+
+
+export const CancelAdminCommunityChatRoomRequestParams = zod.object({
+  "id": zod.string()
+})
+
+export const cancelAdminCommunityChatRoomRequestBodyReasonMin = 3;
+export const cancelAdminCommunityChatRoomRequestBodyReasonMax = 300;
+
+
+
+export const CancelAdminCommunityChatRoomRequestBody = zod.object({
+  "clientId": zod.uuid(),
+  "reason": zod.string().min(cancelAdminCommunityChatRoomRequestBodyReasonMin).max(cancelAdminCommunityChatRoomRequestBodyReasonMax)
+})
+
+export const cancelAdminCommunityChatRoomRequestResponseOneFeeTryMin = 0;
+
+export const cancelAdminCommunityChatRoomRequestResponseOneDurationDaysMax = 365;
+
+
+
+export const CancelAdminCommunityChatRoomRequestResponse = zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "description": zod.string(),
+  "status": zod.enum(['pending', 'approved', 'rejected', 'cancelled']),
+  "roomId": zod.uuid().nullable(),
+  "feeTry": zod.int().min(cancelAdminCommunityChatRoomRequestResponseOneFeeTryMin),
+  "durationDays": zod.int().min(1).max(cancelAdminCommunityChatRoomRequestResponseOneDurationDaysMax),
   "receiptClientId": zod.uuid().nullable(),
   "receiptReady": zod.boolean(),
   "decisionReason": zod.string().nullable(),
@@ -6125,6 +7194,24 @@ export const UpdateAdminCommunityChatRoomResponse = zod.object({
   "closedAt": zod.coerce.date().nullable(),
   "archivedAt": zod.coerce.date().nullish(),
   "expiresAt": zod.coerce.date().nullable()
+})
+
+
+export const DeleteAdminCommunityChatRoomParams = zod.object({
+  "roomId": zod.uuid()
+})
+
+export const DeleteAdminCommunityChatRoomBody = zod.object({
+  "clientId": zod.uuid()
+})
+
+export const deleteAdminCommunityChatRoomResponseDeletedMessageCountMin = 0;
+
+
+
+export const DeleteAdminCommunityChatRoomResponse = zod.object({
+  "roomId": zod.uuid(),
+  "deletedMessageCount": zod.int().min(deleteAdminCommunityChatRoomResponseDeletedMessageCountMin)
 })
 
 

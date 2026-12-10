@@ -12,8 +12,15 @@ export async function assertAuthSchemaReady(db: Pick<typeof pool, 'query'> = poo
     AND to_regclass('afilli_auth_migration') IS NOT NULL AS tables_ready,
     EXISTS(SELECT 1 FROM information_schema.columns
       WHERE table_schema=current_schema() AND table_name='afilli_auth_codes'
-        AND column_name='purpose' AND data_type='text' AND is_nullable='NO') AS purpose_ready`);
-  if (rows[0]?.tables_ready !== true || rows[0]?.purpose_ready !== true) {
-    throw new Error('Authentication release blocked: authentication tables and the required afilli_auth_codes.purpose text NOT NULL column must be present. Review the schema in the approved Publish flow; startup does not change the database.');
+        AND column_name='purpose' AND data_type='text' AND is_nullable='NO') AS purpose_ready,
+    EXISTS(SELECT 1 FROM information_schema.columns
+      WHERE table_schema=current_schema() AND table_name='afilli_auth_codes'
+        AND column_name='source_session_hash' AND data_type='text' AND is_nullable='YES') AS source_binding_ready,
+    EXISTS(SELECT 1 FROM information_schema.columns
+      WHERE table_schema=current_schema() AND table_name='afilli_auth_sessions'
+        AND column_name='parent_session_hash' AND data_type='text' AND is_nullable='YES') AS parent_binding_ready`);
+  if (rows[0]?.tables_ready !== true || rows[0]?.purpose_ready !== true
+    || rows[0]?.source_binding_ready !== true || rows[0]?.parent_binding_ready !== true) {
+    throw new Error('Authentication release blocked: authentication tables, afilli_auth_codes.purpose, source_session_hash, and afilli_auth_sessions.parent_session_hash must be present. Review the schema in the approved Publish flow; startup does not change the database.');
   }
 }

@@ -12,7 +12,7 @@ if (process.env.NODE_ENV === 'production' || process.env.REPLIT_DEPLOYMENT === '
 }
 after(() => pool.end());
 
-test('schema readiness uses metadata SELECTs only and requires typed, non-null code purpose', async () => {
+test('schema readiness uses metadata SELECTs only and requires typed auth and session-binding columns', async () => {
   let calls = 0;
   await assertAuthSchemaReady({ query: async sql => {
     calls++;
@@ -23,7 +23,9 @@ test('schema readiness uses metadata SELECTs only and requires typed, non-null c
     assert.match(sql, /column_name='purpose'/);
     assert.match(sql, /data_type='text'/);
     assert.match(sql, /is_nullable='NO'/);
-    return { rows: [{ tables_ready: true, purpose_ready: true }] };
+    assert.match(sql, /column_name='source_session_hash'/);
+    assert.match(sql, /column_name='parent_session_hash'/);
+    return { rows: [{ tables_ready: true, purpose_ready: true, source_binding_ready: true, parent_binding_ready: true }] };
   } });
   assert.equal(calls, 1);
 });
@@ -31,11 +33,13 @@ test('schema readiness uses metadata SELECTs only and requires typed, non-null c
 test('missing schema, missing purpose, and ambiguous readiness all block release', async () => {
   for (const rows of [
     [], [{ tables_ready: false, purpose_ready: true }],
-    [{ tables_ready: true, purpose_ready: false }],
+    [{ tables_ready: true, purpose_ready: false, source_binding_ready: true, parent_binding_ready: true }],
+    [{ tables_ready: true, purpose_ready: true, source_binding_ready: false, parent_binding_ready: true }],
+    [{ tables_ready: true, purpose_ready: true, source_binding_ready: true, parent_binding_ready: false }],
     [{ tables_ready: true }], [{ tables_ready: true, purpose_ready: null }],
   ]) {
     await assert.rejects(assertAuthSchemaReady({ query: async () => ({ rows }) }),
-      /Authentication release blocked:.*afilli_auth_codes\.purpose/);
+      /Authentication release blocked:.*source_session_hash.*parent_session_hash/);
   }
 });
 

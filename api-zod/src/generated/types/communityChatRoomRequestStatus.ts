@@ -13,4 +13,5 @@ export const CommunityChatRoomRequestStatus = {
   pending: 'pending',
   approved: 'approved',
   rejected: 'rejected',
+  cancelled: 'cancelled',
 } as const;

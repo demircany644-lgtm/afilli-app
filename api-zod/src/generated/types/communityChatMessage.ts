@@ -7,6 +7,7 @@
  */
 import type { CommunityChatMessageReactionsItem } from './communityChatMessageReactionsItem';
 import type { CommunityChatMessageReplyTo } from './communityChatMessageReplyTo';
+import type { CommunityChatMessageStyle } from './communityChatMessageStyle';
 import type { CommunityChatMessageType } from './communityChatMessageType';
 import type { CommunityChatOnlineUser } from './communityChatOnlineUser';
 import type { MessageGif } from './messageGif';
@@ -44,4 +45,7 @@ export interface CommunityChatMessage {
   reactions: CommunityChatMessageReactionsItem[];
   /** @minimum 0 */
   replyCount: number;
+  style: CommunityChatMessageStyle | null;
+  /** @nullable */
+  highlightedUntil: Date | null;
 }

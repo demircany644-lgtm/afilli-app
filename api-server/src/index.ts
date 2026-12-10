@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { bootstrapAdministrator } from './lib/admin-bootstrap';
 import { getWriterCleanupHealth, recordWriterCleanupAlertTransition } from './lib/writer-cleanup-health';
 import { assertAuthReleaseReady } from './lib/auth-release';
+import { ensureAuthWebSessionBindingSchema } from './lib/auth-web-session-schema';
 import { cleanDeletedAccountMedia } from './lib/admin-account-delete';
 import { assertBookCommunitySchema } from './lib/book-community-schema';
 import { assertDirectMessageSchema } from './lib/direct-messages';
@@ -13,7 +14,8 @@ import { assertAccountAppealsSchema } from './lib/account-appeals';
 import { purgeDirectPhotoQueue, sweepExpiredDirectMedia } from './lib/direct-media';
 import { recordWriterPopularitySnapshot, syncWriterPopularityBadgeNotifications } from './lib/writer-achievements';
 import {
-  assertCommunityChatSchema, ensureCommunityChatGuestSessionsSchema, ensureCommunityChatPreferencesSchema, ensureWriterChatRoom,
+  assertCommunityChatSchema, ensureChatRoomPrivateReadSchema, ensureCommunityChatGuestSessionsSchema, ensureCommunityChatPreferencesSchema,
+  ensureCommunityChatRoomRequestStatusSchema, ensureWriterChatRoom,
 } from './lib/community-chat-read';
 import { ensureStaffRoleSchema } from './lib/staff-role-schema';
 import { sweepCommunityChatMedia } from './lib/community-chat-media';
@@ -25,8 +27,10 @@ import { assertAfilliBotSchema, ensureAfilliBotIdentity } from './lib/afilli-bot
 import {
   ensureCommunityChatTermModerationSchema, sweepExpiredCommunityChatTermMutes,
 } from './lib/community-chat-term-moderation';
+import { assertCommunityChatMembershipSchema } from './lib/community-chat-membership-schema';
 
 // Do not accept production traffic with an incomplete legacy-account transition.
+if (process.env.NODE_ENV !== 'production') await ensureAuthWebSessionBindingSchema();
 await assertAuthReleaseReady();
 await assertKlipyDiagnosticsSchema();
 await assertAfilliBotSchema();
@@ -48,11 +52,14 @@ if (process.env.NODE_ENV === 'production') {
 }
 if (process.env.NODE_ENV !== 'production') {
   // The dev database can be older than the checked-in schema after a project merge.
+  await ensureChatRoomPrivateReadSchema();
   await ensureCommunityChatGuestSessionsSchema();
   await ensureCommunityChatPreferencesSchema();
+  await ensureCommunityChatRoomRequestStatusSchema();
   await ensureCommunityChatTermModerationSchema();
   await ensureWriterChatRoom();
 }
+await assertCommunityChatMembershipSchema();
 
 const rawPort = process.env["PORT"];
 

@@ -22,6 +22,7 @@ export * from './reading';
 export * from './community';
 export * from './book-publication';
 export * from './community-chat';
+export * from './community-chat-memberships';
 export * from './chat-room-workspace';
 export * from './writer';
 export * from './reader-interactions';

@@ -5,6 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CommunityChatOnlineUserAvatarFrame } from './communityChatOnlineUserAvatarFrame';
+import type { CommunityChatOnlineUserMembershipTier } from './communityChatOnlineUserMembershipTier';
 import type { StaffIdentity } from './staffIdentity';
 import type { StaffMessageStyle } from './staffMessageStyle';
 
@@ -23,4 +25,9 @@ export interface CommunityChatOnlineUser {
   isGuest: boolean;
   staffStyle: StaffMessageStyle | null;
   isRoomOperator?: boolean;
+  /** @nullable */
+  membershipTier?: CommunityChatOnlineUserMembershipTier;
+  /** @nullable */
+  avatarFrame?: CommunityChatOnlineUserAvatarFrame;
+  isTyping?: boolean;
 }

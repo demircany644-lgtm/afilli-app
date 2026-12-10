@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { isFullscreenChatPath } from '../lib/fullscreen-chat.ts';
 
-test('only private conversations and the existing writer room hide the main menu', () => {
-  for (const path of ['/chat/123', '/chat/123/', '/chat/123///', '/chat/af-123', '/writer-chat', '/writer-chat/']) {
+test('full-screen routes hide the persistent menu', () => {
+  for (const path of ['/chat/123', '/chat/123/', '/chat/123///', '/chat/af-123', '/writer-chat', '/writer-chat/', '/android-web-chat', '/android-web-premium']) {
     assert.equal(isFullscreenChatPath(path), true, path);
   }
 });
@@ -70,4 +70,39 @@ test('the composer keeps photo, GIF and durable send controls without extra emoj
   assert.match(source, /testID="chat-reply-preview"/);
   assert.match(source, /testID="chat-photo-preview"/);
   assert.match(source, /testID="chat-gif-preview"/);
+});
+
+test('Android chat waits two seconds, keeps the handoff in-app, and routes Back to its caller', () => {
+  const route = readFileSync(new URL('../app/android-web-chat.tsx', import.meta.url), 'utf8');
+  const home = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
+  assert.match(home, /if \(Platform\.OS === 'android'\) \{\s*router\.push\('\/android-web-chat'\)/);
+  assert.match(route, /setTimeout\(\(\) => setWelcomeVisible\(false\), 2000\)/);
+  assert.match(route, /if \(!userId\) \{\s*router\.replace\('\/sign-in'\)/);
+  assert.match(route, /mutateAsync\(\{ data: \{\} \}\)/);
+  assert.match(route, /setHandoffUrl\(`\$\{CHAT_ORIGIN\}\/auth\/web-handoff#handoff=/);
+  assert.match(route, /sharedCookiesEnabled=\{false\}/);
+  assert.match(route, /originWhitelist=\{\[CHAT_ORIGIN\]\}/);
+  assert.match(route, /new URL\(request\.url\)\.origin === CHAT_ORIGIN/);
+  assert.match(route, /BackHandler\.addEventListener\('hardwareBackPress', \(\) => \{\s*goBack\(\);\s*return true;/);
+  assert.match(route, /if \(router\.canGoBack\(\)\) router\.back\(\);\s*else router\.replace\('\/'\)/);
+  assert.match(route, /paddingTop: insets\.top, paddingBottom: insets\.bottom/);
+  assert.match(route, /webviewFrame: \{ flex: 1, minHeight: 0 \}/);
+});
+
+test('Android subscriptions use a first-party WebView and a one-use account handoff', () => {
+  const route = readFileSync(new URL('../app/android-web-premium.tsx', import.meta.url), 'utf8');
+  const home = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
+  const origin = readFileSync(new URL('../lib/afilli-web-origin.ts', import.meta.url), 'utf8');
+  assert.match(home, /p\.key === 'premium' && Platform\.OS === 'android'\) router\.push\('\/android-web-premium'\)/);
+  assert.match(origin, /process\.env\.EXPO_PUBLIC_DOMAIN/);
+  assert.doesNotMatch(origin, /afilli\.site/);
+  assert.match(route, /useCreateAccountWebHandoff/);
+  assert.match(route, /mutateAsync\(\{ data: \{\} \}\)/);
+  assert.match(route, /destination=premium#handoff=/);
+  assert.match(route, /originWhitelist=\{\[PREMIUM_ORIGIN\]\}/);
+  assert.match(route, /new URL\(request\.url\)\.origin === PREMIUM_ORIGIN/);
+  assert.match(route, /sharedCookiesEnabled=\{false\}/);
+  assert.match(route, /setSupportMultipleWindows=\{false\}/);
+  assert.match(route, /BackHandler\.addEventListener\('hardwareBackPress', \(\) => \{\s*goBack\(\);\s*return true;/);
+  assert.doesNotMatch(route, /Linking\.openURL|localStorage|sessionStorage/);
 });

@@ -83,3 +83,15 @@ sistemiyle karıştırılmamalıdır. GitHub'daki `main` yerine hangi inceleme d
 kontrol edildiğini doğrula; eski kaynaktan derleme yeni giriş sistemini içermez.
 
 Yayın sırası ve kalan koşullar için `YAYIN-ONCESI.md` belgesini izle.
+
+## Geliştirme doğrulama e-postası canlı kontrolü (2026-12-10)
+
+- Uygulamanın kayıt ve yeniden gönderme akışıyla izinli tek bir test adresine iki
+  mesaj gönderildi; ikisi de bağlı Gmail hesabının Gönderilmiş klasöründe ve
+  doğru alıcı başlığıyla doğrulandı.
+- Her iki mesajın düz metin ve HTML kopyalarında Türkçe açıklama ve altı haneli
+  kod okunaklıydı.
+- Yeniden gönderimden önceki kod reddedildi; yeni kod doğrulamayı tamamladı.
+- Alıcı, iki mesajın Gelen kutusu veya Spam klasörüne ulaştığını doğruladı;
+  klasörler doğrudan incelenmedi.
+- Sentetik hesap, doğrulama kodları, oturum ve geçici hız sınırı verileri temizlendi.

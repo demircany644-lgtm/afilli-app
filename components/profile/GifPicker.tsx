@@ -8,6 +8,7 @@ import { F, tap } from '@/components/ui';
 import { useGifPrivacy } from '@/context/DirectMessagesContext';
 import { searchGifs } from '@/lib/klipy';
 import { PoweredByKlipy } from './GifMessage';
+import { SharedGifPicker } from './SharedGifPicker';
 
 /** Explicit KLIPY disclosure; nothing external loads until the account consents. */
 export function GifConsent({ onAccept, onClose }: { onAccept: () => void; onClose?: () => void }) {
@@ -27,8 +28,39 @@ export function GifConsent({ onAccept, onClose }: { onAccept: () => void; onClos
   );
 }
 
-export function GifPicker({ onPick, onClose }: { onPick: (gif: MessageGif, query: string) => void; onClose: () => void }) {
-  return <KlipyPicker onPick={onPick} onClose={onClose} />;
+export function GifPicker({ onPick, onClose, includeLibrary = false }: {
+  onPick: (gif: MessageGif, query: string) => void; onClose: () => void; includeLibrary?: boolean;
+}) {
+  const [source, setSource] = useState<'afilli' | 'klipy'>(includeLibrary ? 'afilli' : 'klipy');
+  const st = useStStyles();
+  if (!includeLibrary) return <KlipyPicker onPick={onPick} onClose={onClose} />;
+  return (
+    <View style={st.sheet} testID="unified-gif-picker">
+      <View style={st.tabs}>
+        <Pressable
+          testID="native-tab-gif-afilli"
+          accessibilityRole="tab"
+          accessibilityState={{ selected: source === 'afilli' }}
+          onPress={() => { tap(); setSource('afilli'); }}
+          style={[st.tab, source === 'afilli' && st.tabActive]}
+        >
+          <Text style={[st.tabText, source === 'afilli' && st.tabTextActive]}>Afilli GIF’leri</Text>
+        </Pressable>
+        <Pressable
+          testID="native-tab-gif-klipy"
+          accessibilityRole="tab"
+          accessibilityState={{ selected: source === 'klipy' }}
+          onPress={() => { tap(); setSource('klipy'); }}
+          style={[st.tab, source === 'klipy' && st.tabActive]}
+        >
+          <Text style={[st.tabText, source === 'klipy' && st.tabTextActive]}>KLIPY GIF</Text>
+        </Pressable>
+      </View>
+      {source === 'afilli'
+        ? <SharedGifPicker onPick={onPick} onClose={onClose} />
+        : <KlipyPicker onPick={onPick} onClose={onClose} />}
+    </View>
+  );
 }
 
 function KlipyPicker({ onPick, onClose }: { onPick: (gif: MessageGif, query: string) => void; onClose: () => void }) {
@@ -131,5 +163,10 @@ const useStStyles = makeStyles((t) => {
     errText: { fontFamily: F.semi, fontSize: 12, color: P.danger },
     foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     withdraw: { fontFamily: F.semi, fontSize: 11, color: P.muted, textDecorationLine: 'underline' },
+    tabs: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 4 },
+    tab: { minHeight: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1, borderColor: P.border, justifyContent: 'center' },
+    tabActive: { backgroundColor: S.bubbleMine, borderColor: S.bubbleMine },
+    tabText: { fontFamily: F.semi, fontSize: 12, color: P.muted },
+    tabTextActive: { color: S.bubbleMineText },
   });
 });

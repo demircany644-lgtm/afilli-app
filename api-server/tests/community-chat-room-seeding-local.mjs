@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { pool, COMMUNITY_CHAT_WRITER_ROOM_ID } from '@workspace/db';
+import { pool, COMMUNITY_CHAT_SHARED_ROOM_ID, COMMUNITY_CHAT_WRITER_ROOM_ID } from '@workspace/db';
 import { ensureStaffRoleSchema } from '../src/lib/staff-role-schema.ts';
 import {
   ensureCommunityChatGuestSessionsSchema, ensureCommunityChatPreferencesSchema, ensureWriterChatRoom, getCommunityChatMessages,
@@ -14,6 +14,13 @@ try {
   await ensureCommunityChatGuestSessionsSchema();
   await ensureCommunityChatGuestSessionsSchema();
   await ensureStaffRoleSchema();
+  const permanentlyDeleted = new Set((await pool.query(`SELECT target_id FROM admin_audit
+    WHERE action='community_chat.room_delete' AND target_type='community_chat_room'
+      AND target_id=ANY($1::text[])`, [[COMMUNITY_CHAT_SHARED_ROOM_ID, COMMUNITY_CHAT_WRITER_ROOM_ID]])).rows.map(row => row.target_id));
+  const beforeShared = (await pool.query(
+    'SELECT id,title,description,is_system,closed_at,archived_at,expires_at FROM community_chat_rooms WHERE id=$1',
+    [COMMUNITY_CHAT_SHARED_ROOM_ID],
+  )).rows[0] ?? null;
   const before = (await pool.query(
     'SELECT id,title,description,is_system,closed_at,archived_at,expires_at FROM community_chat_rooms WHERE id=$1',
     [COMMUNITY_CHAT_WRITER_ROOM_ID],
@@ -25,13 +32,33 @@ try {
     'SELECT id,title,description,is_system,closed_at,archived_at,expires_at FROM community_chat_rooms WHERE id=$1',
     [COMMUNITY_CHAT_WRITER_ROOM_ID],
   )).rows[0];
-  assert.ok(after, 'the dedicated writer room must exist after initialization');
-  assert.equal(after.id, COMMUNITY_CHAT_WRITER_ROOM_ID);
-  assert.equal(after.is_system, true);
-  if (before) assert.deepEqual(after, before, 'reinitializing must preserve existing room settings');
-  else {
-    assert.equal(after.title, 'Yazar Sohbeti');
-    assert.equal(after.description, 'Afilli içinden açılan ortak yazar sohbeti.');
+  if (permanentlyDeleted.has(COMMUNITY_CHAT_WRITER_ROOM_ID)) {
+    assert.equal(after, undefined, 'room initialization must respect the permanent-deletion tombstone');
+  } else {
+    assert.ok(after, 'the dedicated writer room must exist after initialization');
+    assert.equal(after.id, COMMUNITY_CHAT_WRITER_ROOM_ID);
+    assert.equal(after.is_system, true);
+    if (before) assert.deepEqual(after, before, 'reinitializing must preserve existing room settings');
+    else {
+      assert.equal(after.title, 'Yazar Sohbeti');
+      assert.equal(after.description, 'Afilli içinden açılan ortak yazar sohbeti.');
+    }
+  }
+  const afterShared = (await pool.query(
+    'SELECT id,title,description,is_system,closed_at,archived_at,expires_at FROM community_chat_rooms WHERE id=$1',
+    [COMMUNITY_CHAT_SHARED_ROOM_ID],
+  )).rows[0] ?? null;
+  if (permanentlyDeleted.has(COMMUNITY_CHAT_SHARED_ROOM_ID)) {
+    assert.equal(afterShared, null, 'shared-room initialization must also respect permanent deletion');
+  } else if (beforeShared) {
+    assert.deepEqual(afterShared, { ...beforeShared, title: 'Afilli – Ana Sohbet 1' },
+      'reinitializing standardizes the shared-room title without changing its identity or lifecycle');
+  } else {
+    assert.ok(afterShared, 'the shared system room must be seeded when it was not deleted');
+  }
+  if (afterShared) {
+    assert.equal(afterShared.id, COMMUNITY_CHAT_SHARED_ROOM_ID);
+    assert.equal(afterShared.title, 'Afilli – Ana Sohbet 1');
   }
   const rooms = await getCommunityChatRooms('room-seeding-test');
   const writerRoomIsOpen = !after.closed_at && !after.archived_at

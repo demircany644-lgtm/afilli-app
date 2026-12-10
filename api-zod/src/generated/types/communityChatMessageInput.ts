@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CommunityChatMessageStyle } from './communityChatMessageStyle';
 import type { MessageGif } from './messageGif';
 
 export interface CommunityChatMessageInput {
@@ -19,4 +20,5 @@ export interface CommunityChatMessageInput {
   bookId?: string | null;
   /** @nullable */
   replyToId?: string | null;
+  style?: CommunityChatMessageStyle | null;
 }

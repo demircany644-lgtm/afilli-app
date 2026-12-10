@@ -6,7 +6,7 @@ import {
   UpdatePremiumPreferencesResponse, GetPremiumFeaturesResponse, GetMyPremiumFeatureRequestsResponse,
   CreatePremiumFeatureRequestBody, CreatePremiumFeatureRequestResponse, UpdatePremiumFeatureEntitlementBody,
   UpdatePremiumFeatureEntitlementResponse,
-  type PremiumFeatureId,
+  GetMyPremiumFeatureRequestsQueryParams, type PremiumFeatureId,
 } from '@workspace/api-zod';
 import { route, requirePerson, parse, fail, transaction, uuid } from '../lib/community';
 import {
@@ -56,6 +56,33 @@ function featureRequestRecord(row: {
   return { ...row, createdAt: new Date(row.createdAt).toISOString() };
 }
 
+const FEATURE_REQUEST_PAGE_SIZE = 25;
+
+function decodeFeatureRequestCursor(cursor: string | undefined, userId: string) {
+  if (!cursor) return null;
+  try {
+    const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
+    if (Buffer.from(decoded).toString('base64url') !== cursor) return fail(400, 'Özellik geçmişi sayfası geçersiz. Yeniden yükle.');
+    const value: unknown = JSON.parse(decoded);
+    if (!value || typeof value !== 'object') return fail(400, 'Özellik geçmişi sayfası geçersiz. Yeniden yükle.');
+    const candidate = value as { userId?: unknown; createdAt?: unknown; id?: unknown };
+    if (candidate.userId !== userId || typeof candidate.createdAt !== 'string'
+      || candidate.createdAt.length > 64 || !Number.isFinite(Date.parse(candidate.createdAt))) {
+      return fail(400, 'Özellik geçmişi sayfası geçersiz. Yeniden yükle.');
+    }
+    return {
+      createdAt: candidate.createdAt,
+      id: uuid(candidate.id),
+    };
+  } catch {
+    return fail(400, 'Özellik geçmişi sayfası geçersiz. Yeniden yükle.');
+  }
+}
+
+function encodeFeatureRequestCursor(userId: string, createdAt: string, id: string) {
+  return Buffer.from(JSON.stringify({ userId, createdAt, id })).toString('base64url');
+}
+
 router.get('/premium/config', route(async (req, res) => {
   await requirePerson(req);
   const enabled = billingEnabled();
@@ -93,20 +120,30 @@ router.post('/premium/coin-pass/purchase', route(async () => fail(
 
 router.get('/premium/feature-requests/me', route(async (req, res) => {
   const actor = await requirePerson(req);
+  const { cursor: rawCursor } = parse(GetMyPremiumFeatureRequestsQueryParams, req.query);
+  const cursor = decodeFeatureRequestCursor(rawCursor, actor.id);
   await refreshPremiumEntitlement(actor.id);
   const [requests, entitlements] = await Promise.all([
     pool.query<{ id: string; featureIds: PremiumFeatureId[]; planName: string | null; status: string;
-      createdAt: Date; premiumApplicationId: string | null }>(`SELECT id,feature_ids AS "featureIds",
+      createdAt: Date; cursorCreatedAt: string; premiumApplicationId: string | null }>(`SELECT id,feature_ids AS "featureIds",
         plan_name AS "planName",status,created_at AS "createdAt",
-        premium_application_id AS "premiumApplicationId"
-      FROM premium_feature_requests WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 25`, [actor.id]),
+        created_at::text AS "cursorCreatedAt",premium_application_id AS "premiumApplicationId"
+      FROM premium_feature_requests
+      WHERE user_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::uuid))
+      ORDER BY created_at DESC,id DESC LIMIT $4`,
+    [actor.id, cursor?.createdAt ?? null, cursor?.id ?? null, FEATURE_REQUEST_PAGE_SIZE + 1]),
     pool.query<{ featureId: PremiumFeatureId; source: 'free' | 'paid'; enabled: boolean; grantedAt: Date }>(`SELECT
         feature_id AS "featureId",source,enabled,granted_at AS "grantedAt"
       FROM premium_feature_entitlements WHERE user_id=$1 ORDER BY granted_at DESC,feature_id`, [actor.id]),
   ]);
+  const hasMore = requests.rows.length > FEATURE_REQUEST_PAGE_SIZE;
+  const page = requests.rows.slice(0, FEATURE_REQUEST_PAGE_SIZE);
   res.json(GetMyPremiumFeatureRequestsResponse.parse({
-    requests: requests.rows.map(featureRequestRecord),
+    requests: page.map(featureRequestRecord),
     entitlements: entitlements.rows.map((row) => ({ ...row, grantedAt: new Date(row.grantedAt).toISOString() })),
+    nextCursor: hasMore
+      ? encodeFeatureRequestCursor(actor.id, page.at(-1)!.cursorCreatedAt, page.at(-1)!.id)
+      : null,
   }));
 }));
 

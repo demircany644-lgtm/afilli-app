@@ -76,7 +76,9 @@ try {
   await api('/admin/ai-bot/settings', 'owner', 'GET', undefined, 403);
   await api('/admin/ai-bot/settings', 'admin', 'GET', undefined, 403);
   const rootSettings = await api('/admin/ai-bot/settings', 'root');
-  assert.equal(rootSettings.nickname, 'Afilli Bot'); checks++;
+  const botIdentity = await pool.query('SELECT nickname FROM community_users WHERE id=$1', [AFILLI_BOT_ID]);
+  assert.equal(rootSettings.nickname, botIdentity.rows[0]?.nickname);
+  assert.ok(rootSettings.nickname.trim().length > 0); checks++;
   await api('/admin/ai-bot/settings', 'owner', 'PUT', {
     nickname: 'Unauthorized test write', greeting: 'No change', personality: 'No change',
   }, 403);

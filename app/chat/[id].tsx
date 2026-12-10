@@ -12,6 +12,7 @@ import { F, tap } from '@/components/ui';
 import { MarbleBackground, Notice, Skeleton, StateCard } from '@/components/profile/kit';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChatComposer } from '@/components/profile/ChatComposer';
+import { ReplySwipe } from '@/components/profile/ReplySwipe';
 import { GifMessage } from '@/components/profile/GifMessage';
 import { PhotoMessage, LocalPhotoPreview } from '@/components/profile/PhotoMessage';
 import { go, goBack, useIdentityKey } from '@/components/profile/hooks';
@@ -180,7 +181,7 @@ function Chat({ id }: { id: string }) {
                     {m.sharedVideo ? <SharedVideoMessage video={m.sharedVideo} /> : null}
                     {!m.body && !m.gif && !m.photo && !m.sharedVideo ? <Text style={[mine ? st.mineText : st.theirText, { color: messageTextColor, fontStyle: 'italic', opacity: 0.8 }]}>Bu video artık görüntülenemiyor.</Text> : null}
                   </>}
-                  {m.body ? <Text style={[mine ? st.mineText : st.theirText, { color: messageTextColor }]}>{m.body}</Text> : null}
+                  {m.body ? <ReplySwipe testID={`gesture-reply-direct-${m.id}`} disabled={conversationBlocked} onReply={() => { tap(); setReplyTo(m); }}><Text style={[mine ? st.mineText : st.theirText, { color: messageTextColor }]}>{m.body}</Text></ReplySwipe> : null}
                 </>}
                 <View style={st.metaRow}>
                   <Text style={[mine ? st.mineMeta : st.theirMeta, { color: messageTextColor }]}>{time}</Text>
@@ -201,7 +202,7 @@ function Chat({ id }: { id: string }) {
                 </View>
                 {!m.deletedAt && m.reactions.length > 0 ? <View testID={'chat-message-reactions-' + m.id} style={[st.reactionSummary, { alignSelf: mine ? 'flex-end' : 'flex-start' }]}>
                   {m.reactions.map((reaction) => <Pressable key={reaction.emoji} testID={`chat-message-reaction-${m.id}-${reaction.emoji}`}
-                    accessibilityRole="button" accessibilityLabel={`${reaction.emoji} tepkisi, ${reaction.count}`}
+                    accessibilityRole="button" accessibilityLabel={`${reaction.emoji} tepkisi, toplam ${reaction.count}`}
                     accessibilityState={{ selected: reaction.selected }} disabled={conversationBlocked || t.reactingMessageIds.includes(m.id)}
                     onPress={() => void reactTo(m, reaction.emoji)} style={[st.reactionChip, { backgroundColor: P.card, borderColor: reaction.selected ? S.foilDeep : P.border }]}>
                     <Text style={st.reactionEmoji}>{reaction.emoji}</Text><Text style={[st.reactionCount, { color: P.text }]}>{reaction.count}</Text>

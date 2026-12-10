@@ -11,6 +11,7 @@ const prefix = `roomtest_${randomUUID().replaceAll('-', '')}`, password = `Test 
 const users = [], rooms = [], uploads = [], streams = [], globalConversations = [];
 const tokens = {}, ids = {}, base = `https://${process.env.REPLIT_DEV_DOMAIN}/api`;
 let checks = 0;
+let originalSharedSettings = null;
 const eq = (a,b,label) => { assert.deepEqual(a,b,label); checks++; };
 const ok = (a,label) => { assert.ok(a,label); checks++; };
 async function api(path, token, method = 'GET', data, status = 200) {
@@ -82,6 +83,8 @@ try {
       [id,ids.a,`${prefix}-${i}`]);
   }
   const [one,two,archive] = rooms;
+  originalSharedSettings = (await pool.query(`SELECT background_color,background_upload_id,updated_by,updated_at
+    FROM community_chat_settings WHERE id=true`)).rows[0] ?? null;
   original = await snapshot();
   await api(work(one), null, 'GET', undefined, 401);
   for (const name of ['b','operator']) {
@@ -110,21 +113,36 @@ try {
     VALUES($1,$2,$3,$4,$5)`, [one,ids.a,ids.b,payload.clientId,payload.body]),
   error => error.code==='23505', 'Database itself rejects a duplicate client id'); checks++;
   await api(pm(one),tokens.a,'POST',{...payload,body:'Conflict'},409);
+  const otherTarget = await api(pm(one),tokens.a,'POST',{peerId:ids.b,clientId:randomUUID(),body:'Second reply target'},201);
+  const replyPayload = {peerId:ids.a,clientId:randomUUID(),body:'Room private reply',replyToId:sent.id};
+  const reply = await api(pm(one),tokens.b,'POST',replyPayload,201);
+  eq(reply.replyToId,sent.id,'Room private reply stores its target');
+  eq(reply.reply.id,sent.id,'Room private reply returns the quoted message');
+  eq(reply.reply.senderId,ids.a,'Room private quote identifies the original sender');
+  eq(reply.reply.body,payload.body,'Room private quote includes the original text');
+  const replyRetry = await api(pm(one),tokens.b,'POST',replyPayload,201);
+  eq(replyRetry.id,reply.id,'Reply retry returns the same message');
+  eq(replyRetry.reply.id,sent.id,'Reply retry preserves its preview');
+  await api(pm(one),tokens.b,'POST',{...replyPayload,replyToId:otherTarget.id},409);
   await pool.query('INSERT INTO direct_message_blocks(blocker_id,blocked_id) VALUES($1,$2)',[ids.a,ids.b]);
   await api(pm(one),tokens.a,'POST',{peerId:ids.b,clientId:randomUUID(),body:'Blocked pair cannot bypass safety'},403);
   await pool.query('DELETE FROM direct_message_blocks WHERE blocker_id=$1 AND blocked_id=$2',[ids.a,ids.b]);
-  eq((await api(`${pm(one)}?peerId=${ids.a}`,tokens.b)).items[0].body,'Only room one','Recipient sees own room message');
+  const roomMessages = (await api(`${pm(one)}?peerId=${ids.a}`,tokens.b)).items;
+  eq(roomMessages.find(message => message.id===sent.id)?.body,'Only room one','Recipient sees own room message');
   eq((await api(`${pm(two)}?peerId=${ids.a}`,tokens.b)).items.length,0,'Same pair has isolated room history');
-  eq((await api(`${pm(one)}?peerId=${ids.b}`,tokens.c)).items.length,0,'Third user cannot read another pair');
-  await api(pm(one),tokens.a,'POST',{peerId:ids.c,clientId:randomUUID(),body:'Other room recipient'},403);
+   const missingPair = await api(`${pm(one)}?peerId=${ids.b}`,tokens.c,'GET',undefined,404);
+   eq(missingPair.error,'Bu konuşma artık yok.','Missing two-person membership has a clear not-found result');
+   await api(pm(one),tokens.a,'POST',{peerId:ids.c,clientId:randomUUID(),body:'Other room recipient'},404);
   const globalBefore = (await pool.query('SELECT count(*)::int AS n FROM direct_messages WHERE thread_id=$1',[global.id])).rows[0].n;
   await until(() => b1.events.includes('private'),'Private message triggers same-room realtime event');
   ok(!b2.events.includes('private'),'Private event did not reach another room');
+  const otherRoomTarget = await api(pm(two),tokens.a,'POST',{peerId:ids.b,clientId:randomUUID(),body:'Second room message'},201);
+  await api(pm(one),tokens.a,'POST',{peerId:ids.b,clientId:randomUUID(),body:'Cross-room reply is invalid',replyToId:otherRoomTarget.id},422);
   await act(one,tokens.a,{action:'mute',userId:ids.b,reason:'Only this room mute',durationValue:2,durationUnit:'hour'});
   await api('/community-chat/messages',tokens.b,'POST',{roomId:one,clientId:randomUUID(),body:'Muted general'},403);
-  await api(pm(one),tokens.b,'POST',{peerId:ids.a,clientId:randomUUID(),body:'Muted private'},403);
+   await api(pm(one),tokens.b,'POST',{peerId:ids.a,clientId:randomUUID(),body:'Existing DM is independent of room mute'},201);
   await api(`/community-chat/messages?roomId=${one}`,tokens.b);
-  eq((await api(`${pm(one)}?peerId=${ids.a}`,tokens.b)).items.length,1,'Muted member can read private history');
+  eq((await api(`${pm(one)}?peerId=${ids.a}`,tokens.b)).items.length,4,'Muted member can read private history with replies');
   await api('/community-chat/messages',tokens.b,'POST',{roomId:two,clientId:randomUUID(),body:'Other room remains writable'},201);
   await until(() => a2.events.includes('sync'),'Public message event reaches its own room');
   ok(!a1.events.includes('sync'),'Public message event did not refresh another room');
@@ -136,13 +154,20 @@ try {
   ok(!a1.done && !a2.done && !b2.done,'Ban isolates one user in one room');
   for (const path of [`/community-chat/messages?roomId=${one}`, settings(one), work(one)]) await api(path,tokens.b,'GET',undefined,403);
   await api(`/community-chat/messages?roomId=${two}`,tokens.b);
-  const rejected = await fetch(`${base}/community-chat-events?roomId=${one}`,{headers:{Authorization:`Bearer ${tokens.b}`}});
-  eq(rejected.status,403,'Banned user cannot reopen SSE'); await rejected.arrayBuffer();
+  const restrictedStream = await stream(tokens.b,one);
+  await api('/community-chat/messages',tokens.a,'POST',{roomId:one,clientId:randomUUID(),body:'Room content stays protected'},201);
+  await until(() => a1.events.includes('sync'),'Allowed room member receives room update');
+  ok(!restrictedStream.events.includes('sync'),'Banned user cannot receive group-room content over SSE');
   await pool.query(`UPDATE chat_room_bans SET expires_at=clock_timestamp()-interval '1 second' WHERE room_id=$1 AND user_id=$2 AND revoked_at IS NULL`,[one,ids.b]);
   await api(`/community-chat/messages?roomId=${one}`,tokens.b);
   const afterExpiry = await stream(tokens.b,one);
   await act(one,tokens.admin,{action:'ban',userId:ids.b,reason:'Permanent room ban fixture'});
-  await api(`/community-chat/messages?roomId=${one}`,tokens.b,'GET',undefined,403);
+   await api(`/community-chat/messages?roomId=${one}`,tokens.b,'GET',undefined,403);
+   const roomPrivateAfterBan = await api(`${pm(one)}?peerId=${ids.a}`,tokens.b);
+   ok(roomPrivateAfterBan.items.length >= 4,'Banned room member can still read existing two-person DM history');
+   await api(pm(one),tokens.b,'POST',{peerId:ids.a,clientId:randomUUID(),body:'Existing DM still works after room ban'},201);
+   const privateUnreadAfterBan = await api(`/community-chat/rooms/${one}/private-unread`,tokens.b);
+   ok(privateUnreadAfterBan.totalUnreadCount >= 1,'Private DM unread count remains available outside room membership');
   await act(one,tokens.admin,{action:'unban',userId:ids.b});
   const banHistory = (await api(work(one),tokens.admin)).bans;
   eq(banHistory.length,2,'Prior timed and permanent ban records preserved');
@@ -157,38 +182,49 @@ try {
   await until(async () => !(await api(`/community-chat/online?roomId=${one}`,tokens.a)).items.some(u=>u.id===ids.b),'Last connection leaving removes room membership');
   ok(!b2.done,'Other-room connection survives leaving one room');
   await api('/admin/community-chat/settings',tokens.b,'PUT',{roomId:one,backgroundColor:'#123456',backgroundUploadId:null},403);
-  await api('/admin/community-chat/settings',tokens.admin,'PUT',{roomId:one,backgroundColor:'#123456',backgroundUploadId:null});
+  await api('/admin/community-chat/settings',tokens.upper,'PUT',{roomId:one,backgroundColor:'#123456',
+    backgroundUploadId:originalSharedSettings?.background_upload_id ?? null});
   eq((await api(settings(one),tokens.a)).backgroundColor,'#123456','Shared room color persisted');
-  ok((await api(settings(two),tokens.a)).backgroundColor!=='#123456','Room color isolation');
+  eq((await api(settings(two),tokens.a)).backgroundColor,'#123456','Shared settings apply consistently across rooms');
   await until(() => a1.events.includes('settings'),'Room theme event delivered');
-  ok(!a2.events.includes('settings'),'Theme event is room scoped');
+  ok(a2.events.includes('settings'),'Shared theme event reaches other rooms');
   eq((await api(settings(one),tokens.c)).backgroundColor,'#123456','Fresh joiner gets persisted room theme');
-  const image = await sharp({create:{width:128,height:128,channels:3,background:'#234567'}}).jpeg().toBuffer();
-  const upload = await api('/community-chat/uploads',tokens.admin,'POST',{clientId:randomUUID(),kind:'background',contentType:'image/jpeg',size:image.length});
-  uploads.push(upload.id);
-  const put = await fetch(upload.uploadUrl,{method:'PUT',headers:{'Content-Type':'image/jpeg'},body:image});
-  ok(put.ok,'Actual room image uploaded to App Storage');
-  await api(`/community-chat/uploads/${upload.id}/complete`,tokens.admin,'POST',{});
-  await api('/admin/community-chat/settings',tokens.admin,'PUT',{roomId:one,backgroundColor:'#123456',backgroundUploadId:upload.id});
-  eq((await api(settings(two),tokens.a)).backgroundUploadId,null,'Photo does not affect another room');
-  eq((await api(settings(one),tokens.c)).backgroundUploadId,upload.id,'New participant receives photo');
-  const media = await fetch(base+`/community-chat/media/${upload.id}`,{headers:{Authorization:`Bearer ${tokens.c}`}});
-  eq(media.status,200,'Authorized room background served'); ok((await media.arrayBuffer()).byteLength>0,'Background bytes exist');
+  let testBackgroundId = originalSharedSettings?.background_upload_id ?? null;
+  if (!testBackgroundId) {
+    const image = await sharp({create:{width:128,height:128,channels:3,background:'#234567'}}).jpeg().toBuffer();
+    const upload = await api('/community-chat/uploads',tokens.upper,'POST',{clientId:randomUUID(),kind:'background',contentType:'image/jpeg',size:image.length});
+    uploads.push(upload.id);
+    const put = await fetch(upload.uploadUrl,{method:'PUT',headers:{'Content-Type':'image/jpeg'},body:image});
+    ok(put.ok,'Actual room image uploaded to App Storage');
+    await api(`/community-chat/uploads/${upload.id}/complete`,tokens.upper,'POST',{});
+    testBackgroundId = upload.id;
+    await api('/admin/community-chat/settings',tokens.upper,'PUT',{roomId:one,backgroundColor:'#123456',backgroundUploadId:testBackgroundId});
+    const media = await fetch(base+`/community-chat/media/${upload.id}`,{headers:{Authorization:`Bearer ${tokens.c}`}});
+    eq(media.status,200,'Authorized shared background served'); ok((await media.arrayBuffer()).byteLength>0,'Background bytes exist');
+  }
+  eq((await api(settings(two),tokens.a)).backgroundUploadId,testBackgroundId,'Shared background is consistent across rooms');
+  eq((await api(settings(one),tokens.c)).backgroundUploadId,testBackgroundId,'Fresh joiner receives the shared background');
   const onlyRoom = (await api(work(one),tokens.admin)).conversations;
   ok(onlyRoom.every(c => c.peerId!==ids.c),'Private thread list belongs to caller');
   await act(one,tokens.upper,{action:'close'});
   await until(() => a1.done && a1.events.includes(`room_closed:${one}`),'Closing disconnects room streams');
   ok(!a2.done && !b2.done && !c2.done,'Other room streams stay connected');
   await api(`/community-chat/messages?roomId=${one}`,tokens.a,'GET',undefined,404);
-  await api(pm(one),tokens.a,'POST',{peerId:ids.b,clientId:randomUUID(),body:'Closed room private'},404);
-  const unavailableMedia = await fetch(base+`/community-chat/media/${upload.id}`,{headers:{Authorization:`Bearer ${tokens.a}`}});
-  eq(unavailableMedia.status,404,'Closed room media denies access'); await unavailableMedia.arrayBuffer();
+  await api(pm(one),tokens.a,'POST',{peerId:ids.b,clientId:randomUUID(),body:'Existing DM continues after room close'},201);
+  if (testBackgroundId) {
+    const unavailableMedia = await fetch(base+`/community-chat/media/${testBackgroundId}`,{headers:{Authorization:`Bearer ${tokens.a}`}});
+    eq(unavailableMedia.status,200,'Shared background remains available after one room closes');
+    await unavailableMedia.arrayBuffer();
+  }
   ok(!(await api('/community-chat/rooms',tokens.a)).rooms.some(r=>r.id===one),'Closed room hidden');
   await act(one,tokens.upper,{action:'reopen'});
   await api(`/community-chat/messages?roomId=${one}`,tokens.a);
-  eq((await api(settings(one),tokens.a)).backgroundUploadId,upload.id,'Reopen preserves theme');
-  await api('/admin/community-chat/settings',tokens.admin,'PUT',{roomId:one,backgroundColor:'#112233',backgroundUploadId:null});
-  eq((await api(settings(one),tokens.a)).backgroundUploadId,null,'Background photo removal persisted');
+  eq((await api(settings(one),tokens.a)).backgroundUploadId,testBackgroundId,'Reopen preserves shared theme');
+  const removeBackgroundForTest = !originalSharedSettings?.background_upload_id;
+  await api('/admin/community-chat/settings',tokens.upper,'PUT',{roomId:one,backgroundColor:'#112233',
+    backgroundUploadId:removeBackgroundForTest ? null : testBackgroundId});
+  eq((await api(settings(one),tokens.a)).backgroundUploadId,
+    removeBackgroundForTest ? null : testBackgroundId,'Shared background state updated safely');
   await act(one,tokens.admin,{action:'ban',userId:ids.a,reason:'Banned operator cannot retain room powers'});
   await api(`/community-chat/rooms/${one}/mutes`,tokens.a,'GET',undefined,403);
   await api(`/community-chat/rooms/${one}/kicks/${ids.b}`,tokens.a,'POST',{},403);
@@ -210,6 +246,15 @@ try {
   ok(streams.every(s => !s.failure),'No unexpected realtime stream errors');
   console.log(`PASS: ${checks} real authenticated API, PostgreSQL, App Storage and multi-room SSE checks. Timed-ban expiry simulated only on synthetic ban timestamp. No native-device UI tests performed.`);
 } finally {
+  if (originalSharedSettings) {
+    await pool.query(`UPDATE community_chat_settings SET background_color=$1,background_upload_id=$2,
+      updated_by=$3,updated_at=$4 WHERE id=true`, [
+      originalSharedSettings.background_color, originalSharedSettings.background_upload_id,
+      originalSharedSettings.updated_by, originalSharedSettings.updated_at,
+    ]);
+  } else {
+    await pool.query('DELETE FROM community_chat_settings WHERE id=true');
+  }
   for (const s of streams) s.controller.abort();
   await Promise.all(streams.map(s=>s.task));
   for (const id of uploads) for (const suffix of ['source','image']) await communityChatObject(`${id}/${suffix}`).delete({ignoreNotFound:true});

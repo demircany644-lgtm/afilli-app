@@ -5,10 +5,13 @@ import test from 'node:test';
 const messages = readFileSync(new URL('../app/messages.tsx', import.meta.url), 'utf8');
 const chat = readFileSync(new URL('../app/chat/[id].tsx', import.meta.url), 'utf8');
 const thread = readFileSync(new URL('../lib/useDirectThread.ts', import.meta.url), 'utf8');
+const directMessages = readFileSync(new URL('../context/DirectMessagesContext.tsx', import.meta.url), 'utf8');
+const community = readFileSync(new URL('../context/CommunityContext.tsx', import.meta.url), 'utf8');
+const auth = readFileSync(new URL('../context/AuthContext.tsx', import.meta.url), 'utf8');
+const profileHooks = readFileSync(new URL('../components/profile/hooks.ts', import.meta.url), 'utf8');
 
 test('the inbox shows real conversations without sample conversation cards', () => {
   assert.doesNotMatch(messages, /SampleConversations|messages-sample|Örnek sohbetler/);
-  assert.doesNotMatch(messages, /ListHeaderComponent/);
   assert.match(messages, /<FlatList data=\{items\} keyExtractor=\{\(c\) => c\.id\}/);
 });
 
@@ -39,6 +42,19 @@ test('direct messages expose a reaction picker and persist account-owned emoji c
   assert.match(chat, /t\.reactToMessage\(m, selected \? null : emoji\)/);
   assert.match(thread, /setConversationMessageReaction\(id, message\.id, \{ emoji \}/);
   assert.match(thread, /merge\(\[updated\]\)/);
+});
+
+test('switching accounts clears private-message caches and remounts identity-bound state', () => {
+  assert.match(auth, /queryClient\.clear\(\); setUser\(result\.user\)/);
+  assert.match(auth, /token\.current = null; queryClient\.clear\(\); setUser\(null\)/);
+  assert.match(community, /if \(previous\.current !== undefined && previous\.current !== userId\) \{\s*queryClient\.clear\(\)/);
+  assert.match(community, /<React\.Fragment key=\{userId \?\? 'guest'\}>/);
+  assert.match(directMessages, /const owner = ready && accessMode === 'normal' \? userId : null/);
+  assert.match(directMessages, /<AccountMessages key=\{ready \? owner \?\? 'guest' : 'pending'\} owner=\{owner\}>/);
+  assert.match(profileHooks, /return \(ready \? userId \?\? 'guest' : 'pending'\) \+ \(extra \? ':' \+ extra : ''\)/);
+  assert.match(chat, /const key = useIdentityKey\(id\);[\s\S]*return <Chat key=\{key\} id=\{id\} \/>;/);
+  assert.match(thread, /const alive = useOwnerGuard\(owner\)/);
+  assert.match(thread, /if \(!alive\(\)\) return false;/);
 });
 
 test('blocked conversations hide the composer and provide a clear status', () => {

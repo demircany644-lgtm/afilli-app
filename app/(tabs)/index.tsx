@@ -295,14 +295,20 @@ function HomeContent() {
   const coverW = Math.round(Math.min(190, (inner - 24) / 2.42));
   const coverH = Math.round(coverW * 1.2);
   const openCommunityChat = async () => {
+    if (Platform.OS === 'android') {
+      router.push('/android-web-chat');
+      return;
+    }
+    const rawDomain = (process.env.EXPO_PUBLIC_DOMAIN ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    const chatOrigin = rawDomain ? `https://${rawDomain}` : 'https://afilli.site';
     try {
       const token = await getToken();
       if (!token) {
-        await Linking.openURL('https://afilli.site/sohbet');
+        await Linking.openURL(`${chatOrigin}/sohbet`);
         return;
       }
       const handoff = await createWebHandoff.mutateAsync({ data: {} });
-      await Linking.openURL(`https://afilli.site/auth/web-handoff#handoff=${encodeURIComponent(handoff.code)}`);
+      await Linking.openURL(`${chatOrigin}/auth/web-handoff#handoff=${encodeURIComponent(handoff.code)}`);
     } catch {
       Alert.alert('Sohbet açılamadı', 'Bağlantını kontrol edip yeniden dene.');
     }
@@ -327,7 +333,12 @@ function HomeContent() {
           <Pressable key={p.key} testID={'pill-' + p.key} accessibilityRole="button" accessibilityLabel={p.label}
             accessibilityState={{ busy: p.key === 'cht' && createWebHandoff.isPending }}
             disabled={p.key === 'cht' && createWebHandoff.isPending}
-            onPress={() => { tap(); if (p.key === 'cht') void openCommunityChat(); else router.push(p.href); }}
+            onPress={() => {
+              tap();
+              if (p.key === 'cht') void openCommunityChat();
+              else if (p.key === 'premium' && Platform.OS === 'android') router.push('/android-web-premium');
+              else router.push(p.href);
+            }}
             style={({ pressed }) => [st.pill, { transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={st.pillText}>
               {p.key === 'cht' && createWebHandoff.isPending ? 'Sohbet açılıyor…' : p.label}

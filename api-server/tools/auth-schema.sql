@@ -19,17 +19,23 @@ CREATE TABLE IF NOT EXISTS afilli_auth_sessions (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS afilli_auth_sessions_user ON afilli_auth_sessions(user_id);
+ALTER TABLE afilli_auth_sessions
+  ADD COLUMN IF NOT EXISTS parent_session_hash text;
+CREATE INDEX IF NOT EXISTS afilli_auth_sessions_parent ON afilli_auth_sessions(parent_session_hash);
 CREATE TABLE IF NOT EXISTS afilli_auth_codes (
   id uuid PRIMARY KEY,
   user_id text NOT NULL REFERENCES afilli_auth_accounts(user_id),
   purpose text NOT NULL DEFAULT 'password_reset'
     CONSTRAINT afilli_auth_codes_purpose_check_v2
     CHECK (purpose IN ('password_reset','email_verification','web_session_handoff')),
+  source_session_hash text,
   code_hash text NOT NULL,
   attempts integer NOT NULL DEFAULT 0,
   expires_at timestamptz NOT NULL,
   used_at timestamptz
 );
+ALTER TABLE afilli_auth_codes
+  ADD COLUMN IF NOT EXISTS source_session_hash text;
 ALTER TABLE afilli_auth_codes
   ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'password_reset'
     CHECK (purpose IN ('password_reset','email_verification','web_session_handoff'));

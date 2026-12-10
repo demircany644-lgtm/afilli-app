@@ -5,11 +5,12 @@ import { communityChatObject } from './bulletin-storage';
 import { fail, transaction } from './community';
 import { notifyCommunityChat } from './community-chat-events';
 import { logger } from './logger';
+import { getChatMembershipFeatureLimit } from './community-chat-membership-service';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
 export const MIN_COMMUNITY_CHAT_VOICE_MS = 1_000;
-export const MAX_COMMUNITY_CHAT_VOICE_MS = 40_000;
+export const MAX_COMMUNITY_CHAT_VOICE_MS = 600_000;
 export function isCommunityChatVoiceDurationMs(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value)
     && value >= MIN_COMMUNITY_CHAT_VOICE_MS && value <= MAX_COMMUNITY_CHAT_VOICE_MS;
@@ -71,7 +72,11 @@ export async function completeCommunityChatUpload(id: string, ownerId: string, i
       }
       durationMs = typeof duration === 'number' && Number.isFinite(duration) ? Math.round(duration * 1000) : null;
       if (durationMs === null || durationMs < MIN_COMMUNITY_CHAT_VOICE_MS) return fail(400, 'Sesli mesaj en az 1 saniye olmalı.');
-       if (durationMs > MAX_COMMUNITY_CHAT_VOICE_MS) return fail(400, 'Sesli mesaj en fazla 40 saniye olabilir.');
+      const premiumLimitSeconds = await getChatMembershipFeatureLimit(ownerId, 'voice_duration', db);
+      const maxDurationMs = Math.min(MAX_COMMUNITY_CHAT_VOICE_MS, Math.max(60, premiumLimitSeconds ?? 60) * 1000);
+      if (durationMs > maxDurationMs) {
+        return fail(400, `Sesli mesaj en fazla ${Math.floor(maxDurationMs / 1000)} saniye olabilir.`);
+      }
     } else {
       const validImage = row.content_type === 'image/jpeg' ? bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))
         : row.content_type === 'image/png' ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))

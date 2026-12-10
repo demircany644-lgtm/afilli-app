@@ -16,4 +16,8 @@ export const CommunityChatRoomNoticeKind = {
   room_expiring: 'room_expiring',
   room_request_approved: 'room_request_approved',
   room_request_rejected: 'room_request_rejected',
+  membership_approved: 'membership_approved',
+  membership_rejected: 'membership_rejected',
+  membership_revoked: 'membership_revoked',
+  room_payment_rejected: 'room_payment_rejected',
 } as const;

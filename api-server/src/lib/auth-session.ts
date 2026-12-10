@@ -80,6 +80,11 @@ export const authMiddleware: RequestHandler = async (req, res, next) => {
         ORDER BY r.created_at DESC,r.id DESC LIMIT 1
       ) ban ON true
       WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
+        AND (s.parent_session_hash IS NULL OR EXISTS (
+          SELECT 1 FROM afilli_auth_sessions parent
+          WHERE parent.token_hash=s.parent_session_hash AND parent.user_id=s.user_id
+            AND parent.revoked_at IS NULL AND parent.expires_at>now()
+        ))
       `,
     [digest(token), PLATFORM_OWNER_IDENTIFIER_HASH]);
     const session = found.rows[0];
