@@ -89,20 +89,14 @@ test('Android chat waits two seconds, keeps the handoff in-app, and routes Back 
   assert.match(route, /webviewFrame: \{ flex: 1, minHeight: 0 \}/);
 });
 
-test('Android subscriptions use a first-party WebView and a one-use account handoff', () => {
+test('Android app keeps subscriptions free and routes directly to native free /premium without paid web handoff', () => {
   const route = readFileSync(new URL('../app/android-web-premium.tsx', import.meta.url), 'utf8');
   const home = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
-  const origin = readFileSync(new URL('../lib/afilli-web-origin.ts', import.meta.url), 'utf8');
-  assert.match(home, /p\.key === 'premium' && Platform\.OS === 'android'\) router\.push\('\/android-web-premium'\)/);
-  assert.match(origin, /process\.env\.EXPO_PUBLIC_DOMAIN/);
-  assert.doesNotMatch(origin, /afilli\.site/);
-  assert.match(route, /useCreateAccountWebHandoff/);
-  assert.match(route, /mutateAsync\(\{ data: \{\} \}\)/);
-  assert.match(route, /destination=premium#handoff=/);
-  assert.match(route, /originWhitelist=\{\[PREMIUM_ORIGIN\]\}/);
-  assert.match(route, /new URL\(request\.url\)\.origin === PREMIUM_ORIGIN/);
-  assert.match(route, /sharedCookiesEnabled=\{false\}/);
-  assert.match(route, /setSupportMultipleWindows=\{false\}/);
-  assert.match(route, /BackHandler\.addEventListener\('hardwareBackPress', \(\) => \{\s*goBack\(\);\s*return true;/);
-  assert.doesNotMatch(route, /Linking\.openURL|localStorage|sessionStorage/);
+  const premium = readFileSync(new URL('../app/premium.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(home, /router\.push\('\/android-web-premium'\)/);
+  assert.match(route, /<Redirect href="\/premium" \/>/);
+  assert.doesNotMatch(route, /WebView|useCreateAccountWebHandoff/);
+  assert.match(premium, /const isAndroidFreeApp = Platform\.OS === 'android';/);
+  assert.match(premium, /const billingActive = !isAndroidFreeApp &&/);
+  assert.match(premium, /Kredi kartı, ödeme veya abonelik gerekmeden/);
 });
