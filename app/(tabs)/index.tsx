@@ -336,7 +336,6 @@ function HomeContent() {
             onPress={() => {
               tap();
               if (p.key === 'cht') void openCommunityChat();
-              else if (p.key === 'premium' && Platform.OS === 'android') router.push('/android-web-premium');
               else router.push(p.href);
             }}
             style={({ pressed }) => [st.pill, { transform: [{ scale: pressed ? 0.96 : 1 }] }]}>

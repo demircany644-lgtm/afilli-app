@@ -123,8 +123,9 @@ function PremiumScreen() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const currentApp = account.data?.application;
-  const billingActive = config.data?.billingEnabled === true;
-  const freeAccess = config.data?.billingEnabled === false;
+  const isAndroidFreeApp = Platform.OS === 'android';
+  const billingActive = !isAndroidFreeApp && config.data?.billingEnabled === true;
+  const freeAccess = isAndroidFreeApp || config.data?.billingEnabled === false;
   const premiumActive = !!account.data?.active;
   const activePaidPremium = premiumActive && ['paid', 'coin'].includes(account.data?.source ?? '');
   const entitlements = featureAccount.data?.entitlements ?? [];
@@ -149,9 +150,9 @@ function PremiumScreen() {
 
   useEffect(() => {
     if (!ready || !userId) return;
-    if (!config.data?.billingEnabled) {
+    if (isAndroidFreeApp || !config.data?.billingEnabled) {
       setProducts([]);
-      setSdkMessage('Ödemeler geçici olarak kapalı.');
+      setSdkMessage(isAndroidFreeApp ? '' : 'Ödemeler geçici olarak kapalı.');
       return;
     }
     if (!platform) { setSdkMessage('Satın alma yalnızca iOS ve Android uygulamalarında kullanılabilir.'); return; }
@@ -322,8 +323,8 @@ function PremiumScreen() {
           </View>}
         {error ? <Notice tone="error" text={error} /> : null}
         {message ? <Notice text={message} /> : null}
-        <Notice text="Tüm profil, sohbet ve mağaza görünüm seçenekleri ücretsizdir." />
-        {freeAccess ? <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
+        <Notice text="Afilli Android uygulaması tamamen ücretsizdir. Kredi kartı, ödeme veya abonelik gerekmeden tüm profil, okuma, yazma ve sohbet özelliklerini kullanabilirsin." />
+        {freeAccess && !isAndroidFreeApp ? <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
           <Notice text="Premium mağaza ödemeleri geçici olarak kapalı. Görünüm seçenekleri herkes için ücretsizdir." />
         </View> : null}
         {billingActive ? <>

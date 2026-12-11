@@ -76,7 +76,11 @@ export default function SignUp() {
         onPress={() => { setStep('form'); setCode(''); setErr(null); setInfo(''); }} />
     </>}
     <FormError text={err} />
-    {info ? <Text style={st.sub} accessibilityLiveRegion="polite">{info}</Text> : null}
+    {info ? <View testID="signup-verification-notice" accessibilityLiveRegion="polite"
+      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: b.gold, backgroundColor: b.card }}>
+      <Feather name="mail" size={18} color={b.gold} style={{ marginTop: 2 }} />
+      <Text style={[st.sub, { flex: 1, color: b.text }]}>{info}</Text>
+    </View> : null}
     <Btn label={step === 'form' ? 'Kayıt ol' : 'E-postayı doğrula ve devam et'}
       busy={busy} onPress={() => void submit()} testID={step === 'form' ? 'signup-submit' : 'signup-verify'} />
     {step === 'form' ? <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}><Text style={st.sub}>Zaten hesabın var mı?</Text>

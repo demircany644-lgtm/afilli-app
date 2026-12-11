@@ -1,5 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useTheme } from '@/hooks/useTheme';
 import { router } from 'expo-router';
 import { requestPasswordCode } from '@workspace/api-client-react';
 import { useAuth } from '@/context/AuthContext';
@@ -9,6 +11,7 @@ import { AuthShell, Field, PasswordField, FormError, authMsg, goAfterAuth, useSt
 
 export default function SignIn() {
   const st = useAuthStyles();
+  const { magazine: b } = useTheme();
   const auth = useAuth();
   const [step, setStep] = useState<'form' | 'forgot' | 'reset' | 'verify'>('form');
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState('');
@@ -67,7 +70,12 @@ export default function SignIn() {
     {step === 'reset' || step === 'form' ? <PasswordField label={step === 'reset' ? 'Yeni şifre' : 'Şifre'} value={password}
       onChangeText={setPassword} autoComplete={step === 'reset' ? 'new-password' : 'current-password'}
       maxLength={128} editable={!busy} testID={step === 'reset' ? 'reset-password' : 'signin-password'} /> : null}
-    <FormError text={err} />{info ? <Text style={st.sub} accessibilityLiveRegion="polite">{info}</Text> : null}
+    <FormError text={err} />
+    {info ? <View testID="signin-verification-notice" accessibilityLiveRegion="polite"
+      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: b.gold, backgroundColor: b.card }}>
+      <Feather name="mail" size={18} color={b.gold} style={{ marginTop: 2 }} />
+      <Text style={[st.sub, { flex: 1, color: b.text }]}>{info}</Text>
+    </View> : null}
     <Btn label={step === 'form' ? 'Giriş yap' : step === 'forgot' ? 'Kod gönder' : step === 'verify' ? 'E-postayı doğrula ve giriş yap' : 'Şifreyi değiştir ve giriş yap'}
       busy={busy} onPress={() => void run()} testID={step === 'form' ? 'signin-submit' : step === 'forgot' ? 'reset-send' : step === 'verify' ? 'signin-verify' : 'reset-submit'} />
     {step === 'form' ? <>
