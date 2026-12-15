@@ -50,6 +50,26 @@ try {
   await api(null, `/authored-books/${id}`, 'GET', undefined, 404);
   await api(b, `/writer-books/${id}`, 'GET', undefined, 404);
   await api(b, `/writer-books/${id}`, 'DELETE', { expectedRevision: 1 }, 404);
+  if (process.argv.includes('--stale-delete-only')) {
+    const before = await api(a, `/writer-books/${id}`);
+    await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: before.revision - 1 }, 409);
+    const after = await api(a, `/writer-books/${id}`);
+    assert.equal(after.revision, before.revision);
+    assert.deepEqual(after.document, before.document);
+    const persisted = await pool.query(
+      'SELECT writer_revision,writer_data FROM authored_books WHERE id=$1 AND author_id=$2',
+      [id, a.id],
+    );
+    assert.equal(persisted.rowCount, 1, 'a stale delete must leave the authored book in the database');
+    assert.equal(persisted.rows[0].writer_revision, before.revision);
+    assert.deepEqual(persisted.rows[0].writer_data, before.document);
+    const tombstone = await pool.query('SELECT 1 FROM writer_book_deletions WHERE book_id=$1', [id]);
+    assert.equal(tombstone.rowCount, 0, 'a rejected stale delete must not create a deletion tombstone');
+    await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: before.revision }, 204);
+    await save(a, id, document, 0, randomUUID(), 410);
+    console.log('PASS stale delete preserves database content without a tombstone; current revision deletes normally');
+    return;
+  }
   await publish(a, book, 'publish', undefined, 400);
   await api(a, '/bulletins', 'POST', { clientId: randomUUID(), body: '', photoIds: [], bookId: id }, 400);
   await save(a, id, { ...document, chapters: [chapter('<p>' + 'x'.repeat(50_001) + '</p>')] }, 1, randomUUID(), 400);
@@ -202,7 +222,20 @@ try {
   book = await publish(a, book);
   read = await api(b, `/authored-books/${id}`);
   assert.equal(read.likeCount, 1); assert.equal(read.commentCount, 1);
+  const beforeStaleDelete = await api(a, `/writer-books/${id}`);
   await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: book.revision - 1 }, 409);
+  const afterStaleDelete = await api(a, `/writer-books/${id}`);
+  assert.equal(afterStaleDelete.revision, beforeStaleDelete.revision);
+  assert.deepEqual(afterStaleDelete.document, beforeStaleDelete.document);
+  const persistedAfterStaleDelete = await pool.query(
+    'SELECT writer_revision,writer_data FROM authored_books WHERE id=$1 AND author_id=$2',
+    [id, a.id],
+  );
+  assert.equal(persistedAfterStaleDelete.rowCount, 1, 'a stale delete must leave the authored book in the database');
+  assert.equal(persistedAfterStaleDelete.rows[0].writer_revision, beforeStaleDelete.revision);
+  assert.deepEqual(persistedAfterStaleDelete.rows[0].writer_data, beforeStaleDelete.document);
+  const staleDeleteTombstone = await pool.query('SELECT 1 FROM writer_book_deletions WHERE book_id=$1', [id]);
+  assert.equal(staleDeleteTombstone.rowCount, 0, 'a rejected stale delete must not create a deletion tombstone');
   await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: book.revision }, 204);
   await save(a, id, document, 0, randomUUID(), 410);
   const deletedPost = (await api(null, '/bulletins')).items.find(row => row.id === post.id);

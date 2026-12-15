@@ -30,7 +30,7 @@ export const STAFF_MESSAGE_TEXT_COLORS = {
 
 export type StaffMessageBubbleColor = keyof typeof STAFF_MESSAGE_BUBBLE_COLORS;
 export type StaffMessageTextColor = keyof typeof STAFF_MESSAGE_TEXT_COLORS;
-export type StaffMessageStyle = { textColor: string | null; bubbleColor: string | null };
+export type StaffMessageStyle = { textColor: string | null; bubbleColor: string | null; nameColor: string | null };
 
 export function isStaffRole(role: unknown): role is StaffRole {
   return typeof role === 'string' && Object.hasOwn(STAFF_ROLE_APPEARANCE, role);
@@ -57,12 +57,14 @@ export function staffMessageContrastRatio(textColor: string, bubbleColor: string
   return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
 }
 
-export function isAccessibleStaffMessageStyle(textColor: unknown, bubbleColor: unknown) {
-  if (textColor === null && bubbleColor === null) return true;
+export function isAccessibleStaffMessageStyle(textColor: unknown, bubbleColor: unknown, nameColor: unknown = textColor) {
+  if (textColor === null && bubbleColor === null && nameColor === null) return true;
   if (typeof textColor !== 'string' || typeof bubbleColor !== 'string'
     || !Object.hasOwn(STAFF_MESSAGE_TEXT_COLORS, textColor)
-    || !Object.hasOwn(STAFF_MESSAGE_BUBBLE_COLORS, bubbleColor)) return false;
-  return staffMessageContrastRatio(textColor, bubbleColor) >= 4.5;
+    || !Object.hasOwn(STAFF_MESSAGE_BUBBLE_COLORS, bubbleColor)
+    || (nameColor !== null && (typeof nameColor !== 'string' || !Object.hasOwn(STAFF_MESSAGE_TEXT_COLORS, nameColor)))) return false;
+  return staffMessageContrastRatio(textColor, bubbleColor) >= 4.5
+    && staffMessageContrastRatio(typeof nameColor === 'string' ? nameColor : textColor, bubbleColor) >= 4.5;
 }
 
 function colorCase(column: string, colors: Record<string, string>) {
@@ -102,10 +104,11 @@ export function staffIdentitySql(userIdSql: string) {
     WHERE g.user_id=${userIdSql} AND g.expires_at>now())`;
   const staffStyle = `(SELECT json_build_object(
       'textColor',${colorCase('p.staff_text_color', STAFF_MESSAGE_TEXT_COLORS)},
-      'bubbleColor',${colorCase('p.staff_bubble_color', STAFF_MESSAGE_BUBBLE_COLORS)}
+      'bubbleColor',${colorCase('p.staff_bubble_color', STAFF_MESSAGE_BUBBLE_COLORS)},
+      'nameColor',${colorCase('p.staff_name_color', STAFF_MESSAGE_TEXT_COLORS)}
     ) FROM afilli_auth_accounts a
-    LEFT JOIN community_chat_user_preferences p ON p.user_id=a.user_id
-    WHERE ${activeStaff} LIMIT 1)`;
+    JOIN community_chat_user_preferences p ON p.user_id=a.user_id
+    WHERE a.user_id=${userIdSql} AND NOT a.disabled AND p.staff_style_permission LIMIT 1)`;
   return {
     staff,
     usernameColor: `CASE WHEN ${guest} THEN '#A1A1AA' ELSE NULL END`,

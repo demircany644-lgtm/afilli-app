@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { pool, COMMUNITY_CHAT_SHARED_ROOM_ID } from '@workspace/db';
 import { hashPassword } from '../src/lib/auth-crypto.ts';
 import { communityChatRoomProofObject } from '../src/lib/bulletin-storage.ts';
+import { sweepDueCommunityChatMembershipActivationNotices } from '../src/lib/community-chat-membership-notices.ts';
 
 if (process.env.NODE_ENV === 'production' || !process.env.REPLIT_DEV_DOMAIN) {
   throw new Error('Synthetic development sessions only');
@@ -19,12 +20,12 @@ const createdRoomIds = [];
 const createdProofPaths = [];
 let checks = 0;
 
-async function api(path, token = null, method = 'GET', data, expected = 200) {
+async function api(path, token = null, method = 'GET', data, expected = 200, client = 'native') {
   const response = await fetch(base + path, {
     method,
     headers: {
       'Content-Type': 'application/json',
-      'X-Afilli-Client': 'native',
+      'X-Afilli-Client': client,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: data === undefined ? undefined : JSON.stringify(data),
@@ -33,6 +34,31 @@ async function api(path, token = null, method = 'GET', data, expected = 200) {
   assert.equal(response.status, expected, `${method} ${path} expected ${expected}, got ${response.status}: ${text}`);
   checks++;
   return expected === 204 ? null : (text ? JSON.parse(text) : null);
+}
+
+async function concurrentApi(path, token, method, data) {
+  const response = await fetch(base + path, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Afilli-Client': 'native',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
+  });
+  const text = await response.text();
+  checks++;
+  return { status: response.status, body: text ? JSON.parse(text) : null };
+}
+
+async function waitUntilDatabaseTime(timestamp) {
+  await pool.query(
+    `SELECT pg_sleep(GREATEST(
+      0::double precision,
+      EXTRACT(EPOCH FROM ($1::timestamptz-clock_timestamp()))::double precision + 0.2
+    ))`,
+    [new Date(timestamp).toISOString()],
+  );
 }
 
 async function rawGet(path, token, expected = 200) {
@@ -80,8 +106,23 @@ async function uploadReceipt(requestId, token, buffer, contentType, expectedComp
   }, expectedCompleteStatus);
 }
 
+async function createProfileProductRequest(token, profileProductKey, bankReferenceSuffix, seedByte) {
+  const request = await api('/community-chat/payment-requests', token, 'POST', {
+    clientId: randomUUID(), purpose: 'profile_product', profileProductKey,
+  }, 201, 'web');
+  createdRequestIds.push(request.request.id);
+  await api(`/community-chat/payment-requests/${request.request.id}/transfer`, token, 'PATCH', {
+    paymentDate: '2026-12-10', bankReference: `PROFILE-${tag.slice(0, 8)}-${bankReferenceSuffix}`,
+  }, 200);
+  const receipt = await makeSyntheticReceipt(seedByte, 'png');
+  await uploadReceipt(request.request.id, token, receipt, 'image/png', 200);
+  return request;
+}
+
 const originalSettings = (await pool.query(
-  'SELECT bank_name,iban,payee_name,payment_description,room_fee_try,room_duration_days,features FROM community_chat_membership_settings WHERE id=true',
+  `SELECT bank_name,iban,payee_name,payment_description,profile_premium_price_try,writer_badge_price_try,
+    master_writer_badge_price_try,room_fee_try,room_duration_days,features
+   FROM community_chat_membership_settings WHERE id=true`,
 )).rows[0] ?? null;
 const originalPlans = (await pool.query(
   'SELECT id,plan_key,tier,name,price_try,duration_days,features,enabled,sort_order FROM community_chat_membership_plans ORDER BY sort_order,created_at,id',
@@ -114,6 +155,9 @@ try {
     iban: testIban,
     payeeName: 'Afilli Test Hesabı',
     paymentDescription: 'Açıklamaya referans kodunu yazınız.',
+    profilePremiumPriceTry: 1000,
+    writerBadgePriceTry: 200,
+    masterWriterBadgePriceTry: 400,
     roomFeeTry: 250,
     roomDurationDays: 30,
     plans: [
@@ -135,18 +179,103 @@ try {
   }, 200);
   assert.equal(updatedSettings.iban, testIban);
   assert.equal(updatedSettings.roomFeeTry, 250);
+  assert.equal(updatedSettings.profilePremiumPriceTry, 1000);
 
-  // 2. IBAN privacy: ordinary membership overview does NOT leak bank IBAN before checkout
+  // 2. IBAN privacy and profile product prices: public overview never leaks bank details
   const overviewBefore = await api('/community-chat/membership', memberA, 'GET', undefined, 200);
   assert.equal(overviewBefore.membership, null);
   assert.equal('iban' in overviewBefore, false, 'IBAN must not be exposed on general overview');
   assert.ok(overviewBefore.plans.some((p) => p.planKey === vipPlanKey));
+  assert.deepEqual(overviewBefore.profilePrices, {
+    afilliPremiumTry: 1000, writerBadgeTry: 200, masterWriterBadgeTry: 400,
+  });
+  await api('/community-chat/payment-requests', memberA, 'POST', {
+    clientId: randomUUID(), purpose: 'profile_product', profileProductKey: 'writer_badge_writer',
+  }, 403, 'native');
+  await api('/community-chat/payment-requests', memberA, 'POST', {
+    clientId: randomUUID(), purpose: 'membership', planKey: vipPlanKey,
+  }, 403, 'native');
+  await api('/community-chat/payment-requests', memberA, 'POST', {
+    clientId: randomUUID(), purpose: 'book_promotion', promotionBookId: randomUUID(), durationDays: 3,
+  }, 403, 'native');
+  await api('/community-chat/payment-requests', memberA, 'POST', {
+    clientId: randomUUID(), purpose: 'room', roomTitle: `Native ${tag.slice(0, 6)}`,
+  }, 403, 'native');
 
-  // 3. Create membership payment request & resume checkout
+  // 3. Web profile-product requests use administrator prices and grant only after bank/receipt approval
+  const writerBadgeRequest = await createProfileProductRequest(memberA, 'writer_badge_writer', 'BADGE', 7);
+  assert.equal(writerBadgeRequest.request.profileProductKey, 'writer_badge_writer');
+  assert.equal(writerBadgeRequest.request.amountTry, 200);
+  assert.equal(writerBadgeRequest.request.planName, 'Yazar Rozeti');
+  await api('/community-chat/payment-requests', memberA, 'POST', {
+    clientId: randomUUID(), purpose: 'profile_product', profileProductKey: 'writer_badge_master',
+  }, 409, 'web');
+  const productQueue = await api('/admin/community-chat/payment-requests?purpose=profile_product', superadmin, 'GET', undefined, 200);
+  assert.ok(productQueue.some((item) => item.id === writerBadgeRequest.request.id));
+  assert.ok(productQueue.every((item) => item.purpose === 'profile_product'));
+  const writerBadgeApproved = await api(`/admin/community-chat/payment-requests/${writerBadgeRequest.request.id}`, superadmin, 'PUT', {
+    decision: 'approve', reason: 'Rozet ödemesi banka hareketinde doğrulandı.',
+  }, 200);
+  assert.equal(writerBadgeApproved.status, 'approved');
+  const memberANotifications = await api('/book-notifications', memberA, 'GET', undefined, 200);
+  const writerBadgeNotice = memberANotifications.items.find((item) =>
+    item.kind === 'profile_product' && item.body.includes('Yazar Rozeti'));
+  assert.ok(writerBadgeNotice?.body.includes('onaylandı') && writerBadgeNotice.body.includes('etkinleştirildi'));
+  assert.equal(writerBadgeNotice.actorId, users[0]);
+  for (const privateField of ['referenceCode', 'bankReference', 'paymentDate', 'amountTry', 'receiptClientId']) {
+    assert.equal(privateField in writerBadgeNotice, false, `profile-product notice must not expose ${privateField}`);
+  }
+  const memberBInboxBeforeDecision = await api('/book-notifications', memberB, 'GET', undefined, 200);
+  assert.ok(!memberBInboxBeforeDecision.items.some((item) => item.id === writerBadgeNotice.id),
+    'another account must never receive the purchaser notification');
+  const writerProfile = await api(`/profiles/${users[0]}`, memberA, 'GET', undefined, 200);
+  assert.ok(writerProfile.purchasedWriterBadges.includes('writer'));
+  await api('/community-chat/payment-requests', memberA, 'POST', {
+    clientId: randomUUID(), purpose: 'profile_product', profileProductKey: 'writer_badge_writer',
+  }, 409, 'web');
+
+  const premiumProductRequest = await createProfileProductRequest(reader, 'afilli_premium', 'PREMIUM', 8);
+  assert.equal(premiumProductRequest.request.amountTry, 1000);
+  assert.equal(premiumProductRequest.request.durationDays, 30);
+  const premiumProductApproved = await api(`/admin/community-chat/payment-requests/${premiumProductRequest.request.id}`, superadmin, 'PUT', {
+    decision: 'approve', reason: 'Afilli Premium ödemesi banka hareketinde doğrulandı.',
+  }, 200);
+  assert.equal(premiumProductApproved.status, 'approved');
+  const premiumProfile = await api('/my-profile', reader, 'GET', undefined, 200);
+  assert.equal(premiumProfile.premium, true);
+  const premiumPeriod = await pool.query(
+    `SELECT source,status,started_at,expires_at FROM premium_memberships WHERE user_id=$1`,
+    [users[2]],
+  );
+  assert.equal(premiumPeriod.rows[0].source, 'paid');
+  assert.equal(premiumPeriod.rows[0].status, 'active');
+  assert.ok(Math.abs(
+    new Date(premiumPeriod.rows[0].expires_at).getTime() - new Date(premiumPeriod.rows[0].started_at).getTime()
+      - 30 * 24 * 60 * 60 * 1000,
+  ) < 5000);
+
+  const rejectedBadgeRequest = await createProfileProductRequest(memberB, 'writer_badge_master', 'REJECT', 9);
+  assert.equal(rejectedBadgeRequest.request.amountTry, 400);
+  const rejectedBadge = await api(`/admin/community-chat/payment-requests/${rejectedBadgeRequest.request.id}`, superadmin, 'PUT', {
+    decision: 'reject', reason: 'Banka hareketi eşleşmedi.',
+  }, 200);
+  assert.equal(rejectedBadge.status, 'rejected');
+  const memberBNotifications = await api('/book-notifications', memberB, 'GET', undefined, 200);
+  const rejectedBadgeNotice = memberBNotifications.items.find((item) =>
+    item.kind === 'profile_product' && item.body.includes('Usta Yazar Rozeti'));
+  assert.ok(rejectedBadgeNotice?.body.includes('reddedildi') && rejectedBadgeNotice.body.includes('Erişim tanımlanmadı'));
+  assert.ok(!rejectedBadgeNotice.body.includes('Banka hareketi eşleşmedi.'), 'private payment review reasons stay out of notices');
+  const memberANotificationsAfterRejection = await api('/book-notifications', memberA, 'GET', undefined, 200);
+  assert.ok(!memberANotificationsAfterRejection.items.some((item) => item.id === rejectedBadgeNotice.id),
+    'rejection notice must stay with its purchaser');
+  const rejectedBadgeProfile = await api(`/profiles/${users[1]}`, memberB, 'GET', undefined, 200);
+  assert.ok(!rejectedBadgeProfile.purchasedWriterBadges.includes('master'));
+
+  // 4. Create membership payment request & resume checkout
   const clientId1 = randomUUID();
   const created1 = await api('/community-chat/payment-requests', memberA, 'POST', {
     clientId: clientId1, purpose: 'membership', planKey: vipPlanKey,
-  }, 201);
+  }, 201, 'web');
   createdRequestIds.push(created1.request.id);
   assert.equal(created1.request.status, 'awaiting_payment');
   assert.equal(created1.bank.iban, testIban);
@@ -170,6 +299,10 @@ try {
   }, 200);
   assert.equal(afterTransfer1.status, 'awaiting_receipt');
   assert.equal('receiptClientId' in afterTransfer1, false, 'transfer response must not expose internal receiptClientId');
+  await rawGet(`/community-chat/payment-requests/${created1.request.id}/receipt`, superadmin, 404);
+  await api(`/admin/community-chat/payment-requests/${created1.request.id}`, superadmin, 'PUT', {
+    decision: 'approve', reason: 'Banka ödemesi kontrol edildi.',
+  }, 409);
 
   const receiptBuf1 = await makeSyntheticReceipt(1, 'png');
   const receiptDone1 = await uploadReceipt(created1.request.id, memberA, receiptBuf1, 'image/png', 200);
@@ -192,11 +325,17 @@ try {
   assert.equal(ownerReceiptRes.headers.get('content-type'), 'image/jpeg');
   const adminReceiptRes = await rawGet(`/community-chat/payment-requests/${created1.request.id}/receipt`, superadmin, 200);
   assert.equal(adminReceiptRes.headers.get('content-type'), 'image/jpeg');
+  const adminReceiptBytes = Buffer.from(await adminReceiptRes.arrayBuffer());
+  assert.ok(adminReceiptBytes.length > 3);
+  assert.deepEqual(adminReceiptBytes.subarray(0, 3), Buffer.from([0xff, 0xd8, 0xff]), 'authorized receipt response must contain a JPEG image');
+  await api(`/admin/community-chat/payment-requests/${created1.request.id}`, superadmin, 'PUT', {
+    decision: 'approve', reason: '   ',
+  }, 400);
 
   // 7. Duplicate receipt & duplicate bank reference prevention across users
   const createdDup = await api('/community-chat/payment-requests', memberB, 'POST', {
     clientId: randomUUID(), purpose: 'membership', planKey: vipPlanKey,
-  }, 201);
+  }, 201, 'web');
   createdRequestIds.push(createdDup.request.id);
   await api(`/community-chat/payment-requests/${createdDup.request.id}/transfer`, memberB, 'PATCH', {
     paymentDate: '2026-12-10', bankReference: bankRef1,
@@ -273,7 +412,7 @@ try {
 
   const roomPayment = await api('/community-chat/payment-requests', memberB, 'POST', {
     clientId: randomUUID(), purpose: 'room', roomTitle: `Ücretli Oda ${tag.slice(0, 6)}`, roomDescription: 'IBAN onaylı özel oda',
-  }, 201);
+  }, 201, 'web');
   createdRequestIds.push(roomPayment.request.id);
   assert.equal(roomPayment.request.amountTry, 250);
   await api(`/community-chat/payment-requests/${roomPayment.request.id}/transfer`, memberB, 'PATCH', {
@@ -299,12 +438,263 @@ try {
   // 13. Superadmin can reject an awaiting_payment request (prevents checkout deadlock)
   const abandonedReq = await api('/community-chat/payment-requests', reader, 'POST', {
     clientId: randomUUID(), purpose: 'membership', planKey: vipPlanKey,
-  }, 201);
+  }, 201, 'web');
   createdRequestIds.push(abandonedReq.request.id);
   const rejectedAbandoned = await api(`/admin/community-chat/payment-requests/${abandonedReq.request.id}`, superadmin, 'PUT', {
     decision: 'reject', reason: 'Kullanıcı yanlış paket seçti, talep iptal edildi.',
   }, 200);
   assert.equal(rejectedAbandoned.status, 'rejected');
+  const rejectedProfile = await api('/community-chat/membership', reader, 'GET', undefined, 200);
+  assert.equal(rejectedProfile.membership, null, 'a rejected request must not be shown as an active subscription');
+
+  // Manual assignments use the configured package and explicit server dates.
+  const grantStart = new Date(Date.now() - 60_000).toISOString();
+  const grantEnd = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+  const grantBody = {
+    planKey: vipPlanKey, startsAt: grantStart, expiresAt: grantEnd,
+    reason: 'Yönetici onaylı örnek üyelik.',
+  };
+  await api(`/admin/community-chat/memberships/${users[2]}`, reader, 'POST', grantBody, 403);
+  await api(`/admin/accounts/${users[2]}`, reader, 'PATCH', {
+    role: 'superadmin', reason: 'Kullanıcı kendi rolünü yükseltemez.',
+  }, 403);
+  await api(`/admin/community-chat/memberships/${users[2]}`, admin, 'POST', grantBody, 403);
+  await api(`/admin/community-chat/memberships/${users[2]}`, superadmin, 'POST', {
+    ...grantBody, expiresAt: new Date(Date.now() + 366 * 24 * 60 * 60 * 1000).toISOString(),
+  }, 400);
+  const manualGrant = await api(`/admin/community-chat/memberships/${users[2]}`, superadmin, 'POST', grantBody, 201);
+  assert.equal(manualGrant.tier, 'vip');
+  assert.equal(manualGrant.planName, 'Aylık VIP Sohbet');
+  assert.equal(new Date(manualGrant.startsAt).getTime(), new Date(grantStart).getTime());
+  assert.equal(new Date(manualGrant.expiresAt).getTime(), new Date(grantEnd).getTime());
+  const immediateGrantNotice = await pool.query(
+    'SELECT kind,message FROM community_chat_room_notices WHERE event_key=$1',
+    [`chat-membership:${manualGrant.id}:granted`],
+  );
+  assert.equal(immediateGrantNotice.rows[0]?.kind, 'membership_approved');
+  assert.match(immediateGrantNotice.rows[0]?.message ?? '', /etkinleştirildi/);
+  const activeReaderMembership = await api('/community-chat/membership', reader, 'GET', undefined, 200);
+  assert.equal(activeReaderMembership.membership.id, manualGrant.id);
+  const grantRoster = await api('/admin/community-chat/memberships', superadmin, 'GET', undefined, 200);
+  const readerRosterRecord = grantRoster.items.find((membership) => membership.userId === users[2] && membership.tier === 'vip');
+  assert.equal(readerRosterRecord.accountRole, 'user', 'subscription tier must not replace the account role');
+  assert.equal(readerRosterRecord.active, true);
+  assert.equal((await pool.query('SELECT role FROM afilli_auth_accounts WHERE user_id=$1', [users[2]])).rows[0].role, 'user');
+
+  // Expired records remain in history but stop appearing as active.
+  await pool.query('UPDATE community_chat_memberships SET expires_at=clock_timestamp()-interval \'1 second\' WHERE id=$1', [manualGrant.id]);
+  const expiredReaderMembership = await api('/community-chat/membership', reader, 'GET', undefined, 200);
+  assert.equal(expiredReaderMembership.membership, null);
+  const expiredRoster = await api('/admin/community-chat/memberships', superadmin, 'GET', undefined, 200);
+  const expiredRecord = expiredRoster.items.find((membership) => membership.userId === users[2] && membership.id === manualGrant.id);
+  assert.equal(expiredRecord.active, false);
+
+  // Future-dated Premium assignments stay inactive until the start boundary, then expire without losing history.
+  const futureStartMs = Date.now() + 5_000;
+  const futureEndMs = futureStartMs + 5_000;
+  const futureStart = new Date(futureStartMs).toISOString();
+  const futureEnd = new Date(futureEndMs).toISOString();
+  const futureGrant = await api(`/admin/community-chat/memberships/${users[2]}`, superadmin, 'POST', {
+    ...grantBody, planKey: premiumPlanKey, startsAt: futureStart, expiresAt: futureEnd,
+  }, 201);
+  assert.equal(futureGrant.tier, 'premium');
+  assert.equal(futureGrant.planName, 'Aylık Premium Sohbet');
+  const scheduledGrantNotices = await pool.query(
+    `SELECT kind,event_key,message FROM community_chat_room_notices
+      WHERE recipient_id=$1 AND event_key LIKE $2 ORDER BY event_key`,
+    [users[2], `chat-membership:${futureGrant.id}:%`],
+  );
+  assert.equal(scheduledGrantNotices.rowCount, 1);
+  assert.equal(scheduledGrantNotices.rows[0].kind, 'membership_approved');
+  assert.equal(scheduledGrantNotices.rows[0].event_key, `chat-membership:${futureGrant.id}:scheduled`);
+  assert.match(scheduledGrantNotices.rows[0].message, /başlayacak/);
+  assert.doesNotMatch(scheduledGrantNotices.rows[0].message, /etkinleştirildi|artık etkin/);
+  const futureProfile = await api('/community-chat/membership', reader, 'GET', undefined, 200);
+  assert.equal(futureProfile.membership, null);
+  assert.equal(futureProfile.scheduledMembership.id, futureGrant.id);
+  assert.equal(futureProfile.scheduledMembership.tier, 'premium');
+  assert.equal(new Date(futureProfile.scheduledMembership.startsAt).getTime(), futureStartMs);
+  assert.equal(new Date(futureProfile.scheduledMembership.expiresAt).getTime(), futureEndMs);
+  const futureRoster = await api('/admin/community-chat/memberships', superadmin, 'GET', undefined, 200);
+  const scheduledRosterRecord = futureRoster.items.find((membership) => membership.id === futureGrant.id);
+  assert.equal(scheduledRosterRecord.active, false);
+
+  const premiumPreferences = {
+    bubbleTheme: 'glass', textColor: 'violet', font: 'serif', effect: 'celebration', avatarFrame: 'violet',
+  };
+  await api('/community-chat/membership/preferences', reader, 'PUT', premiumPreferences, 403);
+  const beforeStartMessage = await api('/community-chat/messages', reader, 'POST', {
+    clientId: randomUUID(), roomId: COMMUNITY_CHAT_SHARED_ROOM_ID, body: 'Gelecek üyelik henüz başlamadı',
+  }, 201);
+  assert.equal(beforeStartMessage.sender.membershipTier, null);
+  assert.equal(beforeStartMessage.sender.avatarFrame, null);
+  await pool.query(
+    `INSERT INTO chat_room_presence(room_id,user_id,connection_id,expires_at)
+     VALUES($1::uuid,$2,$3::uuid,clock_timestamp()+interval '2 minutes')`,
+    [COMMUNITY_CHAT_SHARED_ROOM_ID, users[2], randomUUID()],
+  );
+  const onlineBeforeStart = await api(
+    `/community-chat/online?roomId=${COMMUNITY_CHAT_SHARED_ROOM_ID}`, reader, 'GET', undefined, 200,
+  );
+  const scheduledOnlineUser = onlineBeforeStart.items.find((user) => user.id === users[2]);
+  assert.ok(scheduledOnlineUser);
+  assert.equal(scheduledOnlineUser.membershipTier, null);
+  assert.equal(scheduledOnlineUser.avatarFrame, null);
+
+  await waitUntilDatabaseTime(futureStart);
+  assert.ok([0, 1].includes(await sweepDueCommunityChatMembershipActivationNotices()));
+  assert.equal(await sweepDueCommunityChatMembershipActivationNotices(), 0, 'activation notice must be idempotent');
+  const activatedGrantNotices = await pool.query(
+    `SELECT kind,event_key,message FROM community_chat_room_notices
+      WHERE recipient_id=$1 AND event_key LIKE $2 ORDER BY event_key`,
+    [users[2], `chat-membership:${futureGrant.id}:%`],
+  );
+  assert.equal(activatedGrantNotices.rowCount, 2);
+  const activationNotice = activatedGrantNotices.rows.find(
+    (notice) => notice.event_key === `chat-membership:${futureGrant.id}:activated`,
+  );
+  assert.ok(activationNotice);
+  assert.match(activationNotice.message, /artık etkin/);
+  const activeFutureProfile = await api('/community-chat/membership', reader, 'GET', undefined, 200);
+  assert.equal(activeFutureProfile.membership.id, futureGrant.id);
+  assert.equal(activeFutureProfile.membership.tier, 'premium');
+  assert.equal(new Date(activeFutureProfile.membership.startsAt).getTime(), futureStartMs);
+  assert.equal(new Date(activeFutureProfile.membership.expiresAt).getTime(), futureEndMs);
+  assert.equal(activeFutureProfile.scheduledMembership, null);
+  assert.equal(activeFutureProfile.preferences.canCustomize, true);
+  const savedPremiumPreferences = await api(
+    '/community-chat/membership/preferences', reader, 'PUT', premiumPreferences, 200,
+  );
+  assert.equal(savedPremiumPreferences.bubbleTheme, 'glass');
+  assert.equal(savedPremiumPreferences.textColor, 'violet');
+  assert.equal(savedPremiumPreferences.effect, 'celebration');
+  assert.equal(savedPremiumPreferences.avatarFrame, 'violet');
+  const afterStartMessage = await api('/community-chat/messages', reader, 'POST', {
+    clientId: randomUUID(), roomId: COMMUNITY_CHAT_SHARED_ROOM_ID, body: 'Premium üyelik başladı',
+  }, 201);
+  assert.equal(afterStartMessage.sender.membershipTier, 'premium');
+  assert.equal(afterStartMessage.sender.avatarFrame, 'violet');
+  const onlineAfterStart = await api(
+    `/community-chat/online?roomId=${COMMUNITY_CHAT_SHARED_ROOM_ID}`, reader, 'GET', undefined, 200,
+  );
+  const activeOnlineUser = onlineAfterStart.items.find((user) => user.id === users[2]);
+  assert.equal(activeOnlineUser?.membershipTier, 'premium');
+  assert.equal(activeOnlineUser?.avatarFrame, 'violet');
+  const activeFutureRoster = await api('/admin/community-chat/memberships', superadmin, 'GET', undefined, 200);
+  assert.equal(activeFutureRoster.items.find((membership) => membership.id === futureGrant.id).active, true);
+
+  await waitUntilDatabaseTime(futureEnd);
+  const expiredFutureProfile = await api('/community-chat/membership', reader, 'GET', undefined, 200);
+  assert.equal(expiredFutureProfile.membership, null);
+  assert.equal(expiredFutureProfile.scheduledMembership, null);
+  assert.equal(expiredFutureProfile.preferences.canCustomize, false);
+  assert.equal(expiredFutureProfile.preferences.avatarFrame, 'none');
+  await api('/community-chat/membership/preferences', reader, 'PUT', premiumPreferences, 403);
+  const onlineAfterExpiry = await api(
+    `/community-chat/online?roomId=${COMMUNITY_CHAT_SHARED_ROOM_ID}`, reader, 'GET', undefined, 200,
+  );
+  const expiredOnlineUser = onlineAfterExpiry.items.find((user) => user.id === users[2]);
+  assert.equal(expiredOnlineUser?.membershipTier, null);
+  assert.equal(expiredOnlineUser?.avatarFrame, null);
+  const expiredFutureRoster = await api('/admin/community-chat/memberships', superadmin, 'GET', undefined, 200);
+  const expiredFutureRecord = expiredFutureRoster.items.find((membership) => membership.id === futureGrant.id);
+  assert.equal(expiredFutureRecord.active, false);
+  assert.equal(expiredFutureRecord.revokedAt, null);
+  assert.equal(new Date(expiredFutureRecord.startsAt).getTime(), futureStartMs);
+  assert.equal(new Date(expiredFutureRecord.expiresAt).getTime(), futureEndMs);
+  const preservedFutureHistory = await pool.query(
+    'SELECT starts_at,expires_at,revoked_at FROM community_chat_memberships WHERE id=$1',
+    [futureGrant.id],
+  );
+  assert.equal(preservedFutureHistory.rowCount, 1, 'expired membership must remain in history');
+  assert.equal(preservedFutureHistory.rows[0].revoked_at, null);
+  assert.equal(new Date(preservedFutureHistory.rows[0].starts_at).getTime(), futureStartMs);
+  assert.equal(new Date(preservedFutureHistory.rows[0].expires_at).getTime(), futureEndMs);
+  const messageHistoryAfterExpiry = await api(
+    `/community-chat/messages?roomId=${COMMUNITY_CHAT_SHARED_ROOM_ID}`, reader, 'GET', undefined, 200,
+  );
+  const expiredMessage = messageHistoryAfterExpiry.items.find((message) => message.id === afterStartMessage.id);
+  assert.ok(expiredMessage, 'messages sent during the membership must remain in history');
+  assert.equal(expiredMessage.sender.membershipTier, null);
+  assert.equal(expiredMessage.sender.avatarFrame, null);
+
+  // Scheduled assignments can still be revoked without deleting their history.
+  const revokeScheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  const revokeScheduledEnd = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000).toISOString();
+  const revokeScheduledGrant = await api(`/admin/community-chat/memberships/${users[1]}`, superadmin, 'POST', {
+    ...grantBody, startsAt: revokeScheduledStart, expiresAt: revokeScheduledEnd,
+  }, 201);
+  const revokedScheduleNotice = await pool.query(
+    `SELECT event_key FROM community_chat_room_notices WHERE recipient_id=$1 AND event_key LIKE $2`,
+    [users[1], `chat-membership:${revokeScheduledGrant.id}:%`],
+  );
+  assert.equal(revokedScheduleNotice.rows[0]?.event_key, `chat-membership:${revokeScheduledGrant.id}:scheduled`);
+  const memberBScheduledProfile = await api('/community-chat/membership', memberB, 'GET', undefined, 200);
+  assert.equal(memberBScheduledProfile.membership, null);
+  assert.equal(memberBScheduledProfile.scheduledMembership.id, revokeScheduledGrant.id);
+  await api(`/admin/community-chat/memberships/${users[1]}`, superadmin, 'DELETE', {
+    reason: 'Gelecek tarihli atama iptal edildi.',
+  }, 200);
+  const revokedScheduledHistory = await pool.query(
+    'SELECT revoked_at FROM community_chat_memberships WHERE id=$1',
+    [revokeScheduledGrant.id],
+  );
+  assert.ok(revokedScheduledHistory.rows[0].revoked_at, 'revocation must preserve the scheduled membership record');
+  const memberBAfterScheduledRevoke = await api('/community-chat/membership', memberB, 'GET', undefined, 200);
+  assert.equal(memberBAfterScheduledRevoke.scheduledMembership, null);
+
+  // Concurrent overlapping admin assignments for one user must leave only one record.
+  const concurrentStartMs = Date.now() + 2 * 60 * 60 * 1000;
+  const concurrentEndMs = concurrentStartMs + 3 * 60 * 60 * 1000;
+  const overlappingStartMs = concurrentStartMs + 60 * 60 * 1000;
+  const overlappingEndMs = concurrentEndMs + 60 * 60 * 1000;
+  const concurrentAssignments = await Promise.all([
+    concurrentApi(`/admin/community-chat/memberships/${users[1]}`, superadmin, 'POST', {
+      ...grantBody,
+      startsAt: new Date(concurrentStartMs).toISOString(),
+      expiresAt: new Date(concurrentEndMs).toISOString(),
+    }),
+    concurrentApi(`/admin/community-chat/memberships/${users[1]}`, superadmin, 'POST', {
+      ...grantBody,
+      startsAt: new Date(overlappingStartMs).toISOString(),
+      expiresAt: new Date(overlappingEndMs).toISOString(),
+    }),
+  ]);
+  assert.deepEqual(
+    concurrentAssignments.map(({ status }) => status).sort(),
+    [201, 409],
+    'exactly one of two concurrent overlapping assignments must be accepted',
+  );
+  const acceptedConcurrent = concurrentAssignments.find(({ status }) => status === 201);
+  assert.ok(acceptedConcurrent?.body?.id, 'the accepted assignment must return its membership');
+  const concurrentHistory = await pool.query(
+    `SELECT id,starts_at,expires_at FROM community_chat_memberships
+      WHERE user_id=$1 AND revoked_at IS NULL
+        AND starts_at<$3::timestamptz AND expires_at>$2::timestamptz`,
+    [users[1], new Date(concurrentStartMs).toISOString(), new Date(overlappingEndMs).toISOString()],
+  );
+  assert.equal(concurrentHistory.rowCount, 1, 'the rejected concurrent assignment must leave no membership row');
+  assert.equal(concurrentHistory.rows[0].id, acceptedConcurrent.body.id);
+
+  // Exact end-to-start adjacency is not an overlap and remains assignable.
+  const adjacentEndMs = new Date(acceptedConcurrent.body.expiresAt).getTime() + 60 * 60 * 1000;
+  const adjacentGrant = await api(`/admin/community-chat/memberships/${users[1]}`, superadmin, 'POST', {
+    ...grantBody,
+    startsAt: new Date(acceptedConcurrent.body.expiresAt).toISOString(),
+    expiresAt: new Date(adjacentEndMs).toISOString(),
+  }, 201);
+  assert.equal(
+    new Date(adjacentGrant.startsAt).getTime(),
+    new Date(acceptedConcurrent.body.expiresAt).getTime(),
+    'an assignment starting exactly when the previous one ends must be accepted',
+  );
+  const adjacentHistory = await pool.query(
+    `SELECT id,starts_at,expires_at FROM community_chat_memberships
+      WHERE user_id=$1 AND revoked_at IS NULL AND starts_at >= $2::timestamptz
+        AND starts_at < $3::timestamptz`,
+    [users[1], new Date(concurrentStartMs).toISOString(), new Date(adjacentEndMs).toISOString()],
+  );
+  assert.equal(adjacentHistory.rowCount, 2, 'both adjacent assignments must remain in history');
 
   // 14. Superadmin roster + manual revoke + verify avatarFrame clears immediately after revoke
   const roster = await api('/admin/community-chat/memberships', superadmin, 'GET', undefined, 200);
@@ -320,7 +710,7 @@ try {
   assert.equal(revokedMsg.sender.membershipTier, null, 'membershipTier must clear after revoke');
   assert.equal(revokedMsg.sender.avatarFrame, null, 'avatarFrame must clear after revoke');
 
-  console.log(`PASS ${checks} IBAN chat membership & paid private room checks: bank/plan config, IBAN privacy, receipt upload & dedupe, superadmin approval/rejection, cross-device sync, VIP chat benefits without mod powers, paid private room & scoped owner mute.`);
+   console.log(`PASS ${checks} IBAN payment checks: profile product pricing and mobile block, receipt approval/rejection and entitlements, chat membership, cross-device sync, VIP benefits, paid private rooms and scoped owner moderation.`);
 } finally {
   const cleanupErrors = [];
   try {
@@ -331,11 +721,13 @@ try {
     if (originalSettings) {
       await pool.query(
         `UPDATE community_chat_membership_settings SET bank_name=$1,iban=$2,payee_name=$3,
-          payment_description=$4,room_fee_try=$5,room_duration_days=$6,features=$7::jsonb WHERE id=true`,
+          payment_description=$4,profile_premium_price_try=$5,writer_badge_price_try=$6,
+          master_writer_badge_price_try=$7,room_fee_try=$8,room_duration_days=$9,features=$10::jsonb WHERE id=true`,
         [
           originalSettings.bank_name, originalSettings.iban, originalSettings.payee_name,
-          originalSettings.payment_description, originalSettings.room_fee_try,
-          originalSettings.room_duration_days, JSON.stringify(originalSettings.features),
+          originalSettings.payment_description, originalSettings.profile_premium_price_try,
+          originalSettings.writer_badge_price_try, originalSettings.master_writer_badge_price_try,
+          originalSettings.room_fee_try, originalSettings.room_duration_days, JSON.stringify(originalSettings.features),
         ],
       );
     }
@@ -347,16 +739,21 @@ try {
     await pool.query('DELETE FROM community_chat_room_mutes WHERE user_id=ANY($1::text[]) OR muted_by=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM community_chat_messages WHERE sender_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM community_chat_room_notices WHERE recipient_id=ANY($1::text[])', [users]);
+    await pool.query('DELETE FROM profile_purchased_badges WHERE user_id=ANY($1::text[])', [users]);
+    await pool.query('DELETE FROM premium_memberships WHERE user_id=ANY($1::text[])', [users]);
+    await pool.query('DELETE FROM premium_applications WHERE user_id=ANY($1::text[])', [users]);
     if (createdRoomIds.length) {
       await pool.query('DELETE FROM community_chat_rooms WHERE id=ANY($1::uuid[])', [createdRoomIds]);
     }
     await pool.query('DELETE FROM community_chat_memberships WHERE user_id=ANY($1::text[])', [users]);
+    await pool.query('DELETE FROM chat_room_presence WHERE user_id=ANY($1::text[])', [users]);
     if (createdRequestIds.length) {
       await pool.query('DELETE FROM community_chat_payment_events WHERE request_id=ANY($1::uuid[])', [createdRequestIds]);
       await pool.query('DELETE FROM community_chat_payment_requests WHERE id=ANY($1::uuid[])', [createdRequestIds]);
     }
     await pool.query('DELETE FROM community_chat_membership_preferences WHERE user_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[]) OR target_id=ANY($1::text[])', [users]);
+    await pool.query('DELETE FROM social_notifications WHERE recipient_id=ANY($1::text[]) OR actor_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM afilli_auth_accounts WHERE user_id=ANY($1::text[])', [users]);
     await pool.query('DELETE FROM community_users WHERE id=ANY($1::text[])', [users]);

@@ -36,14 +36,16 @@ import { AdminProhibitedImages } from '@/components/profile/AdminProhibitedImage
 import { AdminBookPromotions } from '@/components/profile/AdminBookPromotions';
 import { AdminTaskWorkspace } from '@/components/profile/AdminTaskWorkspace';
 import { AdminAccountRestrictions } from '@/components/profile/AdminAccountRestrictions';
+import { AdminChatMemberships } from '@/components/profile/AdminChatMemberships';
+import { AdminRetiredStoreAccess } from '@/components/profile/AdminRetiredStoreAccess';
 import { StoreProductImage } from '@/components/store/StoreProductImage';
 import { mediaUrl } from '@/components/bulletins/common';
 import { actorRequest, go, scoped, useFocusedForeground, useOwnerGuard, withIdentity } from '@/components/profile/hooks';
 
 const PAGE = 25;
-type Tab = 'overview' | 'tasks' | 'accounts' | 'content' | 'reports' | 'videoReports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited' | 'chatRooms';
+type Tab = 'overview' | 'tasks' | 'accounts' | 'content' | 'reports' | 'videoReports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited' | 'chatRooms' | 'subscriptions';
 const ROLE_LABEL: Record<AdminRole, string> = {
-  user: 'Okur', vip: 'VIP', master: 'Master', operator: 'Operatör',
+  user: 'Kullanıcı', vip: 'VIP yetkisi', master: 'Master yetkisi', operator: 'Operatör',
   admin: 'Yönetici', management: 'Yönetim', superadmin: 'Süper yönetici',
 };
 const ROLE_RANK: Record<AdminRole, number> = {
@@ -143,6 +145,7 @@ function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledU
         <NavRow icon="check-square" label="Görevler" sub="Atanan işleri görüntüle ve durumunu güncelle" testID="admin-go-tasks" onPress={() => onTab('tasks')} />
         {o.role === 'superadmin' ? <NavRow icon="message-circle" label="Afilli Bot" sub="Bot profili, AI bağlantısı ve kullanım tanılaması" testID="admin-go-ai-bot" onPress={() => go('/ai-bot-admin')} /> : null}
         {o.role === 'superadmin' ? <NavRow icon="message-circle" label="Sohbet odaları" sub="Oda yönetimi, yasaklı ifadeler ve susturmalar" testID="admin-go-chat-rooms" onPress={() => onTab('chatRooms')} /> : null}
+        {o.role === 'superadmin' ? <NavRow icon="award" label="VIP / Premium sohbet üyelikleri" sub="Paketleri, tarihleri ve doğrulanmış talepleri yönet" testID="admin-go-subscriptions" onPress={() => onTab('subscriptions')} /> : null}
         {o.role === 'admin' || o.role === 'management' || o.role === 'superadmin' ? <NavRow icon="users" label="Hesap yönetimi" sub="Askı, takma ad ve erişim/iletişim kısıtlamaları" testID="admin-go-accounts" onPress={() => onTab('accounts')} /> : null}
         {o.role !== 'operator' ? <NavRow icon="shield" label="Engel Kaldırma Talepleri" sub="Ücretli itirazları incele, hesabı aç veya reddet" testID="admin-go-account-appeals" onPress={() => onTab('appeals')} /> : null}
         {o.role !== 'operator' ? <NavRow icon="film" label="GIF kitaplığı" sub="Sohbetlerde kullanılacak GIF'leri yükle" testID="admin-go-gifs" onPress={() => onTab('gifs')} /> : null}
@@ -209,7 +212,7 @@ function Accounts({ userId, live, onAct, role }: { userId: string; live: boolean
                   </View>
                   <Text style={st.rowSub} numberOfLines={1}>{a.email}</Text>
                   <View style={st.chips}>
-                    <Chip text={ROLE_LABEL[a.role]} tone={a.role === 'user' ? 'plain' : 'gold'} />
+                    <Chip text={`Hesap rolü · ${ROLE_LABEL[a.role]}`} tone={a.role === 'user' ? 'plain' : 'gold'} />
                     {a.disabled ? <Chip text="Askıda" tone="danger" /> : null}
                     <Chip text={a.emailVerified ? 'E-posta doğrulandı' : 'E-posta doğrulanmadı'} />
                     <Text style={st.meta}>{new Date(a.createdAt).toLocaleDateString('tr-TR')}</Text>
@@ -577,7 +580,7 @@ function PremiumFeatureRequests({ userId, live }: { userId: string; live: boolea
         qc.invalidateQueries({ queryKey: scoped(getGetAdminPremiumApplicationsQueryKey({ offset: 0 }), userId) }),
       ]);
       setNotice(result.status === 'payment_pending'
-        ? 'Ücretli onay kaydedildi; kullanıcıdan RevenueCat üzerinden ödeme bekleniyor.'
+        ? 'Bu eski mağaza ödeme talebi için ücretli onay kapalı.'
         : choice === 'free' ? 'Ücretsiz özellikler kullanıcı hesabına tanımlandı.' : 'Talep reddedildi.');
       setReasons((current) => { const next = { ...current }; delete next[id]; return next; });
     } catch (e) { setError(apiError(e, 'Karar kaydedilemedi. Yeniden dene.')); }
@@ -624,7 +627,7 @@ function PremiumFeatureRequests({ userId, live }: { userId: string; live: boolea
                 testID={'admin-premium-feature-reject-' + request.id} onPress={() => void decide(request.id, 'reject')} />
             </View>
           </> : request.status === 'payment_pending'
-            ? <Text style={st.rowSub}>{billingActive ? 'Ödeme tamamlanana kadar özellikler etkinleştirilmez.' : 'Ödeme geçici olarak kapalı; kullanıcılar özelliklere ücretsiz erişebilir.'}</Text>
+            ? <Text style={st.rowSub}>{billingActive ? 'Ödeme tamamlanana kadar özellikler etkinleştirilmez.' : 'Eski mağaza ödeme kaydıdır; yeni uygulama içi ödeme alınmaz.'}</Text>
             : null}
         </View>;
       })}
@@ -1013,12 +1016,12 @@ function AdminPanel() {
   else {
       const tabs: { key: Tab; label: string }[] = operator
         ? [{ key: 'tasks', label: 'Görevler' }]
-        : [{ key: 'overview', label: 'Genel' }, { key: 'tasks', label: 'Görevler' }, { key: 'premiumRequests', label: 'Abonelik talepleri' }, { key: 'promotions', label: 'Kitap tanıtımı' }, { key: 'store', label: 'Mağaza' }, { key: 'accounts', label: 'Hesaplar' }, { key: 'appeals', label: 'Engel itirazları' }, { key: 'prohibited', label: 'Yasaklı paylaşımlar' }, { key: 'content', label: 'İçerik' }, { key: 'reports', label: 'Şikâyetler' }, { key: 'videoReports', label: 'Video bildirimleri' }, { key: 'history', label: 'Geçmiş' }];
+        : [{ key: 'overview', label: 'Genel' }, { key: 'tasks', label: 'Görevler' }, { key: 'premiumRequests', label: 'Abonelik talepleri' }, ...(o.role === 'superadmin' ? [{ key: 'subscriptions' as const, label: 'Sohbet üyeliği' }] : []), { key: 'promotions', label: 'Kitap tanıtımı' }, { key: 'store', label: 'Mağaza' }, { key: 'accounts', label: 'Hesaplar' }, { key: 'appeals', label: 'Engel itirazları' }, { key: 'prohibited', label: 'Yasaklı paylaşımlar' }, { key: 'content', label: 'İçerik' }, { key: 'reports', label: 'Şikâyetler' }, { key: 'videoReports', label: 'Video bildirimleri' }, { key: 'history', label: 'Geçmiş' }];
       const t = operator ? 'tasks' : tab;
     body = (
       <View style={{ gap: 14 }}>
         <View style={st.roleLine}>
-          <Chip text={ROLE_LABEL[o.role]} tone="gold" />
+          <Chip text={`Hesap rolü · ${ROLE_LABEL[o.role]}`} tone="gold" />
           <Pressable testID="admin-refresh" accessibilityRole="button" accessibilityLabel="Yenile" onPress={() => { tap(); setMsg(null); void ov.refetch(); }} hitSlop={8} style={st.refresh}>
             {ov.isFetching ? <ActivityIndicator size="small" color={P.gold} /> : <Feather name="refresh-cw" size={15} color={P.gold} />}
             <Text style={st.refreshText}>Yenile</Text>
@@ -1032,6 +1035,8 @@ function AdminPanel() {
           : t === 'accounts' ? <Accounts userId={userId} live={live} onAct={act} role={o.role} />
           : t === 'gifs' ? <AdminGifLibrary userId={userId} />
           : t === 'premiumRequests' ? <View style={{ gap: 14 }}>
+            <SectionLabel>Eski mağaza Premium erişimi</SectionLabel>
+            <AdminRetiredStoreAccess userId={userId} live={live} />
             <SectionLabel>Premium plan başvuruları</SectionLabel>
             <PremiumApplications userId={userId} live={live} />
             <SectionLabel>Abonelik özellik talepleri</SectionLabel>
@@ -1039,6 +1044,7 @@ function AdminPanel() {
             <SectionLabel>Video paylaşım başvuruları</SectionLabel>
             <VideoPublishAccessRequests userId={userId} live={live} />
           </View>
+          : t === 'subscriptions' && o.role === 'superadmin' ? <AdminChatMemberships userId={userId} live={live} />
           : t === 'appeals' ? <AccountAppeals userId={userId} live={live} />
           : t === 'promotions' ? <AdminBookPromotions userId={userId} live={live} />
           : t === 'store' ? <StoreOrders userId={userId} live={live} />

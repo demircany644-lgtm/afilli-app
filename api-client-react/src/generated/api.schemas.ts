@@ -130,6 +130,11 @@ export interface StaffMessageStyle {
      * @pattern ^#[0-9a-fA-F]{6}$
      */
   bubbleColor: string | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  nameColor: string | null;
 }
 
 export type WriterAchievement = typeof WriterAchievement[keyof typeof WriterAchievement];
@@ -236,12 +241,33 @@ export interface DiscoveryBookPage {
   nextCursor: string | null;
 }
 
+export type BookPromotionPaidPriceDurationDays = typeof BookPromotionPaidPriceDurationDays[keyof typeof BookPromotionPaidPriceDurationDays];
+
+
+export const BookPromotionPaidPriceDurationDays = {
+  NUMBER_3: 3,
+  NUMBER_7: 7,
+  NUMBER_10: 10,
+} as const;
+
+export interface BookPromotionPaidPrice {
+  durationDays: BookPromotionPaidPriceDurationDays;
+  /**
+     * Price in Turkish kuruş; null means the administrator has not set a price.
+     * @minimum 1
+     * @maximum 100000000
+     * @nullable
+     */
+  priceKurus: number | null;
+}
+
 export type BookPromotionRequestDurationDays = typeof BookPromotionRequestDurationDays[keyof typeof BookPromotionRequestDurationDays];
 
 
 export const BookPromotionRequestDurationDays = {
   NUMBER_3: 3,
   NUMBER_7: 7,
+  NUMBER_10: 10,
   NUMBER_15: 15,
   NUMBER_30: 30,
 } as const;
@@ -264,7 +290,22 @@ export type BookPromotionRequestDecision = typeof BookPromotionRequestDecision[k
 
 export const BookPromotionRequestDecision = {
   free: 'free',
+  paid: 'paid',
   reject: 'reject',
+} as const;
+
+/**
+ * @nullable
+ */
+export type BookPromotionRequestPaymentStatus = typeof BookPromotionRequestPaymentStatus[keyof typeof BookPromotionRequestPaymentStatus] | null;
+
+
+export const BookPromotionRequestPaymentStatus = {
+  awaiting_payment: 'awaiting_payment',
+  awaiting_receipt: 'awaiting_receipt',
+  under_review: 'under_review',
+  approved: 'approved',
+  rejected: 'rejected',
 } as const;
 
 export interface BookPromotionRequest {
@@ -285,6 +326,15 @@ export interface BookPromotionRequest {
   decision: BookPromotionRequestDecision;
   /** @nullable */
   decisionNote: string | null;
+  /** @nullable */
+  paymentRequestId: string | null;
+  /** @nullable */
+  paymentStatus: BookPromotionRequestPaymentStatus;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  paymentAmountKurus: number | null;
   requestedAt: string;
   /** @nullable */
   decidedAt: string | null;
@@ -307,6 +357,13 @@ export const MyBookPromotionAllowedDurationsItem = {
 export interface MyBookPromotion {
   enabled: boolean;
   allowedDurations: MyBookPromotionAllowedDurationsItem[];
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  paidPrices: BookPromotionPaidPrice[];
+  /** True when the administrator has configured the existing IBAN transfer details. */
+  checkoutAvailable: boolean;
   latestRequest: BookPromotionRequest | null;
 }
 
@@ -323,6 +380,13 @@ export const BookPromotionSettingsAllowedDurationsItem = {
 export interface BookPromotionSettings {
   enabled: boolean;
   allowedDurations: BookPromotionSettingsAllowedDurationsItem[];
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  paidPrices: BookPromotionPaidPrice[];
+  /** True when the administrator has configured the existing IBAN transfer details. */
+  checkoutAvailable: boolean;
   updatedAt: string;
 }
 
@@ -343,6 +407,11 @@ export interface AdminBookPromotionSettingsInput {
      * @maxItems 4
      */
   allowedDurations: AdminBookPromotionSettingsInputAllowedDurationsItem[];
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  paidPrices?: BookPromotionPaidPrice[];
 }
 
 export type BookPromotionRequestInputDurationDays = typeof BookPromotionRequestInputDurationDays[keyof typeof BookPromotionRequestInputDurationDays];
@@ -1255,6 +1324,11 @@ export interface WriterChapter {
   title: string;
   /** @maxLength 600000 */
   html: string;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  image?: string | null;
   status: WriterChapterStatus;
 }
 
@@ -1648,6 +1722,8 @@ export interface ChatRoomMember {
   banned: boolean;
   /** @nullable */
   banUntil: string | null;
+  directMessageBlockedByMe: boolean;
+  directMessageBlockedMe: boolean;
 }
 
 export interface ChatRoomBanRecord {
@@ -1866,6 +1942,7 @@ export interface CommunityChatPreferences {
   roomColor: CommunityChatPreferencesRoomColor;
   staffTextColor: StaffMessageTextColor | null;
   staffBubbleColor: StaffMessageBubbleColor | null;
+  staffNameColor: StaffMessageTextColor | null;
   canCustomizeStaffStyle: boolean;
 }
 
@@ -1888,6 +1965,16 @@ export interface CommunityChatPreferencesInput {
   roomColor?: CommunityChatPreferencesInputRoomColor;
   staffTextColor?: StaffMessageTextColor | null;
   staffBubbleColor?: StaffMessageBubbleColor | null;
+  staffNameColor?: StaffMessageTextColor | null;
+}
+
+export interface CommunityChatStylePermissionInput {
+  enabled: boolean;
+}
+
+export interface CommunityChatStylePermission {
+  userId: string;
+  enabled: boolean;
 }
 
 /**
@@ -1928,6 +2015,9 @@ export interface CommunityChatOnlineUser {
   usernameColor: string | null;
   isGuest: boolean;
   staffStyle: StaffMessageStyle | null;
+  directMessageBlockedByMe?: boolean;
+  directMessageBlockedMe?: boolean;
+  canCustomizeStaffStyle?: boolean;
   isRoomOperator?: boolean;
   /** @nullable */
   membershipTier?: CommunityChatOnlineUserMembershipTier;
@@ -1936,10 +2026,16 @@ export interface CommunityChatOnlineUser {
   isTyping?: boolean;
 }
 
+export type CommunityChatOnlineTypingUser = {
+  id: string;
+  nickname: string;
+} | null;
+
 export interface CommunityChatOnline {
   /** @minimum 0 */
   count: number;
   items: CommunityChatOnlineUser[];
+  typingUser?: CommunityChatOnlineTypingUser;
 }
 
 export interface SharedCommunityChatBook {
@@ -2017,6 +2113,7 @@ export interface CommunityChatMessageInput {
 export interface CommunityChatTypingInput {
   roomId?: string;
   typing: boolean;
+  connectionId?: string;
 }
 
 export interface CommunityChatMessageEditInput {
@@ -2338,6 +2435,8 @@ export const CommunityChatRoomNoticeKind = {
   membership_rejected: 'membership_rejected',
   membership_revoked: 'membership_revoked',
   room_payment_rejected: 'room_payment_rejected',
+  book_promotion_approved: 'book_promotion_approved',
+  book_promotion_rejected: 'book_promotion_rejected',
 } as const;
 
 export interface CommunityChatRoomNotice {
@@ -2669,6 +2768,20 @@ export type CommunityChatPaymentRequestPurpose = typeof CommunityChatPaymentRequ
 export const CommunityChatPaymentRequestPurpose = {
   membership: 'membership',
   room: 'room',
+  book_promotion: 'book_promotion',
+  profile_product: 'profile_product',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CommunityChatPaymentRequestProfileProductKey = typeof CommunityChatPaymentRequestProfileProductKey[keyof typeof CommunityChatPaymentRequestProfileProductKey] | null;
+
+
+export const CommunityChatPaymentRequestProfileProductKey = {
+  afilli_premium: 'afilli_premium',
+  writer_badge_writer: 'writer_badge_writer',
+  writer_badge_master: 'writer_badge_master',
 } as const;
 
 /**
@@ -2686,6 +2799,8 @@ export interface CommunityChatPaymentRequest {
   id: string;
   purpose: CommunityChatPaymentRequestPurpose;
   /** @nullable */
+  profileProductKey: CommunityChatPaymentRequestProfileProductKey;
+  /** @nullable */
   planKey: string | null;
   /** @nullable */
   tier: CommunityChatPaymentRequestTier;
@@ -2693,6 +2808,8 @@ export interface CommunityChatPaymentRequest {
   planName: string | null;
   /** @minimum 1 */
   amountTry: number;
+  /** @minimum 1 */
+  amountKurus: number;
   /**
      * @minimum 1
      * @maximum 365
@@ -2701,6 +2818,8 @@ export interface CommunityChatPaymentRequest {
   /** @nullable */
   roomTitle: string | null;
   roomDescription: string;
+  /** @nullable */
+  promotionBookId: string | null;
   status: CommunityChatPaymentRequestStatus;
   /**
      * @minLength 8
@@ -2729,11 +2848,39 @@ export type CommunityChatPaymentRequestInputPurpose = typeof CommunityChatPaymen
 export const CommunityChatPaymentRequestInputPurpose = {
   membership: 'membership',
   room: 'room',
+  book_promotion: 'book_promotion',
+  profile_product: 'profile_product',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CommunityChatPaymentRequestInputProfileProductKey = typeof CommunityChatPaymentRequestInputProfileProductKey[keyof typeof CommunityChatPaymentRequestInputProfileProductKey] | null;
+
+
+export const CommunityChatPaymentRequestInputProfileProductKey = {
+  afilli_premium: 'afilli_premium',
+  writer_badge_writer: 'writer_badge_writer',
+  writer_badge_master: 'writer_badge_master',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CommunityChatPaymentRequestInputDurationDays = typeof CommunityChatPaymentRequestInputDurationDays[keyof typeof CommunityChatPaymentRequestInputDurationDays] | null;
+
+
+export const CommunityChatPaymentRequestInputDurationDays = {
+  NUMBER_3: 3,
+  NUMBER_7: 7,
+  NUMBER_10: 10,
 } as const;
 
 export interface CommunityChatPaymentRequestInput {
   clientId: string;
   purpose: CommunityChatPaymentRequestInputPurpose;
+  /** @nullable */
+  profileProductKey?: CommunityChatPaymentRequestInputProfileProductKey;
   /**
      * @maxLength 80
      * @nullable
@@ -2746,6 +2893,10 @@ export interface CommunityChatPaymentRequestInput {
   roomTitle?: string | null;
   /** @maxLength 500 */
   roomDescription?: string;
+  /** @nullable */
+  promotionBookId?: string | null;
+  /** @nullable */
+  durationDays?: CommunityChatPaymentRequestInputDurationDays;
 }
 
 export interface CommunityChatPaymentTransferInput {
@@ -2796,6 +2947,8 @@ export interface CommunityChatBankDetails {
   payeeName: string;
   /** @minimum 1 */
   amountTry: number;
+  /** @minimum 1 */
+  amountKurus: number;
   description: string;
   referenceCode: string;
 }
@@ -2805,12 +2958,32 @@ export interface CommunityChatPaymentCheckout {
   bank: CommunityChatBankDetails;
 }
 
+export interface ProfilePurchasePrices {
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  afilliPremiumTry: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  writerBadgeTry: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  masterWriterBadgeTry: number;
+}
+
 export interface CommunityChatMembershipResponse {
   plans: CommunityChatMembershipPlan[];
   membership: CommunityChatMembership | null;
+  scheduledMembership: CommunityChatMembership | null;
   payments: CommunityChatPaymentRequest[];
   preferences: CommunityChatMembershipPreferences;
   features: CommunityChatMembershipFeature[];
+  profilePrices: ProfilePurchasePrices;
   /**
      * @minimum 1
      * @maximum 1000000
@@ -2832,6 +3005,21 @@ export interface AdminCommunityChatMembershipSettings {
   payeeName: string;
   /** @maxLength 1000 */
   paymentDescription: string;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  profilePremiumPriceTry: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  writerBadgePriceTry: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  masterWriterBadgePriceTry: number;
   /**
      * @minimum 1
      * @maximum 1000000
@@ -2897,6 +3085,21 @@ export interface AdminCommunityChatMembershipSettingsInput {
   /** @maxLength 1000 */
   paymentDescription: string;
   /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  profilePremiumPriceTry: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  writerBadgePriceTry: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  masterWriterBadgePriceTry: number;
+  /**
      * @minimum 1
      * @maximum 1000000
      */
@@ -2916,6 +3119,8 @@ export type AdminCommunityChatPaymentRequest = CommunityChatPaymentRequest & ({
   /** @nullable */
   receiptClientId: string | null;
   receiptReady: boolean;
+  /** @nullable */
+  promotionBookTitle: string | null;
 });
 
 export type CommunityChatPaymentDecisionInputDecision = typeof CommunityChatPaymentDecisionInputDecision[keyof typeof CommunityChatPaymentDecisionInputDecision];
@@ -2944,12 +3149,19 @@ export const AdminCommunityChatMembershipGrantInputTier = {
 } as const;
 
 export interface AdminCommunityChatMembershipGrantInput {
-  tier: AdminCommunityChatMembershipGrantInputTier;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  planKey?: string;
+  startsAt?: string;
+  expiresAt?: string;
+  tier?: AdminCommunityChatMembershipGrantInputTier;
   /**
      * @minimum 1
      * @maximum 365
      */
-  durationDays: number;
+  durationDays?: number;
   /**
      * @minLength 3
      * @maxLength 300
@@ -2964,6 +3176,19 @@ export interface AdminCommunityChatMembershipRevokeInput {
      */
   reason: string;
 }
+
+export type AdminCommunityChatMembershipRecordAccountRole = typeof AdminCommunityChatMembershipRecordAccountRole[keyof typeof AdminCommunityChatMembershipRecordAccountRole];
+
+
+export const AdminCommunityChatMembershipRecordAccountRole = {
+  user: 'user',
+  vip: 'vip',
+  master: 'master',
+  operator: 'operator',
+  admin: 'admin',
+  management: 'management',
+  superadmin: 'superadmin',
+} as const;
 
 export type AdminCommunityChatMembershipRecordTier = typeof AdminCommunityChatMembershipRecordTier[keyof typeof AdminCommunityChatMembershipRecordTier];
 
@@ -2982,8 +3207,10 @@ export const AdminCommunityChatMembershipRecordSource = {
 } as const;
 
 export interface AdminCommunityChatMembershipRecord {
+  id: string;
   userId: string;
   nickname: string;
+  accountRole: AdminCommunityChatMembershipRecordAccountRole;
   tier: AdminCommunityChatMembershipRecordTier;
   planName: string;
   source: AdminCommunityChatMembershipRecordSource;
@@ -3163,6 +3390,12 @@ export interface SetConversationBlockInput {
   blocked: boolean;
 }
 
+export interface DirectMessagePeerBlock {
+  peerId: string;
+  blockedByMe: boolean;
+  blockedMe: boolean;
+}
+
 export interface Conversation {
   id: string;
   peer: CommunityPerson;
@@ -3265,14 +3498,26 @@ export const SocialNotificationKind = {
   book_like: 'book_like',
   book_comment: 'book_comment',
   comment_reply: 'comment_reply',
+  follow: 'follow',
   video_like: 'video_like',
   video_comment: 'video_comment',
   premium_status: 'premium_status',
+  profile_product: 'profile_product',
   store_order: 'store_order',
   account_appeal: 'account_appeal',
   writer_badge: 'writer_badge',
   admin_publication: 'admin_publication',
 } as const;
+
+/**
+ * @nullable
+ */
+export type SocialNotificationActor = {
+  id: string;
+  nickname: string;
+  /** @nullable */
+  avatar: string | null;
+} | null;
 
 export interface SocialNotification {
   kind: SocialNotificationKind;
@@ -3291,6 +3536,8 @@ export interface SocialNotification {
   read: boolean;
   createdAt: string;
   actorId: string;
+  /** @nullable */
+  actor: SocialNotificationActor;
   /** @nullable */
   threadId: string | null;
   /** @nullable */
@@ -5233,6 +5480,58 @@ export interface AdminPremiumApplicationPage {
   nextOffset: number | null;
 }
 
+export type AdminRetiredStoreAccessItemAccessType = typeof AdminRetiredStoreAccessItemAccessType[keyof typeof AdminRetiredStoreAccessItemAccessType];
+
+
+export const AdminRetiredStoreAccessItemAccessType = {
+  store_revoked: 'store_revoked',
+  web_iban: 'web_iban',
+} as const;
+
+export type AdminRetiredStoreAccessItemStatus = typeof AdminRetiredStoreAccessItemStatus[keyof typeof AdminRetiredStoreAccessItemStatus];
+
+
+export const AdminRetiredStoreAccessItemStatus = {
+  revoked: 'revoked',
+  approved: 'approved',
+} as const;
+
+export interface AdminRetiredStoreAccessItem {
+  recordId: string;
+  accessType: AdminRetiredStoreAccessItemAccessType;
+  userId: string;
+  nickname: string;
+  status: AdminRetiredStoreAccessItemStatus;
+  /** @nullable */
+  planName: string | null;
+  /** @nullable */
+  packageIdentifier: string | null;
+  /** @nullable */
+  productId: string | null;
+  /** @nullable */
+  productIdentifier: string | null;
+  /** @nullable */
+  storeTransactionId: string | null;
+  /** @nullable */
+  storeOriginalTransactionId: string | null;
+  /** @nullable */
+  lastStoreEventId: string | null;
+  /** @nullable */
+  lastStoreEventAt: string | null;
+  recordedAt: string;
+  /** @nullable */
+  revokedAt: string | null;
+}
+
+export interface AdminRetiredStoreAccessPage {
+  affectedAccountCount: number;
+  webIbanGrantAccountCount: number;
+  items: AdminRetiredStoreAccessItem[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
 export type AdminPremiumDecisionInputDecision = typeof AdminPremiumDecisionInputDecision[keyof typeof AdminPremiumDecisionInputDecision];
 
 
@@ -5797,6 +6096,60 @@ export interface AccountRegistration {
   acceptedRules: true;
 }
 
+export interface PushNotificationConfig {
+  /** @nullable */
+  webPushPublicKey: string | null;
+  /** @nullable */
+  expoProjectId: string | null;
+}
+
+export type PushSubscriptionInputPlatform = typeof PushSubscriptionInputPlatform[keyof typeof PushSubscriptionInputPlatform];
+
+
+export const PushSubscriptionInputPlatform = {
+  web: 'web',
+  expo: 'expo',
+} as const;
+
+export type PushSubscriptionInputKeys = {
+  /**
+     * @minLength 20
+     * @maxLength 255
+     */
+  p256dh: string;
+  /**
+     * @minLength 8
+     * @maxLength 255
+     */
+  auth: string;
+};
+
+export interface PushSubscriptionInput {
+  deviceId: string;
+  /**
+     * @minLength 64
+     * @maxLength 128
+     */
+  deviceSecret: string;
+  platform: PushSubscriptionInputPlatform;
+  /**
+     * @minLength 20
+     * @maxLength 255
+     */
+  expoPushToken?: string;
+  /** @maxLength 2048 */
+  endpoint?: string;
+  keys?: PushSubscriptionInputKeys;
+}
+
+export interface PushSubscriptionRemovalInput {
+  /**
+     * @minLength 64
+     * @maxLength 128
+     */
+  deviceSecret: string;
+}
+
 export type GetVideoFeedParams = {
 /**
  * @maxLength 100
@@ -6069,6 +6422,13 @@ export type GetAdminPremiumApplicationsParams = {
 offset?: number;
 };
 
+export type GetAdminRetiredStoreAccessParams = {
+/**
+ * @minimum 0
+ */
+offset?: number;
+};
+
 export type GetAdminPremiumFeatureRequestsParams = {
 /**
  * @minimum 0
@@ -6247,6 +6607,8 @@ export type GetAdminCommunityChatPaymentRequestsPurpose = typeof GetAdminCommuni
 export const GetAdminCommunityChatPaymentRequestsPurpose = {
   membership: 'membership',
   room: 'room',
+  book_promotion: 'book_promotion',
+  profile_product: 'profile_product',
 } as const;
 
 export type GetAdminCommunityChatPaymentRequestsStatus = typeof GetAdminCommunityChatPaymentRequestsStatus[keyof typeof GetAdminCommunityChatPaymentRequestsStatus];

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, text, uuid, timestamp, uniqueIndex, index, check, boolean, integer, foreignKey } from 'drizzle-orm/pg-core';
+import { pgTable, text, uuid, timestamp, uniqueIndex, index, check, boolean, integer, foreignKey, primaryKey } from 'drizzle-orm/pg-core';
 import { communityUsers } from './community';
+import { communityChatPaymentRequests } from './community-chat-memberships';
 import { afilliWalletLedger } from './wallet';
 
 export const premiumApplications = pgTable('premium_applications', {
@@ -46,6 +47,23 @@ export const premiumMemberships = pgTable('premium_memberships', {
   check('premium_membership_source', sql`${t.source} IN ('free','paid')`),
   check('premium_membership_status', sql`${t.status} IN ('active','revoked','expired')`),
   check('premium_membership_grant', sql`(${t.source}='free' AND ${t.expiresAt} IS NULL) OR (${t.source}='paid' AND ${t.expiresAt} IS NOT NULL)`),
+]);
+
+export const profilePurchasedBadges = pgTable('profile_purchased_badges', {
+  userId: text('user_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  badgeKey: text('badge_key').notNull(),
+  paymentRequestId: uuid('payment_request_id').notNull(),
+  grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+  grantedBy: text('granted_by').references(() => communityUsers.id, { onDelete: 'set null' }),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.badgeKey] }),
+  foreignKey({
+    name: 'profile_purchased_badges_payment_request_id_community_chat_paym',
+    columns: [t.paymentRequestId],
+    foreignColumns: [communityChatPaymentRequests.id],
+  }).onDelete('restrict'),
+  uniqueIndex('profile_purchased_badges_payment_request').on(t.paymentRequestId),
+  check('profile_purchased_badges_key', sql`${t.badgeKey} IN ('writer','master')`),
 ]);
 
 export const coinPremiumPasses = pgTable('coin_premium_passes', {

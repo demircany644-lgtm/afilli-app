@@ -140,7 +140,7 @@ function Chat({ id }: { id: string }) {
             const q = localQuote(p.replyToId);
             return (
               <View style={[st.bubble, st.mine, person?.staffStyle?.bubbleColor ? { backgroundColor: person.staffStyle.bubbleColor } : null, { opacity: p.status === 'sending' ? 0.7 : 1 }]}>
-                <StyledNickname style={{ fontFamily: F.semi, fontSize: 12, color: person?.staff?.color ?? S.bubbleMineText }}
+                <StyledNickname style={{ fontFamily: F.semi, fontSize: 12, color: person?.staffStyle?.nameColor ?? person?.staff?.color ?? S.bubbleMineText }}
                   staff={person?.staff} usernameColor={person?.usernameColor}>{person?.nickname ?? 'Sen'}</StyledNickname>
                 {q ? <Quote q={q} mine peerId={peer?.id} /> : null}
                 {p.gif ? <GifMessage gif={p.gif} /> : null}
@@ -171,7 +171,7 @@ function Chat({ id }: { id: string }) {
                 m.sender.premiumChatEffect === 'rose' ? { borderColor: '#B86678', borderWidth: 1.5 } : null,
                 m.sender.premiumChatEffect === 'violet' ? { borderColor: '#8071A6', borderWidth: 1.5 } : null,
               ]}>
-                <StyledNickname style={{ fontFamily: F.semi, fontSize: 12, color: m.sender.staff?.color ?? m.sender.usernameColor ?? (mine ? S.bubbleMineText : P.text) }}
+                <StyledNickname style={{ fontFamily: F.semi, fontSize: 12, color: staffStyle?.nameColor ?? m.sender.staff?.color ?? m.sender.usernameColor ?? (mine ? S.bubbleMineText : P.text) }}
                   staff={m.sender.staff} usernameColor={m.sender.usernameColor}>{m.sender.nickname}</StyledNickname>
                 {m.deletedAt ? <Text testID={'chat-deleted-' + m.id} style={[mine ? st.mineText : st.theirText, { color: messageTextColor, fontStyle: 'italic', opacity: 0.8 }]}>Bu mesaj silindi</Text> : <>
                   {m.reply ? <Quote q={m.reply} mine={mine} peerId={peer?.id} /> : null}

@@ -182,12 +182,12 @@ importers:
       expo-network:
         specifier: 58.0.4
         version: 58.0.4(expo@58.0.23)(react@19.3.0)
+      expo-notifications:
+        specifier: ~58.1.11
+        version: 58.1.11(expo@58.0.23)(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
       expo-video:
         specifier: ~58.0.14
         version: 58.0.14(expo@58.0.23)(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      react-native-purchases:
-        specifier: ^11.0.5
-        version: 11.0.5(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-webview:
         specifier: 14.0.1
         version: 14.0.1(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -398,6 +398,9 @@ importers:
       sharp:
         specifier: ^0.35.5
         version: 0.35.5(@types/node@25.9.9)
+      web-push:
+        specifier: ^4.0.0
+        version: 4.0.0
       zod:
         specifier: "catalog:"
         version: 4.6.7
@@ -420,6 +423,9 @@ importers:
       "@types/sanitize-html":
         specifier: ^2.16.2
         version: 2.16.2
+      "@types/web-push":
+        specifier: ^3.6.4
+        version: 3.6.4
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -2613,15 +2619,6 @@ packages:
   "@replit/vite-plugin-runtime-error-modal@0.0.6":
     resolution:
       integrity: sha512-53iuzLsrvcUnWxAo0fvNrUhOf7LYJ+3at61dZeTIrkaZD4vGNjTbvE0j50TFcjjTC9UM74uprlnQ4+L2A//Cjg==
-  "@revenuecat/purchases-js-hybrid-mappings@20.14.0":
-    resolution:
-      integrity: sha512-ISTzZb4vceWe7d1odOzPszUHsfuRpv0iMseBbXXkrYiN757qyHrTwY92EQCIAMkFoRAlBuKuRNqf5elqGL6+sg==
-  "@revenuecat/purchases-js@1.78.1":
-    resolution:
-      integrity: sha512-ezNgnA3Y2lng21o3eDl3bpEdxQePC7ecvxXXoztMqBDj47UPaU0CoB8u2wBo8Vt2iJMGW6aFkXBjjkCG0jI4Ow==
-  "@revenuecat/purchases-typescript-internal@20.14.0":
-    resolution:
-      integrity: sha512-MhhPh14pGIiTj3AkrrV+uGt+2xmvGKrDMn2jAUt5C+6Nf3SzxOfu6nLVJYVMF8oTf0DekixuXnhh6Fo8VStaZg==
   "@rolldown/pluginutils@1.0.0-rc.3":
     resolution:
       integrity: sha512-eybk3TjzzzV97Dlj5c+XrBFW57eTNhzod66y9HrBlzJ6NsCrWCp/2kaPS3K9wJmurBC0Tdw4yPjXKZqlznim3Q==
@@ -2861,6 +2858,9 @@ packages:
   "@types/serve-static@2.2.0":
     resolution:
       integrity: sha512-8mam4H1NHLtu7nmtalF7eyBH14QyOASmcxHhSfEoRyr0nP/YdoesEtU+uSRvMe96TW/HPTtkoKqQLl53N7UXMQ==
+  "@types/web-push@3.6.4":
+    resolution:
+      integrity: sha512-GnJmSr40H3RAnj0s34FNTcJi1hmWFV5KXugE0mYWnYhgTAHLJ/dJKAwDmvPJYMke0RplY2XE9LnM4hqSqKIjhQ==
   "@types/yargs-parser@21.0.3":
     resolution:
       integrity: sha512-I4q9QU9MQv4oEOz4tAHJtNz1cwuLxn2F3xcc2iV5WdqLPpUnj30aUuxt1mAxYTG+oe8CZMV/+6rU4S4gRDzqtQ==
@@ -2913,6 +2913,11 @@ packages:
       integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==
     engines:
       node: ">= 14"
+  agent-base@9.0.0:
+    resolution:
+      integrity: sha512-TQf59BsZnytt8GdJKLPfUZ54g/iaUL2OWDSFCCvMOhsHduDQxO8xC4PNeyIkVcA5KwL2phPSv0douC0fgWzmnA==
+    engines:
+      node: ">= 20"
   agent-cli-detector@0.1.8:
     resolution:
       integrity: sha512-o9iM2eTePg7zrZQNoC80Dgljvz53u6MT0EPeBshRKipEl2K3825mthxQCGsYkHob7pFZ/VCwKXMJJ5qa8Z44EA==
@@ -2983,6 +2988,9 @@ packages:
   asap@2.0.6:
     resolution:
       integrity: sha512-BSHWgDSAiKs50o2Re8ppvp3seVHXSRM44cdSsT9FfNEUUZLOGWVCsiWaRPWM1Znn+mqZ1OfVZ3z3DWEzSp7hRA==
+  asn1.js@5.4.1:
+    resolution:
+      integrity: sha512-+I//4cYPccV8LdmBLiX8CYvf9Sp3vQsrqu2QNXRcrbiWvcx/UdlFiqUJJzxRQxgsZmvhXhn4cSKeSmoFjVdupA==
   async-retry@1.3.3:
     resolution:
       integrity: sha512-wfr/jstw9xNi/0teMHrRW7dsz3Lt5ARhYNZ2ewpadnhaIp5mbALhOAP+EAdsC7t4Z6wqsDVv9+W6gm1Dk9mEyw==
@@ -3036,6 +3044,9 @@ packages:
         optional: true
       expo-widgets:
         optional: true
+  badgin@1.2.3:
+    resolution:
+      integrity: sha512-NQGA7LcfCpSzIbGRbkgjgdWkjy7HI+Th5VLxTJfW5EeaAf3fnS+xWQaQOCYiny+q6QSvxqoSO04vCx+4u++EJw==
   balanced-match@4.0.4:
     resolution:
       integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==
@@ -3058,6 +3069,9 @@ packages:
   bignumber.js@9.3.1:
     resolution:
       integrity: sha512-Ko0uX15oIUS7wJ3Rb30Fs6SkVbLmPBAKdlm7q9+ak9bbIeFf0MwuBsQV6z7+X768/cHsfg+WlysDWJcmthjsjQ==
+  bn.js@4.12.5:
+    resolution:
+      integrity: sha512-3aRg6/JxfffFD+OlOjOFR3Vo79l39ooBTFucxx+MT3dhCtzn3EmiUPQo+6/OZuI2jbXi3YKgmiTFBgChQMwIRQ==
   body-parser@2.4.0:
     resolution:
       integrity: sha512-Ifk1KcLrxaGt1occQagQNFNNOqRt1LFuehEnHHzB8Z6cRgIxRU1TBaiIsUiCdA+gy5PL7Y1IX31DNKkRmxtXjQ==
@@ -3751,6 +3765,11 @@ packages:
       integrity: sha512-9Be3ZoN4LmYR90tUoVu2te2BsbzHfhJyfEiAVfz7N5/zv+jduIfLrV2xdQXOHbaD6KgpGdO9PRPM1Y4Q9QkPkA==
     engines:
       node: ^18.19.0 || >=20.5.0
+  expo-application@58.1.2:
+    resolution:
+      integrity: sha512-WYFdNHGaxe/j69oYREhK0cKsKYszuIuz399WXYCP+M1grfO+FCWB/RbuMgaXJsLWlzqhNjA/zLgfJ+33FwrQvw==
+    peerDependencies:
+      expo: "*"
   expo-asset@58.0.20:
     resolution:
       integrity: sha512-atirOtDsH0l+4zxnByf4WKc7Iw2k5e2bSNAkuu79d4SLOAjAROoDizeP0qNQSMyZNoHPArw7EwTpoc8LuWvg4Q==
@@ -3912,6 +3931,13 @@ packages:
     peerDependencies:
       expo: "*"
       react: "*"
+  expo-notifications@58.1.11:
+    resolution:
+      integrity: sha512-ksnhOJ3P8vZxYD5gZ1FkYbFwQVpi/wN6Bw4kvC6ZP1I+V27kEYpZfz6fCoJ9HF7uSMlH2T0ISB9D0fhlCGH0Mw==
+    peerDependencies:
+      expo: "*"
+      react: "*"
+      react-native: "*"
   expo-router@58.0.30:
     resolution:
       integrity: sha512-GzwSjiDCJeSHDiH71jeCsncMCEksRyDhGweNcVjGfW5C7JMYtROUroMBudPGtrOpKkHUQ0lampFsb8jidT4lbg==
@@ -4329,11 +4355,21 @@ packages:
       integrity: sha512-T1gkAiYYDWYx3V5Bmyu7HcfcvL7mUrTWiM6yOfa3PIphViJ/gFPbvidQ+veqSOHci/PxBcDabeUNCzpOODJZig==
     engines:
       node: ">= 14"
+  http_ece@1.2.1:
+    resolution:
+      integrity: sha512-+tzLoMYgXvicu60sVFoswTiu6BiQ6EX3DORRJQ3W2dNpNWCyZ3tcmRFZZ3jgVyw8ziWUCeUARKCkYDY6JgFx+w==
+    engines:
+      node: ">=16"
   https-proxy-agent@7.0.6:
     resolution:
       integrity: sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw==
     engines:
       node: ">= 14"
+  https-proxy-agent@9.1.0:
+    resolution:
+      integrity: sha512-ag87y7cJJ9/3+GxFr8Oy4O5faDsGRGnBGsJj/YjOSsSx/5eadKLYTMPlzuR6obgoCDDm0abAAZitXXQkMOPSpA==
+    engines:
+      node: ">= 20"
   human-signals@8.0.1:
     resolution:
       integrity: sha512-eKCa6bwnJhvxj14kZk5NCPc6Hb6BdsU9DZcOnmQKSnO1VKrfV0zCvtttPZUsBvjmNDn8rpcJfpwSYnHBjc95MQ==
@@ -4822,6 +4858,9 @@ packages:
       integrity: sha512-jf84uxzwiuiIVKiOLpfYk7N46TSy8ubTonmneY9vrpHNAnp0QBt2BxWV9dO3/j+BoVAb+a5G6YDPW3M5HOdMWQ==
     engines:
       node: ">=4"
+  minimalistic-assert@1.0.1:
+    resolution:
+      integrity: sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==
   minimatch@11.0.9:
     resolution:
       integrity: sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==
@@ -5274,6 +5313,16 @@ packages:
       integrity: sha512-5nnx0yGyVUcY6t9RnWcARWtwT9F1D8O9rt08htPvnd49W1IgZtmLkhu9WfMzQj1cFxjHIO6connUNVW5k7AVyQ==
     engines:
       node: ">= 0.10"
+  proxy-agent-negotiate@1.1.0:
+    resolution:
+      integrity: sha512-N8IBcM3UgCVzz2L2Lqv8DVntDnnC8/hiV4nEDUPkqq72TPUgYWjQc+bdZlBPZK9LzPAvOY//gAt0S0DApoOXWQ==
+    engines:
+      node: ">= 20"
+    peerDependencies:
+      kerberos: ^2.0.0
+    peerDependenciesMeta:
+      kerberos:
+        optional: true
   pump@3.0.4:
     resolution:
       integrity: sha512-VS7sjc6KR7e1ukRFhQSY5LM2uBWAUPiOPa/A3mkKmiMwSmRFUITt0xuj+/lesgnCv+dPIEYlkzrcyXgquIHMcA==
@@ -5385,16 +5434,6 @@ packages:
       react: "*"
       react-native: "*"
       react-native-reanimated: ">=3.0.0"
-  react-native-purchases@11.0.5:
-    resolution:
-      integrity: sha512-YGJtzpc6JS5b30v3FSxTS1A4vUIU0naqXF3plvkNrBK2LekdYX2QG/ngwDiayu71f24MHWfzrG1JIVbz27lRrg==
-    peerDependencies:
-      react: ">= 16.6.3"
-      react-native: ">= 0.80.0"
-      react-native-web: "*"
-    peerDependenciesMeta:
-      react-native-web:
-        optional: true
   react-native-reanimated@4.7.1:
     resolution:
       integrity: sha512-HviDFSZ6V4KTRsrLS6hRbBJ4j63l/L8a5az0EoWdJwaMLYnBNyYISTDxwXpEYkMbAbLzCMCviIdiOxXHYQWcNA==
@@ -6222,6 +6261,12 @@ packages:
   wcwidth@1.0.1:
     resolution:
       integrity: sha512-XHPEwS0q6TaxcvG85+8EYkbiCux2XtWG2mkc47Ng2A77BQu9+DqIOJldST4HgPkuea7dvKSj5VgX3P1d4rW8Tg==
+  web-push@4.0.0:
+    resolution:
+      integrity: sha512-iKzGK/q3k+kjoPK+fkbs8ymYvEqu5RJNAypEskW+UAYsC44upqb0f+T8QSYW4naowl9bzjlHRe8CI0NFCBzZeQ==
+    engines:
+      node: ">= 16"
+    hasBin: true
   web-streams-polyfill@3.3.3:
     resolution:
       integrity: sha512-d2JWLCivmZYTSIoge9MsgFCZrt571BikcWGYkjC1khllbTeDlGqZ2D8vD8E/lJa8WGWbb7Plm8/XJYV7IJHZZw==
@@ -8421,11 +8466,6 @@ snapshots:
   "@replit/vite-plugin-runtime-error-modal@0.0.6":
     dependencies:
       "@jridgewell/trace-mapping": 0.3.31
-  "@revenuecat/purchases-js-hybrid-mappings@20.14.0":
-    dependencies:
-      "@revenuecat/purchases-js": 1.78.1
-  "@revenuecat/purchases-js@1.78.1": {}
-  "@revenuecat/purchases-typescript-internal@20.14.0": {}
   "@rolldown/pluginutils@1.0.0-rc.3": {}
   "@rollup/rollup-linux-x64-gnu@4.64.5":
     optional: true
@@ -8612,6 +8652,9 @@ snapshots:
     dependencies:
       "@types/http-errors": 2.0.5
       "@types/node": 25.9.9
+  "@types/web-push@3.6.4":
+    dependencies:
+      "@types/node": 25.9.9
   "@types/yargs-parser@21.0.3": {}
   "@types/yargs@17.0.35":
     dependencies:
@@ -8643,6 +8686,7 @@ snapshots:
       negotiator: 1.1.0
   acorn@8.19.0: {}
   agent-base@7.1.4: {}
+  agent-base@9.0.0: {}
   agent-cli-detector@0.1.8: {}
   ajv-draft-04@1.0.0(ajv@8.20.0):
     optionalDependencies:
@@ -8676,6 +8720,12 @@ snapshots:
     dependencies:
       tslib: 2.8.1
   asap@2.0.6: {}
+  asn1.js@5.4.1:
+    dependencies:
+      bn.js: 4.12.5
+      inherits: 2.0.4
+      minimalistic-assert: 1.0.1
+      safer-buffer: 2.1.2
   async-retry@1.3.3:
     dependencies:
       retry: 0.13.1
@@ -8767,11 +8817,13 @@ snapshots:
     transitivePeerDependencies:
       - "@babel/core"
       - supports-color
+  badgin@1.2.3: {}
   balanced-match@4.0.4: {}
   base64-js@1.5.1: {}
   baseline-browser-mapping@2.11.28: {}
   big-integer@1.6.52: {}
   bignumber.js@9.3.1: {}
+  bn.js@4.12.5: {}
   body-parser@2.4.0:
     dependencies:
       bytes: 3.1.2
@@ -9133,6 +9185,9 @@ snapshots:
       signal-exit: 4.1.0
       strip-final-newline: 4.0.0
       yoctocolors: 2.2.0
+  expo-application@58.1.2(expo@58.0.23):
+    dependencies:
+      expo: 58.0.23(@babel/core@7.29.7)(@expo/metro-runtime@58.0.17)(expo-router@58.0.30)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
   expo-asset@58.0.20(expo@58.0.23)(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@6.0.3):
     dependencies:
       "@expo/image-utils": 0.12.6(typescript@6.0.3)
@@ -9282,6 +9337,19 @@ snapshots:
     dependencies:
       expo: 58.0.23(@babel/core@7.29.7)(@expo/metro-runtime@58.0.17)(expo-router@58.0.30)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
       react: 19.3.0
+  expo-notifications@58.1.11(expo@58.0.23)(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@6.0.3):
+    dependencies:
+      "@expo/image-utils": 0.12.7(typescript@6.0.3)
+      abort-controller: 3.0.0
+      badgin: 1.2.3
+      expo: 58.0.23(@babel/core@7.29.7)(@expo/metro-runtime@58.0.17)(expo-router@58.0.30)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-webview@14.0.1(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
+      expo-application: 58.1.2(expo@58.0.23)
+      expo-constants: 58.0.16(expo@58.0.23)(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(typescript@6.0.3)
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0)
+    transitivePeerDependencies:
+      - supports-color
+      - typescript
   expo-router@58.0.30(d02a240a706e559ce1a5f231ab7ebf00):
     dependencies:
       "@expo/log-box": 58.0.15(expo@58.0.23)(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -9647,11 +9715,20 @@ snapshots:
       debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
+  http_ece@1.2.1: {}
   https-proxy-agent@7.0.6:
     dependencies:
       agent-base: 7.1.4
       debug: 4.4.3
     transitivePeerDependencies:
+      - supports-color
+  https-proxy-agent@9.1.0:
+    dependencies:
+      agent-base: 9.0.0
+      debug: 4.4.3
+      proxy-agent-negotiate: 1.1.0
+    transitivePeerDependencies:
+      - kerberos
       - supports-color
   human-signals@8.0.1: {}
   hyphenate-style-name@1.1.0: {}
@@ -10112,6 +10189,7 @@ snapshots:
   mime@1.6.0: {}
   mime@3.0.0: {}
   mimic-fn@1.2.0: {}
+  minimalistic-assert@1.0.1: {}
   minimatch@11.0.9:
     dependencies:
       "@isaacs/nonrecursive-glob-match": 1.1.0
@@ -10434,6 +10512,7 @@ snapshots:
     dependencies:
       forwarded: 0.2.0
       ipaddr.js: 1.9.1
+  proxy-agent-negotiate@1.1.0: {}
   pump@3.0.4:
     dependencies:
       end-of-stream: 1.4.5
@@ -10513,14 +10592,6 @@ snapshots:
       react-native: 0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0)
       react-native-is-edge-to-edge: 1.3.1(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-reanimated: 4.7.1(react-native-worklets@0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-  react-native-purchases@11.0.5(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
-    dependencies:
-      "@revenuecat/purchases-js-hybrid-mappings": 20.14.0
-      "@revenuecat/purchases-typescript-internal": 20.14.0
-      react: 19.3.0
-      react-native: 0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0)
-    optionalDependencies:
-      react-native-web: 0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
   react-native-reanimated@4.7.1(react-native-worklets@0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:
       react: 19.3.0
@@ -11126,6 +11197,15 @@ snapshots:
   wcwidth@1.0.1:
     dependencies:
       defaults: 1.0.4
+  web-push@4.0.0:
+    dependencies:
+      asn1.js: 5.4.1
+      http_ece: 1.2.1
+      https-proxy-agent: 9.1.0
+      jws: 4.0.1
+    transitivePeerDependencies:
+      - kerberos
+      - supports-color
   web-streams-polyfill@3.3.3: {}
   webidl-conversions@3.0.1: {}
   whatwg-fetch@3.6.20: {}

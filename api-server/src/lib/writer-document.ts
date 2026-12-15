@@ -51,14 +51,21 @@ export function normalizeDocument(doc: WriterDocument): WriterDocument {
   if (new Set(doc.chapters.map(ch => ch.id)).size !== doc.chapters.length) return fail(400, 'Bölüm kimlikleri birbirinden farklı olmalı.');
   const chapters = doc.chapters.map(ch => {
     const html = cleanHtml(ch.html);
+    const image = ch.image ?? null;
+    if (image !== null && !/^\/api\/writer-media\/[0-9a-f-]{36}$/i.test(image)) {
+      return fail(400, 'Bölüm fotoğrafını görsel ekleme düğmesinden yükle.');
+    }
     if (plain(html).length > 50_000) return fail(400, 'Bir bölüm en fazla 50.000 karakter olabilir. Yazın cihazında korunuyor.');
-    return { ...ch, html };
+    return { ...ch, html, image };
   });
   return { ...doc, chapters };
 }
 export function mediaIds(doc: WriterDocument) {
   const cover = /^\/api\/writer-media\/([0-9a-f-]{36})$/i.exec(doc.cover ?? '')?.[1];
-  const images = doc.chapters.flatMap(ch => [...ch.html.matchAll(/<img\b[^>]*\bsrc="\/api\/writer-media\/([0-9a-f-]{36})"/gi)].map(match => match[1]));
+  const images = doc.chapters.flatMap(ch => [
+    ...[...ch.html.matchAll(/<img\b[^>]*\bsrc="\/api\/writer-media\/([0-9a-f-]{36})"/gi)].map(match => match[1]),
+    ...(/^\/api\/writer-media\/([0-9a-f-]{36})$/i.exec(ch.image ?? '') ?? []).slice(1),
+  ]);
   return [...new Set([...(cover ? [cover] : []), ...images])];
 }
 export function deltaMediaIds(previous: WriterDocument, document: WriterDocument, changedIds: string[], deletedIds: string[]) {
@@ -99,7 +106,7 @@ export function legacyDocument(row: WriterRow): WriterDocument {
   }
   if (!parts.length) parts.push('');
   return { title: row.title, description: '', genres: [], ageRating: 'all', language: 'Türkçe', completion: 'ongoing',
-    cover: row.cover, chapters: parts.map((body, i): WriterChapter => ({ id: legacyId(row.id, i), title: `Bölüm ${i + 1}`, html: `<p>${escapeText(body).replaceAll('\n', '<br>')}</p>`, status: row.legacy_public ? 'published' : 'draft' })) };
+    cover: row.cover, chapters: parts.map((body, i): WriterChapter => ({ id: legacyId(row.id, i), title: `Bölüm ${i + 1}`, html: `<p>${escapeText(body).replaceAll('\n', '<br>')}</p>`, image: null, status: row.legacy_public ? 'published' : 'draft' })) };
 }
 export function writerBook(row: WriterRow): WriterBook {
   return { id: row.id, localId: row.local_id, document: row.writer_data ?? legacyDocument(row), revision: row.writer_revision,

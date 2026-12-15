@@ -12,10 +12,10 @@ import { personId } from '../lib/social';
 import { deletionScope, deleteAccount } from '../lib/admin-account-delete';
 import { DeleteAdminAccountBody, GetAdminAccountDeletionResponse } from '@workspace/api-zod';
 import { DecideAdminPremiumApplicationBody, DecideAdminPremiumApplicationResponse,
-  GetAdminPremiumApplicationsResponse } from '@workspace/api-zod';
+  GetAdminPremiumApplicationsResponse, GetAdminRetiredStoreAccessResponse } from '@workspace/api-zod';
 import { adminActor, adminWrite, adminPage, reasonText, accountColumns, adminAccount, audit,
   contentSources, contentKind, contentSelect, contentRecord, saveAdminSettings, taskActor } from '../lib/admin';
-import { grantFreePremium, notifyPremiumStatus } from '../lib/premium';
+import { grantFreePremium, notifyPremiumStatus, retiredStorePremiumAccess } from '../lib/premium';
 import { adminAccountAppeals, decideAccountAppeal } from '../lib/account-appeals';
 import { GetAdminAccountAppealsResponse, DecideAdminAccountAppealBody, DecideAdminAccountAppealResponse } from '@workspace/api-zod';
 import { GetAdminPremiumFeatureRequestsResponse, DecideAdminPremiumFeatureRequestBody,
@@ -71,6 +71,13 @@ router.get('/admin/premium-applications', route(async (req, res) => {
   }));
 }));
 
+router.get('/admin/retired-store-access', route(async (req, res) => {
+  await adminActor(req);
+  const { offset } = adminPage(req.query);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json(GetAdminRetiredStoreAccessResponse.parse(await retiredStorePremiumAccess(pool, offset)));
+}));
+
 router.get('/admin/premium-feature-requests', route(async (req, res) => {
   await adminActor(req);
   const { offset } = adminPage(req.query);
@@ -90,7 +97,7 @@ router.get('/admin/premium-feature-requests', route(async (req, res) => {
 
 router.post('/admin/premium-feature-requests/:id/decision', route(async (req, res) => {
   const id = uuid(req.params.id), input = parse(DecideAdminPremiumFeatureRequestBody, req.body);
-  if (input.decision === 'paid' && !billingEnabled()) return fail(503, 'Ödeme işlemleri geçici olarak kapalı; bu talep ücretsiz onaylanabilir veya reddedilebilir.');
+  if (input.decision === 'paid' && !billingEnabled()) return fail(410, 'Uygulama mağazası üzerinden ücretli özellik onayı kaldırıldı.');
   const reason = reasonText(input.reason);
   const result = await adminWrite(req, false, async (db, actor) => {
     const request = (await db.query<{
@@ -159,7 +166,7 @@ router.post('/admin/premium-feature-requests/:id/decision', route(async (req, re
 
 router.post('/admin/premium-applications/:id/decision', route(async (req, res) => {
   const id = uuid(req.params.id), input = parse(DecideAdminPremiumApplicationBody, req.body);
-  if (input.decision === 'paid' && !billingEnabled()) return fail(503, 'Ödeme işlemleri geçici olarak kapalı; başvuru ücretsiz onaylanabilir veya reddedilebilir.');
+  if (input.decision === 'paid' && !billingEnabled()) return fail(410, 'Uygulama mağazası üzerinden Premium ücretli onayı kaldırıldı.');
   const reason = reasonText(input.reason);
   const result = await adminWrite(req, false, async (db, actor) => {
     const owner = (await db.query<{ userId: string }>(

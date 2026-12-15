@@ -28,8 +28,8 @@ export async function assertPremiumSchema() {
     AND (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
       AND table_name='social_notifications' AND column_name IN ('application_id','notification_body'))=2
     AND (SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema()
-      AND table_name='premium_memberships' AND column_name IN ('store_transaction_id',
-        'store_original_transaction_id','last_store_event_at','last_store_event_id'))=4 AS ready`);
+      AND table_name='premium_memberships' AND column_name IN ('product_id','product_identifier',
+        'store_transaction_id','store_original_transaction_id','last_store_event_at','last_store_event_id'))=6 AS ready`);
   if (!result.rows[0]?.ready) {
     throw new Error('Premium release blocked: apply the additive premium schema before serving production traffic.');
   }
@@ -55,7 +55,7 @@ export async function notifyPremiumStatus(
       : status === 'refunded'
         ? 'Mağaza iadesi nedeniyle Afilli Premium erişimin kaldırıldı. Kaydedilmiş görünüm tercihlerin korundu.'
       : status === 'revoked'
-        ? 'Mağaza tarafından Afilli Premium erişimin kaldırıldı. Kaydedilmiş görünüm tercihlerin korundu.'
+        ? 'Mağaza kaynaklı Afilli Premium erişimi durduruldu. Bu işlem para iadesi değildir; görünüm tercihlerin korundu.'
       : status === 'rejected'
         ? 'Afilli Premium başvurun reddedildi.'
         : 'Afilli Premium başvurun ücretsiz olarak onaylandı.';
@@ -89,6 +89,8 @@ export async function schedulePremiumExpiryReminders(db: Db = pool) {
   return result.rows.length;
 }
 
+type PremiumEventTransaction = <T>(fn: (db: PoolClient) => Promise<T>) => Promise<T>;
+
 export async function grantFreePremium(
   db: PoolClient, userId: string, applicationId: string, adminId: string,
 ) {
@@ -101,7 +103,123 @@ export async function grantFreePremium(
   [userId, applicationId, adminId]);
 }
 
-type PremiumEventTransaction = <T>(fn: (db: PoolClient) => Promise<T>) => Promise<T>;
+/**
+ * Revoke legacy store-backed Premium access without touching Web IBAN grants.
+ * Web approvals do not carry RevenueCat product or store transaction identifiers.
+ */
+export async function revokeLegacyStorePremiumAccess(
+  runTransaction: PremiumEventTransaction = transaction,
+) {
+  return runTransaction(async (db) => {
+    const storeMemberships = await db.query<{ userId: string; applicationId: string }>(`UPDATE premium_memberships
+      SET status='revoked',revoked_at=coalesce(revoked_at,clock_timestamp())
+      WHERE source='paid' AND status='active'
+        AND (product_id IS NOT NULL OR product_identifier IS NOT NULL
+          OR store_transaction_id IS NOT NULL OR store_original_transaction_id IS NOT NULL)
+      RETURNING user_id AS "userId",application_id AS "applicationId"`);
+    for (const membership of storeMemberships.rows) {
+      await db.query(`UPDATE premium_applications SET status='expired'
+        WHERE id=$1 AND user_id=$2 AND status IN ('active','paid_approved')`,
+      [membership.applicationId, membership.userId]);
+      await db.query(`UPDATE premium_feature_entitlements SET enabled=false,updated_at=clock_timestamp()
+        WHERE user_id=$1 AND source='paid' AND request_id IN (
+          SELECT id FROM premium_feature_requests WHERE premium_application_id=$2
+        )`, [membership.userId, membership.applicationId]);
+      await notifyPremiumStatus(
+        db, membership.userId, membership.userId, membership.applicationId, 'revoked', 'store-access-retired',
+      );
+    }
+    return storeMemberships.rows.length;
+  });
+}
+
+export const RETIRED_STORE_ACCESS_PAGE_SIZE = 25;
+
+type RetiredStoreAccessDbRow = {
+  recordId: string;
+  accessType: 'store_revoked' | 'web_iban';
+  userId: string;
+  nickname: string;
+  status: 'revoked' | 'approved';
+  planName: string | null;
+  packageIdentifier: string | null;
+  productId: string | null;
+  productIdentifier: string | null;
+  storeTransactionId: string | null;
+  storeOriginalTransactionId: string | null;
+  lastStoreEventId: string | null;
+  lastStoreEventAt: Date | null;
+  recordedAt: Date;
+  revokedAt: Date | null;
+};
+
+const STORE_REVOKED_ACCESS = `m.source='paid' AND m.status='revoked' AND m.revoked_at IS NOT NULL
+  AND (m.product_id IS NOT NULL OR m.product_identifier IS NOT NULL
+    OR m.store_transaction_id IS NOT NULL OR m.store_original_transaction_id IS NOT NULL)`;
+const APPROVED_WEB_PREMIUM_GRANT = `p.purpose='profile_product'
+  AND p.profile_product_key='afilli_premium' AND p.status='approved'`;
+
+/**
+ * Read-only administrator view of store-origin revocations alongside approved
+ * Web IBAN Premium grants. This never mutates either payment history.
+ */
+export async function retiredStorePremiumAccess(db: Db = pool, offset = 0) {
+  const summary = (await db.query<{
+    affectedAccountCount: number;
+    webIbanGrantAccountCount: number;
+    total: number;
+  }>(`SELECT
+      (SELECT count(DISTINCT m.user_id)::int FROM premium_memberships m WHERE ${STORE_REVOKED_ACCESS})
+        AS "affectedAccountCount",
+      (SELECT count(DISTINCT p.user_id)::int FROM community_chat_payment_requests p
+        WHERE ${APPROVED_WEB_PREMIUM_GRANT}) AS "webIbanGrantAccountCount",
+      ((SELECT count(*) FROM premium_memberships m WHERE ${STORE_REVOKED_ACCESS})
+        + (SELECT count(*) FROM community_chat_payment_requests p WHERE ${APPROVED_WEB_PREMIUM_GRANT}))::int AS total`)).rows[0];
+
+  const rows = await db.query<RetiredStoreAccessDbRow>(`WITH records AS (
+      SELECT m.application_id::text AS "recordId",'store_revoked'::text AS "accessType",
+        m.user_id AS "userId",u.nickname,'revoked'::text AS status,a.plan_name AS "planName",
+        a.package_identifier AS "packageIdentifier",m.product_id AS "productId",
+        coalesce(m.product_identifier,a.product_identifier) AS "productIdentifier",
+        m.store_transaction_id AS "storeTransactionId",
+        m.store_original_transaction_id AS "storeOriginalTransactionId",
+        m.last_store_event_id AS "lastStoreEventId",m.last_store_event_at AS "lastStoreEventAt",
+        m.revoked_at AS "recordedAt",m.revoked_at AS "revokedAt"
+      FROM premium_memberships m
+      JOIN premium_applications a ON a.id=m.application_id AND a.user_id=m.user_id
+      JOIN community_users u ON u.id=m.user_id
+      WHERE ${STORE_REVOKED_ACCESS}
+      UNION ALL
+      SELECT p.id::text AS "recordId",'web_iban'::text AS "accessType",
+        p.user_id AS "userId",u.nickname,'approved'::text AS status,p.plan_name AS "planName",
+        NULL::text AS "packageIdentifier",NULL::text AS "productId",NULL::text AS "productIdentifier",
+        NULL::text AS "storeTransactionId",NULL::text AS "storeOriginalTransactionId",
+        NULL::text AS "lastStoreEventId",NULL::timestamptz AS "lastStoreEventAt",
+        coalesce(p.decided_at,p.submitted_at,p.created_at) AS "recordedAt",
+        NULL::timestamptz AS "revokedAt"
+      FROM community_chat_payment_requests p
+      JOIN community_users u ON u.id=p.user_id
+      WHERE ${APPROVED_WEB_PREMIUM_GRANT}
+    )
+    SELECT * FROM records
+    ORDER BY "recordedAt" DESC,"recordId" DESC
+    LIMIT $1 OFFSET $2`, [RETIRED_STORE_ACCESS_PAGE_SIZE, offset]);
+
+  return {
+    affectedAccountCount: summary.affectedAccountCount,
+    webIbanGrantAccountCount: summary.webIbanGrantAccountCount,
+    items: rows.rows.map((row) => ({
+      ...row,
+      lastStoreEventAt: row.lastStoreEventAt ? new Date(row.lastStoreEventAt).toISOString() : null,
+      recordedAt: new Date(row.recordedAt).toISOString(),
+      revokedAt: row.revokedAt ? new Date(row.revokedAt).toISOString() : null,
+    })),
+    total: summary.total,
+    nextOffset: offset + RETIRED_STORE_ACCESS_PAGE_SIZE < summary.total
+      ? offset + RETIRED_STORE_ACCESS_PAGE_SIZE : null,
+  };
+}
+
 export async function processRevenueCatPremiumEvent(
   event: RevenueCatWebhookEvent,
   runTransaction: PremiumEventTransaction = transaction,

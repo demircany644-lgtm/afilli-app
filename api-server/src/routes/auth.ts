@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router, type IRouter } from 'express';
 import {
   RegisterAccountBody, LoginAccountBody, RequestPasswordCodeBody, ResetAccountPasswordBody,
-  GetAccountSessionResponse, RegisterAccountResponse, LoginAccountResponse, ResetAccountPasswordResponse,
+  GetAccountSessionResponse, LoginAccountResponse, ResetAccountPasswordResponse,
   RequestPasswordCodeResponse, DeleteMyAccountBody, GetMyAccountDeletionResponse,
   GetAccountDeletionStatusBody, GetAccountDeletionStatusResponse,
   VerifyAccountEmailBody, VerifyAccountEmailResponse, ResendAccountEmailVerificationBody,
@@ -95,12 +95,12 @@ router.post('/auth/web-handoff/exchange', route(async (req, res) => {
       [handoff.source_session_hash, handoff.user_id],
     )).rows[0];
     if (!sourceSession) return fail(401, 'Uygulama oturumu sona erdi. Sohbeti uygulamadan yeniden aç.');
-    const account = (await client.query<{ disabled: boolean; email_verified: boolean }>(
-      `SELECT disabled,email_verified FROM afilli_auth_accounts
+    const account = (await client.query<{ disabled: boolean; email_verified: boolean; email_verification_skipped: boolean }>(
+      `SELECT disabled,email_verified,email_verification_skipped FROM afilli_auth_accounts
        WHERE user_id=$1 FOR KEY SHARE`, [handoff.user_id],
     )).rows[0];
-    if (!account || account.disabled || !account.email_verified) {
-      return fail(401, 'Hesap web sohbeti için uygun değil. Uygulamadan yeniden giriş yap.');
+    if (!account || account.disabled || (!account.email_verified && !account.email_verification_skipped)) {
+      return fail(401, 'Hesap web bağlantısı için uygun değil. Uygulamadan yeniden giriş yap.');
     }
     const ban = await getActiveBan(handoff.user_id, client);
     if (ban) return fail(403, 'Bu hesap şu anda sohbete katılamaz.');
@@ -119,17 +119,20 @@ router.post('/auth/register', route(async (req, res) => {
   const email = normalizeEmail(data.email), nickname = data.nickname.trim();
   if (nickname.length < 3 || nickname.length > 15) { res.status(400).json({ error: 'Takma ad 3–15 karakter olmalı.' }); return; }
   await limitAuth(req, 'register', email, 6);
-  if (!emailReady()) fail(503, 'E-posta doğrulama hizmeti hazır değil. Kayıt oluşturulmadı; daha sonra yeniden dene.');
-  const user = await register(email, nickname, data.password);
-  const challenge = await createEmailVerificationChallenge(user.id, sendVerificationCode, emailReady);
-  res.status(202).json(RegisterAccountResponse.parse(challenge));
+  const token = sessionSecret();
+  const user = await register(email, nickname, data.password, token);
+  setSessionCookie(res, token);
+  res.status(201).json(LoginAccountResponse.parse({
+    user,
+    ...(req.header('X-Afilli-Client') === 'native' ? { token } : {}),
+  }));
 }));
 router.post('/auth/login', route(async (req, res) => {
   const data = parse(LoginAccountBody, req.body), identifier = data.email.trim();
   await limitAuth(req, 'login', normalizeEmail(identifier));
   const result = await login(identifier, data.password, sendVerificationCode, emailReady);
   if ('challengeId' in result) {
-    res.status(202).json(RegisterAccountResponse.parse(result));
+    res.status(202).json(ResendAccountEmailVerificationResponse.parse(result));
     return;
   }
   const user = result;

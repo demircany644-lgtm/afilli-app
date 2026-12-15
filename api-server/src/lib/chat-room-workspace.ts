@@ -15,6 +15,8 @@ const memberSql = `SELECT u.id,u.nickname,u.avatar,coalesce(a.role,'user') AS ro
     AND (b.expires_at IS NULL OR b.expires_at>clock_timestamp())) AS banned,
   (SELECT expires_at FROM chat_room_bans b WHERE b.room_id=$1 AND b.user_id=u.id AND b.revoked_at IS NULL
     AND (b.expires_at IS NULL OR b.expires_at>clock_timestamp()) LIMIT 1) AS "banUntil"
+  ,EXISTS(SELECT 1 FROM direct_message_blocks b WHERE b.blocker_id=$2 AND b.blocked_id=u.id) AS "directMessageBlockedByMe"
+  ,EXISTS(SELECT 1 FROM direct_message_blocks b WHERE b.blocker_id=u.id AND b.blocked_id=$2) AS "directMessageBlockedMe"
   FROM community_users u LEFT JOIN afilli_auth_accounts a ON a.user_id=u.id AND NOT a.disabled`;
 export function roomJson(value: unknown): unknown {
   if (value instanceof Date) return value.toISOString();
@@ -31,8 +33,8 @@ export async function getRoomWorkspace(userId: string, roomId: string, targetId?
   if (!isSuperAdmin) await requireRoomAccess(pool, roomId, userId, guest);
   const [members, target, bans, conversations] = await Promise.all([
     pool.query(`${memberSql} WHERE u.online_visible AND EXISTS(SELECT 1 FROM chat_room_presence p WHERE p.room_id=$1
-      AND p.user_id=u.id AND p.expires_at>clock_timestamp()) ORDER BY u.nickname,u.id LIMIT 200`, [roomId]),
-    targetId ? pool.query(`${memberSql} WHERE u.id=$2`, [roomId, targetId]) : Promise.resolve({ rows: [] }),
+      AND p.user_id=u.id AND p.expires_at>clock_timestamp()) ORDER BY u.nickname,u.id LIMIT 200`, [roomId, userId]),
+    targetId ? pool.query(`${memberSql} WHERE u.id=$3`, [roomId, userId, targetId]) : Promise.resolve({ rows: [] }),
     isAdmin ? pool.query(`SELECT b.id,b.user_id AS "userId",u.nickname,b.actor_id AS "actorId",b.actor_name AS "actorName",
       b.reason,b.expires_at AS "expiresAt",b.revoked_at AS "revokedAt",b.created_at AS "createdAt",
       (b.revoked_at IS NULL AND (b.expires_at IS NULL OR b.expires_at>clock_timestamp())) AS active

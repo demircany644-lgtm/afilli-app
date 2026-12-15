@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CommunityChatPaymentRequestProfileProductKey } from './communityChatPaymentRequestProfileProductKey';
 import type { CommunityChatPaymentRequestPurpose } from './communityChatPaymentRequestPurpose';
 import type { CommunityChatPaymentRequestStatus } from './communityChatPaymentRequestStatus';
 import type { CommunityChatPaymentRequestTier } from './communityChatPaymentRequestTier';
@@ -13,6 +14,8 @@ export interface CommunityChatPaymentRequest {
   id: string;
   purpose: CommunityChatPaymentRequestPurpose;
   /** @nullable */
+  profileProductKey: CommunityChatPaymentRequestProfileProductKey;
+  /** @nullable */
   planKey: string | null;
   /** @nullable */
   tier: CommunityChatPaymentRequestTier;
@@ -20,6 +23,8 @@ export interface CommunityChatPaymentRequest {
   planName: string | null;
   /** @minimum 1 */
   amountTry: number;
+  /** @minimum 1 */
+  amountKurus: number;
   /**
      * @minimum 1
      * @maximum 365
@@ -28,6 +33,8 @@ export interface CommunityChatPaymentRequest {
   /** @nullable */
   roomTitle: string | null;
   roomDescription: string;
+  /** @nullable */
+  promotionBookId: string | null;
   status: CommunityChatPaymentRequestStatus;
   /**
      * @minLength 8

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Alert, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,12 +9,13 @@ import { useCommunity } from '@/context/CommunityContext';
 import { tap } from '@/components/ui';
 import { mediaUrl } from '@/components/bulletins/common';
 import { FeatherBookMark } from '@/components/home/Marks';
-import { useCreateAccountWebHandoff, useGetDiscoveryBooks, getGetDiscoveryBooksQueryKey, type DiscoveryBookCard } from '@workspace/api-client-react';
+import { useCreateAccountWebHandoff, useGetDiscoveryBooks, getGetDiscoveryBooksQueryKey, useGetBookNotifications, getGetBookNotificationsQueryKey, type DiscoveryBookCard } from '@workspace/api-client-react';
 import { useApprovedRecommendations } from '@/hooks/useApprovedRecommendations';
 import { actorRequest, scoped } from '@/components/profile/hooks';
 import { DiscoveryCover, SHELVES, openBook } from '@/components/discovery/parts';
 import Svg, { Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
+import { useQueryClient } from '@tanstack/react-query';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { homeCategoryCarouselLayout, homeCoverLayout } from '@/lib/home-cover-layout';
 import { HOME_BOOK_CATEGORIES, HOME_CATEGORY_HOME_TITLES, RECOMMENDATION_RANKS, type DiscoveryCategoryId, type DiscoveryShelf, type HomeBookCategory } from '@/lib/discovery-shelves';
@@ -76,13 +78,17 @@ function HomeSilkBackdrop({ palette }: { palette: ReturnType<typeof getHomePalet
   );
 }
 
-function HeaderBtn({ icon, label, testID, onPress, dot, ink }: { icon: 'search' | 'chat'; label: string; testID: string; onPress: () => void; dot?: boolean; ink: string }) {
+function HeaderBtn({ icon, label, testID, onPress, dot, ink }: { icon: 'search' | 'chat' | 'bell'; label: string; testID: string; onPress: () => void; dot?: boolean; ink: string }) {
   const st = useStyles();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} hitSlop={6} onPress={() => { tap(); onPress(); }}
       style={({ pressed }) => [st.hbtn, pressed && { opacity: 0.6 }]}>
-      {icon === 'chat' ? <MaterialCommunityIcons name="message-processing-outline" size={27} color={ink} /> : <Feather name="search" size={25} color={ink} />}
-      {dot ? <View testID="messages-unread-dot" style={st.badge} /> : null}
+      {icon === 'chat'
+        ? <MaterialCommunityIcons name="message-processing-outline" size={25} color={ink} />
+        : icon === 'bell'
+          ? <Feather name="bell" size={22} color={ink} />
+          : <Feather name="search" size={23} color={ink} />}
+      {dot ? <View testID={icon === 'bell' ? 'notifications-unread-dot' : 'header-messages-unread-dot'} style={st.badge} /> : null}
     </Pressable>
   );
 }
@@ -283,7 +289,19 @@ function HomeContent() {
   const palette = getHomePalette(useTheme());
   const ins = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const unread = useDirectMessages().conversations.some((c) => c.unreadCount > 0);
+  const directMessages = useDirectMessages();
+  const unread = directMessages.conversations.some((c) => c.unreadCount > 0);
+  const queryClient = useQueryClient();
+  const { ready, userId } = useCommunity();
+  const notifications = useGetBookNotifications(undefined, {
+    query: { enabled: ready && !!userId, queryKey: scoped(getGetBookNotificationsQueryKey(), userId), refetchInterval: 15000 },
+    request: actorRequest(userId),
+  });
+  const hasUnreadNotifications = !!userId && (notifications.data?.unreadCount ?? 0) > 0;
+  useEffect(() => {
+    if (!directMessages.videoNotificationRevision || !userId) return;
+    void queryClient.invalidateQueries({ queryKey: scoped(getGetBookNotificationsQueryKey(), userId) });
+  }, [directMessages.videoNotificationRevision, queryClient, userId]);
   const ref = useAnimatedRef<Animated.ScrollView>();
   const ink = palette.cream;
   const link = palette.goldLight;
@@ -295,7 +313,7 @@ function HomeContent() {
   const coverW = Math.round(Math.min(190, (inner - 24) / 2.42));
   const coverH = Math.round(coverW * 1.2);
   const openCommunityChat = async () => {
-    if (Platform.OS === 'android') {
+    if (Platform.OS === 'android' || Platform.OS === 'ios') {
       router.push('/android-web-chat');
       return;
     }
@@ -325,6 +343,7 @@ function HomeContent() {
         <View style={st.actions}>
           <HeaderBtn icon="search" label="Keşfet ve ara" testID="open-search" onPress={() => router.push('/search')} ink={ink} />
           <HeaderBtn icon="chat" label={unread ? 'Mesajlar, okunmamış mesaj var' : 'Mesajlar'} testID="open-messages" dot={unread} onPress={() => router.push('/messages')} ink={ink} />
+          <HeaderBtn icon="bell" label={hasUnreadNotifications ? 'Bildirimler, okunmamış bildirim var' : 'Bildirimler'} testID="open-notifications" dot={hasUnreadNotifications} onPress={() => router.push('/saved')} ink={ink} />
           <ProfileButton ink={ink} />
         </View>
       </View>
@@ -372,8 +391,8 @@ const useStyles = makeStyles((theme) => {
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
     brand: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     logoText: { fontFamily: 'PlayfairDisplay_600SemiBold', fontSize: 36, lineHeight: 44, letterSpacing: 0.35, textShadowColor: palette.goldGlow, textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
-    actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    hbtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+    actions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    hbtn: { width: 34, height: 40, alignItems: 'center', justifyContent: 'center' },
     badge: { position: 'absolute', top: 6, right: 4, width: 10, height: 10, borderRadius: 5, backgroundColor: '#FF624F', borderWidth: 1.5, borderColor: palette.background, alignItems: 'center', justifyContent: 'center' },
     avatar: { width: 48, height: 48, borderRadius: 24, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: palette.wine, borderWidth: 2, borderColor: palette.gold },
     avatarImg: { width: '100%', height: '100%' },

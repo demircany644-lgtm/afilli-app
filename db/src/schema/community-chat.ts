@@ -49,7 +49,8 @@ export const communityChatRoomNotices = pgTable('community_chat_room_notices', {
   index('community_chat_room_notices_recipient').on(t.recipientId, t.readAt, t.createdAt),
   check('community_chat_room_notices_kind', sql`${t.kind} IN (
     'room_closed','room_reopened','room_expired','room_expiring','room_request_approved','room_request_rejected',
-    'membership_approved','membership_rejected','membership_revoked','room_payment_rejected')`),
+    'membership_approved','membership_rejected','membership_revoked','room_payment_rejected',
+    'book_promotion_approved','book_promotion_rejected')`),
   check('community_chat_room_notices_message_length', sql`length(${t.message}) BETWEEN 1 AND 500`),
 ]);
 
@@ -254,6 +255,8 @@ export const communityChatUserPreferences = pgTable('community_chat_user_prefere
   roomColor: text('room_color'),
   staffTextColor: text('staff_text_color'),
   staffBubbleColor: text('staff_bubble_color'),
+  staffNameColor: text('staff_name_color'),
+  staffStylePermission: boolean('staff_style_permission').notNull().default(false),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   check('community_chat_user_preferences_room_color_v2',
@@ -262,6 +265,8 @@ export const communityChatUserPreferences = pgTable('community_chat_user_prefere
     sql`${t.staffTextColor} IS NULL OR ${t.staffTextColor} IN ('gold','purple','lilac','burgundy','pink','blue','aqua_blue','ice_blue','dark_purple','black','white')`),
   check('community_chat_user_preferences_staff_bubble_color',
     sql`${t.staffBubbleColor} IS NULL OR ${t.staffBubbleColor} IN ('gold','purple','lilac','burgundy','pink','blue','aqua_blue','ice_blue','dark_purple','black')`),
+  check('community_chat_user_preferences_staff_name_color',
+    sql`${t.staffNameColor} IS NULL OR ${t.staffNameColor} IN ('gold','purple','lilac','burgundy','pink','blue','aqua_blue','ice_blue','dark_purple','black','white')`),
 ]);
 
 export const insertCommunityChatUploadSchema = createInsertSchema(communityChatUploads);

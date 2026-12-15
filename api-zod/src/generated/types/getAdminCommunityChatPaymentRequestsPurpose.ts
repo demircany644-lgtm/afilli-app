@@ -12,4 +12,6 @@ export type GetAdminCommunityChatPaymentRequestsPurpose = typeof GetAdminCommuni
 export const GetAdminCommunityChatPaymentRequestsPurpose = {
   membership: 'membership',
   room: 'room',
+  book_promotion: 'book_promotion',
+  profile_product: 'profile_product',
 } as const;

@@ -43,6 +43,7 @@ if (fileIndex >= 0) {
       await pool.query(`INSERT INTO afilli_auth_accounts(user_id,email,password_hash,email_verified,role)
         VALUES($1,$2,$3,true,$4)`, [id, emails[i], hash, id === admin ? 'admin' : 'user']);
     }
+    await pool.query('UPDATE community_users SET avatar=$2 WHERE id=$1', [reader, `https://example.invalid/${tag}.png`]);
     const tokens = [];
     for (let i = 0; i < users.length; i++) tokens.push((await api('/auth/login', null, 'POST', { email: emails[i], password })).token);
     const [a, r, o, m, s] = tokens;
@@ -53,6 +54,18 @@ if (fileIndex >= 0) {
         { id: draftId, title: 'Gizli taslak', html: '<p>Yayınlanmamış içerik.</p>', status: 'draft' },
       ] };
     let revision = 0;
+    const unownedPhoto = { ...document, chapters: document.chapters.map((chapter, index) => index ? chapter : ({
+      ...chapter, image: `/api/writer-media/${randomUUID()}`,
+    })) };
+    await api(`/writer-books/${bookId}`, a, 'PUT', {
+      document: unownedPhoto, expectedRevision: revision, saveId: randomUUID(), localId: bookId,
+    }, 403);
+    const externalPhoto = { ...document, chapters: document.chapters.map((chapter, index) => index ? chapter : ({
+      ...chapter, image: 'https://example.com/photo.jpg',
+    })) };
+    await api(`/writer-books/${bookId}`, a, 'PUT', {
+      document: externalPhoto, expectedRevision: revision, saveId: randomUUID(), localId: bookId,
+    }, 400);
     const publish = async () => {
       const saved = await api(`/writer-books/${bookId}`, a, 'PUT', { document, expectedRevision: revision, saveId: randomUUID(), localId: bookId });
       const released = await api(`/writer-books/${bookId}/publication`, a, 'POST', { action: 'publish', expectedRevision: saved.revision });
@@ -74,9 +87,12 @@ if (fileIndex >= 0) {
     assert.equal((await readChapter()).readCount, 1);
     assert.equal((await readChapter()).readCount, 1);
     assert.equal((await readChapter(chapterId, o)).readCount, 2);
-    assert.equal((await readChapter(chapterId, a)).readCount, 2, 'book author reads are excluded');
+    const simultaneousReads = await Promise.all([readChapter(chapterId, s), readChapter(chapterId, s)]);
+    assert.deepEqual(simultaneousReads.map(result => result.readCount), [3, 3], 'simultaneous same-reader requests count once');
+    const beforeAuthorRead = (await chapter()).readCount;
+    assert.equal((await readChapter(chapterId, a)).readCount, beforeAuthorRead, 'book author reads are excluded');
     assert.equal((await readChapter(secondId)).readCount, 1, 'each chapter has an independent daily count');
-    assert.equal((await chapter()).readCount, 2);
+    assert.equal((await chapter()).readCount, 3);
     assert.equal(meta.paragraphs.length, 5);
     const p = meta.paragraphs.find(p => p.quote === 'İlk paragraf.'), dup = meta.paragraphs.find(p => p.quote === 'Tekrar.');
     assert.ok(p?.id && dup?.id);
@@ -85,8 +101,20 @@ if (fileIndex >= 0) {
     await api(`/authored-books/${bookId}/chapters/${draftId}/interactions`, r, 'GET', undefined, 404);
     await like(null, null, true, 401); await like(r, otherParagraph.id, true, 404);
     assert.equal((await like(r, null)).likeCount, 1);
+    let chapterLikeNotices = (await api('/book-notifications', a)).items.filter(n =>
+      n.kind === 'book_like' && n.bookId === bookId && n.chapterId === chapterId);
+    assert.equal(chapterLikeNotices.length, 1);
+    assert.deepEqual(chapterLikeNotices[0].actor, {
+      id: reader, nickname: `Okur1-${tag.slice(0, 7)}`, avatar: `https://example.invalid/${tag}.png`,
+    });
+    assert.ok(chapterLikeNotices[0].body.includes('Birinci bölüm'));
     assert.equal((await like(r, null)).likeCount, 1);
     assert.equal((await like(r, null, false)).likeCount, 0);
+    await like(r, null, true);
+    chapterLikeNotices = (await api('/book-notifications', a)).items.filter(n =>
+      n.kind === 'book_like' && n.bookId === bookId && n.chapterId === chapterId);
+    assert.equal(chapterLikeNotices.length, 1, 'retries and later likes cannot duplicate the chapter event');
+    await like(r, null, false);
     assert.equal((await like(r, p.id)).paragraphs.find(x => x.id === p.id).likeCount, 1);
     assert.equal((await like(r, p.id)).paragraphs.find(x => x.id === p.id).likeCount, 1);
     assert.equal((await chapter(secondId)).likeCount, 0);

@@ -79,7 +79,7 @@ export default function AndroidWebChatScreen() {
     return () => { active = false; };
   }, [isLoaded, userId, attempt, mutateAsync]);
 
-  if (Platform.OS !== 'android') {
+  if (Platform.OS === 'web') {
     return <Redirect href="/community-chat" />;
   }
 
@@ -90,7 +90,21 @@ export default function AndroidWebChatScreen() {
       keyboardVerticalOffset={0}
       testID="android-web-chat-screen"
     >
-      <View style={[styles.webviewFrame, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      {Platform.OS === 'ios' ? (
+        <View style={[styles.iosHeader, { paddingTop: insets.top, borderBottomColor: palette.goldDark }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Uygulamaya dön"
+            testID="button-back-in-app-chat"
+            onPress={goBack}
+            style={styles.iosBack}
+          >
+            <Feather name="arrow-left" size={19} color={palette.cream} />
+            <Text style={[styles.iosBackText, { color: palette.cream }]}>Sohbet</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <View style={[styles.webviewFrame, { paddingTop: Platform.OS === 'ios' ? 0 : insets.top, paddingBottom: insets.bottom }]}>
         {handoffUrl ? (
           <WebView
             key={handoffUrl}
@@ -164,6 +178,9 @@ export default function AndroidWebChatScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, overflow: 'hidden' },
+  iosHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10 },
+  iosBack: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8 },
+  iosBackText: { fontSize: 14, fontWeight: '600' },
   webviewFrame: { flex: 1, minHeight: 0 },
   webview: { flex: 1, backgroundColor: 'transparent' },
   welcome: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },

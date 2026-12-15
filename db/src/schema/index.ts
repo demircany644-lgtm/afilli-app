@@ -30,6 +30,7 @@ export * from './gif-library';
 export * from './writer-cleanup';
 export * from './writer-cleanup-alerts';
 export * from './auth';
+export * from './push-notifications';
 export * from './account-appeals';
 export * from './admin';
 export * from './premium';

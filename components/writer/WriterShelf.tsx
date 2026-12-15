@@ -16,6 +16,7 @@ import { copyWriterDocument } from '@/lib/writer-copy';
 import { adoptRemote } from '@/lib/writer-sync';
 import { useWriterPalette, writerPalette, WriterCover, useCoverUri, Banner, Confirm, Skeleton, FadeIn, Toast, type ToastMsg } from '@/components/writer/parts';
 import { useNewWriterBook } from '@/components/writer/useNewWriterBook';
+import { BookPromotionPaymentButton } from '@/components/writer/BookPromotionPayment';
 
 const open = (id: string) => router.push({ pathname: '/write', params: { book: id } });
 
@@ -186,7 +187,11 @@ export function ShelfRow({ id, rec, sum, onPress, owner, onCopied }: {
         </View>
         <Feather name="chevron-right" size={20} color={W.muted} />
       </Pressable>
-      {owner && onCopied ? <WriterCopyAction id={id} title={title} owner={owner} rec={rec} onCopied={onCopied} /> : null}
+      {owner && onCopied ? <View style={{ alignItems: 'center', gap: 4 }}>
+        <WriterCopyAction id={id} title={title} owner={owner} rec={rec} onCopied={onCopied} />
+        {sum?.publication === 'published' && owner !== 'guest' ? <BookPromotionPaymentButton
+          bookId={id} bookTitle={title} userId={owner} published /> : null}
+      </View> : null}
     </View>
   );
 }

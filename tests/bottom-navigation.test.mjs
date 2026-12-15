@@ -9,7 +9,7 @@ test('top-level destinations keep their own selected tab', () => {
     ['/', 'home'],
     ['/library', 'library'],
     ['/write', 'write'],
-    ['/saved', 'saved'],
+    ['/messages', 'messages'],
     ['/profile', 'profile'],
   ]) {
     assert.equal(getBottomNavigationTab(path), tab, path);
@@ -43,7 +43,7 @@ test('book-management and profile subpages select their owning sections', () => 
 test('cross-section, administrative, and unmatched routes remain unselected', () => {
   for (const path of [
     '/search',
-    '/messages',
+    '/saved',
     '/admin',
     '/premium',
     '/wallet',

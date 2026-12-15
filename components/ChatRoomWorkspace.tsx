@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import {
   useGetChatRoomWorkspace, useActChatRoomWorkspace, useGetChatRoomPrivateMessages, useSendChatRoomPrivateMessage,
+  useStartConversation, useSetDirectMessagePeerBlock,
   getChatRoomPrivateMessages, getGetChatRoomWorkspaceQueryKey, getGetChatRoomPrivateMessagesQueryKey,
   useGetAdminCommunityChatRooms, getGetAdminCommunityChatRoomsQueryKey,
   getGetChatRoomHistoryQueryKey,
@@ -36,6 +37,8 @@ export function ChatRoomWorkspace({ owner, roomId, targetId, muted, onClose, onA
     staleTime: 0, refetchInterval: 10000,
   }, request: actorRequest(owner) });
   const action = useActChatRoomWorkspace({ request: actorRequest(owner) }), data = workspace.data;
+  const startDirect = useStartConversation({ request: actorRequest(owner) });
+  const setDirectBlock = useSetDirectMessagePeerBlock({ request: actorRequest(owner) });
   useEffect(() => {
     if (!workspace.isError && data?.isAdmin !== false) return;
     const historyKey = getGetChatRoomHistoryQueryKey(roomId)[0];
@@ -52,6 +55,24 @@ export function ChatRoomWorkspace({ owner, roomId, targetId, muted, onClose, onA
     setConfirm(next);
   };
   const target = data?.target;
+  const openDirectMessage = async () => {
+    if (!target || target.directMessageBlockedByMe || target.directMessageBlockedMe) return;
+    setError('');
+    try {
+      const conversation = await startDirect.mutateAsync({ data: { peerId: target.id } });
+      onClose();
+      router.push({ pathname: '/chat/[id]', params: { id: conversation.id } });
+    } catch (e) { setError(errorText(e)); }
+  };
+  const toggleDirectBlock = async () => {
+    if (!target) return;
+    setError('');
+    try {
+      await setDirectBlock.mutateAsync({ peerId: target.id, data: { blocked: !target.directMessageBlockedByMe } });
+      await cache.invalidateQueries({ queryKey: getGetChatRoomWorkspaceQueryKey(roomId) });
+      await workspace.refetch();
+    } catch (e) { setError(errorText(e)); }
+  };
   const text = { color: P.text, fontFamily: F.body, fontSize: 15 } as const;
   const button = (label: string, onPress: () => void, disabled = false) => <Pressable key={label} accessibilityRole="button"
     accessibilityLabel={label} disabled={disabled || action.isPending} onPress={onPress}
@@ -111,6 +132,14 @@ export function ChatRoomWorkspace({ owner, roomId, targetId, muted, onClose, onA
           {target.mutedUntil ? <Text style={text}>Susturma: {new Date(target.mutedUntil).getFullYear() > 9000 ? 'Süresiz' : new Date(target.mutedUntil).toLocaleString('tr-TR')}</Text> : null}
           {target.banned ? <Text style={{ ...text, color: P.danger }}>Ban: {target.banUntil ? new Date(target.banUntil).toLocaleString('tr-TR') : 'Süresiz'}</Text> : null}
           {!owner.startsWith('guest_') && !target.id.startsWith('guest_') ? button('Profili görüntüle', () => { onClose(); router.push({ pathname: '/people/[id]', params: { id: target.id } }); }) : null}
+          {target.id !== owner && !target.id.startsWith('guest_') ? <>
+            {button(startDirect.isPending ? 'Özel mesaj açılıyor…' : 'Doğrudan özel mesaj başlat', () => void openDirectMessage(),
+              startDirect.isPending || target.directMessageBlockedByMe || target.directMessageBlockedMe)}
+            {button(setDirectBlock.isPending ? 'Engel kaydediliyor…' : target.directMessageBlockedByMe
+              ? 'Yalnızca özel mesaj engelini kaldır' : 'Yalnızca özel mesajlarda engelle',
+            () => void toggleDirectBlock(), setDirectBlock.isPending)}
+            {target.directMessageBlockedMe ? <Text style={{ ...text, color: P.muted }}>Bu kullanıcı seni özel mesajlarda engellemiş.</Text> : null}
+          </> : null}
           {target.id !== owner ? button('Bu odada özel mesaj', () => setPeerId(target.id), !target.online || target.banned || !!target.mutedUntil || muted) : null}
           {target.id !== owner && (data?.isAdmin || data?.isOperator) ? <>
             {button(target.mutedUntil ? 'Susturmayı kaldır' : 'Yalnızca bu odada sustur', () => setConfirm(target.mutedUntil ? 'unmute' : 'mute'))}

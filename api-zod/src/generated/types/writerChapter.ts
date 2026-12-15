@@ -13,5 +13,10 @@ export interface WriterChapter {
   title: string;
   /** @maxLength 600000 */
   html: string;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  image?: string | null;
   status: WriterChapterStatus;
 }

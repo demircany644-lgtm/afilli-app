@@ -12,4 +12,6 @@ export type CommunityChatPaymentRequestInputPurpose = typeof CommunityChatPaymen
 export const CommunityChatPaymentRequestInputPurpose = {
   membership: 'membership',
   room: 'room',
+  book_promotion: 'book_promotion',
+  profile_product: 'profile_product',
 } as const;

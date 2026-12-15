@@ -72,11 +72,13 @@ test('the composer keeps photo, GIF and durable send controls without extra emoj
   assert.match(source, /testID="chat-gif-preview"/);
 });
 
-test('Android chat waits two seconds, keeps the handoff in-app, and routes Back to its caller', () => {
+test('native Android and iOS chat keep the handoff in-app and route Back to its caller', () => {
   const route = readFileSync(new URL('../app/android-web-chat.tsx', import.meta.url), 'utf8');
   const home = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
-  assert.match(home, /if \(Platform\.OS === 'android'\) \{\s*router\.push\('\/android-web-chat'\)/);
+  assert.match(home, /if \(Platform\.OS === 'android' \|\| Platform\.OS === 'ios'\) \{\s*router\.push\('\/android-web-chat'\)/);
   assert.match(route, /setTimeout\(\(\) => setWelcomeVisible\(false\), 2000\)/);
+  assert.match(route, /if \(Platform\.OS === 'web'\) \{\s*return <Redirect href="\/community-chat" \/>/);
+  assert.match(route, /Platform\.OS === 'ios' \? \([\s\S]*?testID="button-back-in-app-chat"[\s\S]*?onPress=\{goBack\}/);
   assert.match(route, /if \(!userId\) \{\s*router\.replace\('\/sign-in'\)/);
   assert.match(route, /mutateAsync\(\{ data: \{\} \}\)/);
   assert.match(route, /setHandoffUrl\(`\$\{CHAT_ORIGIN\}\/auth\/web-handoff#handoff=/);
@@ -89,14 +91,18 @@ test('Android chat waits two seconds, keeps the handoff in-app, and routes Back 
   assert.match(route, /webviewFrame: \{ flex: 1, minHeight: 0 \}/);
 });
 
-test('Android app keeps subscriptions free and routes directly to native free /premium without paid web handoff', () => {
+test('Android purchase choices keep checkout in-app and use the Web IBAN handoff', () => {
   const route = readFileSync(new URL('../app/android-web-premium.tsx', import.meta.url), 'utf8');
   const home = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
   const premium = readFileSync(new URL('../app/premium.tsx', import.meta.url), 'utf8');
+  const webPurchase = readFileSync(new URL('../app/web-purchase.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(home, /router\.push\('\/android-web-premium'\)/);
   assert.match(route, /<Redirect href="\/premium" \/>/);
-  assert.doesNotMatch(route, /WebView|useCreateAccountWebHandoff/);
-  assert.match(premium, /const isAndroidFreeApp = Platform\.OS === 'android';/);
-  assert.match(premium, /const billingActive = !isAndroidFreeApp &&/);
-  assert.match(premium, /Kredi kartı, ödeme veya abonelik gerekmeden/);
+  assert.doesNotMatch(route, /from ['"]react-native-webview['"]|useCreateAccountWebHandoff/);
+  assert.match(premium, /testID="premium-web-purchase"/);
+  assert.match(premium, /testID="premium-web-chat-plans"/);
+  assert.match(webPurchase, /useCreateAccountWebHandoff/);
+  assert.match(webPurchase, /<NativeWebView/);
+  assert.match(webPurchase, /sharedCookiesEnabled=\{false\}/);
+  assert.match(webPurchase, /new URL\(request\.url\)\.origin === origin/);
 });

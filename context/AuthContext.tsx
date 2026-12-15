@@ -9,6 +9,7 @@ import { purgeOwnerChatPhotos } from '@/lib/chat-photos';
 import { purgeOwnerWriterRecords } from '@/lib/writer-store';
 import { createDeletionJobs } from '@/lib/account-deletion-jobs';
 import { randomUUID } from 'expo-crypto';
+import { unregisterNativePush } from '@/lib/push-notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getAccountSession, loginAccount, registerAccount, logoutAccount, resetAccountPassword,
@@ -32,7 +33,7 @@ export type Session = {
   isLoaded: boolean; userId: string | null; isSignedIn: boolean; offline: boolean; error: string | null;
   getToken: () => Promise<string | null>;
   login: (email: string, password: string) => Promise<EmailVerificationChallenge | null>;
-  register: (email: string, nickname: string, password: string, acceptedRules: true) => Promise<EmailVerificationChallenge>;
+  register: (email: string, nickname: string, password: string, acceptedRules: true) => Promise<void>;
   verifyEmail: (challengeId: string, code: string) => Promise<void>;
   resendEmailVerification: (challengeId: string) => Promise<EmailVerificationChallenge>;
   resetPassword: (challengeId: string, code: string, password: string) => Promise<void>;
@@ -198,14 +199,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally { busy.current = false; }
   }, [accept]);
   const register = useCallback(async (email: string, nickname: string, password: string, acceptedRules: true) => {
-    if (busy.current) throw new Error('Başka bir hesap işlemi sürüyor. Biraz bekleyip yeniden dene.');
-    busy.current = true; revision.current++;
-    try {
-      return await registerAccount({
+    return mutate(() => registerAccount({
         email: email.trim().toLowerCase(), nickname: nickname.trim(), password, acceptedRules,
-      }, transport);
-    } finally { busy.current = false; }
-  }, []);
+      }, transport));
+  }, [mutate]);
   const verifyEmail = useCallback((challengeId: string, code: string) =>
     mutate(() => verifyAccountEmail({ challengeId, code }, transport)), [mutate]);
   const resendEmailVerification = useCallback((challengeId: string) =>
@@ -214,6 +211,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (busy.current) return;
     busy.current = true; revision.current++;
     try {
+      if (native && liveUser.current?.id) {
+        try { await unregisterNativePush(liveUser.current.id); } catch { /* Still allow the account to sign out while offline. */ }
+      }
       // Never claim that remote sessions were revoked while offline.
       await logoutAccount(transport);
       if (native) await persist(() => SecureStore.deleteItemAsync(storageKey));

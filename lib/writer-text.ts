@@ -46,7 +46,7 @@ export function escapeHtml(s: string): string {
 }
 
 export function newChapter(n: number, html = ''): WriterChapter {
-  return { id: randomUUID(), title: 'Bölüm ' + n, html, status: 'draft' };
+  return { id: randomUUID(), title: 'Bölüm ' + n, html, image: null, status: 'draft' };
 }
 export function emptyDocument(): WriterDocument {
   return { title: '', description: '', genres: [], ageRating: 'all', language: 'Türkçe', completion: 'ongoing', cover: null, chapters: [newChapter(1)] };

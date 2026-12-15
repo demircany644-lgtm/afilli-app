@@ -17,4 +17,9 @@ export interface StaffMessageStyle {
      * @pattern ^#[0-9a-fA-F]{6}$
      */
   bubbleColor: string | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  nameColor: string | null;
 }

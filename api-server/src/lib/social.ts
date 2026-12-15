@@ -161,7 +161,7 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
 }
 export async function socialNotify(client: Transaction, recipient: string, actor: string, kind: string, event: string,
   threadId: string | null = null, bookId: string | null = null, commentId: string | null = null, chapterId: string | null = null) {
-  if (recipient === actor || !['chapter', 'book_like', 'book_comment', 'comment_reply'].includes(kind)) return;
+  if (recipient === actor || !['chapter', 'book_like', 'book_comment', 'comment_reply', 'follow'].includes(kind)) return;
   await client.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,thread_id,book_id,comment_id,chapter_id)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(recipient_id,event_key) DO NOTHING`,
   [recipient, actor, kind, event, threadId, bookId, commentId, chapterId]);

@@ -6,6 +6,7 @@ import { fail, type Transaction } from './community';
 import { writerRow } from './writer-service';
 import { legacyDocument } from './writer-document';
 import { commentTree } from './book-comment-query';
+import { socialNotify } from './social';
 
 type Db = Transaction | typeof pool;
 export type ReaderContext = { bookId: string; chapterId: string; html: string; chapters: string[]; authorId: string };
@@ -97,8 +98,13 @@ export async function recordChapterRead(db: Transaction, context: ReaderContext,
 export async function readerLike(db: Transaction, book: string, chapter: string, actor: string, liked: boolean, paragraph: string | null) {
   const context = await readerContext(book, chapter, db, true);
   if (paragraph) await assertReaderParagraph(db, context, paragraph, !liked);
-  if (liked) await db.query(`INSERT INTO reader_likes(book_id,chapter_id,paragraph_id,user_id)
-    VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [book, chapter, paragraph, actor]);
+  if (liked) {
+    const inserted = await db.query(`INSERT INTO reader_likes(book_id,chapter_id,paragraph_id,user_id)
+      VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING user_id`, [book, chapter, paragraph, actor]);
+    if (!paragraph && inserted.rowCount) {
+      await socialNotify(db, context.authorId, actor, 'book_like', `chapter_like:${book}:${chapter}:${actor}`, null, book, null, chapter);
+    }
+  }
   else await db.query(`DELETE FROM reader_likes WHERE book_id=$1 AND chapter_id=$2
     AND paragraph_id IS NOT DISTINCT FROM $3::uuid AND user_id=$4`, [book, chapter, paragraph, actor]);
   return readerChapter(context, actor, db);

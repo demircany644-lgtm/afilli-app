@@ -7,6 +7,7 @@ export const authAccounts = pgTable('afilli_auth_accounts', {
   userId: text('user_id').primaryKey(),
   email: text('email').notNull().unique('afilli_auth_accounts_email_key'), passwordHash: text('password_hash'),
   emailVerified: boolean('email_verified').notNull().default(false),
+  emailVerificationSkipped: boolean('email_verification_skipped').notNull().default(false),
   role: text('role').notNull().default('user'), disabled: boolean('disabled').notNull().default(false),
   migrated: boolean('migrated').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

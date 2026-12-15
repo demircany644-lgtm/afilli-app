@@ -5,11 +5,15 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CommunityChatPaymentRequestInputDurationDays } from './communityChatPaymentRequestInputDurationDays';
+import type { CommunityChatPaymentRequestInputProfileProductKey } from './communityChatPaymentRequestInputProfileProductKey';
 import type { CommunityChatPaymentRequestInputPurpose } from './communityChatPaymentRequestInputPurpose';
 
 export interface CommunityChatPaymentRequestInput {
   clientId: string;
   purpose: CommunityChatPaymentRequestInputPurpose;
+  /** @nullable */
+  profileProductKey?: CommunityChatPaymentRequestInputProfileProductKey;
   /**
      * @maxLength 80
      * @nullable
@@ -22,4 +26,8 @@ export interface CommunityChatPaymentRequestInput {
   roomTitle?: string | null;
   /** @maxLength 500 */
   roomDescription?: string;
+  /** @nullable */
+  promotionBookId?: string | null;
+  /** @nullable */
+  durationDays?: CommunityChatPaymentRequestInputDurationDays;
 }

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Afilli",
     "slug": "bilmem",
-    "version": "1.2.12",
+    "version": "1.2.13",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "splash": {
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "com.afilli.app",
-      "versionCode": 19
+      "versionCode": 20
     },
     "web": {
       "favicon": "./assets/images/icon.png",
@@ -45,6 +45,7 @@
         }
       ],
       "expo-secure-store",
+      "expo-notifications",
       [
         "expo-image-picker",
         {
@@ -61,17 +62,18 @@
       ],
       "expo-asset",
       "./plugins/with-kral-radio-network-security",
+      "./plugins/with-android-rotatable-layout",
       "expo-video"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     },
-    "owner": "afillis-team",
     "extra": {
       "eas": {
         "projectId": "79fa2605-dc0c-49fe-aa68-f8e25615de8e"
       }
-    }
+    },
+    "owner": "afillis-team"
   }
 }

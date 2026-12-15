@@ -36,6 +36,15 @@ export async function assertDirectContactOpen(client: Transaction | typeof pool,
   if (blocked.rowCount) return fail(403, 'Bu kullanıcıyla özel mesajlaşma engellendi.', 'DIRECT_MESSAGE_BLOCKED');
 }
 
+export async function assertDirectMessageMediaSender(client: Transaction | typeof pool, userId: string) {
+  const account = (await client.query<{ role: string }>(
+    'SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled', [userId],
+  )).rows[0];
+  if (!account || !['admin', 'management', 'superadmin'].includes(account.role)) {
+    return fail(403, 'Özel mesajlarda fotoğraf ve GIF göndermek için yönetici hesabı gerekir.');
+  }
+}
+
 export async function member(thread: string, actor: string, client: Transaction | typeof pool = pool, lock = false) {
   return (await client.query<{ user_low: string; user_high: string }>(`SELECT user_low,user_high FROM conversations
     WHERE id=$1 AND (user_low=$2 OR user_high=$2) ${lock ? 'FOR UPDATE' : ''}`, [thread, actor])).rows[0] ?? fail(404, 'Konuşma bulunamadı.');

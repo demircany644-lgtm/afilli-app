@@ -49,12 +49,23 @@ try {
   const hash = await hashPassword(password);
   for (const [i, id] of users.entries()) {
     await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `MesajDenetim${i}-${tag}`]);
-    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,email_verified) VALUES($1,$2,$3,true)', [id, `dm-${i}-${tag}@example.com`, hash]);
+    await pool.query(`INSERT INTO afilli_auth_accounts(user_id,email,password_hash,email_verified,role)
+      VALUES($1,$2,$3,true,$4)`, [id, `dm-${i}-${tag}@example.com`, hash, i === 1 ? 'admin' : 'user']);
   }
   const sessions = [];
   for (let i = 0; i < 3; i++) sessions.push(await api('/auth/login', null, 'POST', { email: `dm-${i}-${tag}@example.com`, password }));
   const [a, b, c] = sessions.map(s => s.token);
   const thread = (await api('/conversations', a, 'POST', { peerId: users[1] })).id;
+  await api(`/direct-message-blocks/${users[0]}`, a, 'PUT', { blocked: true }, 400);
+  const blockedPeer = await api(`/direct-message-blocks/${users[2]}`, a, 'PUT', { blocked: true });
+  assert.deepEqual(blockedPeer, { peerId: users[2], blockedByMe: true, blockedMe: false }); checks++;
+  await api('/conversations', a, 'POST', { peerId: users[2] }, 403);
+  const otherSideBlock = await api(`/direct-message-blocks/${users[0]}`, c, 'PUT', { blocked: true });
+  assert.deepEqual(otherSideBlock, { peerId: users[0], blockedByMe: true, blockedMe: true }); checks++;
+  await api('/conversations', a, 'POST', { peerId: users[2] }, 403);
+  await api(`/direct-message-blocks/${users[2]}`, a, 'PUT', { blocked: false });
+  await api('/conversations', a, 'POST', { peerId: users[2] }, 403);
+  await api(`/direct-message-blocks/${users[0]}`, c, 'PUT', { blocked: false });
   const other = (await api('/conversations', a, 'POST', { peerId: users[2] })).id;
   const [sa, sb, sc] = await Promise.all([stream(a), stream(b), stream(c)]);
   await api('/message-events', null, 'GET', undefined, 401);
@@ -211,6 +222,7 @@ try {
   const gif = { ...badGif, id: 'hello-hi-662', title: 'Hello',
     url: 'https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/14/af/y6iepZM7.gif?preserve=delivery',
     sourceUrl: 'https://klipy.com/gifs/hello-hi-662' };
+  await api(`/conversations/${thread}/messages`, a, 'POST', { clientId: randomUUID(), body: '', gif }, 403);
   const gifInput = { clientId: randomUUID(), body: '', gif, replyToId: quoted.id };
   const gifSent = await api(`/conversations/${thread}/messages`, b, 'POST', gifInput, 201);
   assert.deepEqual(gifSent.gif, gif); assert.equal(gifSent.reply.id, quoted.id);

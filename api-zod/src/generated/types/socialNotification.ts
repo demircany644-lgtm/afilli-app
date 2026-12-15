@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SocialNotificationActor } from './socialNotificationActor';
 import type { SocialNotificationKind } from './socialNotificationKind';
 
 export interface SocialNotification {
@@ -24,6 +25,8 @@ export interface SocialNotification {
   read: boolean;
   createdAt: string;
   actorId: string;
+  /** @nullable */
+  actor: SocialNotificationActor;
   /** @nullable */
   threadId: string | null;
   /** @nullable */

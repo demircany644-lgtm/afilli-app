@@ -18,10 +18,12 @@ const password = `Layout-${randomUUID()}-Aa9!`;
 const memberIds = ['desktop', 'tablet', 'mobile'].map((label) => `chat_layout_${tag}_${label}`);
 const rosterId = `chat_layout_${tag}_roster`;
 const adminId = `chat_layout_${tag}_admin`;
-const userIds = [...memberIds, rosterId, adminId];
+const grantId = `chat_layout_${tag}_grant`;
+const userIds = [...memberIds, rosterId, adminId, grantId];
 const accountEmails = userIds.map((_, index) => `chat-layout-${tag}-${index}@example.com`);
 const memberNicknames = ['Masaustu', 'TabletTest', 'MobilTest'];
 const rosterNickname = `Roster${tag.slice(0, 6)}`;
+const grantNickname = `Grant${tag.slice(0, 6)}`;
 const planId = randomUUID();
 const planKey = `layout-${tag.slice(0, 16)}`;
 const planName = `Layout Deneme ${tag.slice(0, 6)}`;
@@ -99,7 +101,8 @@ async function createFixtures() {
     const id = userIds[index];
     const nickname = index < memberIds.length
       ? memberNicknames[index]
-      : id === rosterId ? rosterNickname : `LayoutAdmin${tag.slice(0, 4)}`;
+      : id === rosterId ? rosterNickname
+        : id === adminId ? `LayoutAdmin${tag.slice(0, 4)}` : grantNickname;
     const role = id === adminId ? 'superadmin' : 'user';
     await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, nickname]);
     await pool.query(
@@ -156,7 +159,7 @@ async function runBrowserFlow(settings) {
     adminContext = await browser.newContext({
       viewport: { width: sizes[0].width, height: sizes[0].height },
     });
-    await addWebSession(adminContext, accountEmails.at(-1), adminId);
+    const adminToken = await addWebSession(adminContext, accountEmails[userIds.indexOf(adminId)], adminId);
 
     for (let index = 0; index < sizes.length; index++) {
       const size = sizes[index];
@@ -213,6 +216,12 @@ async function runBrowserFlow(settings) {
       await memberPage.getByTestId('button-submit-chat-payment').click();
       await memberPage.getByTestId('status-chat-payment-submitted').waitFor();
       await assertNoHorizontalOverflow(memberPage, `${size.key} receipt upload`);
+      await memberPage.goto(`${baseOrigin}/profil`, { waitUntil: 'domcontentloaded' });
+      const profileSubscription = memberPage.getByTestId('card-profile-subscription');
+      await profileSubscription.waitFor();
+      assert.match(await profileSubscription.innerText(), /Ödeme onayı bekleniyor/);
+      assert.match(await memberPage.getByTestId('profile-account-role').innerText(), /Hesap rolü: Kullanıcı/);
+      await assertNoHorizontalOverflow(memberPage, `${size.key} profile subscription status`);
 
       // Open the real administrator queue, receipt image, bank/plan settings,
       // and membership roster for the same request at the matching viewport.
@@ -258,6 +267,34 @@ async function runBrowserFlow(settings) {
       await rosterCard.scrollIntoViewIfNeeded();
       await rosterCard.waitFor();
       assert.match(await rosterCard.innerText(), /Etkin/);
+      assert.match(await rosterCard.innerText(), /Hesap rolü: Kullanıcı/);
+      if (index === 0) {
+        const searchUser = adminPage.getByTestId('input-grant-chat-membership-user');
+        await searchUser.fill(grantNickname);
+        const candidate = adminPage.getByTestId(`button-select-chat-membership-user-${grantId}`);
+        await candidate.waitFor();
+        await candidate.click();
+        await adminPage.getByTestId('select-grant-chat-membership-plan').selectOption(planKey);
+        const localDate = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+        const startDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const endDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+        await adminPage.getByTestId('input-grant-chat-membership-start').fill(localDate(startDate));
+        await adminPage.getByTestId('input-grant-chat-membership-end').fill(localDate(endDate));
+        await adminPage.getByTestId('input-grant-chat-membership-reason').fill('Test için yetkili paket ataması.');
+        await adminPage.getByTestId('button-grant-chat-membership').click();
+        await adminPage.getByTestId('status-chat-membership-admin').waitFor();
+        const assignedCard = adminPage.locator(`[data-testid^="card-chat-membership-${grantId}-"]`);
+        await assignedCard.waitFor();
+        const assignedText = await assignedCard.innerText();
+        assert.match(assignedText, /SOHBET V[İI]P/);
+        assert.match(assignedText, /Hesap rolü: Kullanıcı/);
+        assert.match(assignedText, /Etkin/);
+        const persistedRoster = await api('/admin/community-chat/memberships', adminToken, 'GET', undefined, 200);
+        const assignedRecord = persistedRoster.data.items.find((item) => item.userId === grantId);
+        assert.equal(assignedRecord.tier, 'vip');
+        assert.equal(assignedRecord.accountRole, 'user');
+        checks += 4;
+      }
       await assertNoHorizontalOverflow(adminPage, `${size.key} membership roster`);
       await adminPage.close();
       await memberPage.close();

@@ -5,11 +5,19 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BookPromotionPaidPrice } from './bookPromotionPaidPrice';
 import type { BookPromotionRequest } from './bookPromotionRequest';
 import type { MyBookPromotionAllowedDurationsItem } from './myBookPromotionAllowedDurationsItem';
 
 export interface MyBookPromotion {
   enabled: boolean;
   allowedDurations: MyBookPromotionAllowedDurationsItem[];
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  paidPrices: BookPromotionPaidPrice[];
+  /** True when the administrator has configured the existing IBAN transfer details. */
+  checkoutAvailable: boolean;
   latestRequest: BookPromotionRequest | null;
 }

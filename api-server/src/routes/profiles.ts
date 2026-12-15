@@ -103,7 +103,7 @@ router.put('/profiles/:id/follow', route(async (req, res) => {
   await transaction(async (client) => {
     if (input.following) {
       const created = await client.query('INSERT INTO profile_follows(follower_id,followed_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING follower_id', [actor.id, id]);
-      if (created.rowCount) await socialNotify(client, id, actor.id, 'follow', 'follow:' + actor.id);
+      if (created.rowCount) await socialNotify(client, id, actor.id, 'follow', `follow:${actor.id}:${randomUUID()}`);
     } else await client.query('DELETE FROM profile_follows WHERE follower_id=$1 AND followed_id=$2', [actor.id, id]);
   });
   res.json(await profileData(id, actor.id));

@@ -774,14 +774,14 @@ paths:
     get:
       operationId: getAdminBookPromotionSettings
       responses:
-        "200": { description: Free book promotion availability, content: { application/json: { schema: { $ref: "#/components/schemas/BookPromotionSettings" } } } }
+        "200": { description: Free request options and administrator-configured paid promotion prices, content: { application/json: { schema: { $ref: "#/components/schemas/BookPromotionSettings" } } } }
     put:
       operationId: updateAdminBookPromotionSettings
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AdminBookPromotionSettingsInput" } } }
       responses:
-        "200": { description: Updated free request availability and supported durations, content: { application/json: { schema: { $ref: "#/components/schemas/BookPromotionSettings" } } } }
+        "200": { description: Updated free request options and paid promotion prices, content: { application/json: { schema: { $ref: "#/components/schemas/BookPromotionSettings" } } } }
   /admin/book-promotion-requests:
     get:
       operationId: getAdminBookPromotionRequests
@@ -870,6 +870,13 @@ paths:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         "200": { description: Membership applications for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminPremiumApplicationPage" } } } }
+  /admin/retired-store-access:
+    get:
+      operationId: getAdminRetiredStoreAccess
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200": { description: Auditable store-revoked Premium records and approved Web IBAN grants for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminRetiredStoreAccessPage" } } } }
   /admin/premium-feature-requests:
     get:
       operationId: getAdminPremiumFeatureRequests
@@ -1049,6 +1056,29 @@ paths:
       operationId: getAccountSession
       responses:
         "200": { description: Current account or guest, content: { application/json: { schema: { $ref: "#/components/schemas/AccountSession" } } } }
+  /push/config:
+    get:
+      operationId: getPushNotificationConfig
+      responses:
+        "200": { description: Public push setup values, content: { application/json: { schema: { $ref: "#/components/schemas/PushNotificationConfig" } } } }
+  /push/subscriptions:
+    post:
+      operationId: registerPushSubscription
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionInput" } } }
+      responses:
+        "204": { description: Device push subscription is registered to the authenticated account }
+        "409": { description: This device registration is already owned by another account }
+  /push/subscriptions/{deviceId}:
+    parameters: [{ name: deviceId, in: path, required: true, schema: { type: string, format: uuid } }]
+    delete:
+      operationId: removePushSubscription
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionRemovalInput" } } }
+      responses:
+        "204": { description: Device push subscription is removed }
   /auth/web-handoff:
     post:
       operationId: createAccountWebHandoff
@@ -1102,7 +1132,7 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AccountRegistration" } } }
       responses:
-        "202": { description: Registration awaiting email verification, content: { application/json: { schema: { $ref: "#/components/schemas/EmailVerificationChallenge" } } } }
+        "201": { description: Account created and signed in without an email verification step, content: { application/json: { schema: { $ref: "#/components/schemas/AccountSession" } } } }
   /auth/login:
     post:
       operationId: loginAccount
@@ -1479,6 +1509,19 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPreferencesInput" } } }
       responses:
         "200": { description: Saved preference for the authenticated account only, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatPreferences" } } } }
+  /community-chat/users/{userId}/message-style-permission:
+    put:
+      operationId: setCommunityChatMessageStylePermission
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 160 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatStylePermissionInput" } } }
+      responses:
+        "200": { description: Administrator-managed message style permission, content: { application/json: { schema: { $ref: "#/components/schemas/CommunityChatStylePermission" } } } }
+        "401": { description: Sign-in required }
+        "403": { description: Administrator role required or target role is outside the actor's authority }
+        "404": { description: Active account not found }
   /community-chat/online:
     get:
       operationId: getCommunityChatOnline
@@ -1625,7 +1668,7 @@ paths:
     get:
       operationId: getAdminCommunityChatPaymentRequests
       parameters:
-        - { name: purpose, in: query, schema: { type: string, enum: [membership, room] } }
+        - { name: purpose, in: query, schema: { type: string, enum: [membership, room, book_promotion, profile_product] } }
         - { name: status, in: query, schema: { type: string, enum: [awaiting_payment, awaiting_receipt, under_review, approved, rejected] } }
       responses:
         "200": { description: Payment requests and historical decisions for authorized reviewers, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AdminCommunityChatPaymentRequest" } } } } }
@@ -1894,6 +1937,19 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/StartConversationInput" } } }
       responses:
         "200": { description: Conversation, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+  /direct-message-blocks/{peerId}:
+    put:
+      operationId: setDirectMessagePeerBlock
+      parameters:
+        - { name: peerId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 160 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SetConversationBlockInput" } } }
+      responses:
+        "200": { description: Per-person private-message block state, content: { application/json: { schema: { $ref: "#/components/schemas/DirectMessagePeerBlock" } } } }
+        "400": { description: Invalid or self target }
+        "401": { description: Sign-in required }
+        "404": { description: Profile not found }
   /conversations/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -2160,7 +2216,7 @@ paths:
     get:
       operationId: getMyBookPromotion
       responses:
-        "200": { description: Own published book promotion status and current free options, content: { application/json: { schema: { $ref: "#/components/schemas/MyBookPromotion" } } } }
+        "200": { description: "Own published book promotion status, free options, paid prices, and checkout availability", content: { application/json: { schema: { $ref: "#/components/schemas/MyBookPromotion" } } } }
   /authored-books/{id}/promotion-requests:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -2348,7 +2404,7 @@ paths:
       operationId: getBookNotifications
       parameters: [{ name: cursor, in: query, schema: { type: string } }]
       responses:
-        "200": { description: "Saved-book chapters, authored-book activity, video activity, Superadmin publications, account changes, and writer badge changes", content: { application/json: { schema: { $ref: "#/components/schemas/BookNotificationPage" } } } }
+        "200": { description: "Saved-book chapters, authored-book activity, video activity, Superadmin publications, account changes, writer badge changes, and profile-product purchase decisions", content: { application/json: { schema: { $ref: "#/components/schemas/BookNotificationPage" } } } }
   /book-notifications/read-all:
     patch:
       operationId: readAllBookNotifications
@@ -2603,9 +2659,15 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/DiscoveryBookCard" } }
         nextCursor: { type: [string, "null"] }
+    BookPromotionPaidPrice:
+      type: object
+      required: [durationDays, priceKurus]
+      properties:
+        durationDays: { type: integer, enum: [3, 7, 10] }
+        priceKurus: { type: [integer, "null"], minimum: 1, maximum: 100000000, description: Price in Turkish kuruş; null means the administrator has not set a price. }
     BookPromotionRequest:
       type: object
-      required: [id, bookId, authorId, bookTitle, coverUrl, authorNickname, authorAvatar, durationDays, status, decision, decisionNote, requestedAt, decidedAt, startsAt, expiresAt]
+      required: [id, bookId, authorId, bookTitle, coverUrl, authorNickname, authorAvatar, durationDays, status, decision, decisionNote, paymentRequestId, paymentStatus, paymentAmountKurus, requestedAt, decidedAt, startsAt, expiresAt]
       properties:
         id: { type: string, format: uuid }
         bookId: { type: [string, "null"], format: uuid }
@@ -2614,27 +2676,34 @@ components:
         coverUrl: { type: [string, "null"] }
         authorNickname: { type: string }
         authorAvatar: { type: [string, "null"] }
-        durationDays: { type: integer, enum: [3, 7, 15, 30] }
+        durationDays: { type: integer, enum: [3, 7, 10, 15, 30] }
         status: { type: string, enum: [pending, active, rejected, expired] }
-        decision: { type: [string, "null"], enum: [free, reject, null] }
+        decision: { type: [string, "null"], enum: [free, paid, reject, null] }
         decisionNote: { type: [string, "null"] }
+        paymentRequestId: { type: [string, "null"], format: uuid }
+        paymentStatus: { type: [string, "null"], enum: [awaiting_payment, awaiting_receipt, under_review, approved, rejected, null] }
+        paymentAmountKurus: { type: [integer, "null"], minimum: 1 }
         requestedAt: { type: string, format: date-time }
         decidedAt: { type: [string, "null"], format: date-time }
         startsAt: { type: [string, "null"], format: date-time }
         expiresAt: { type: [string, "null"], format: date-time }
     MyBookPromotion:
       type: object
-      required: [enabled, allowedDurations, latestRequest]
+      required: [enabled, allowedDurations, paidPrices, checkoutAvailable, latestRequest]
       properties:
         enabled: { type: boolean }
         allowedDurations: { type: array, items: { type: integer, enum: [3, 7, 15, 30] } }
+        paidPrices: { type: array, minItems: 3, maxItems: 3, items: { $ref: "#/components/schemas/BookPromotionPaidPrice" } }
+        checkoutAvailable: { type: boolean, description: True when the administrator has configured the existing IBAN transfer details. }
         latestRequest: { oneOf: [{ $ref: "#/components/schemas/BookPromotionRequest" }, { type: "null" }] }
     BookPromotionSettings:
       type: object
-      required: [enabled, allowedDurations, updatedAt]
+      required: [enabled, allowedDurations, paidPrices, checkoutAvailable, updatedAt]
       properties:
         enabled: { type: boolean }
         allowedDurations: { type: array, items: { type: integer, enum: [3, 7, 15, 30] } }
+        paidPrices: { type: array, minItems: 3, maxItems: 3, items: { $ref: "#/components/schemas/BookPromotionPaidPrice" } }
+        checkoutAvailable: { type: boolean, description: True when the administrator has configured the existing IBAN transfer details. }
         updatedAt: { type: string, format: date-time }
     AdminBookPromotionSettingsInput:
       type: object
@@ -2642,6 +2711,7 @@ components:
       properties:
         enabled: { type: boolean }
         allowedDurations: { type: array, minItems: 1, maxItems: 4, items: { type: integer, enum: [3, 7, 15, 30] } }
+        paidPrices: { type: array, minItems: 3, maxItems: 3, items: { $ref: "#/components/schemas/BookPromotionPaidPrice" } }
     BookPromotionRequestInput:
       type: object
       required: [durationDays, clientRequestId]
@@ -3280,7 +3350,7 @@ components:
         ok: { type: boolean }
     ChatRoomMember:
       type: object
-      required: [id, nickname, avatar, role, online, mutedUntil, banned, banUntil]
+      required: [id, nickname, avatar, role, online, mutedUntil, banned, banUntil, directMessageBlockedByMe, directMessageBlockedMe]
       properties:
         id: { type: string }
         nickname: { type: string }
@@ -3290,6 +3360,8 @@ components:
         mutedUntil: { type: string, nullable: true }
         banned: { type: boolean }
         banUntil: { type: string, nullable: true }
+        directMessageBlockedByMe: { type: boolean }
+        directMessageBlockedMe: { type: boolean }
     ChatRoomBanRecord:
       type: object
       required: [id, userId, nickname, actorId, actorName, reason, expiresAt, revokedAt, createdAt, active]
@@ -3428,17 +3500,19 @@ components:
         badgeTextColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
     StaffMessageStyle:
       type: object
-      required: [textColor, bubbleColor]
+      required: [textColor, bubbleColor, nameColor]
       properties:
         textColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
         bubbleColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
+        nameColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
     CommunityChatPreferences:
       type: object
-      required: [roomColor, staffTextColor, staffBubbleColor, canCustomizeStaffStyle]
+      required: [roomColor, staffTextColor, staffBubbleColor, staffNameColor, canCustomizeStaffStyle]
       properties:
         roomColor: { type: [string, "null"], enum: [blue, green, pink, orange, purple, lilac, violet, aqua, ice_blue, burgundy, light_burgundy, null] }
         staffTextColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageTextColor" }], nullable: true }
         staffBubbleColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageBubbleColor" }], nullable: true }
+        staffNameColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageTextColor" }], nullable: true }
         canCustomizeStaffStyle: { type: boolean }
     CommunityChatPreferencesInput:
       type: object
@@ -3446,6 +3520,18 @@ components:
         roomColor: { type: [string, "null"], enum: [blue, orange, purple, ice_blue, burgundy, null] }
         staffTextColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageTextColor" }], nullable: true }
         staffBubbleColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageBubbleColor" }], nullable: true }
+        staffNameColor: { allOf: [{ $ref: "#/components/schemas/StaffMessageTextColor" }], nullable: true }
+    CommunityChatStylePermissionInput:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    CommunityChatStylePermission:
+      type: object
+      required: [userId, enabled]
+      properties:
+        userId: { type: string }
+        enabled: { type: boolean }
     CommunityChatOnlineUser:
       type: object
       required: [id, nickname, avatar, staff, usernameColor, isGuest, staffStyle]
@@ -3458,6 +3544,9 @@ components:
         usernameColor: { type: string, pattern: '^#[0-9a-fA-F]{6}$', nullable: true }
         isGuest: { type: boolean }
         staffStyle: { allOf: [{ $ref: "#/components/schemas/StaffMessageStyle" }], nullable: true }
+        directMessageBlockedByMe: { type: boolean }
+        directMessageBlockedMe: { type: boolean }
+        canCustomizeStaffStyle: { type: boolean }
         isRoomOperator: { type: boolean }
         membershipTier: { type: string, enum: [vip, premium], nullable: true }
         avatarFrame: { type: string, enum: [none, gold, rose, violet], nullable: true }
@@ -3468,6 +3557,14 @@ components:
       properties:
         count: { type: integer, minimum: 0 }
         items: { type: array, items: { $ref: "#/components/schemas/CommunityChatOnlineUser" } }
+        typingUser:
+          anyOf:
+            - type: object
+              required: [id, nickname]
+              properties:
+                id: { type: string }
+                nickname: { type: string }
+            - type: "null"
     SharedCommunityChatBook:
       type: object
       required: [id, title, coverUrl, author]
@@ -3494,6 +3591,7 @@ components:
       properties:
         roomId: { type: string, format: uuid }
         typing: { type: boolean }
+        connectionId: { type: string, format: uuid }
     CommunityChatMessageEditInput:
       type: object
       additionalProperties: false
@@ -3694,7 +3792,7 @@ components:
       required: [id, kind, roomId, roomTitle, message, createdAt]
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [room_closed, room_reopened, room_expired, room_expiring, room_request_approved, room_request_rejected, membership_approved, membership_rejected, membership_revoked, room_payment_rejected] }
+        kind: { type: string, enum: [room_closed, room_reopened, room_expired, room_expiring, room_request_approved, room_request_rejected, membership_approved, membership_rejected, membership_revoked, room_payment_rejected, book_promotion_approved, book_promotion_rejected] }
         roomId: { type: string, format: uuid, nullable: true }
         roomTitle: { type: string }
         message: { type: string }
@@ -3797,17 +3895,20 @@ components:
       enum: [awaiting_payment, awaiting_receipt, under_review, approved, rejected]
     CommunityChatPaymentRequest:
       type: object
-      required: [id, purpose, planKey, tier, planName, amountTry, durationDays, roomTitle, roomDescription, status, referenceCode, paymentDate, bankReference, receiptReady, decisionReason, resultId, createdAt, submittedAt, decidedAt]
+      required: [id, purpose, profileProductKey, planKey, tier, planName, amountTry, amountKurus, durationDays, roomTitle, roomDescription, promotionBookId, status, referenceCode, paymentDate, bankReference, receiptReady, decisionReason, resultId, createdAt, submittedAt, decidedAt]
       properties:
         id: { type: string, format: uuid }
-        purpose: { type: string, enum: [membership, room] }
+        purpose: { type: string, enum: [membership, room, book_promotion, profile_product] }
+        profileProductKey: { type: string, enum: [afilli_premium, writer_badge_writer, writer_badge_master], nullable: true }
         planKey: { type: string, nullable: true }
         tier: { type: string, enum: [vip, premium], nullable: true }
         planName: { type: string, nullable: true }
         amountTry: { type: integer, minimum: 1 }
+        amountKurus: { type: integer, minimum: 1 }
         durationDays: { type: integer, minimum: 1, maximum: 365 }
         roomTitle: { type: string, nullable: true }
         roomDescription: { type: string }
+        promotionBookId: { type: string, format: uuid, nullable: true }
         status: { $ref: "#/components/schemas/CommunityChatPaymentRequestStatus" }
         referenceCode: { type: string, minLength: 8, maxLength: 80 }
         paymentDate: { type: string, format: date, nullable: true }
@@ -3824,10 +3925,13 @@ components:
       required: [clientId, purpose]
       properties:
         clientId: { type: string, format: uuid }
-        purpose: { type: string, enum: [membership, room] }
+        purpose: { type: string, enum: [membership, room, book_promotion, profile_product] }
+        profileProductKey: { type: string, enum: [afilli_premium, writer_badge_writer, writer_badge_master], nullable: true }
         planKey: { type: string, maxLength: 80, nullable: true }
         roomTitle: { type: string, maxLength: 60, nullable: true }
         roomDescription: { type: string, maxLength: 500 }
+        promotionBookId: { type: string, format: uuid, nullable: true }
+        durationDays: { type: integer, enum: [3, 7, 10], nullable: true }
     CommunityChatPaymentTransferInput:
       type: object
       additionalProperties: false
@@ -3862,12 +3966,13 @@ components:
         ready: { type: boolean }
     CommunityChatBankDetails:
       type: object
-      required: [bankName, iban, payeeName, amountTry, description, referenceCode]
+      required: [bankName, iban, payeeName, amountTry, amountKurus, description, referenceCode]
       properties:
         bankName: { type: string }
         iban: { type: string }
         payeeName: { type: string }
         amountTry: { type: integer, minimum: 1 }
+        amountKurus: { type: integer, minimum: 1 }
         description: { type: string }
         referenceCode: { type: string }
     CommunityChatPaymentCheckout:
@@ -3878,23 +3983,35 @@ components:
         bank: { $ref: "#/components/schemas/CommunityChatBankDetails" }
     CommunityChatMembershipResponse:
       type: object
-      required: [plans, membership, payments, preferences, features, roomFeeTry, roomDurationDays]
+      required: [plans, membership, scheduledMembership, payments, preferences, features, profilePrices, roomFeeTry, roomDurationDays]
       properties:
         plans: { type: array, items: { $ref: "#/components/schemas/CommunityChatMembershipPlan" } }
         membership: { allOf: [{ $ref: "#/components/schemas/CommunityChatMembership" }], nullable: true }
+        scheduledMembership: { allOf: [{ $ref: "#/components/schemas/CommunityChatMembership" }], nullable: true }
         payments: { type: array, items: { $ref: "#/components/schemas/CommunityChatPaymentRequest" } }
         preferences: { $ref: "#/components/schemas/CommunityChatMembershipPreferences" }
         features: { type: array, items: { $ref: "#/components/schemas/CommunityChatMembershipFeature" } }
+        profilePrices: { $ref: "#/components/schemas/ProfilePurchasePrices" }
         roomFeeTry: { type: integer, minimum: 1, maximum: 1000000 }
         roomDurationDays: { type: integer, minimum: 1, maximum: 365 }
+    ProfilePurchasePrices:
+      type: object
+      required: [afilliPremiumTry, writerBadgeTry, masterWriterBadgeTry]
+      properties:
+        afilliPremiumTry: { type: integer, minimum: 0, maximum: 1000000 }
+        writerBadgeTry: { type: integer, minimum: 0, maximum: 1000000 }
+        masterWriterBadgeTry: { type: integer, minimum: 0, maximum: 1000000 }
     AdminCommunityChatMembershipSettings:
       type: object
-      required: [bankName, iban, payeeName, paymentDescription, roomFeeTry, roomDurationDays, plans, features]
+      required: [bankName, iban, payeeName, paymentDescription, profilePremiumPriceTry, writerBadgePriceTry, masterWriterBadgePriceTry, roomFeeTry, roomDurationDays, plans, features]
       properties:
         bankName: { type: string, maxLength: 160 }
         iban: { type: string, maxLength: 64 }
         payeeName: { type: string, maxLength: 160 }
         paymentDescription: { type: string, maxLength: 1000 }
+        profilePremiumPriceTry: { type: integer, minimum: 0, maximum: 1000000 }
+        writerBadgePriceTry: { type: integer, minimum: 0, maximum: 1000000 }
+        masterWriterBadgePriceTry: { type: integer, minimum: 0, maximum: 1000000 }
         roomFeeTry: { type: integer, minimum: 1, maximum: 1000000 }
         roomDurationDays: { type: integer, minimum: 1, maximum: 365 }
         plans: { type: array, items: { $ref: "#/components/schemas/CommunityChatMembershipPlan" } }
@@ -3902,12 +4019,15 @@ components:
     AdminCommunityChatMembershipSettingsInput:
       type: object
       additionalProperties: false
-      required: [bankName, iban, payeeName, paymentDescription, roomFeeTry, roomDurationDays, plans, features]
+      required: [bankName, iban, payeeName, paymentDescription, profilePremiumPriceTry, writerBadgePriceTry, masterWriterBadgePriceTry, roomFeeTry, roomDurationDays, plans, features]
       properties:
         bankName: { type: string, maxLength: 160 }
         iban: { type: string, maxLength: 64 }
         payeeName: { type: string, maxLength: 160 }
         paymentDescription: { type: string, maxLength: 1000 }
+        profilePremiumPriceTry: { type: integer, minimum: 0, maximum: 1000000 }
+        writerBadgePriceTry: { type: integer, minimum: 0, maximum: 1000000 }
+        masterWriterBadgePriceTry: { type: integer, minimum: 0, maximum: 1000000 }
         roomFeeTry: { type: integer, minimum: 1, maximum: 1000000 }
         roomDurationDays: { type: integer, minimum: 1, maximum: 365 }
         plans: { type: array, items: { $ref: "#/components/schemas/AdminCommunityChatMembershipPlanInput" } }
@@ -3930,12 +4050,13 @@ components:
       allOf:
         - { $ref: "#/components/schemas/CommunityChatPaymentRequest" }
         - type: object
-          required: [userId, nickname, receiptClientId, receiptReady]
+          required: [userId, nickname, receiptClientId, receiptReady, promotionBookTitle]
           properties:
             userId: { type: string }
             nickname: { type: string }
             receiptClientId: { type: string, format: uuid, nullable: true }
             receiptReady: { type: boolean }
+            promotionBookTitle: { type: string, nullable: true }
     CommunityChatPaymentDecisionInput:
       type: object
       additionalProperties: false
@@ -3946,8 +4067,11 @@ components:
     AdminCommunityChatMembershipGrantInput:
       type: object
       additionalProperties: false
-      required: [tier, durationDays, reason]
+      required: [reason]
       properties:
+        planKey: { type: string, minLength: 1, maxLength: 80 }
+        startsAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
         tier: { type: string, enum: [vip, premium] }
         durationDays: { type: integer, minimum: 1, maximum: 365 }
         reason: { type: string, minLength: 3, maxLength: 300 }
@@ -3959,10 +4083,12 @@ components:
         reason: { type: string, minLength: 3, maxLength: 300 }
     AdminCommunityChatMembershipRecord:
       type: object
-      required: [userId, nickname, tier, planName, source, startsAt, expiresAt, revokedAt, active]
+      required: [id, userId, nickname, accountRole, tier, planName, source, startsAt, expiresAt, revokedAt, active]
       properties:
+        id: { type: string, format: uuid }
         userId: { type: string }
         nickname: { type: string }
+        accountRole: { type: string, enum: [user, vip, master, operator, admin, management, superadmin] }
         tier: { type: string, enum: [vip, premium] }
         planName: { type: string }
         source: { type: string, enum: [payment, admin] }
@@ -4096,6 +4222,13 @@ components:
       required: [blocked]
       properties:
         blocked: { type: boolean }
+    DirectMessagePeerBlock:
+      type: object
+      required: [peerId, blockedByMe, blockedMe]
+      properties:
+        peerId: { type: string }
+        blockedByMe: { type: boolean }
+        blockedMe: { type: boolean }
     Conversation:
       type: object
       required: [id, peer, lastMessage, updatedAt, unreadCount, peerTyping, peerOnline, peerLastSeen, blockedByMe, blockedMe]
@@ -4160,9 +4293,9 @@ components:
         changeCursor: { type: string }
     SocialNotification:
       type: object
-      required: [id, body, read, createdAt, actorId, threadId, bookId, videoId, bulletinId, kind, commentId, chapterId, applicationId]
+      required: [id, body, read, createdAt, actorId, actor, threadId, bookId, videoId, bulletinId, kind, commentId, chapterId, applicationId]
       properties:
-        kind: { type: string, enum: [chapter, book_like, book_comment, comment_reply, video_like, video_comment, premium_status, store_order, account_appeal, writer_badge, admin_publication] }
+        kind: { type: string, enum: [chapter, book_like, book_comment, comment_reply, follow, video_like, video_comment, premium_status, profile_product, store_order, account_appeal, writer_badge, admin_publication] }
         commentId: { type: string, nullable: true }
         chapterId: { type: string, nullable: true }
         applicationId: { type: string, nullable: true }
@@ -4173,6 +4306,14 @@ components:
         read: { type: boolean }
         createdAt: { type: string }
         actorId: { type: string }
+        actor:
+          type: object
+          nullable: true
+          required: [id, nickname, avatar]
+          properties:
+            id: { type: string }
+            nickname: { type: string }
+            avatar: { type: string, nullable: true }
         threadId: { type: string, nullable: true }
         bookId: { type: string, nullable: true }
     CommunityProfileInput:
@@ -4983,6 +5124,7 @@ components:
         id: { type: string, format: uuid }
         title: { type: string, maxLength: 150 }
         html: { type: string, maxLength: 600000 }
+        image: { type: ["string", "null"], maxLength: 80 }
         status: { type: string, enum: [draft, published] }
     WriterDocument:
       type: object
@@ -5501,6 +5643,34 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/AdminPremiumApplication" } }
         total: { type: integer }
         nextOffset: { type: integer, nullable: true }
+    AdminRetiredStoreAccessItem:
+      type: object
+      required: [recordId, accessType, userId, nickname, status, planName, packageIdentifier, productId, productIdentifier, storeTransactionId, storeOriginalTransactionId, lastStoreEventId, lastStoreEventAt, recordedAt, revokedAt]
+      properties:
+        recordId: { type: string, format: uuid }
+        accessType: { type: string, enum: [store_revoked, web_iban] }
+        userId: { type: string }
+        nickname: { type: string }
+        status: { type: string, enum: [revoked, approved] }
+        planName: { type: ["string", "null"] }
+        packageIdentifier: { type: ["string", "null"] }
+        productId: { type: ["string", "null"] }
+        productIdentifier: { type: ["string", "null"] }
+        storeTransactionId: { type: ["string", "null"] }
+        storeOriginalTransactionId: { type: ["string", "null"] }
+        lastStoreEventId: { type: ["string", "null"] }
+        lastStoreEventAt: { type: ["string", "null"], format: date-time }
+        recordedAt: { type: string, format: date-time }
+        revokedAt: { type: ["string", "null"], format: date-time }
+    AdminRetiredStoreAccessPage:
+      type: object
+      required: [affectedAccountCount, webIbanGrantAccountCount, items, total, nextOffset]
+      properties:
+        affectedAccountCount: { type: integer }
+        webIbanGrantAccountCount: { type: integer }
+        items: { type: array, items: { $ref: "#/components/schemas/AdminRetiredStoreAccessItem" } }
+        total: { type: integer }
+        nextOffset: { type: integer, nullable: true }
     AdminPremiumDecisionInput:
       type: object
       required: [decision, reason]
@@ -5819,4 +5989,30 @@ components:
         password: { type: string, minLength: 8, maxLength: 128 }
         nickname: { type: string, minLength: 3, maxLength: 15 }
         acceptedRules: { type: boolean, enum: [true] }
+    PushNotificationConfig:
+      type: object
+      required: [webPushPublicKey, expoProjectId]
+      properties:
+        webPushPublicKey: { type: [string, "null"] }
+        expoProjectId: { type: [string, "null"] }
+    PushSubscriptionInput:
+      type: object
+      required: [deviceId, deviceSecret, platform]
+      properties:
+        deviceId: { type: string, format: uuid }
+        deviceSecret: { type: string, minLength: 64, maxLength: 128 }
+        platform: { type: string, enum: [web, expo] }
+        expoPushToken: { type: string, minLength: 20, maxLength: 255 }
+        endpoint: { type: string, format: uri, maxLength: 2048 }
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh: { type: string, minLength: 20, maxLength: 255 }
+            auth: { type: string, minLength: 8, maxLength: 255 }
+    PushSubscriptionRemovalInput:
+      type: object
+      required: [deviceSecret]
+      properties:
+        deviceSecret: { type: string, minLength: 64, maxLength: 128 }
 

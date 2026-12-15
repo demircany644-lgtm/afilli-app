@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
-  boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid,
+  boolean, check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import { communityUsers } from './community';
+import { authoredBooks } from './community';
 
 export const communityChatMembershipSettings = pgTable('community_chat_membership_settings', {
   id: boolean('id').primaryKey().notNull().default(true),
@@ -10,13 +11,22 @@ export const communityChatMembershipSettings = pgTable('community_chat_membershi
   iban: text('iban').notNull().default(''),
   payeeName: text('payee_name').notNull().default(''),
   paymentDescription: text('payment_description').notNull().default(''),
+  profilePremiumPriceTry: integer('profile_premium_price_try').notNull().default(0),
+  writerBadgePriceTry: integer('writer_badge_price_try').notNull().default(0),
+  masterWriterBadgePriceTry: integer('master_writer_badge_price_try').notNull().default(0),
   roomFeeTry: integer('room_fee_try').notNull().default(100),
   roomDurationDays: integer('room_duration_days').notNull().default(30),
   features: jsonb('features').notNull().default({}),
-  updatedBy: text('updated_by').references(() => communityUsers.id, { onDelete: 'set null' }),
+  updatedBy: text('updated_by'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   check('community_chat_membership_settings_singleton', sql`${t.id} = true`),
+  foreignKey({
+    name: 'community_chat_membership_settings_updated_by_community_users_i',
+    columns: [t.updatedBy],
+    foreignColumns: [communityUsers.id],
+  }).onDelete('set null'),
+  check('community_chat_profile_product_prices', sql`${t.profilePremiumPriceTry} BETWEEN 0 AND 1000000 AND ${t.writerBadgePriceTry} BETWEEN 0 AND 1000000 AND ${t.masterWriterBadgePriceTry} BETWEEN 0 AND 1000000`),
   check('community_chat_membership_settings_room_fee', sql`${t.roomFeeTry} BETWEEN 1 AND 1000000`),
   check('community_chat_membership_settings_room_duration', sql`${t.roomDurationDays} BETWEEN 1 AND 365`),
   check('community_chat_membership_settings_bank_name', sql`length(${t.bankName}) <= 160`),
@@ -53,12 +63,15 @@ export const communityChatPaymentRequests = pgTable('community_chat_payment_requ
   userId: text('user_id').notNull().references(() => communityUsers.id, { onDelete: 'restrict' }),
   clientId: uuid('client_id').notNull(),
   purpose: text('purpose').notNull(),
+  profileProductKey: text('profile_product_key'),
   planKey: text('plan_key'),
   tier: text('tier'),
   planName: text('plan_name'),
   planFeatures: jsonb('plan_features').notNull().default([]),
   amountTry: integer('amount_try').notNull(),
+  amountKurus: integer('amount_kurus'),
   durationDays: integer('duration_days').notNull(),
+  promotionBookId: uuid('promotion_book_id'),
   bankName: text('bank_name').notNull(),
   iban: text('iban').notNull(),
   payeeName: text('payee_name').notNull(),
@@ -75,7 +88,7 @@ export const communityChatPaymentRequests = pgTable('community_chat_payment_requ
   receiptSha256: text('receipt_sha256'),
   receiptReady: boolean('receipt_ready').notNull().default(false),
   decisionReason: text('decision_reason'),
-  decidedBy: text('decided_by').references(() => communityUsers.id, { onDelete: 'set null' }),
+  decidedBy: text('decided_by'),
   decidedAt: timestamp('decided_at', { withTimezone: true }),
   resultId: uuid('result_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -91,10 +104,22 @@ export const communityChatPaymentRequests = pgTable('community_chat_payment_requ
     .where(sql`${t.status} IN ('awaiting_payment','awaiting_receipt','under_review')`),
   index('community_chat_payment_requests_queue').on(t.purpose, t.status, t.createdAt, t.id),
   index('community_chat_payment_requests_user_history').on(t.userId, t.createdAt, t.id),
-  check('community_chat_payment_requests_purpose', sql`${t.purpose} IN ('membership','room')`),
+  foreignKey({
+    name: 'community_chat_payment_requests_promotion_book_id_authored_book',
+    columns: [t.promotionBookId],
+    foreignColumns: [authoredBooks.id],
+  }).onDelete('set null'),
+  foreignKey({
+    name: 'community_chat_payment_requests_decided_by_community_users_id_f',
+    columns: [t.decidedBy],
+    foreignColumns: [communityUsers.id],
+  }).onDelete('set null'),
+  check('community_chat_payment_requests_purpose_v2', sql`${t.purpose} IN ('membership','room','book_promotion','profile_product')`),
+  check('community_chat_payment_requests_profile_product', sql`(${t.purpose}='profile_product' AND ${t.profileProductKey} IN ('afilli_premium','writer_badge_writer','writer_badge_master')) OR (${t.purpose}<>'profile_product' AND ${t.profileProductKey} IS NULL)`),
   check('community_chat_payment_requests_status', sql`${t.status} IN ('awaiting_payment','awaiting_receipt','under_review','approved','rejected')`),
   check('community_chat_payment_requests_tier', sql`${t.tier} IS NULL OR ${t.tier} IN ('vip','premium')`),
   check('community_chat_payment_requests_amount', sql`${t.amountTry} BETWEEN 1 AND 1000000`),
+  check('community_chat_payment_requests_amount_kurus', sql`${t.amountKurus} IS NULL OR ${t.amountKurus} BETWEEN 1 AND 100000000`),
   check('community_chat_payment_requests_duration', sql`${t.durationDays} BETWEEN 1 AND 365`),
   check('community_chat_payment_requests_bank_name', sql`length(${t.bankName}) BETWEEN 1 AND 160`),
   check('community_chat_payment_requests_iban', sql`length(${t.iban}) BETWEEN 15 AND 64`),
@@ -114,14 +139,19 @@ export const communityChatPaymentRequests = pgTable('community_chat_payment_requ
 
 export const communityChatPaymentEvents = pgTable('community_chat_payment_events', {
   id: uuid('id').defaultRandom().primaryKey(),
-  requestId: uuid('request_id').notNull().references(() => communityChatPaymentRequests.id, { onDelete: 'restrict' }),
+  requestId: uuid('request_id').notNull(),
   actorId: text('actor_id').references(() => communityUsers.id, { onDelete: 'set null' }),
   eventType: text('event_type').notNull(),
   details: jsonb('details').notNull().default({}),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index('community_chat_payment_events_request').on(t.requestId, t.createdAt, t.id),
-  check('community_chat_payment_events_type', sql`${t.eventType} IN ('created','transfer_details_added','receipt_uploaded','approved','rejected','membership_granted','membership_revoked','room_created')`),
+  foreignKey({
+    name: 'community_chat_payment_events_request_id_community_chat_payment',
+    columns: [t.requestId],
+    foreignColumns: [communityChatPaymentRequests.id],
+  }).onDelete('restrict'),
+  check('community_chat_payment_events_type_v2', sql`${t.eventType} IN ('created','transfer_details_added','receipt_uploaded','approved','rejected','membership_granted','membership_revoked','room_created','profile_product_granted')`),
 ]);
 
 export const communityChatMemberships = pgTable('community_chat_memberships', {

@@ -9,6 +9,7 @@ import {
   useUpdateAdminBookPromotionSettings, useDecideAdminBookPromotionRequest,
   type BookPromotionRequest, type GetAdminBookPromotionRequestsParams,
 } from '@workspace/api-client-react';
+import { AdminBookPromotionPayments } from '@/components/profile/AdminBookPromotionPayments';
 import { mediaUrl, apiError, timeAgo } from '@/components/bulletins/common';
 import { FoilButton, Notice, Skeleton, StateCard, useKitStyles } from '@/components/profile/kit';
 import { F, tap } from '@/components/ui';
@@ -16,6 +17,7 @@ import { actorRequest, scoped, useOwnerGuard } from '@/components/profile/hooks'
 import { useTheme } from '@/hooks/useTheme';
 
 const DURATIONS = [3, 7, 15, 30] as const;
+const PAID_DURATIONS = [3, 7, 10] as const;
 const FILTERS = [
   { key: 'pending', label: 'Bekleyen' }, { key: 'active', label: 'Yayında' },
   { key: 'rejected', label: 'Reddedilen / kaldırılan' }, { key: 'expired', label: 'Süresi dolan' }, { key: 'all', label: 'Tümü' },
@@ -40,6 +42,7 @@ export function AdminBookPromotions({ userId, live }: { userId: string; live: bo
   const decide = useDecideAdminBookPromotionRequest({ request: actorRequest(userId) });
   const [enabled, setEnabled] = useState(true);
   const [durations, setDurations] = useState<number[]>([...DURATIONS]);
+  const [paidPrices, setPaidPrices] = useState<Record<3 | 7 | 10, string>>({ 3: '', 7: '', 10: '' });
   const [savingSettings, setSavingSettings] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -52,21 +55,36 @@ export function AdminBookPromotions({ userId, live }: { userId: string; live: bo
     if (!settings.data || settingsDirty) return;
     setEnabled(settings.data.enabled);
     setDurations(settings.data.allowedDurations);
-  }, [settings.data?.enabled, settings.data?.allowedDurations, settingsDirty]);
+    setPaidPrices({
+      3: settings.data.paidPrices.find(item => item.durationDays === 3)?.priceKurus == null ? '' : String((settings.data.paidPrices.find(item => item.durationDays === 3)!.priceKurus! / 100).toFixed(2)),
+      7: settings.data.paidPrices.find(item => item.durationDays === 7)?.priceKurus == null ? '' : String((settings.data.paidPrices.find(item => item.durationDays === 7)!.priceKurus! / 100).toFixed(2)),
+      10: settings.data.paidPrices.find(item => item.durationDays === 10)?.priceKurus == null ? '' : String((settings.data.paidPrices.find(item => item.durationDays === 10)!.priceKurus! / 100).toFixed(2)),
+    });
+  }, [settings.data, settingsDirty]);
   useEffect(() => { setOffset(0); }, [filter]);
 
   const saveSettings = async () => {
     if (savingSettings || !durations.length) return;
     setSavingSettings(true); setError(''); setNotice('');
     try {
-      await updateSettings.mutateAsync({ data: { enabled, allowedDurations: DURATIONS.filter(v => durations.includes(v)) } });
+      const paid = PAID_DURATIONS.map(durationDays => {
+        const text = paidPrices[durationDays].trim().replace(',', '.');
+        if (!text) return { durationDays, priceKurus: null };
+        if (!/^\d+(?:\.\d{1,2})?$/.test(text)) throw new Error('Ücretleri en fazla iki ondalık basamakla girin.');
+        const priceKurus = Math.round(Number(text) * 100);
+        if (!Number.isSafeInteger(priceKurus) || priceKurus < 1) throw new Error('Fiyat sıfırdan büyük olmalı.');
+        return { durationDays, priceKurus };
+      });
+      await updateSettings.mutateAsync({ data: {
+        enabled, allowedDurations: DURATIONS.filter(v => durations.includes(v)), paidPrices: paid,
+      } });
       if (!alive()) return;
       await Promise.all([
         qc.invalidateQueries({ queryKey: settingsKey }),
         qc.invalidateQueries({ queryKey: getGetAdminBookPromotionRequestsQueryKey() }),
       ]);
       setSettingsDirty(false);
-      setNotice('Ücretsiz tanıtım seçenekleri kaydedildi.');
+       setNotice('Tanıtım seçenekleri ve ücretli fiyatlar kaydedildi.');
     } catch (e) { if (alive()) setError(apiError(e, 'Ayarlar kaydedilemedi.')); }
     finally { if (alive()) setSavingSettings(false); }
   };
@@ -95,7 +113,7 @@ export function AdminBookPromotions({ userId, live }: { userId: string; live: bo
     <View testID="admin-book-promotions" style={{ gap: 12 }}>
       <View style={[k.card, s.card]}>
         <View style={s.titleRow}><Feather name="sliders" size={17} color={P.gold} /><Text style={[s.heading, { color: P.text }]}>Ücretsiz tanıtım ayarları</Text></View>
-        <Text style={[s.sub, { color: P.muted }]}>Şimdilik ödeme alınmaz. Ücretli tanıtım ve fiyatlandırma kapalıdır.</Text>
+        <Text style={[s.sub, { color: P.muted }]}>Ücretsiz talepler ayrı yönetilir. Ücretli tanıtımlar IBAN ve dekontla alınır; kitap ancak yönetici ödemeyi onayladıktan sonra önerilere çıkar.</Text>
         {settings.isLoading && !settings.data ? <ActivityIndicator color={P.gold} /> : settings.isError && !settings.data ?
           <StateCard icon="wifi-off" title="Ayarlar yüklenemedi" text={apiError(settings.error, 'Bağlantıyı kontrol et.')}
             action={{ label: 'Yeniden dene', testID: 'admin-promotion-settings-retry', onPress: () => void settings.refetch() }} /> : <>
@@ -117,11 +135,22 @@ export function AdminBookPromotions({ userId, live }: { userId: string; live: bo
                 </Pressable>;
               })}
             </View>
+            <Text style={[s.sub, { color: P.muted, marginTop: 8 }]}>Ücretli tanıtım fiyatları · TRY</Text>
+            <View style={s.priceFields}>
+              {PAID_DURATIONS.map(days => <View key={days} style={{ flex: 1, minWidth: 90 }}>
+                <Text style={[s.priceLabel, { color: P.muted }]}>{days} gün</Text>
+                <TextInput testID={`admin-book-promotion-price-${days}`} accessibilityLabel={`${days} günlük tanıtım fiyatı`}
+                  value={paidPrices[days]} onChangeText={value => { setPaidPrices(old => ({ ...old, [days]: value })); setSettingsDirty(true); }}
+                  keyboardType="decimal-pad" placeholder="Boş bırakılabilir" placeholderTextColor={P.muted}
+                  style={[s.priceInput, { color: P.text, borderColor: P.border, backgroundColor: P.input }]} />
+              </View>)}
+            </View>
             <FoilButton label={savingSettings ? 'Kaydediliyor…' : 'Ayarları kaydet'} icon="save"
               testID="admin-promotion-settings-save" busy={savingSettings} disabled={savingSettings || !durations.length}
               onPress={() => void saveSettings()} />
           </>}
       </View>
+      <AdminBookPromotionPayments userId={userId} live={live} />
 
       <View style={[k.card, s.card]}>
         <View style={s.titleRow}><Feather name="award" size={17} color={P.gold} /><Text style={[s.heading, { color: P.text }]}>Kitap tanıtım talepleri</Text></View>
@@ -244,6 +273,9 @@ const s = StyleSheet.create({
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   duration: { minWidth: 70, minHeight: 35, borderWidth: 1, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   durationText: { fontFamily: F.semi, fontSize: 12 },
+  priceFields: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  priceLabel: { fontFamily: F.semi, fontSize: 11, marginBottom: 4 },
+  priceInput: { minHeight: 40, borderWidth: 1, borderRadius: 9, paddingHorizontal: 9, fontFamily: F.body, fontSize: 12 },
   pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
   pageButton: { width: 34, height: 34, borderWidth: 1, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 });

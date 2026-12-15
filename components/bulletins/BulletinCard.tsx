@@ -15,6 +15,7 @@ import { Avatar, BookCover, Sheet, SheetRow, ConfirmDelete, apiError, mediaUrl, 
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import { ReactionPicker, ReactionBuckets, ReactionPeopleSheet, LikesSheet } from '@/components/bulletins/Reactions';
 import { Composer } from '@/components/bulletins/Composer';
+import { WriterCover, useCoverUri } from '@/components/writer/parts';
 
 const MAX_BULLETIN_PHOTO_HEIGHT = 320;
 
@@ -91,6 +92,7 @@ export function BulletinCard({ post, onChange, onRemoved, detail }: { post: Bull
   const { magazine: b } = useTheme();
   const st = useStStyles();
   const qc = useQueryClient();
+  const bookCoverUri = useCoverUri(post.book?.coverUrl ?? post.book?.cover, null, 'published');
   const { userId } = useCommunity();
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -166,7 +168,7 @@ export function BulletinCard({ post, onChange, onRemoved, detail }: { post: Bull
         <Pressable testID={'bulletin-book-' + post.book.id} accessibilityRole="link" accessibilityLabel={post.book.title + ', ' + post.book.author.nickname + ', kitabı aç'}
           onPress={() => { tap(); router.push({ pathname: '/authored-book/[id]', params: { id: post.book!.id } }); }}
           style={({ pressed }) => [st.book, { opacity: pressed ? 0.75 : 1 }]}>
-          <BookCover title={post.book.title} author={post.book.author.nickname} w={62} />
+          <WriterCover uri={bookCoverUri} title={post.book.title} author={post.book.author.nickname} w={62} />
           <View style={{ flex: 1, gap: 3 }}>
             <Text style={st.kicker}>KENDİ KİTABI</Text>
             <Text style={st.bookTitle} numberOfLines={2}>{post.book.title}</Text>

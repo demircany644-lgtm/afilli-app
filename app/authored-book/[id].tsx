@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type ViewInstance } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import { makeStyles } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -374,6 +374,7 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
                 <View style={st.pageHead}>
                   <Text style={[st.chTitle, nightInk]}>{cur?.title ?? ''}</Text>
                 </View>
+                {cur?.image ? <ChapterPhoto image={cur.image} privatePreview={!!draft} /> : null}
               {progressOn ? <SaveLine state={saveState} err={saveErr} onRetry={() => { if (userId && guard()) progressStore.retry(userId, bookId); }} /> : null}
                 {discussable && disc.hashError ? <HashErrorBanner text={disc.hashError} onRetry={disc.retryHash} /> : null}
                 {discussable && disc.mismatch ? <StaleChapterBanner busy={q.isFetching} onReload={() => { void q.refetch(); void disc.q.refetch(); }} /> : null}
@@ -408,6 +409,13 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
       </Sheet>
     </View>
   );
+}
+
+function ChapterPhoto({ image, privatePreview }: { image: string; privatePreview: boolean }) {
+  const uri = useCoverUri(image, null, privatePreview ? 'private' : 'published');
+  if (!uri) return null;
+  return <Image source={{ uri }} resizeMode="cover" accessibilityLabel="Yatay bölüm fotoğrafı" testID="reader-chapter-photo"
+    style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, marginTop: 12, marginBottom: 8, backgroundColor: '#EADFC9' }} />;
 }
 
 function SaveLine({ state, err, onRetry }: { state: SaveState; err: string | null; onRetry: () => void }) {

@@ -47,12 +47,19 @@ try {
   const hash = await hashPassword(password);
   for (const [i, id] of users.entries()) {
     await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `MediaDenetim${i}-${tag}`]);
-    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash) VALUES($1,$2,$3)', [id, `media-${i}-${tag}@example.com`, hash]);
+    await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,email_verified) VALUES($1,$2,$3,$4,true)',
+      [id, `media-${i}-${tag}@example.com`, hash, i === 0 ? 'admin' : 'user']);
   }
   const sessions = [];
   for (let i = 0; i < 3; i++) sessions.push(await api('/auth/login', null, 'POST', { email: `media-${i}-${tag}@example.com`, password }));
   const [a, b, c] = sessions.map(s => s.token);
   const thread = (await api('/conversations', a, 'POST', { peerId: users[1] })).id;
+  const allowedGif = { provider: 'klipy', id: 'hello-hi-662', title: 'Hello', width: 270, height: 151,
+    url: 'https://static.klipy.com/ii/5d/9c/5d9c7caad7f44581e0e29f1ee3a8c6c3/42/95/hello-hi.gif',
+    sourceUrl: 'https://klipy.com/gifs/hello-hi-662',
+    attribution: 'Powered by KLIPY', license: null };
+  await api(`/conversations/${thread}/photo-uploads`, b, 'POST', { clientId: randomUUID(), size: 128 }, 403);
+  await api(`/conversations/${thread}/messages`, b, 'POST', { clientId: randomUUID(), body: '', gif: allowedGif }, 403);
   const send = (body, extras = {}, who = a) => api(`/conversations/${thread}/messages`, who, 'POST', { clientId: randomUUID(), body, ...extras }, 201);
   const head = () => api(`/conversations/${thread}/messages`, b);
   const allChanges = async after => {
@@ -85,6 +92,19 @@ try {
   await api(`/conversations/${thread}/changes?after=0`, c, 'GET', undefined, 404);
 
   const original = await sharp({ create: { width: 2200, height: 1200, channels: 3, background: '#487897' } }).jpeg().withMetadata().toBuffer();
+  const ordinaryVoiceBytes = wav(2), ordinaryVoiceClientId = randomUUID();
+  const ordinaryVoiceUpload = await api(`/conversations/${thread}/voice-uploads`, b, 'POST', {
+    clientId: ordinaryVoiceClientId, size: ordinaryVoiceBytes.length, contentType: 'audio/wav', durationMs: 2000,
+  });
+  voiceUploads.push(ordinaryVoiceUpload.id);
+  const ordinaryVoicePut = await fetch(ordinaryVoiceUpload.uploadUrl, {
+    method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: ordinaryVoiceBytes,
+  });
+  assert.equal(ordinaryVoicePut.status, 200); checks++;
+  await api(`/direct-voice-uploads/${ordinaryVoiceUpload.id}/complete`, b, 'POST');
+  await api(`/conversations/${thread}/messages`, b, 'POST', {
+    clientId: ordinaryVoiceClientId, body: '', voiceUploadId: ordinaryVoiceUpload.id,
+  }, 201);
   async function uploadedPhoto() {
     const clientId = randomUUID(), input = { clientId, size: original.length };
     const upload = await api(`/conversations/${thread}/photo-uploads`, a, 'POST', input); uploads.push(upload.id);
@@ -103,7 +123,7 @@ try {
   assert.equal(sentPhoto.photo.id, photo.id); assert.ok(sentPhoto.mediaExpiresAt);
   await photoResponse(photo.id, a, 200); await photoResponse(photo.id, b, 200);
   await photoResponse(photo.id, c, 404); await photoResponse(photo.id, null, 401);
-  const inaccessible = await api(`/conversations/${thread}/messages`, b, 'POST', { clientId: randomUUID(), body: '', photoId: photo.id }, 422);
+  const inaccessible = await api(`/conversations/${thread}/messages`, b, 'POST', { clientId: randomUUID(), body: '', photoId: photo.id }, 403);
   assert.ok(inaccessible.error);
   const quotedPhoto = await send('Retain quoted photo caption', { replyToId: sentPhoto.id }, b);
   const beforeExpiry = (await head()).changeCursor;
@@ -173,7 +193,8 @@ try {
   await voiceResponse(deletableVoice.id, b, 200);
   await api(`/conversations/${thread}/messages/${sentVoiceToDelete.id}`, a, 'DELETE');
   await voiceResponse(deletableVoice.id, b, 404);
-  await api('/message-media/cleanup', a, 'POST');
+  for (let attempt = 0; attempt < 20 && (await directPhotoObject(deletableVoice.id + '/audio').exists())[0]; attempt++)
+    await api('/message-media/cleanup', a, 'POST');
   assert.equal((await directPhotoObject(deletableVoice.id + '/audio').exists())[0], false);
 
   const gif = { provider: 'klipy', id: 'hello-hi-662', title: 'Hello hi', width: 270, height: 151,
@@ -237,6 +258,7 @@ try {
   if (purged.length) await pool.query('DELETE FROM direct_message_uploads WHERE id=ANY($1::uuid[])', [purged]);
   if (voiceUploads.length) await pool.query('DELETE FROM direct_message_voice_uploads WHERE id=ANY($1::uuid[])', [voiceUploads]);
   await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1::text[])', [users]);
+  await pool.query('DELETE FROM afilli_auth_codes WHERE user_id=ANY($1::text[])', [users]);
   await pool.query('DELETE FROM afilli_auth_accounts WHERE user_id=ANY($1::text[])', [users]);
   await pool.query('DELETE FROM community_users WHERE id=ANY($1::text[])', [users]);
   await pool.end();

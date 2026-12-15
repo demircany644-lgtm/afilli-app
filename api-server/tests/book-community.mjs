@@ -24,7 +24,8 @@ const inbox = token => api('/book-notifications', token);
 try {
   const hash = await hashPassword(password);
   for (const [i, id] of users.entries()) {
-    await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, `YorumDenetim${i}-${tag}`]);
+    await pool.query('INSERT INTO community_users(id,nickname,avatar) VALUES($1,$2,$3)',
+      [id, `YorumDenetim${i}-${tag}`, id === follower ? `https://example.invalid/${tag}.png` : null]);
     await pool.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash,email_verified) VALUES($1,$2,$3,true)', [id, `comment-${i}-${tag}@example.com`, hash]);
   }
   for (const id of [book, hidden, draft]) await pool.query(`INSERT INTO authored_books(id,author_id,local_id,title,body,
@@ -47,6 +48,9 @@ try {
   let notifications = await inbox(a);
   assert.equal(notifications.unreadCount, 1); assert.equal(notifications.items.length, 1);
   assert.equal(notifications.items[0].kind, 'book_comment'); assert.equal(notifications.items[0].commentId, root.id);
+  assert.equal(notifications.items[0].actor.id, reader);
+  assert.equal(notifications.items[0].actor.nickname, `YorumDenetim1-${tag}`);
+  assert.equal(notifications.items[0].actor.avatar, null);
   assert.ok(notifications.items[0].body.includes(`YorumDenetim1-${tag}`));
   assert.ok(notifications.items[0].body.includes(document.title));
   assert.ok(notifications.items[0].body.includes(root.body));
@@ -176,12 +180,27 @@ try {
   await api('/book-notifications/read-all', a, 'PATCH', undefined, 204); // retries are idempotent
   assert.equal((await inbox(a)).unreadCount, 0);
 
-  // Following, comment reactions, bulletin activity and private messages do not
-  // enter the book inbox; DM unread remains separately authoritative.
+  // Follow events are idempotent, show the follower identity, and remain
+  // separate from comment reactions, bulletin activity, and private messages.
   await api(`/profiles/${author}/follow`, f, 'PUT', { following: true });
+  await api(`/profiles/${author}/follow`, f, 'PUT', { following: true });
+  let followNotices = (await inbox(a)).items.filter(n => n.kind === 'follow' && n.actorId === follower);
+  assert.equal(followNotices.length, 1);
+  assert.deepEqual(followNotices[0].actor, { id: follower, nickname: `YorumDenetim3-${tag}`, avatar: `https://example.invalid/${tag}.png` });
+  assert.ok(followNotices[0].body.includes(`YorumDenetim3-${tag}`));
+  await api(`/book-notifications/${followNotices[0].id}`, o, 'PATCH', undefined, 404);
+  await api(`/book-notifications/${followNotices[0].id}`, a, 'PATCH', undefined, 204);
+  await api(`/profiles/${author}/follow`, f, 'PUT', { following: true });
+  assert.equal((await inbox(a)).items.find(n => n.id === followNotices[0].id).read, true,
+    'an idempotent follow retry does not create or unread a second event');
+  await api(`/profiles/${author}/follow`, f, 'PUT', { following: false });
+  await api(`/profiles/${author}/follow`, f, 'PUT', { following: true });
+  followNotices = (await inbox(a)).items.filter(n => n.kind === 'follow' && n.actorId === follower);
+  assert.equal(followNotices.length, 2, 'a later follow after unfollow is a distinct event');
   await api(`/authored-books/${book}/like`, r, 'PUT', { liked: true });
   let likes = (await inbox(a)).items.filter(n => n.kind === 'book_like');
   assert.equal(likes.length, 1); assert.equal(likes[0].bookId, book); assert.equal(likes[0].actorId, reader); assert.equal(likes[0].read, false);
+  assert.equal(likes[0].actor.id, reader);
   assert.ok(likes[0].body.includes(`YorumDenetim1-${tag}`)); assert.ok(likes[0].body.includes(document.title));
   await api(`/book-notifications/${likes[0].id}`, a, 'PATCH', undefined, 204);
   assert.equal((await inbox(a)).items.find(n => n.kind === 'book_like').read, true);
@@ -198,7 +217,7 @@ try {
   await pool.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,book_id)
     VALUES($1,$2,'follow',$3,$4),($1,$2,'message',$5,$4),($1,$2,'publication',$6,$4)`,
   [author, other, 'old-follow-'+tag, book, 'old-message-'+tag, 'old-publication-'+tag]);
-  assert.ok((await api('/social-notifications', a)).every(n => ['chapter','book_like','book_comment','comment_reply'].includes(n.kind)));
+  assert.ok((await api('/social-notifications', a)).every(n => ['chapter','book_like','book_comment','comment_reply','follow'].includes(n.kind)));
   assert.deepEqual(await api('/bulletin-notifications', a), []);
 
   // Subscription merge is additive and scoped. No follower-only notifications.

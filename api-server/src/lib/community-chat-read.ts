@@ -17,13 +17,16 @@ export async function ensureCommunityChatPreferencesSchema(db: typeof pool | Poo
       PERFORM pg_advisory_xact_lock(hashtext('community_chat_user_preferences_schema'));
       ALTER TABLE community_chat_user_preferences
         ADD COLUMN IF NOT EXISTS staff_text_color text,
-        ADD COLUMN IF NOT EXISTS staff_bubble_color text;
+        ADD COLUMN IF NOT EXISTS staff_bubble_color text,
+        ADD COLUMN IF NOT EXISTS staff_name_color text,
+        ADD COLUMN IF NOT EXISTS staff_style_permission boolean NOT NULL DEFAULT false;
       -- Preserve the older saved colors while widening to the current palette.
       ALTER TABLE community_chat_user_preferences
         DROP CONSTRAINT IF EXISTS community_chat_user_preferences_room_color,
         DROP CONSTRAINT IF EXISTS community_chat_user_preferences_room_color_v2,
         DROP CONSTRAINT IF EXISTS community_chat_user_preferences_staff_text_color,
-        DROP CONSTRAINT IF EXISTS community_chat_user_preferences_staff_bubble_color;
+        DROP CONSTRAINT IF EXISTS community_chat_user_preferences_staff_bubble_color,
+        DROP CONSTRAINT IF EXISTS community_chat_user_preferences_staff_name_color;
       ALTER TABLE community_chat_user_preferences
         ADD CONSTRAINT community_chat_user_preferences_room_color_v2
           CHECK (room_color IS NULL OR room_color IN
@@ -33,7 +36,10 @@ export async function ensureCommunityChatPreferencesSchema(db: typeof pool | Poo
             ('gold','purple','lilac','burgundy','pink','blue','aqua_blue','ice_blue','dark_purple','black','white')),
         ADD CONSTRAINT community_chat_user_preferences_staff_bubble_color
           CHECK (staff_bubble_color IS NULL OR staff_bubble_color IN
-            ('gold','purple','lilac','burgundy','pink','blue','aqua_blue','ice_blue','dark_purple','black'));
+            ('gold','purple','lilac','burgundy','pink','blue','aqua_blue','ice_blue','dark_purple','black')),
+        ADD CONSTRAINT community_chat_user_preferences_staff_name_color
+          CHECK (staff_name_color IS NULL OR staff_name_color IN
+            ('gold','purple','lilac','burgundy','pink','blue','aqua_blue','ice_blue','dark_purple','black','white'));
     END
   $community_chat_preferences$`);
 }
@@ -88,7 +94,7 @@ export async function ensureWriterChatRoom(db: typeof pool | PoolClient = pool) 
       SELECT $1,'Afilli – Ana Sohbet 1','Afilli ortak sohbet odası',true
       WHERE NOT EXISTS(SELECT 1 FROM admin_audit WHERE action='community_chat.room_delete'
         AND target_type='community_chat_room' AND target_id=$1::uuid::text)
-      ON CONFLICT(id) DO UPDATE SET title=excluded.title`, [COMMUNITY_CHAT_SHARED_ROOM_ID]);
+      ON CONFLICT(id) DO NOTHING`, [COMMUNITY_CHAT_SHARED_ROOM_ID]);
     if (ownsTransaction) await connection.query('COMMIT');
   } catch (error) {
     if (ownsTransaction) await connection.query('ROLLBACK').catch(() => undefined);
@@ -218,7 +224,8 @@ const MESSAGE_SELECT = `SELECT m.id,m.sender_id,u.nickname,u.avatar,
   ${senderIdentity.isGuest} AS is_guest,${senderIdentity.staffStyle} AS staff_style,
   CASE WHEN m.room_id='00000000-0000-0000-0000-000000000000'::uuid THEN
     (SELECT cm.tier FROM community_chat_memberships cm WHERE cm.user_id=u.id AND cm.revoked_at IS NULL
-      AND cm.expires_at>clock_timestamp() ORDER BY cm.expires_at DESC,cm.created_at DESC LIMIT 1)
+      AND cm.starts_at<=clock_timestamp() AND cm.expires_at>clock_timestamp()
+      ORDER BY cm.expires_at DESC,cm.created_at DESC LIMIT 1)
     ELSE NULL END AS membership_tier,
   CASE WHEN m.room_id='00000000-0000-0000-0000-000000000000'::uuid THEN
     (SELECT CASE
@@ -227,7 +234,8 @@ const MESSAGE_SELECT = `SELECT m.id,m.sender_id,u.nickname,u.avatar,
       END
       FROM community_chat_memberships cm
       JOIN community_chat_membership_preferences p ON p.user_id=cm.user_id
-      WHERE cm.user_id=u.id AND cm.revoked_at IS NULL AND cm.expires_at>clock_timestamp()
+      WHERE cm.user_id=u.id AND cm.revoked_at IS NULL
+        AND cm.starts_at<=clock_timestamp() AND cm.expires_at>clock_timestamp()
       ORDER BY cm.expires_at DESC,cm.created_at DESC LIMIT 1)
     ELSE NULL END AS avatar_frame,
   m.client_id,m.sequence::text,m.change_sequence::text,m.body,m.type,m.gif,m.style,m.media_id,m.duration_ms,
@@ -448,16 +456,34 @@ export async function getCommunityChatSettings(): Promise<CommunityChatSettings>
   };
 }
 
-export async function getCommunityChatOnline(roomId = COMMUNITY_CHAT_SHARED_ROOM_ID): Promise<CommunityChatOnline> {
+export async function getCommunityChatOnline(
+  roomId = COMMUNITY_CHAT_SHARED_ROOM_ID, viewerId = '',
+): Promise<CommunityChatOnline> {
   const identity = staffIdentitySql('u.id');
+  const typingUser = await pool.query<{ id: string; nickname: string }>(`SELECT u.id,u.nickname
+    FROM community_users u
+    JOIN chat_room_presence p ON p.user_id=u.id
+    WHERE p.room_id=$1 AND p.expires_at>clock_timestamp()
+      AND p.typing_until>clock_timestamp() AND p.typing_started_at IS NOT NULL
+      AND u.online_visible
+    GROUP BY u.id,u.nickname
+    ORDER BY min(p.typing_started_at),u.id LIMIT 1`, [roomId]);
   const result = await pool.query<CommunityChatOnline['items'][number] & {
-    total: string; isRoomOperator: boolean;
+    total: string; isRoomOperator: boolean; directMessageBlockedByMe: boolean; directMessageBlockedMe: boolean;
+    canCustomizeStaffStyle: boolean;
   }>(`SELECT
       u.id,u.nickname,u.avatar,${identity.staff} AS staff,${identity.usernameColor} AS "usernameColor",
       ${identity.isGuest} AS "isGuest",${identity.staffStyle} AS "staffStyle",
+      EXISTS(SELECT 1 FROM direct_message_blocks b WHERE b.blocker_id=$2 AND b.blocked_id=u.id) AS "directMessageBlockedByMe",
+      EXISTS(SELECT 1 FROM direct_message_blocks b WHERE b.blocker_id=u.id AND b.blocked_id=$2) AS "directMessageBlockedMe",
+      CASE WHEN EXISTS(SELECT 1 FROM afilli_auth_accounts manager WHERE manager.user_id=$2
+          AND NOT manager.disabled AND manager.role IN ('admin','management','superadmin'))
+        THEN coalesce((SELECT p.staff_style_permission FROM community_chat_user_preferences p WHERE p.user_id=u.id),false)
+        ELSE false END AS "canCustomizeStaffStyle",
       CASE WHEN $1::uuid='00000000-0000-0000-0000-000000000000'::uuid THEN
         (SELECT cm.tier FROM community_chat_memberships cm WHERE cm.user_id=u.id AND cm.revoked_at IS NULL
-          AND cm.expires_at>clock_timestamp() ORDER BY cm.expires_at DESC,cm.created_at DESC LIMIT 1)
+          AND cm.starts_at<=clock_timestamp() AND cm.expires_at>clock_timestamp()
+          ORDER BY cm.expires_at DESC,cm.created_at DESC LIMIT 1)
         ELSE NULL END AS "membershipTier",
       CASE WHEN $1::uuid='00000000-0000-0000-0000-000000000000'::uuid THEN
         (SELECT CASE
@@ -466,7 +492,8 @@ export async function getCommunityChatOnline(roomId = COMMUNITY_CHAT_SHARED_ROOM
           END
           FROM community_chat_memberships cm
           JOIN community_chat_membership_preferences p ON p.user_id=cm.user_id
-          WHERE cm.user_id=u.id AND cm.revoked_at IS NULL AND cm.expires_at>clock_timestamp()
+          WHERE cm.user_id=u.id AND cm.revoked_at IS NULL
+            AND cm.starts_at<=clock_timestamp() AND cm.expires_at>clock_timestamp()
           ORDER BY cm.expires_at DESC,cm.created_at DESC LIMIT 1)
         ELSE NULL END AS "avatarFrame",
       coalesce((SELECT bool_or(p.typing_until>clock_timestamp()) FROM chat_room_presence p
@@ -476,9 +503,10 @@ export async function getCommunityChatOnline(roomId = COMMUNITY_CHAT_SHARED_ROOM
     LEFT JOIN community_chat_rooms r ON r.id=$1
     WHERE u.online_visible AND EXISTS(SELECT 1 FROM chat_room_presence p
       WHERE p.room_id=$1 AND p.user_id=u.id AND p.expires_at>clock_timestamp())
-    ORDER BY u.last_seen DESC,u.id LIMIT 100`, [roomId]);
-  const items: Array<CommunityChatOnline['items'][number] & { isBot?: boolean }> = result.rows.map(({ id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, isRoomOperator, membershipTier, avatarFrame, isTyping }) => ({
-    id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, membershipTier, avatarFrame, isTyping,
+    ORDER BY u.last_seen DESC,u.id LIMIT 100`, [roomId, viewerId]);
+  const items: Array<CommunityChatOnline['items'][number] & { isBot?: boolean }> = result.rows.map(({ id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, directMessageBlockedByMe, directMessageBlockedMe, canCustomizeStaffStyle, isRoomOperator, membershipTier, avatarFrame, isTyping }) => ({
+    id, nickname, avatar, staff, usernameColor, isGuest, staffStyle, directMessageBlockedByMe, directMessageBlockedMe,
+    canCustomizeStaffStyle, membershipTier, avatarFrame, isTyping,
     ...(isRoomOperator ? { isRoomOperator: true } : {}),
   }));
   let botAdded = false;
@@ -487,13 +515,16 @@ export async function getCommunityChatOnline(roomId = COMMUNITY_CHAT_SHARED_ROOM
       'SELECT id,nickname,avatar FROM community_users WHERE id=$1', [AFILLI_BOT_ID],
     )).rows[0];
     if (bot) {
-      items.unshift({ ...bot, staff: null, usernameColor: null, isGuest: false, staffStyle: null, membershipTier: null, isBot: true });
+      items.unshift({ ...bot, staff: null, usernameColor: null, isGuest: false, staffStyle: null,
+        directMessageBlockedByMe: false, directMessageBlockedMe: false, canCustomizeStaffStyle: false,
+        membershipTier: null, isBot: true });
       botAdded = true;
     }
   }
   return {
     count: Number(result.rows[0]?.total ?? 0) + (botAdded ? 1 : 0),
     items,
+    typingUser: typingUser.rows[0] ?? null,
   };
 }
 

@@ -1,13 +1,13 @@
 import { Router, type IRouter } from 'express';
 import { createHash } from 'node:crypto';
 import { pool } from '@workspace/db';
-import { StartConversationBody, SendConversationMessageBody, SetConversationTypingBody, ReadConversationBody, SetConversationBlockBody, SetConversationMessageReactionBody } from '@workspace/api-zod';
+import { StartConversationBody, SendConversationMessageBody, SetConversationTypingBody, ReadConversationBody, SetConversationBlockBody, SetConversationMessageReactionBody, SetDirectMessagePeerBlockBody, SetDirectMessagePeerBlockParams, SetDirectMessagePeerBlockResponse } from '@workspace/api-zod';
 import { route, requirePerson, parse, fail, uuid, transaction } from '../lib/community';
 import { personId, pageCursor } from '../lib/social';
 import { directPhotoObject } from '../lib/bulletin-storage';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
 import { bookNotifications, readBookNotification } from '../lib/book-notifications';
-import { assertDirectContactOpen, member, threads, messageData as baseMessageData, sequence, validateGif } from '../lib/direct-messages';
+import { assertDirectContactOpen, assertDirectMessageMediaSender, member, threads, messageData as baseMessageData, sequence, validateGif } from '../lib/direct-messages';
 import { attachSharedVideos } from '../lib/direct-message-videos';
 import { directEvent, openDirectEvents } from '../lib/direct-events';
 import { purgeDirectPhotoQueue } from '../lib/direct-media';
@@ -22,6 +22,41 @@ router.get('/message-events', route(async (req, res) => {
 }));
 router.get('/conversations', route(async (req, res) => {
   const actor = await requireWriterChatPerson(req); res.json(await threads(actor.id));
+}));
+router.put('/direct-message-blocks/:peerId', route(async (req, res) => {
+  const actor = await requirePerson(req);
+  const { peerId: rawPeerId } = parse(SetDirectMessagePeerBlockParams, req.params);
+  const peerId = personId(rawPeerId);
+  const input = parse(SetDirectMessagePeerBlockBody, req.body);
+  if (peerId === actor.id) return fail(400, 'Kendini özel mesajlarda engelleyemezsin.');
+  const result = await transaction(async client => {
+    if (!(await client.query('SELECT 1 FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled', [actor.id])).rowCount) {
+      return fail(403, 'Devre dışı hesap bu işlemi yapamaz.');
+    }
+    if (!(await client.query(`SELECT 1 FROM community_users u JOIN afilli_auth_accounts a ON a.user_id=u.id
+      WHERE u.id=$1 AND NOT a.disabled`, [peerId])).rowCount) return fail(404, 'Profil bulunamadı.');
+    const pair = (await client.query<{ id: string; user_low: string; user_high: string }>(
+      `SELECT id,user_low,user_high FROM conversations
+        WHERE user_low=least($1::text,$2::text) AND user_high=greatest($1::text,$2::text) FOR UPDATE`,
+      [actor.id, peerId],
+    )).rows[0];
+    const before = !!(await client.query(
+      'SELECT 1 FROM direct_message_blocks WHERE blocker_id=$1 AND blocked_id=$2', [actor.id, peerId],
+    )).rowCount;
+    if (input.blocked) {
+      await client.query(`INSERT INTO direct_message_blocks(blocker_id,blocked_id) VALUES($1,$2)
+        ON CONFLICT(blocker_id,blocked_id) DO NOTHING`, [actor.id, peerId]);
+    } else {
+      await client.query('DELETE FROM direct_message_blocks WHERE blocker_id=$1 AND blocked_id=$2', [actor.id, peerId]);
+    }
+    if (pair && before !== input.blocked) await directEvent(client, pair, pair.id, 'sync');
+    const states = (await client.query<{ blockedByMe: boolean; blockedMe: boolean }>(`SELECT
+      EXISTS(SELECT 1 FROM direct_message_blocks WHERE blocker_id=$1 AND blocked_id=$2) AS "blockedByMe",
+      EXISTS(SELECT 1 FROM direct_message_blocks WHERE blocker_id=$2 AND blocked_id=$1) AS "blockedMe"`,
+    [actor.id, peerId])).rows[0];
+    return { peerId, ...states };
+  });
+  res.json(SetDirectMessagePeerBlockResponse.parse(result));
 }));
 router.post('/conversations', route(async (req, res) => {
   const actor = await requireWriterChatPerson(req), input = parse(StartConversationBody, req.body), peer = personId(input.peerId);
@@ -170,6 +205,7 @@ router.post('/conversations/:id/messages', route(async (req, res) => {
       if (previous.payload_hash ? previous.payload_hash !== hash : previous.body !== body || reply || input.gif || input.voiceUploadId || sharedVideoId) return fail(409, 'Bu gönderim kimliği başka bir mesaja ait. İlk mesaj korunuyor.');
       return previous.id;
     }
+    if (input.gif || input.photoId) await assertDirectMessageMediaSender(client, actor.id);
     await assertDirectContactOpen(client, actor.id, pair.user_low === actor.id ? pair.user_high : pair.user_low);
     await assertCanCommunicate(client, actor.id, pair.user_low === actor.id ? pair.user_high : pair.user_low);
     if (reply && !(await client.query('SELECT id FROM direct_messages WHERE id=$1 AND thread_id=$2 AND deleted_at IS NULL FOR KEY SHARE', [reply, id])).rowCount)

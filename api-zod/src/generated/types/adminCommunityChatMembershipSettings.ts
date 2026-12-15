@@ -18,6 +18,21 @@ export interface AdminCommunityChatMembershipSettings {
   /** @maxLength 1000 */
   paymentDescription: string;
   /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  profilePremiumPriceTry: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  writerBadgePriceTry: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  masterWriterBadgePriceTry: number;
+  /**
      * @minimum 1
      * @maximum 1000000
      */

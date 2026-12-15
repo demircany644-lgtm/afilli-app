@@ -19,7 +19,9 @@ const MOTIF: Record<Book['motif'], keyof typeof MaterialCommunityIcons.glyphMap>
 
 export function Cover({ book, w, h }: { book: Book; w: number; h: number }) {
   const small = w < 70;
-  if (book.cover) return <Image source={book.cover} style={{ width: w, height: h, borderRadius: 3 }} resizeMode="cover" />;
+  if (book.cover) {
+    return <Image source={book.cover} style={{ width: w, height: h, borderRadius: 3 }} resizeMode="cover" />;
+  }
   return (
     <LinearGradient colors={book.palette} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={[s.cover, { width: w, height: h }]}>
       <View style={[s.coverFrame, { borderColor: book.ink + '66' }]} />

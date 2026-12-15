@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useGetProfileContent, getGetProfileContentQueryKey, type ProfileBook } from '@workspace/api-client-react';
@@ -7,7 +9,7 @@ import { F, tap } from '@/components/ui';
 import { BookCover, mediaUrl } from '@/components/bulletins/common';
 import { BulletinCard } from '@/components/bulletins/BulletinCard';
 import { useCommunity } from '@/context/CommunityContext';
-import { FoilButton, PillTabs, Skeleton, StateCard } from './kit';
+import { FoilButton, Skeleton, StateCard } from './kit';
 import { go, scoped } from './hooks';
 import { StyledNickname } from './StyledNickname';
 import { writerBadgeLabel } from './writer-badges';
@@ -21,12 +23,13 @@ const TABS: { key: ProfileTabAction; label: string }[] = [
 function BookCard({ book }: { book: ProfileBook }) {
   const { social: S } = useTheme();
   const st = useStStyles();
+  const coverUri = book.cover ? mediaUrl(book.cover) : null;
   const meta = [book.genre, book.year ? String(book.year) : null].filter(Boolean).join(' • ');
   return (
     <Pressable testID={'profile-book-' + book.id} accessibilityRole="link" accessibilityLabel={book.title + ', kitabı aç'}
       onPress={() => { tap(); go('/authored-book/' + book.id); }} style={({ pressed }) => [st.book, { transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
       <View style={st.coverBox}>
-        {book.cover ? <Image source={{ uri: mediaUrl(book.cover) }} style={st.coverImg} resizeMode="cover" /> : <BookCover title={book.title} author={book.author.nickname} w={132} />}
+        {coverUri ? <View style={st.coverImg}><Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /></View> : <BookCover title={book.title} author={book.author.nickname} w={132} />}
         <View style={st.ribbon}><MaterialCommunityIcons name="bookmark" size={22} color={S.foilMid} /></View>
         {!book.isPublic ? <View style={st.private}><Text style={st.privateText}>Gizli</Text></View> : null}
       </View>
@@ -69,11 +72,30 @@ function ContentPage({ id, tab, cursor, isFirst, isLast, onNext, isMe }: { id: s
 }
 
 export function ProfileTabs({ profileId, isMe, tab, onTab, onRules }: { profileId: string; isMe: boolean; tab: ContentTab; onTab: (t: ContentTab) => void; onRules: () => void }) {
+  const { magazine: P, social: S } = useTheme();
+  const st = useStStyles();
   const [cursors, setCursors] = useState<Record<ContentTab, (string | undefined)[]>>({ books: [undefined], bulletins: [undefined] });
   const list = cursors[tab];
   return (
     <View style={{ marginTop: 22, gap: 14 }}>
-      <PillTabs tabs={TABS} value={tab} onChange={(selected) => selected === 'rules' ? onRules() : onTab(selected)} />
+      <View style={st.shortcutRow} testID="profile-shortcuts">
+        {TABS.map((item) => {
+          const selected = item.key === tab;
+          const icon = item.key === 'books' ? 'book-open' : item.key === 'bulletins' ? 'file-text' : 'shield';
+          return (
+            <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected }}
+              accessibilityLabel={`${item.label}${selected ? ', seçili' : ''}`} testID={`profile-shortcut-${item.key}`}
+              onPress={() => { tap(); item.key === 'rules' ? onRules() : onTab(item.key); }}
+              style={({ pressed }) => [st.shortcut, { borderColor: selected ? P.gold : P.border, opacity: pressed ? 0.82 : 1 }]}>
+              <LinearGradient colors={[S.foilDeep, P.background]} style={st.shortcutFill}>
+                <Feather name={icon} size={18} color={P.gold} />
+                <Text numberOfLines={1} style={[st.shortcutLabel, { color: P.text }]}>{item.label}</Text>
+                <Feather name="chevron-right" size={13} color={P.gold} />
+              </LinearGradient>
+            </Pressable>
+          );
+        })}
+      </View>
       {list.map((c, i) => (
         <ContentPage key={tab + (c ?? 'first')} id={profileId} tab={tab} cursor={c} isFirst={i === 0} isLast={i === list.length - 1} isMe={isMe}
           onNext={(n) => setCursors((p) => ({ ...p, [tab]: [...p[tab], n] }))} />
@@ -86,6 +108,10 @@ const useStStyles = makeStyles((t) => {
   const { magazine: P, social: S } = t;
   return StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 18, paddingHorizontal: 18 },
+  shortcutRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 18 },
+  shortcut: { flex: 1, minWidth: 0, overflow: 'hidden', borderWidth: 1, borderRadius: 14 },
+  shortcutFill: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 5 },
+  shortcutLabel: { flexShrink: 1, fontFamily: F.semi, fontSize: 9, textAlign: 'center' },
   book: { width: '47%', gap: 4 },
   coverBox: { alignItems: 'center', borderRadius: 12, overflow: 'hidden', backgroundColor: P.card, borderWidth: 1, borderColor: P.border, paddingVertical: 10 },
   coverImg: { width: '100%', aspectRatio: 2 / 3, marginVertical: -10 },

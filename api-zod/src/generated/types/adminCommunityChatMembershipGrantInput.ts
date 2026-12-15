@@ -8,12 +8,19 @@
 import type { AdminCommunityChatMembershipGrantInputTier } from './adminCommunityChatMembershipGrantInputTier';
 
 export interface AdminCommunityChatMembershipGrantInput {
-  tier: AdminCommunityChatMembershipGrantInputTier;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  planKey?: string;
+  startsAt?: Date;
+  expiresAt?: Date;
+  tier?: AdminCommunityChatMembershipGrantInputTier;
   /**
      * @minimum 1
      * @maximum 365
      */
-  durationDays: number;
+  durationDays?: number;
   /**
      * @minLength 3
      * @maxLength 300

@@ -8,7 +8,10 @@
     "./schema": "./src/schema/index.ts"
   },
   "scripts": {
-    "push": "node ./push-development-schema.mjs"
+    "push": "node ./push-development-schema.mjs",
+    "push:community-chat-presence": "node ./push-development-chat-presence-schema.mjs",
+    "push:push-notifications": "node ./push-development-push-notifications-schema.mjs",
+    "push-profile-purchase": "node ./push-development-profile-purchase-schema.mjs"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",

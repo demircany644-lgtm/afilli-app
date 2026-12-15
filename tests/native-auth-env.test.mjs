@@ -39,13 +39,15 @@ test('the root keeps its error boundary, secure local auth and permanent bottom 
   assert.match(context, /createDeletionJobs\(\{\s*storage:\s*AsyncStorage/);
   assert.doesNotMatch(context, /(?:AsyncStorage|localStorage)\s*\.\s*(?:setItem|getItem|multiSet|mergeItem)\s*\(/);
 });
-test('email signup and login verify codes before navigation and expose no Google OAuth', () => {
+test('signup creates a stored session without a code, while legacy unverified login keeps verification', () => {
   const signup = readFileSync(new URL('../app/sign-up.tsx', import.meta.url), 'utf8');
   const signin = readFileSync(new URL('../app/sign-in.tsx', import.meta.url), 'utf8');
   const authUi = readFileSync(new URL('../components/bulletins/Auth.tsx', import.meta.url), 'utf8');
-  assert.match(signup, /const result = await auth\.register/);
-  assert.match(signup, /setChallengeId\(result\.challengeId\).*setStep\('verify'\)/);
-  assert.match(signup, /await auth\.verifyEmail\(challengeId, code\); goAfterAuth\(\)/);
+  const context = readFileSync(new URL('../context/AuthContext.tsx', import.meta.url), 'utf8');
+  assert.match(signup, /await auth\.register\(email, nick, password, true\);\s*goAfterAuth\(\)/);
+  assert.doesNotMatch(signup, /verifyEmail|resendEmailVerification|signup-verification-code|signup-verification-notice/);
+  assert.match(context, /return mutate\(\(\) => registerAccount\(/);
+  assert.match(context, /SecureStore\.setItemAsync\(storageKey,\s*JSON\.stringify\(\{\s*token:/);
   assert.match(signin, /const challenge = await auth\.login/);
   assert.match(signin, /await auth\.verifyEmail\(challengeId, code\); goAfterAuth\(\)/);
   assert.doesNotMatch(signup + signin + authUi, /GoogleButton|oauth_google|Google ile devam et|Google ile giriş/);

@@ -31,11 +31,13 @@ import adminRestrictionsRouter from './admin-restrictions';
 import videoRouter from './videos';
 import klipyDiagnosticsRouter from './klipy-diagnostics';
 import aiBotRouter from './ai-bot';
+import pushNotificationsRouter from './push-notifications';
 
 const router: IRouter = Router();
 router.use(gifLibraryRouter);
 router.use(klipyDiagnosticsRouter);
 router.use(aiBotRouter);
+router.use(pushNotificationsRouter);
 
 router.use(authRouter);
 router.use(adminRouter);

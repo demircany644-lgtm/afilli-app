@@ -24,6 +24,9 @@ export interface CommunityChatOnlineUser {
   usernameColor: string | null;
   isGuest: boolean;
   staffStyle: StaffMessageStyle | null;
+  directMessageBlockedByMe?: boolean;
+  directMessageBlockedMe?: boolean;
+  canCustomizeStaffStyle?: boolean;
   isRoomOperator?: boolean;
   /** @nullable */
   membershipTier?: CommunityChatOnlineUserMembershipTier;

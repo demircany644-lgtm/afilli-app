@@ -5,6 +5,7 @@ import type { AccountUser } from '@workspace/api-zod';
 import { fail, transaction } from './community';
 import { digest, hashPassword, verifyPassword } from './auth-crypto';
 import { authMailReady, sendEmailVerificationCode, sendPasswordCode } from './auth-mail';
+import { getActiveBan } from './account-restrictions';
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 export type EmailVerificationChallenge = { challengeId: string; message: string; emailSent: boolean };
@@ -13,7 +14,7 @@ type EmailCodeSender = (email: string, code: string) => Promise<void>;
 async function verificationResponse(challengeId: string, email: string, code: string, send: EmailCodeSender): Promise<EmailVerificationChallenge> {
   try {
     await send(email, code);
-    return { challengeId, emailSent: true, message: 'Doğrulama kodu e-postana gönderildi. Gelen kutunu ve spam klasörünü kontrol et.' };
+    return { challengeId, emailSent: true, message: `Doğrulama kodu ${email} adresine gönderildi. Gelen kutunu kontrol et; göremezsen spam klasörüne de bakabilirsin.` };
   } catch {
     return { challengeId, emailSent: false, message: 'Doğrulama e-postası gönderilemedi. Yeni kod göndererek tekrar dene.' };
   }
@@ -103,7 +104,7 @@ export async function accountUser(id: string, accessMode: AccountUser['accessMod
     WHERE a.user_id=$1 AND (NOT a.disabled OR $2 IN ('appeal','contact'))`, [id, accessMode]);
   return found.rows[0] ? { ...found.rows[0], accessMode } : fail(401, 'Oturumun sona erdi. Yeniden giriş yap.');
 }
-export async function register(email: string, nickname: string, password: string) {
+export async function register(email: string, nickname: string, password: string, sessionToken: string) {
   const passwordHash = await hashPassword(password);
   const id = `af_${randomUUID().replaceAll('-', '')}`;
   try {
@@ -118,9 +119,14 @@ export async function register(email: string, nickname: string, password: string
       );
       if (nickTaken.rowCount) fail(409, 'Bu takma ad zaten kullanılıyor. Farklı bir takma ad seç.');
       await client.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [id, nickname]);
-      await client.query('INSERT INTO afilli_auth_accounts(user_id,email,password_hash) VALUES($1,$2,$3)', [id, email, passwordHash]);
+      await client.query(`INSERT INTO afilli_auth_accounts(user_id,email,password_hash,email_verification_skipped)
+        VALUES($1,$2,$3,true)`, [id, email, passwordHash]);
       // The first registration in a genuinely empty database safely establishes the new store.
       if (!existing.rowCount) await client.query("INSERT INTO afilli_auth_migration(id,complete) VALUES('legacy',true) ON CONFLICT DO NOTHING");
+      const ban = await getActiveBan(id, client);
+      if (ban) fail(403, ban.expiresAt ? 'Hesabın geçici olarak engellendi.' : 'Hesabın süresiz olarak engellendi.', 'account_banned');
+      await client.query(`INSERT INTO afilli_auth_sessions(token_hash,user_id,access_mode,expires_at)
+        VALUES($1,$2,'normal',now()+interval '90 days')`, [digest(sessionToken), id]);
     });
   } catch (error) {
     if ((error as { code?: string }).code === '23505') fail(409, 'Bu e-posta kullanılıyor. Giriş yap veya Şifremi unuttum seçeneğini kullan.');
@@ -133,14 +139,17 @@ export async function login(
 ): Promise<AccountUser | EmailVerificationChallenge> {
   const trimmed = identifier.trim();
   const isEmail = trimmed.includes('@');
-  type LoginRow = { user_id: string; password_hash: string | null; disabled: boolean; email_verified: boolean };
+  type LoginRow = {
+    user_id: string; password_hash: string | null; disabled: boolean;
+    email_verified: boolean; email_verification_skipped: boolean;
+  };
   const rows = isEmail
     ? (await pool.query<LoginRow>(
-      'SELECT user_id,password_hash,disabled,email_verified FROM afilli_auth_accounts WHERE email=$1',
+      'SELECT user_id,password_hash,disabled,email_verified,email_verification_skipped FROM afilli_auth_accounts WHERE email=$1',
       [normalizeEmail(trimmed)],
     )).rows
     : (await pool.query<LoginRow>(
-      `SELECT a.user_id,a.password_hash,a.disabled,a.email_verified
+      `SELECT a.user_id,a.password_hash,a.disabled,a.email_verified,a.email_verification_skipped
        FROM afilli_auth_accounts a
        JOIN community_users u ON u.id=a.user_id
        WHERE lower(trim(u.nickname))=lower($1)`,
@@ -158,7 +167,7 @@ export async function login(
     return fail(401, 'Takma ad, e-posta veya şifre yanlış. Eski hesabın için Şifremi unuttum ile şifre belirleyebilirsin.');
   }
   if (!account.disabled) {
-    if (!account.email_verified) return createEmailVerificationChallenge(account.user_id, send, ready);
+    if (!account.email_verified && !account.email_verification_skipped) return createEmailVerificationChallenge(account.user_id, send, ready);
     return accountUser(account.user_id);
   }
   const moderation = await pool.query(
