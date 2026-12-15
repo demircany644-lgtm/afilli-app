@@ -18,7 +18,8 @@
       "pnpm": "10.26.1",
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_DOMAIN": "fc8cbc8b-ef24-4e2e-822b-cc228ad67412-00-1m5id34ehp0dm.pike.replit.dev"
+        "EXPO_PUBLIC_DOMAIN": "fc8cbc8b-ef24-4e2e-822b-cc228ad67412-00-1m5id34ehp0dm.pike.replit.dev",
+        "AFFILLI_PUSH_TEST_BUILD": "1"
       },
       "android": {
         "image": "ubuntu-26.04-jdk-17-ndk-r27b-sdk-58"

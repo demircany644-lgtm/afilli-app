@@ -11,6 +11,18 @@ test('native builds require the API hostname and KLIPY App Key without exposing 
   assert.deepEqual(validate({ EXPO_PUBLIC_DOMAIN: 'api.example.invalid', EXPO_PUBLIC_KLIPY_APP_KEY: 'fake-build-test-key' }), []);
   assert.ok(validate({ EXPO_PUBLIC_DOMAIN: 'api.example.invalid', EXPO_PUBLIC_KLIPY_APP_KEY: '  ' }).some((problem) => problem.includes('EXPO_PUBLIC_KLIPY_APP_KEY')));
 });
+test('only the explicitly marked preview push test may omit the unrelated KLIPY key', () => {
+  assert.deepEqual(validate({
+    EXPO_PUBLIC_DOMAIN: 'api.example.invalid',
+    EAS_BUILD_PROFILE: 'preview',
+    AFFILLI_PUSH_TEST_BUILD: '1',
+  }), []);
+  assert.ok(validate({
+    EXPO_PUBLIC_DOMAIN: 'api.example.invalid',
+    EAS_BUILD_PROFILE: 'production',
+    AFFILLI_PUSH_TEST_BUILD: '1',
+  }).some((problem) => problem.includes('EXPO_PUBLIC_KLIPY_APP_KEY')));
+});
 test('API domain rejects schemes, paths, ports and credentials', () => {
   for (const domain of ['https://api.example.invalid', 'api.example.invalid/api', 'user@api.example.invalid', 'api.example.invalid:443', 'api.example.invalid?x=1', 'localhost', '127.0.0.1', ' api.example.invalid ']) {
     assert.ok(validate({ EXPO_PUBLIC_DOMAIN: domain }).length, domain);
