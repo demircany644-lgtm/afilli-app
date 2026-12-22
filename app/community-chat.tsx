@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, FlatList, Image, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, Image, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
 import { Feather } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { ChatRoomWorkspace } from '@/components/ChatRoomWorkspace';
@@ -13,7 +15,7 @@ import { useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, RecordingPreset
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { getCommunityChatChanges, getCommunityChatEvents, getCommunityChatMedia, getCommunityChatMessages, getCommunityChatRoomRequestReceipt, getGetCommunityChatChangesQueryKey, getGetCommunityChatMessagesQueryKey, getGetCommunityChatOnlineQueryKey, getGetCommunityChatSettingsQueryKey, getGetCommunityChatPreferencesQueryKey, getGetCommunityChatStateQueryKey, getGetAdminCommunityChatMutesQueryKey, getGetCommunityChatRoomsQueryKey, getGetCommunityChatRoomMutesQueryKey, getGetAdminCommunityChatRoomRequestsQueryKey, getGetAdminCommunityChatRoomsQueryKey, useGetCommunityChatMessages, useGetCommunityChatOnline, useGetCommunityChatSettings, useGetCommunityChatPreferences, useSetCommunityChatPreferences, useGetCommunityChatState, useGetCommunityChatRooms, useRequestCommunityChatRoom, useSendCommunityChatMessage, useRequestCommunityChatUpload, useCompleteCommunityChatUpload, useUpdateCommunityChatSettings, useDeleteCommunityChatMessage, useEditCommunityChatMessage, useClearCommunityChat, useGetAdminCommunityChatMutes, useGetAdminCommunityChatRoomRequests, useGetAdminCommunityChatRooms, useActChatRoomWorkspace, useCancelAdminCommunityChatRoomRequest, useCloseAdminCommunityChatRoom, useReopenAdminCommunityChatRoom, useCreateAdminCommunityChatRoom, useUpdateAdminCommunityChatRoom, useDeleteAdminCommunityChatRoom, useReadCommunityChatRoomNotices, useDecideAdminCommunityChatRoomRequest, useGetCommunityChatRoomMutes, useMuteCommunityChatRoomUser, useUnmuteCommunityChatRoomUser, useMuteCommunityChatUser, useUnmuteCommunityChatUser, useStartConversation, useSetCommunityChatMessageLike, useSetCommunityChatMessageReaction, type CommunityChatChangePage, type CommunityChatMessage, type CommunityChatMessagePage, type CommunityChatMessageReactionInputEmoji, type CommunityChatPreferencesInputRoomColor, type CommunityChatRoom, type CommunityChatRoomColor, type MessageGif } from '@workspace/api-client-react';
+import { getCommunityChatChanges, getCommunityChatEvents, getCommunityChatMedia, getCommunityChatMessages, getCommunityChatRoomRequestReceipt, getGetCommunityChatChangesQueryKey, getGetCommunityChatMessagesQueryKey, getGetCommunityChatOnlineQueryKey, getGetCommunityChatSettingsQueryKey, getGetCommunityChatPreferencesQueryKey, getGetCommunityChatStateQueryKey, getGetAdminCommunityChatMutesQueryKey, getGetCommunityChatRoomsQueryKey, getGetCommunityChatRoomMutesQueryKey, getGetAdminCommunityChatRoomRequestsQueryKey, getGetAdminCommunityChatRoomsQueryKey, getGetCommunityChatMembershipQueryKey, useGetCommunityChatMembership, useGetAfilliBotDailyQuota, getGetAfilliBotDailyQuotaQueryKey, useSetCommunityChatTyping, useGetCommunityChatMessages, useGetCommunityChatOnline, useGetCommunityChatSettings, useGetCommunityChatPreferences, useSetCommunityChatPreferences, useGetCommunityChatState, useGetCommunityChatRooms, useRequestCommunityChatRoom, useSendCommunityChatMessage, useRequestCommunityChatUpload, useCompleteCommunityChatUpload, useUpdateCommunityChatSettings, useDeleteCommunityChatMessage, useEditCommunityChatMessage, useClearCommunityChat, useGetAdminCommunityChatMutes, useGetAdminCommunityChatRoomRequests, useGetAdminCommunityChatRooms, useActChatRoomWorkspace, useCancelAdminCommunityChatRoomRequest, useCloseAdminCommunityChatRoom, useReopenAdminCommunityChatRoom, useCreateAdminCommunityChatRoom, useUpdateAdminCommunityChatRoom, useDeleteAdminCommunityChatRoom, useReadCommunityChatRoomNotices, useDecideAdminCommunityChatRoomRequest, useGetCommunityChatRoomMutes, useMuteCommunityChatRoomUser, useUnmuteCommunityChatRoomUser, useMuteCommunityChatUser, useUnmuteCommunityChatUser, useStartConversation, useSetCommunityChatMessageStylePermission, useSetCommunityChatMessageLike, useSetCommunityChatMessageReaction, useUpdateCommunityChatMembershipPreferences, type CommunityChatChangePage, type CommunityChatMessage, type CommunityChatMessagePage, type CommunityChatMessageReactionInputEmoji, type CommunityChatPreferencesInputRoomColor, type CommunityChatMembershipPreferencesInput, type StaffMessageTextColor, type CommunityChatRoom, type CommunityChatRoomColor, type MessageGif } from '@workspace/api-client-react';
 import { actorRequest, scoped } from '@/components/profile/hooks';
 import { useCommunity } from '@/context/CommunityContext';
 import { useAuth } from '@/context/AuthContext';
@@ -26,6 +28,7 @@ import { AdminAccountRestrictions } from '@/components/profile/AdminAccountRestr
 import { useKickCommunityChatRoomUser } from '@workspace/api-client-react';
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import { WriterCover } from '@/components/writer/parts';
+import { useImageViewer } from '@/components/ui/FullScreenImageViewer';
 import { ReplySwipe } from '@/components/profile/ReplySwipe';
 import { F } from '@/components/ui';
 import { useTheme } from '@/hooks/useTheme';
@@ -34,7 +37,7 @@ import { mergeCommunityChatChanges } from '@/lib/community-chat-changes';
 import { contrastRatio, readableForeground } from '@/lib/community-chat-contrast';
 import { getCommunityChatScrollIntent } from '@/lib/community-chat-scroll';
 import type { WriterChatGuestSession } from '@/lib/writer-chat-guest';
-import type { StaffMessageBubbleColor, StaffMessageTextColor } from '@workspace/api-client-react';
+import type { StaffMessageBubbleColor } from '@workspace/api-client-react';
 
 const RADIO_URL = 'https://trkvz-radyolar.ercdn.net/radyoturkuvaz/playlist.m3u8';
 const PALETTE = [
@@ -51,6 +54,25 @@ const ROOM_COLOR_OPTIONS = [
   { key: 'orange', label: 'Krem', color: '#F2E9D8' },
   { key: 'burgundy', label: 'Siyah', color: '#17151A' },
 ] as const satisfies ReadonlyArray<{ key: CommunityChatRoomColor; label: string; color: string }>;
+type ChatMembershipPreferenceKey = keyof CommunityChatMembershipPreferencesInput;
+const CHAT_MEMBERSHIP_APPEARANCE_OPTIONS = [
+  { key: 'bubbleTheme', label: 'Mesaj balonu', featureKey: 'bubble', values: [['default', 'Klasik'], ['gradient', 'Geçişli'], ['glass', 'Cam'], ['gold', 'Altın'], ['rose', 'Gül'], ['midnight', 'Gece']] },
+  { key: 'textColor', label: 'Metin rengi', featureKey: 'text_color', values: [['default', 'Varsayılan'], ['white', 'Beyaz'], ['gold', 'Altın'], ['rose', 'Gül'], ['violet', 'Menekşe']] },
+  { key: 'font', label: 'Yazı tipi', featureKey: 'font', values: [['system', 'Sade'], ['serif', 'Kitap'], ['rounded', 'Yuvarlak']] },
+  { key: 'effect', label: 'Mesaj efekti', featureKey: 'send_effect', values: [['none', 'Kapalı'], ['glow', 'Işıltı'], ['celebration', 'Kutlama']] },
+  { key: 'avatarFrame', label: 'Avatar çerçevesi', featureKey: 'avatar_frame', values: [['none', 'Yok'], ['gold', 'Altın'], ['rose', 'Gül'], ['violet', 'Menekşe']] },
+] as const satisfies ReadonlyArray<{
+  key: ChatMembershipPreferenceKey;
+  label: string;
+  featureKey: string;
+  values: ReadonlyArray<readonly [string, string]>;
+}>;
+const CHAT_MEMBERSHIP_PALETTE_VALUES: Partial<Record<ChatMembershipPreferenceKey, readonly string[]>> = {
+  bubbleTheme: ['glass', 'gold', 'midnight'],
+  textColor: ['violet'],
+  effect: ['celebration'],
+  avatarFrame: ['violet'],
+};
 const LEGACY_ROOM_COLOR_MAP: Record<string, Exclude<CommunityChatPreferencesInputRoomColor, null>> = {
   green: 'blue', pink: 'purple', lilac: 'purple', violet: 'purple', aqua: 'ice_blue', light_burgundy: 'purple',
 };
@@ -74,12 +96,14 @@ const STAFF_TEXT_OPTIONS = [
   ...STAFF_BUBBLE_OPTIONS,
   { key: 'white', label: 'Beyaz', color: '#FFFFFF' },
 ] as const satisfies ReadonlyArray<{ key: StaffMessageTextColor; label: string; color: string }>;
-function isAccessibleStaffStylePreview(text: StaffMessageTextColor | null, bubble: StaffMessageBubbleColor | null) {
-  if (text === null && bubble === null) return true;
+function isAccessibleStaffStylePreview(text: StaffMessageTextColor | null, bubble: StaffMessageBubbleColor | null, name: StaffMessageTextColor | null = text) {
+  if (text === null && bubble === null && name === null) return true;
   if (!text || !bubble) return false;
   const textColor = STAFF_TEXT_OPTIONS.find(option => option.key === text)?.color;
+  const nameColor = STAFF_TEXT_OPTIONS.find(option => option.key === (name ?? text))?.color;
   const bubbleColor = STAFF_BUBBLE_OPTIONS.find(option => option.key === bubble)?.color;
-  return !!textColor && !!bubbleColor && contrastRatio(textColor, bubbleColor) >= 4.5;
+  return !!textColor && !!nameColor && !!bubbleColor
+    && contrastRatio(textColor, bubbleColor) >= 4.5 && contrastRatio(nameColor, bubbleColor) >= 4.5;
 }
 function chatErrorDetails(error: unknown) {
   if (!error || typeof error !== 'object') return { message: String(error ?? 'Unknown error') };
@@ -95,6 +119,7 @@ function isArchivedChatError(error: unknown) {
 const MIN_COMPOSER_HEIGHT = 40;
 const MAX_COMPOSER_HEIGHT = 160;
 const MAX_COMMUNITY_VOICE_MS = 60_000;
+type RoomPresenceNotice = { kind: 'member_joined' | 'member_left'; eventId: string; userId: string; nickname: string };
 const MIN_COMMUNITY_VOICE_MS = 1_000;
 const CHAT_REACTIONS = ['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍'] as const;
 const MODERATION_ROLE_RANK: Record<string, number> = {
@@ -104,10 +129,6 @@ const MODERATION_ROLE_RANK: Record<string, number> = {
 function canManageChatAccount(actorRole: string | null | undefined, targetRole: string | null | undefined) {
   if (!actorRole) return false;
   return actorRole === 'superadmin' || MODERATION_ROLE_RANK[actorRole] > MODERATION_ROLE_RANK[targetRole ?? 'user'];
-}
-
-function canKickFromOwnedRoom(targetRole: string | null | undefined) {
-  return !['admin', 'management', 'superadmin'].includes(targetRole ?? 'user');
 }
 
 const SHARED_ROOM_ID = '00000000-0000-0000-0000-000000000000';
@@ -184,7 +205,7 @@ function MessageRow({ item, mine, owner, guestMode = false, onOptions, onProfile
   const messageTextColor = messageBubbleColor
     ? readableForeground(item.sender.staffStyle?.textColor, messageBubbleColor, messageDefaultTextColor)
     : messageDefaultTextColor;
-  const senderColor = readableForeground(item.sender.staff?.color ?? item.sender.usernameColor
+  const senderColor = readableForeground(item.sender.staff?.color ?? item.sender.staffStyle?.nameColor ?? item.sender.usernameColor
     ?? (item.sender.isRoomOperator ? t.social.foilDeep : P.text), P.card, P.text);
   return <View style={[styles.messageRow, mine && styles.messageMine]}>
     {!mine ? <InitialAvatar name={item.sender.nickname} uri={item.sender.avatar} size={38} onPress={() => onProfile(item.sender.id)} /> : null}
@@ -245,6 +266,8 @@ function MessageRow({ item, mine, owner, guestMode = false, onOptions, onProfile
 
 function ProtectedPhoto({ id, expiresAt, owner }: { id: string; expiresAt: string | null; owner: string }) {
   const t = useTheme();
+  const { openImage, closeImage } = useImageViewer();
+  const viewerKey = `community-photo:${owner}:${id}`;
   const [uri, setUri] = useState<string | null>(null), [error, setError] = useState(false), [attempt, setAttempt] = useState(0);
   const [expired, setExpired] = useState(!!expiresAt && Date.parse(expiresAt) <= Date.now());
   useEffect(() => {
@@ -273,9 +296,18 @@ function ProtectedPhoto({ id, expiresAt, owner }: { id: string; expiresAt: strin
       .catch(() => { if (live) setError(true); });
     return () => { live = false; ac.abort(); if (objectUrl?.startsWith('blob:')) URL.revokeObjectURL(objectUrl); };
   }, [id, expired, attempt, owner]);
+  useEffect(() => {
+    if (expired) closeImage(viewerKey);
+    return () => closeImage(viewerKey);
+  }, [closeImage, expired, viewerKey]);
   if (expired) return <Text style={[styles.mediaNotice, { color: t.magazine.muted }]}>Bu fotoğrafın süresi doldu</Text>;
   if (error) return <Pressable onPress={() => { setError(false); setAttempt((n) => n + 1); }}><Text style={{ color: t.magazine.danger }}>Fotoğraf alınamadı · tekrar dene</Text></Pressable>;
-  return uri ? <Image source={{ uri }} resizeMode="cover" style={styles.messagePhoto} /> : <View style={styles.photoSkeleton}><ActivityIndicator color={t.magazine.muted} /></View>;
+  return uri ? <Pressable
+    testID={`community-photo-fullscreen-${id}`}
+    accessibilityRole="button"
+    accessibilityLabel="Sohbette paylaşılan fotoğrafı tam ekran aç"
+    onPress={() => openImage(uri, 'Sohbette paylaşılan fotoğraf', viewerKey)}
+  ><Image source={{ uri }} resizeMode="cover" style={styles.messagePhoto} /></Pressable> : <View style={styles.photoSkeleton}><ActivityIndicator color={t.magazine.muted} /></View>;
 }
 
 function SharedBackground({ id, owner, refreshKey }: { id: string | null; owner: string; refreshKey: number }) {
@@ -337,8 +369,11 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const [chatViewportHeight, setChatViewportHeight] = useState(0);
   const queryClient = useQueryClient();
   const entry = useLocalSearchParams<{ roomId?: string; settings?: string }>();
-  const [selectedRoomId, setSelectedRoomId] = useState(writerOnly ? WRITER_CHAT_ROOM_ID
-    : typeof entry.roomId === 'string' && /^[0-9a-f-]{36}$/i.test(entry.roomId) ? entry.roomId : SHARED_ROOM_ID);
+  const requestedRoomId = typeof entry.roomId === 'string' && /^[0-9a-f-]{36}$/i.test(entry.roomId)
+    ? entry.roomId : null;
+  const initialRoomId = writerOnly || requestedRoomId === WRITER_CHAT_ROOM_ID
+    ? SHARED_ROOM_ID : requestedRoomId ?? SHARED_ROOM_ID;
+  const [selectedRoomId, setSelectedRoomId] = useState(initialRoomId);
   const [archivedRoomId, setArchivedRoomId] = useState<string | null>(null);
   const [deletedRoomId, setDeletedRoomId] = useState<string | null>(null);
   const [closedRoomId, setClosedRoomId] = useState<string | null>(null);
@@ -346,6 +381,13 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const directUnreadCount = conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0);
   const [roomToolsOpen, setRoomToolsOpen] = useState(false), [roomToolsTarget, setRoomToolsTarget] = useState<string | undefined>();
   const [chatFocused, setChatFocused] = useState(true), [chatActive, setChatActive] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
+  const [chatConnectionId, setChatConnectionId] = useState<string | null>(null);
+  const [presenceNotices, setPresenceNotices] = useState<RoomPresenceNotice[]>([]);
+  const seenPresenceEvents = useRef(new Set<string>());
+  const presenceTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const typingStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typingActive = useRef(false);
+  const lastTypingSentAt = useRef(0);
   useFocusEffect(useCallback(() => { setChatFocused(true); return () => setChatFocused(false); }, []));
   useEffect(() => {
     const subscription = AppState.addEventListener('change', next => setChatActive(next === 'active'));
@@ -373,6 +415,8 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const onlineKey = useMemo(() => scoped(getGetCommunityChatOnlineQueryKey({ roomId: selectedRoomId }), owner), [owner, selectedRoomId]);
   const settingsKey = useMemo(() => scoped(getGetCommunityChatSettingsQueryKey({ roomId: selectedRoomId }), owner), [owner, selectedRoomId]);
   const preferencesKey = useMemo(() => scoped(getGetCommunityChatPreferencesQueryKey(), owner), [owner]);
+  const membershipKey = useMemo(() => scoped(getGetCommunityChatMembershipQueryKey(), owner), [owner]);
+  const botQuotaKey = useMemo(() => scoped(getGetAfilliBotDailyQuotaQueryKey(), owner), [owner]);
   const roomsKey = useMemo(() => scoped(getGetCommunityChatRoomsQueryKey(), owner), [owner]);
   const adminRoomRequestsKey = useMemo(() => scoped(getGetAdminCommunityChatRoomRequestsQueryKey(), owner), [owner]);
   const adminRoomsParams = useMemo(() => ({ includeAll: true }), []);
@@ -382,17 +426,25 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const state = useGetCommunityChatState({ roomId: selectedRoomId }, { query: { enabled: !archivedRoom, queryKey: stateKey, staleTime: 20000, refetchInterval: 30000, retry: false }, request: actorRequest(owner) });
   const settings = useGetCommunityChatSettings({ roomId: selectedRoomId }, { query: { enabled: !archivedRoom, queryKey: settingsKey, staleTime: 60000, retry: false }, request: actorRequest(owner) });
   const preferences = useGetCommunityChatPreferences({ query: { queryKey: preferencesKey, staleTime: 60000 }, request: actorRequest(owner) });
+  const chatMembership = useGetCommunityChatMembership({ query: { enabled: !!owner, queryKey: membershipKey, refetchInterval: 30000, retry: false }, request: actorRequest(owner) });
+  const botQuota = useGetAfilliBotDailyQuota({ query: {
+    enabled: !!owner && !guestMode, queryKey: botQuotaKey, refetchInterval: 30000, retry: false,
+  }, request: actorRequest(owner) });
   const online = useGetCommunityChatOnline({ roomId: selectedRoomId }, { query: { enabled: !archivedRoom && selectedRoomAvailable, queryKey: onlineKey, refetchInterval: 20000, retry: false }, request: actorRequest(owner) });
   const page = useGetCommunityChatMessages({ roomId: selectedRoomId }, {
     query: { enabled: !archivedRoom && selectedRoomAvailable, queryKey: messagesKey, refetchInterval: guestMode ? 5000 : 45000, staleTime: 0, retry: false },
     request: actorRequest(owner),
   });
   const sendMessage = useSendCommunityChatMessage({ request: actorRequest(owner) });
+  const setCommunityTyping = useSetCommunityChatTyping({ request: actorRequest(owner) });
+  const setCommunityTypingRef = useRef(setCommunityTyping.mutate);
+  setCommunityTypingRef.current = setCommunityTyping.mutate;
   const requestRoom = useRequestCommunityChatRoom({ request: actorRequest(owner) });
   const requestUpload = useRequestCommunityChatUpload({ request: actorRequest(owner) });
   const completeUpload = useCompleteCommunityChatUpload({ request: actorRequest(owner) });
   const updateSettings = useUpdateCommunityChatSettings({ request: actorRequest(owner) });
   const updatePreferences = useSetCommunityChatPreferences({ request: actorRequest(owner) });
+  const updateChatMembershipAppearance = useUpdateCommunityChatMembershipPreferences({ request: actorRequest(owner) });
   const deleteMessage = useDeleteCommunityChatMessage({ request: actorRequest(owner) });
   const editMessage = useEditCommunityChatMessage({ request: actorRequest(owner) });
   const setMessageLike = useSetCommunityChatMessageLike({ request: actorRequest(owner) });
@@ -444,6 +496,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const readRoomNotices = useReadCommunityChatRoomNotices({ request: actorRequest(owner) });
   const decideRoomRequest = useDecideAdminCommunityChatRoomRequest({ request: actorRequest(owner) });
   const startDM = useStartConversation({ request: actorRequest(owner) });
+  const setMessageStylePermission = useSetCommunityChatMessageStylePermission({ request: actorRequest(owner) });
   const kickRoomUser = useKickCommunityChatRoomUser({ request: actorRequest(owner) });
   const [draft, setDraft] = useState(''), [gifPanel, setGifPanel] = useState(false);
   const [composerInputHeight, setComposerInputHeight] = useState(MIN_COMPOSER_HEIGHT);
@@ -453,6 +506,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const [activeMessage, setActiveMessage] = useState<CommunityChatMessage | null>(null);
   const [editingMessage, setEditingMessage] = useState<CommunityChatMessage | null>(null);
   const [editMessageDraft, setEditMessageDraft] = useState('');
+  const editClientId = useRef<{ key: string; id: string } | null>(null);
   const [replyTarget, setReplyTarget] = useState<CommunityChatMessage | null>(null);
   const [bookPickerOpen, setBookPickerOpen] = useState(false);
   const [adminPanel, setAdminPanel] = useState(entry.settings === '1'), [clearConfirmOpen, setClearConfirmOpen] = useState(false);
@@ -479,8 +533,10 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const [roomColorSaved, setRoomColorSaved] = useState(false), [roomColorError, setRoomColorError] = useState<string | null>(null);
   const [staffTextDraft, setStaffTextDraft] = useState<StaffMessageTextColor | null>(null);
   const [staffBubbleDraft, setStaffBubbleDraft] = useState<StaffMessageBubbleColor | null>(null);
+  const [staffNameDraft, setStaffNameDraft] = useState<StaffMessageTextColor | null>(null);
   const [staffStyleDirty, setStaffStyleDirty] = useState(false);
   const [staffStyleSaved, setStaffStyleSaved] = useState(false), [staffStyleError, setStaffStyleError] = useState<string | null>(null);
+  const [membershipAppearanceNotice, setMembershipAppearanceNotice] = useState<string | null>(null);
   const started = useRef(0), recTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recordingLive = useRef(false);
@@ -503,6 +559,45 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const isSuperAdmin = !!state.data?.isSuperAdmin;
   const mutedUntil = state.data?.mutedUntil ? Date.parse(state.data.mutedUntil) : 0;
   const muted = mutedUntil > Date.now();
+  const currentMembership = chatMembership.data?.membership;
+  const canUseChatMembershipFeature = (featureKey: string) => {
+    const feature = chatMembership.data?.features.find(item => item.key === featureKey);
+    return !!currentMembership && !!feature?.enabled
+      && (currentMembership.tier === 'premium' || feature.minimumTier === 'vip');
+  };
+  const canUseMembershipPalette = currentMembership?.tier === 'premium'
+    && !!chatMembership.data?.features.find(item => item.key === 'palette')?.enabled;
+  const typingFeature = chatMembership.data?.features.find(feature => feature.key === 'typing');
+  const canUseVipTyping = !!currentMembership && !!typingFeature?.enabled
+    && (currentMembership.tier === 'premium' || typingFeature.minimumTier === 'vip');
+  const stopTypingIndicator = useCallback(() => {
+    if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+    typingStopTimer.current = null;
+    if (!typingActive.current) return;
+    typingActive.current = false;
+    lastTypingSentAt.current = 0;
+    if (chatConnectionId) {
+      setCommunityTypingRef.current({ data: { roomId: selectedRoomId, typing: false, connectionId: chatConnectionId } });
+    }
+  }, [chatConnectionId, selectedRoomId]);
+  const updateTypingIndicator = useCallback((value: string) => {
+    if (!value || selectedRoomId !== SHARED_ROOM_ID || !canUseVipTyping || !chatConnectionId) {
+      stopTypingIndicator();
+      return;
+    }
+    const now = Date.now();
+    if (!typingActive.current || now - lastTypingSentAt.current >= 2000) {
+      typingActive.current = true;
+      lastTypingSentAt.current = now;
+      setCommunityTypingRef.current({ data: { roomId: selectedRoomId, typing: true, connectionId: chatConnectionId } });
+    }
+    if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+    typingStopTimer.current = setTimeout(stopTypingIndicator, 3000);
+  }, [canUseVipTyping, chatConnectionId, selectedRoomId, stopTypingIndicator]);
+  useEffect(() => {
+    if (chatConnectionId && draft.trim() && chatFocused && chatActive) updateTypingIndicator(draft);
+  }, [chatConnectionId, chatFocused, chatActive, canUseVipTyping]);
+  useEffect(() => () => stopTypingIndicator(), [stopTypingIndicator]);
   const kickedFromCurrentRoom = kickedFromRoomId?.toLowerCase() === selectedRoomId.toLowerCase();
   const rows = useMemo(() => {
     const byId = new Map<string, CommunityChatMessage>();
@@ -516,7 +611,9 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const selectedRoom = rooms.data?.rooms.find(room => room.id === selectedRoomId);
   const roomAccessVerified = state.isSuccess && !state.isFetching
     && selectedRoomAvailable;
-  const orderedRooms = useMemo(() => [...(rooms.data?.rooms ?? [])].sort((a, b) => {
+  const orderedRooms = useMemo(() => [...(rooms.data?.rooms ?? [])]
+    .filter(room => room.id !== WRITER_CHAT_ROOM_ID)
+    .sort((a, b) => {
     const priority = (id: string) => id === SHARED_ROOM_ID ? 0 : id === WRITER_CHAT_ROOM_ID ? 1 : 2;
     return priority(a.id) - priority(b.id) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
   }), [rooms.data?.rooms]);
@@ -726,8 +823,10 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
     : undefined;
   const savedStaffText = preferences.data?.staffTextColor ?? null;
   const savedStaffBubble = preferences.data?.staffBubbleColor ?? null;
+  const savedStaffName = preferences.data?.staffNameColor ?? null;
   const selectedStaffText = staffStyleDirty ? staffTextDraft : savedStaffText;
   const selectedStaffBubble = staffStyleDirty ? staffBubbleDraft : savedStaffBubble;
+  const selectedStaffName = staffStyleDirty ? staffNameDraft : (savedStaffName ?? savedStaffText);
   const contrastBubbleKey = selectedStaffBubble ?? 'dark_purple';
   const contrastBubble = STAFF_BUBBLE_OPTIONS.find(option => option.key === contrastBubbleKey)?.color ?? '#30124F';
   const accessibleTextOptions = STAFF_TEXT_OPTIONS.filter(option => contrastRatio(option.color, contrastBubble) >= 4.5);
@@ -737,6 +836,9 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const previewTextColor = selectedStaffText
     ? STAFF_TEXT_OPTIONS.find(option => option.key === selectedStaffText)?.color ?? P.text
     : P.text;
+  const previewNameColor = selectedStaffName
+    ? STAFF_TEXT_OPTIONS.find(option => option.key === selectedStaffName)?.color ?? previewTextColor
+    : previewTextColor;
   const toggleRadio = () => {
     if (radio) {
       radioPlayer.pause();
@@ -748,7 +850,12 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   };
 
   useEffect(() => {
-    if (!chatFocused || !chatActive) return;
+    if (!chatFocused || !chatActive) {
+      setChatConnectionId(null);
+      return;
+    }
+    setChatConnectionId(null);
+    setPresenceNotices([]);
     let disposed = false, controller: AbortController | null = null, retry: ReturnType<typeof setTimeout> | undefined, attempts = 0;
     const connect = async () => {
       if (disposed) return;
@@ -763,7 +870,27 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
           const data = frame.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('\n');
           if (!data) return;
           try {
-            const event = JSON.parse(data) as { kind?: string };
+            const event = JSON.parse(data) as { kind?: string; connectionId?: string; eventId?: string; userId?: string; nickname?: string };
+            if ((event.kind === 'member_joined' || event.kind === 'member_left')
+              && typeof event.eventId === 'string' && /^[0-9a-f-]{36}$/i.test(event.eventId)
+              && typeof event.userId === 'string' && typeof event.nickname === 'string' && event.nickname.trim()) {
+              if (!seenPresenceEvents.current.has(event.eventId)) {
+                seenPresenceEvents.current.add(event.eventId);
+                if (seenPresenceEvents.current.size > 500) {
+                  const oldest = seenPresenceEvents.current.values().next().value;
+                  if (oldest) seenPresenceEvents.current.delete(oldest);
+                }
+                const notice: RoomPresenceNotice = {
+                  kind: event.kind, eventId: event.eventId, userId: event.userId, nickname: event.nickname.slice(0, 80),
+                };
+                setPresenceNotices(current => [...current, notice]);
+                presenceTimers.current.set(notice.eventId, setTimeout(() => {
+                  presenceTimers.current.delete(notice.eventId);
+                  setPresenceNotices(current => current.filter(item => item.eventId !== notice.eventId));
+                }, 3000));
+              }
+              return;
+            }
             const kick = typeof event.kind === 'string'
               ? /^kick:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(event.kind)
               : null;
@@ -848,6 +975,10 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
               void queryClient.invalidateQueries({ queryKey: onlineKey });
             }
             if (event.kind === 'ready' || event.kind === 'sync') {
+              if (event.kind === 'ready') {
+                setChatConnectionId(typeof event.connectionId === 'string' && /^[0-9a-f-]{36}$/i.test(event.connectionId)
+                  ? event.connectionId : null);
+              }
               void syncChangesRef.current();
               void queryClient.invalidateQueries({ queryKey: onlineKey });
               if (event.kind === 'ready') {
@@ -879,11 +1010,13 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
             if (value?.byteLength) {
               attempts = 0;
               buffer += decoder.decode(value, { stream: true });
-              let boundary = buffer.indexOf('\n\n');
+              let boundary = buffer.search(/\r?\n\r?\n/);
               while (boundary >= 0) {
+                const separator = /\r?\n\r?\n/.exec(buffer.slice(boundary));
+                const separatorLength = separator?.[0].length ?? 2;
                 handle(buffer.slice(0, boundary));
-                buffer = buffer.slice(boundary + 2);
-                boundary = buffer.indexOf('\n\n');
+                buffer = buffer.slice(boundary + separatorLength);
+                boundary = buffer.search(/\r?\n\r?\n/);
               }
             }
           }
@@ -892,7 +1025,15 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
       if (!disposed) retry = setTimeout(() => { attempts++; void connect(); }, Math.min(12000, 800 * 2 ** Math.min(attempts, 4)));
     };
     void connect();
-    return () => { disposed = true; controller?.abort(); if (retry) clearTimeout(retry); };
+    return () => {
+      disposed = true;
+      controller?.abort();
+      if (retry) clearTimeout(retry);
+      for (const timer of presenceTimers.current.values()) clearTimeout(timer);
+      presenceTimers.current.clear();
+      setPresenceNotices([]);
+      setChatConnectionId(null);
+    };
   }, [owner, messagesKey, onlineKey, roomsKey, settingsKey, stateKey, adminRoomsKey, queryClient, isAdmin, guestMode, selectedRoomId, selectedRoomAvailable, chatFocused, chatActive]);
 
   useEffect(() => () => {
@@ -909,6 +1050,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
 
   const refreshMessages = () => { void page.refetch(); };
   const send = async (body: string, gif?: MessageGif | null, uploadId?: string | null, alreadyUploading = false, clientId = randomUUID(), bookId?: string | null, replyToId = replyTarget?.id ?? null, targetRoomId = selectedRoomId) => {
+    stopTypingIndicator();
     if (archivedRoom || (busy && !alreadyUploading) || (muted && targetRoomId === selectedRoomId)
       || kickedFromRoomId?.toLowerCase() === targetRoomId.toLowerCase()) return false;
     const value = body.trim();
@@ -1042,7 +1184,12 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   const saveMessageEdit = async () => {
     if (!editingMessage || !editMessageDraft.trim() || editMessage.isPending) return;
     try {
-      await editMessage.mutateAsync({ id: editingMessage.id, data: { body: editMessageDraft } });
+      const body = editMessageDraft.trim();
+      const key = `${editingMessage.id}:${body}`;
+      const clientId = editClientId.current?.key === key ? editClientId.current.id : randomUUID();
+      editClientId.current = { key, id: clientId };
+      await editMessage.mutateAsync({ id: editingMessage.id, data: { clientId, body } });
+      editClientId.current = null;
       setEditingMessage(null);
       setEditMessageDraft('');
       await syncChanges();
@@ -1117,6 +1264,35 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
       setRoomColorError(detail || 'Oda rengi kaydedilemedi. Bağlantını kontrol edip tekrar dene.');
     }
   };
+  const saveChatMembershipAppearance = async <K extends ChatMembershipPreferenceKey,>(
+    key: K,
+    value: CommunityChatMembershipPreferencesInput[K],
+  ) => {
+    const current = chatMembership.data?.preferences;
+    const option = CHAT_MEMBERSHIP_APPEARANCE_OPTIONS.find(item => item.key === key);
+    if (!current || !option || !canUseChatMembershipFeature(option.featureKey)
+      || CHAT_MEMBERSHIP_PALETTE_VALUES[key]?.includes(value) && !canUseMembershipPalette
+      || updateChatMembershipAppearance.isPending) return;
+    setMembershipAppearanceNotice(null);
+    const next: CommunityChatMembershipPreferencesInput = {
+      bubbleTheme: current.bubbleTheme,
+      textColor: current.textColor,
+      font: current.font,
+      effect: current.effect,
+      avatarFrame: current.avatarFrame,
+    };
+    next[key] = value;
+    try {
+      const saved = await updateChatMembershipAppearance.mutateAsync({ data: next });
+      queryClient.setQueryData(membershipKey, existing => existing
+        ? { ...existing, preferences: saved }
+        : existing);
+      await queryClient.invalidateQueries({ queryKey: membershipKey });
+      setMembershipAppearanceNotice('Sohbet görünümün kaydedildi.');
+    } catch {
+      setMembershipAppearanceNotice('Kişiselleştirme kaydedilemedi. Bağlantını kontrol edip tekrar dene.');
+    }
+  };
   const resetPersonalRoomColor = async () => {
     setRoomColorError(null);
     setRoomColorSaved(false);
@@ -1132,15 +1308,16 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
   };
   const saveStaffMessageStyle = async () => {
     if (!preferences.data?.canCustomizeStaffStyle || !staffStyleDirty) return;
-    if (!isAccessibleStaffStylePreview(selectedStaffText, selectedStaffBubble)) {
-      setStaffStyleError('Metin ve balon renkleri arasında yeterli kontrast seç.');
+    if (!isAccessibleStaffStylePreview(selectedStaffText, selectedStaffBubble, selectedStaffName)) {
+      setStaffStyleError('İsim, metin ve balon renkleri arasında yeterli kontrast seç.');
       return;
     }
     setStaffStyleError(null);
     setStaffStyleSaved(false);
     try {
       const saved = await updatePreferences.mutateAsync({
-        data: { staffTextColor: selectedStaffText, staffBubbleColor: selectedStaffBubble },
+        data: { staffTextColor: selectedStaffText, staffBubbleColor: selectedStaffBubble,
+          staffNameColor: selectedStaffText === null && selectedStaffBubble === null ? null : selectedStaffName ?? selectedStaffText },
       });
       queryClient.setQueryData(preferencesKey, saved);
       setStaffStyleDirty(false);
@@ -1148,6 +1325,17 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
     } catch (error) {
       const detail = error instanceof Error ? error.message.replace(/^HTTP \d+(?: [^:]+)?:\s*/, '') : '';
       setStaffStyleError(detail || 'Staff mesaj görünümü kaydedilemedi. Tekrar dene.');
+    }
+  };
+  const toggleMessageStylePermission = async (person: NonNullable<typeof online.data>['items'][number]) => {
+    try {
+      await setMessageStylePermission.mutateAsync({
+        userId: person.id,
+        data: { enabled: !person.canCustomizeStaffStyle },
+      });
+      await queryClient.invalidateQueries({ queryKey: onlineKey });
+    } catch (error) {
+      Alert.alert('İşlem tamamlanamadı', error instanceof Error ? error.message : 'Mesaj görünümü izni güncellenemedi.');
     }
   };
   const chooseBackground = async () => {
@@ -1453,7 +1641,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
       <View style={[styles.topSafe, { height: Platform.OS === 'web' ? 67 : insets.top }]} />
       <View style={[styles.header, { borderBottomColor: P.border }]}>
         <Pressable testID="community-back" accessibilityRole="button" accessibilityLabel="Geri" onPress={() => router.back()} style={styles.iconButton}><Feather name="chevron-left" size={26} color={P.text} /></Pressable>
-        <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: P.text }]}>{writerOnly ? 'Yazar Sohbeti' : selectedRoomId === SHARED_ROOM_ID && selectedRoomAvailable ? 'Afilli – Ana Sohbet 1' : selectedRoom?.title ?? 'Sohbet odası yok'}</Text>
+        <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: P.text }]}>{writerOnly || selectedRoomId === SHARED_ROOM_ID && selectedRoomAvailable ? 'Afilli – Ana Sohbet 1' : selectedRoom?.title ?? 'Sohbet odası yok'}</Text>
         {writerOnly ? <>
           <Pressable testID="community-online-open" accessibilityRole="button" accessibilityLabel={`${online.data?.count ?? 0} okur çevrimiçi`}
             onPress={() => setPeopleOpen(true)} style={styles.headerAction}><Feather name="users" size={17} color={S.foilDeep} /></Pressable>
@@ -1461,7 +1649,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
             onPress={toggleRadio} style={[styles.headerAction, radio && { backgroundColor: S.foilMid }]}><Feather name={radioStatus.playing ? 'volume-2' : 'radio'} size={17} color={S.foilDeep} /></Pressable>
           <Pressable testID="community-private-inbox" accessibilityRole="button"
             accessibilityLabel={directUnreadCount ? `Özel mesajlar, ${directUnreadCount} okunmamış` : 'Özel mesajlar'}
-            onPress={() => router.push('/messages')} style={[styles.headerAction, { position: 'relative' }]}>
+            onPress={() => router.push('/messages-inbox')} style={[styles.headerAction, { position: 'relative' }]}>
             <Feather name="message-circle" size={17} color={S.foilDeep} />
             {directUnreadCount > 0 ? <View pointerEvents="none" style={{ position: 'absolute', top: -3, right: -3, minWidth: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, backgroundColor: P.danger }}>
               <Text style={{ color: '#FFFFFF', fontFamily: F.semi, fontSize: 8, lineHeight: 10 }}>{directUnreadCount > 99 ? '99+' : directUnreadCount}</Text>
@@ -1478,7 +1666,7 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
             onPress={toggleRadio} style={[styles.headerAction, radio && { backgroundColor: S.foilMid }]}><Feather name={radioStatus.playing ? 'volume-2' : 'radio'} size={17} color={S.foilDeep} /></Pressable>
           <Pressable testID="community-private-inbox" accessibilityRole="button"
             accessibilityLabel={directUnreadCount ? `Özel mesajlar, ${directUnreadCount} okunmamış` : 'Özel mesajlar'}
-            onPress={() => router.push('/messages')} style={[styles.headerAction, { position: 'relative' }]}>
+            onPress={() => router.push('/messages-inbox')} style={[styles.headerAction, { position: 'relative' }]}>
             <Feather name="message-circle" size={17} color={S.foilDeep} />
             {directUnreadCount > 0 ? <View pointerEvents="none" style={{ position: 'absolute', top: -3, right: -3, minWidth: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, backgroundColor: P.danger }}>
               <Text style={{ color: '#FFFFFF', fontFamily: F.semi, fontSize: 8, lineHeight: 10 }}>{directUnreadCount > 99 ? '99+' : directUnreadCount}</Text>
@@ -1579,6 +1767,17 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
                 messagesAtBottom.current = contentSize.height - layoutMeasurement.height - contentOffset.y <= 48;
               }}
               scrollEventThrottle={16} onRefresh={refreshMessages} refreshing={page.isRefetching} />}
+      {presenceNotices.map(notice => <View key={notice.eventId} testID={`community-presence-${notice.eventId}`}
+        accessibilityRole="text" style={{ flexDirection: 'row', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderTopWidth: StyleSheet.hairlineWidth, borderColor: P.border, backgroundColor: P.card }}>
+        <Text style={{ color: P.muted, fontFamily: F.body, fontSize: 12 }}>
+          {notice.nickname} {notice.kind === 'member_joined' ? 'sohbete katıldı' : 'sohbetten ayrıldı'}
+        </Text>
+      </View>)}
+      {selectedRoomId === SHARED_ROOM_ID && online.data?.typingUser ? <View testID="community-first-typist"
+        accessibilityRole="text" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: P.border, backgroundColor: P.card }}>
+        <Feather name="edit-3" size={13} color={S.foilDeep} />
+        <Text style={{ color: S.foilDeep, fontFamily: F.semi, fontSize: 12 }}>{online.data.typingUser.nickname} yazıyor</Text>
+      </View> : null}
       {attachOpen ? <View style={[styles.attachMenu, { backgroundColor: P.card, borderColor: P.border }]}>
         <Pressable testID="community-photo-pick" disabled={kickedFromCurrentRoom} onPress={() => void pickPhoto()} style={styles.attachOption}><Feather name="image" size={20} color={S.foilDeep} /><View><Text style={[styles.attachOptionTitle, { color: P.text }]}>Fotoğraf paylaş</Text><Text style={[styles.attachOptionHint, { color: P.muted }]}>Galerinden seç</Text></View></Pressable>
         <Pressable testID="community-voice-start" disabled={kickedFromCurrentRoom} onPress={() => void startRecording()} style={styles.attachOption}><Feather name="mic" size={20} color={S.foilDeep} /><View><Text style={[styles.attachOptionTitle, { color: P.text }]}>Ses kaydı</Text><Text style={[styles.attachOptionHint, { color: P.muted }]}>En fazla 60 saniye</Text></View></Pressable>
@@ -1623,11 +1822,15 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
       </View> : <View style={[styles.composer, { backgroundColor: P.background, borderTopColor: P.border, paddingBottom: Platform.OS === 'web' ? 34 : Math.max(10, insets.bottom) }]}>
         <Pressable testID="community-attach-menu" accessibilityRole="button" accessibilityLabel={attachOpen ? 'Paylaşım seçeneklerini kapat' : 'Paylaşım seçeneklerini aç'} onPress={() => setAttachOpen((v) => !v)} disabled={muted || busy || kickedFromCurrentRoom} style={[styles.plusButton, { backgroundColor: S.bubbleMine, transform: [{ rotate: attachOpen ? '45deg' : '0deg' }] }]}><Feather name="plus" size={23} color={S.bubbleMineText} /></Pressable>
         <View style={[styles.inputFrame, { backgroundColor: P.card, borderColor: P.border }]}>
-          <TextInput testID="community-input" value={draft} onChangeText={(value) => { setDraft(value); if (!value) setComposerInputHeight(MIN_COMPOSER_HEIGHT); }} onContentSizeChange={({ nativeEvent }) => setComposerInputHeight(Math.max(MIN_COMPOSER_HEIGHT, Math.min(composerMaxHeight, Math.ceil(nativeEvent.contentSize.height))))} scrollEnabled={visibleComposerInputHeight >= composerMaxHeight} textAlignVertical="top" editable={!muted && !busy && !kickedFromCurrentRoom} placeholder={kickedFromCurrentRoom ? 'Bu odadan çıkarıldın' : muted ? 'Sessiz durumdasın' : 'Mesajını yaz...'} placeholderTextColor={P.muted} multiline maxLength={4000} style={[styles.input, { color: P.text, height: visibleComposerInputHeight }]} accessibilityLabel="Topluluk mesajı" />
+          <TextInput testID="community-input" value={draft} onChangeText={(value) => { setDraft(value); updateTypingIndicator(value); if (!value) setComposerInputHeight(MIN_COMPOSER_HEIGHT); }} onContentSizeChange={({ nativeEvent }) => setComposerInputHeight(Math.max(MIN_COMPOSER_HEIGHT, Math.min(composerMaxHeight, Math.ceil(nativeEvent.contentSize.height))))} scrollEnabled={visibleComposerInputHeight >= composerMaxHeight} textAlignVertical="top" editable={!muted && !busy && !kickedFromCurrentRoom} placeholder={kickedFromCurrentRoom ? 'Bu odadan çıkarıldın' : muted ? 'Sessiz durumdasın' : 'Mesajını yaz...'} placeholderTextColor={P.muted} multiline maxLength={4000} style={[styles.input, { color: P.text, height: visibleComposerInputHeight }]} accessibilityLabel="Topluluk mesajı" />
           <Pressable testID="community-gif-open" accessibilityRole="button" accessibilityLabel="GIF seç" disabled={muted || busy || kickedFromCurrentRoom} onPress={() => setGifPanel((v) => !v)} style={styles.gifShortcut}><Text style={[styles.gifTag, { borderColor: S.foilDeep, color: S.foilDeep, opacity: muted || busy || kickedFromCurrentRoom ? .45 : 1 }]}>GIF</Text></Pressable>
         </View>
         <Pressable testID="community-send" accessibilityRole="button" accessibilityLabel="Mesaj gönder" disabled={(!draft.trim() && !pendingGif) || busy || muted || kickedFromCurrentRoom} onPress={() => void send(draft, pendingGif)} style={[styles.sendButton, { backgroundColor: S.bubbleMine, opacity: (!draft.trim() && !pendingGif) || busy || muted || kickedFromCurrentRoom ? .45 : 1 }]}>{busy ? <ActivityIndicator size="small" color={S.bubbleMineText} /> : <Feather name="send" size={19} color={S.bubbleMineText} />}</Pressable>
       </View>}
+      {botQuota.data && !guestMode && <Text testID="community-bot-quota" accessibilityLiveRegion="polite"
+        style={{ color: P.muted, fontFamily: F.body, fontSize: 11, textAlign: 'center', paddingHorizontal: 16, paddingBottom: 4 }}>
+        Afilli Bot bugün: {botQuota.data.remainingWords} / {botQuota.data.dailyLimit} kelime kaldı · Yenilenme {new Date(botQuota.data.resetAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
+      </Text>}
       {sendError && (retryPayload || clipUri) ? <Pressable testID="community-retry-send" accessibilityRole="button" onPress={() => {
         setSendError(null);
         if (retryPayload) void send(retryPayload.body, retryPayload.gif, retryPayload.uploadId, false, retryPayload.clientId, retryPayload.bookId, retryPayload.replyToId, retryPayload.roomId).then((sent) => { if (sent && clipUri) discardClip(); });
@@ -1712,12 +1915,12 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
               ListEmptyComponent={<Text style={{ color: P.muted, paddingVertical: 24, textAlign: 'center' }}>Şimdilik kimse görünmüyor.</Text>}
               renderItem={({ item }) => {
                 const isGuest = item.isGuest;
-                const itemNameColor = readableForeground(item.staff?.color ?? item.usernameColor
+                const itemNameColor = readableForeground(item.staff?.color ?? item.staffStyle?.nameColor ?? item.usernameColor
                   ?? (item.isRoomOperator ? S.foilDeep : P.text), P.card, P.text);
                 const canOpenProfile = true;
                 const canKickTarget = !item.isBot && item.id !== owner && (isAdmin
                   ? canManageChatAccount(auth.role, item.staff?.role)
-                  : !!state.data?.isRoomOperator && canKickFromOwnedRoom(item.staff?.role));
+                  : !!state.data?.isRoomOperator && item.canKickByRoomOperator);
                 return (
                   <View style={[styles.personRow, { borderBottomColor: P.border }]}>
                     <InitialAvatar name={item.nickname} uri={item.avatar}
@@ -1731,19 +1934,22 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
                         usernameColor={item.usernameColor}>{item.nickname}</StyledNickname>
                       <Text style={[styles.personSub, { color: P.muted }]}>Afilli misafiri</Text>
                     </View>}
-                    {item.isBot ? <Pressable accessibilityLabel="Afilli Bot ile özel sohbet aç"
-                      onPress={() => { setPeopleOpen(false); router.push('/ai-chat'); }} style={[styles.personAction, { borderColor: P.border }]}>
-                      <Feather name="message-circle" size={16} color={S.foilDeep} />
-                    </Pressable> : item.id !== owner ? <Pressable accessibilityLabel={`${item.nickname} kişisine bu odada özel mesaj gönder`}
+                    {!item.isBot && item.id !== owner ? <Pressable accessibilityLabel={`${item.nickname} kişisine bu odada özel mesaj gönder`}
                       onPress={() => void startPrivateMessage(item.id)} style={[styles.personAction, { borderColor: P.border }]}>
                       <Feather name="mail" size={16} color={S.foilDeep} />
                     </Pressable> : null}
-                    {!item.isBot && state.data?.isRoomOperator && item.id !== owner ? <Pressable accessibilityLabel={`${item.nickname} kişisini yalnızca bu odada sessize al`}
+                    {!item.isBot && item.canKickByRoomOperator && state.data?.isRoomOperator && item.id !== owner ? <Pressable accessibilityLabel={`${item.nickname} kişisini yalnızca bu odada sessize al`}
                       onPress={() => { setPeopleOpen(false); setModerateScope('room'); setModerate({ id: item.id, nickname: item.nickname, isGuest }); }}
                       style={styles.personAction}><Feather name="volume-x" size={17} color={P.danger} /></Pressable> : null}
                     {!item.isBot && isAdmin && item.id !== owner && (isGuest || canManageChatAccount(auth.role, item.staff?.role)) ? <Pressable accessibilityLabel={`${item.nickname} sohbet kısıtlamalarını yönet`}
                       onPress={() => { setPeopleOpen(false); openProfile(item.id); }}
                       style={styles.personAction}><Feather name="shield" size={17} color={P.danger} /></Pressable> : null}
+                    {!item.isBot && !isGuest && isAdmin && item.id !== owner && canManageChatAccount(auth.role, item.staff?.role) ? <Pressable
+                      testID={`community-message-style-permission-${item.id}`} accessibilityRole="button"
+                      accessibilityLabel={`${item.canCustomizeStaffStyle ? 'Mesaj görünümü iznini kaldır' : 'Mesaj görünümü izni ver'}: ${item.nickname}`}
+                      disabled={setMessageStylePermission.isPending}
+                      onPress={() => void toggleMessageStylePermission(item)}
+                      style={[styles.personAction, { opacity: setMessageStylePermission.isPending ? .45 : 1 }]}><Feather name="sliders" size={17} color={S.foilDeep} /></Pressable> : null}
                     {canKickTarget ? <Pressable accessibilityLabel={`${item.nickname} kişisini bu odadan çıkar`}
                       onPress={() => { setPeopleOpen(false); setKickError(null); setKickTarget({ id: item.id, nickname: item.nickname, roomId: selectedRoomId }); }}
                       style={styles.personAction}><Feather name="user-minus" size={17} color={P.danger} /></Pressable> : null}
@@ -1756,8 +1962,8 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
       {guestMode && owner ? <WriterGuestMessages visible={guestMessagesOpen} owner={owner}
         initialConversationId={guestConversationId} onClose={() => { setGuestMessagesOpen(false); setGuestConversationId(null); }} /> : null}
       <Modal visible={adminPanel} transparent animationType="slide" onRequestClose={() => setAdminPanel(false)}>
-        <Pressable style={styles.scrim} onPress={() => setAdminPanel(false)}><View style={[styles.sheet, { backgroundColor: P.background }]} onStartShouldSetResponder={() => true}>
-          <View style={[styles.sheetHandle, { backgroundColor: P.border }]} /><View style={styles.sheetHeading}><View><Text style={[styles.sheetTitle, { color: P.text }]}>{isAdmin ? 'Oda yönetimi' : 'Sohbet ayarları'}</Text><Text style={[styles.sheetSubtitle, { color: P.muted }]}>{isAdmin ? 'Yönetici araçları' : state.data?.isRoomOperator ? 'Kendi odan' : 'Kişisel görünüm'}</Text></View><Pressable onPress={() => setAdminPanel(false)} style={styles.iconButton}><Feather name="x" size={21} color={P.text} /></Pressable></View>
+        <Pressable style={styles.scrim} onPress={() => setAdminPanel(false)}><View style={[styles.sheet, { backgroundColor: P.background, paddingBottom: Math.max(Platform.OS === 'web' ? 34 : 12, insets.bottom + 14) }]} onStartShouldSetResponder={() => true}>
+          <View style={[styles.sheetHandle, { backgroundColor: P.border }]} /><View style={styles.sheetHeading}><View style={{ flex: 1, minWidth: 0 }}><Text style={[styles.sheetTitle, { color: P.text }]}>{isAdmin ? 'Oda yönetimi' : 'Sohbet ayarları'}</Text><Text style={[styles.sheetSubtitle, { color: P.muted }]}>{isAdmin ? 'Yönetici araçları' : state.data?.isRoomOperator ? 'Kendi odan' : 'Kişisel görünüm'}</Text></View><Pressable testID="community-settings-close" accessibilityRole="button" accessibilityLabel="Sohbet ayarlarını kapat" hitSlop={4} onPress={() => setAdminPanel(false)} style={[styles.sheetCloseButton, { backgroundColor: P.card, borderColor: P.border }]}><Feather name="x" size={21} color={P.text} /></Pressable></View>
           <Pressable accessibilityRole="button" onPress={() => { setAdminPanel(false); setRoomToolsTarget(undefined); setRoomToolsOpen(true); }} style={{ padding: 14 }}>
             <Text style={{ color: P.text, fontFamily: F.semi }}>Katılımcılar, odaya özel mesajlar ve oda yetkileri</Text>
           </Pressable>
@@ -1795,12 +2001,56 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
           </View>
           {roomColorSaved ? <Text accessibilityLiveRegion="polite" style={{ color: S.foilDeep, fontFamily: F.semi, paddingTop: 8 }}>Kişisel renk kaydedildi.</Text> : null}
           {roomColorError ? <Pressable onPress={() => setRoomColorError(null)}><Text style={{ color: P.danger, fontFamily: F.body, paddingVertical: 8 }}>{roomColorError}</Text></Pressable> : null}
-          <Text style={[styles.sectionLabel, { color: P.muted, marginTop: 20 }]}>STAFF MESAJ GÖRÜNÜMÜ</Text>
+          {selectedRoomId === SHARED_ROOM_ID ? <>
+            <Text style={[styles.sectionLabel, { color: P.muted, marginTop: 20 }]}>SOHBET KİŞİSELLEŞTİRMESİ</Text>
+            <Text style={[styles.personSub, { color: P.muted, marginBottom: 8 }]}>Mesaj balonu, yazı tipi ve diğer tercihler üyeliğine göre açılır; seçimin sunucuya kaydedilir.</Text>
+            {chatMembership.isLoading && !chatMembership.data ? <View style={styles.loadingLine}><ActivityIndicator size="small" color={S.foilDeep} /><Text style={[styles.personSub, { color: P.muted, marginTop: 6 }]}>Kişiselleştirme seçenekleri yükleniyor…</Text></View> : null}
+            {chatMembership.isError && !chatMembership.data ? <Pressable testID="community-chat-personalization-retry" accessibilityRole="button" onPress={() => void chatMembership.refetch()}>
+              <Text style={{ color: P.danger, fontFamily: F.body, paddingVertical: 8 }}>Kişiselleştirme yüklenemedi · tekrar dene</Text>
+            </Pressable> : null}
+            {chatMembership.data ? <>
+              {!chatMembership.data.preferences.canCustomize ? <Text testID="community-chat-personalization-membership-gate" style={[styles.personSub, { color: P.muted, marginBottom: 8 }]}>Bu ayarlar VIP veya Premium sohbet üyeliğiyle açılır.</Text> : null}
+              <View testID="community-chat-personalization-options" style={styles.membershipPreferenceList}>
+                {CHAT_MEMBERSHIP_APPEARANCE_OPTIONS.map(option => {
+                  const featureAllowed = canUseChatMembershipFeature(option.featureKey);
+                  return <View key={option.key} style={[styles.membershipOptionCard, { backgroundColor: P.card, borderColor: P.border }]}>
+                    <Text style={[styles.personName, { color: P.text, marginBottom: 9 }]}>{option.label}</Text>
+                    <View style={styles.membershipOptionGrid}>
+                      {option.values.map(([value, label]) => {
+                        const requiresPremiumPalette = CHAT_MEMBERSHIP_PALETTE_VALUES[option.key]?.includes(value) ?? false;
+                        const selected = chatMembership.data?.preferences[option.key] === value;
+                        const disabled = !featureAllowed || requiresPremiumPalette && !canUseMembershipPalette
+                          || updateChatMembershipAppearance.isPending;
+                        return <Pressable key={value}
+                          testID={`community-chat-personalization-${option.key}-${value}`}
+                          accessibilityRole="radio"
+                          accessibilityLabel={`${option.label}: ${label}${requiresPremiumPalette ? ' · Premium renk paleti' : ''}`}
+                          accessibilityState={{ selected, disabled, busy: updateChatMembershipAppearance.isPending }}
+                          disabled={disabled}
+                          onPress={() => void saveChatMembershipAppearance(
+                            option.key, value as CommunityChatMembershipPreferencesInput[typeof option.key],
+                          )}
+                          style={[styles.membershipOptionChoice, { backgroundColor: selected ? S.bubbleMine : P.background,
+                            borderColor: selected ? S.foilDeep : P.border, opacity: disabled ? .55 : 1 }]}>
+                          <Text style={[styles.membershipOptionText, { color: selected ? S.bubbleMineText : P.text }]}>{label}</Text>
+                        </Pressable>;
+                      })}
+                    </View>
+                  </View>;
+                })}
+              </View>
+              {membershipAppearanceNotice ? <Text testID="community-chat-personalization-status" accessibilityLiveRegion="polite"
+                style={{ color: membershipAppearanceNotice.includes('kaydedildi') ? S.foilDeep : P.danger, fontFamily: F.semi, paddingTop: 8 }}>
+                {membershipAppearanceNotice}
+              </Text> : null}
+            </> : null}
+          </> : null}
+          <Text style={[styles.sectionLabel, { color: P.muted, marginTop: 20 }]}>MESAJ GÖRÜNÜMÜ</Text>
           <Text style={[styles.personSub, { color: P.muted, marginBottom: 8 }]}>
-            Renkleri herkes görebilir; uygulamak için etkin staff rolü gerekir. Seçimler tüm cihazlarında saklanır.
+            Yalnızca yönetici izni verilen hesaplar seçebilir. Seçimler tüm cihazlarında saklanır.
           </Text>
           <View testID="community-staff-style-preview" style={[styles.staffStylePreview, { backgroundColor: previewBubbleColor }]}>
-            <Text style={{ color: previewTextColor, fontFamily: F.semi, fontSize: 13 }}>@Örnek Kullanıcı · Mesaj önizlemesi</Text>
+            <Text style={{ color: previewNameColor, fontFamily: F.semi, fontSize: 13 }}>@Örnek Kullanıcı</Text>
             <Text style={{ color: previewTextColor, fontFamily: F.body, fontSize: 13 }}>Metin ve balon rengi burada görünür.</Text>
           </View>
           <Text style={[styles.personSub, { color: P.muted, marginTop: 10 }]}>Mesaj balonu</Text>
@@ -1812,8 +2062,10 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
               onPress={() => {
                 const compatible = STAFF_TEXT_OPTIONS.filter(text => contrastRatio(text.color, option.color) >= 4.5);
                 const currentText = staffStyleDirty ? staffTextDraft : savedStaffText;
+                const currentName = staffStyleDirty ? staffNameDraft : (savedStaffName ?? savedStaffText);
                 setStaffBubbleDraft(option.key);
                 if (!currentText || !compatible.some(text => text.key === currentText)) setStaffTextDraft(compatible[0]?.key ?? null);
+                if (!currentName || !compatible.some(text => text.key === currentName)) setStaffNameDraft(compatible[0]?.key ?? null);
                 setStaffStyleDirty(true); setStaffStyleSaved(false); setStaffStyleError(null);
               }} style={styles.roomColorChoice}>
               <View style={[styles.roomColorSwatch, { backgroundColor: option.color,
@@ -1832,6 +2084,9 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
               onPress={() => {
                 const bubble = selectedStaffBubble ?? 'dark_purple';
                 setStaffBubbleDraft(bubble); setStaffTextDraft(option.key);
+                const currentNameColor = STAFF_TEXT_OPTIONS.find(name => name.key === selectedStaffName)?.color;
+                const bubbleColor = STAFF_BUBBLE_OPTIONS.find(item => item.key === bubble)?.color;
+                if (bubbleColor && currentNameColor && contrastRatio(currentNameColor, bubbleColor) < 4.5) setStaffNameDraft(option.key);
                 setStaffStyleDirty(true); setStaffStyleSaved(false); setStaffStyleError(null);
               }} style={styles.roomColorChoice}>
               <View style={[styles.roomColorSwatch, { backgroundColor: option.color,
@@ -1841,10 +2096,28 @@ function Room({ owner, writerOnly = false, guestMode = false }: { owner: string;
               <Text style={[styles.roomColorLabel, { color: P.text }]}>{option.label}</Text>
             </Pressable>)}
           </View>
+          <Text style={[styles.personSub, { color: P.muted, marginTop: 8 }]}>Ad rengi · okunaklı renk eşleşmeleri</Text>
+          <View style={styles.roomColorGrid}>
+            {accessibleTextOptions.map(option => <Pressable key={option.key} testID={`community-staff-name-${option.key}`}
+              accessibilityRole="radio" accessibilityState={{ selected: selectedStaffName === option.key,
+                disabled: !preferences.data?.canCustomizeStaffStyle || updatePreferences.isPending }}
+              accessibilityLabel={`${option.label} ad rengi`} disabled={!preferences.data?.canCustomizeStaffStyle || updatePreferences.isPending}
+              onPress={() => {
+                const bubble = selectedStaffBubble ?? 'dark_purple';
+                setStaffBubbleDraft(bubble); setStaffNameDraft(option.key);
+                setStaffStyleDirty(true); setStaffStyleSaved(false); setStaffStyleError(null);
+              }} style={styles.roomColorChoice}>
+              <View style={[styles.roomColorSwatch, { backgroundColor: option.color,
+                borderColor: selectedStaffName === option.key ? S.foilDeep : P.border }]}>
+                {selectedStaffName === option.key ? <Feather name="check" size={17} color={option.key === 'white' || option.key === 'ice_blue' || option.key === 'lilac' || option.key === 'gold' ? '#16151A' : '#FFFFFF'} /> : null}
+              </View>
+              <Text style={[styles.roomColorLabel, { color: P.text }]}>{option.label}</Text>
+            </Pressable>)}
+          </View>
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
             <Pressable testID="community-staff-style-reset" accessibilityRole="button"
               disabled={!preferences.data?.canCustomizeStaffStyle || updatePreferences.isPending}
-              onPress={() => { setStaffTextDraft(null); setStaffBubbleDraft(null); setStaffStyleDirty(true); setStaffStyleSaved(false); setStaffStyleError(null); }}
+              onPress={() => { setStaffTextDraft(null); setStaffBubbleDraft(null); setStaffNameDraft(null); setStaffStyleDirty(true); setStaffStyleSaved(false); setStaffStyleError(null); }}
               style={[styles.secondaryAction, { borderColor: P.border, opacity: preferences.data?.canCustomizeStaffStyle ? 1 : .5 }]}>
               <Text style={[styles.secondaryActionText, { color: P.text }]}>Varsayılana dön</Text>
             </Pressable>
@@ -2208,6 +2481,7 @@ const styles = StyleSheet.create({
   onlineDropdown: { position: 'absolute', left: 12, right: 12, maxHeight: '74%', borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8, shadowColor: '#110B1D', shadowOpacity: .2, shadowRadius: 15, elevation: 9 },
   sheetHandle: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 12 },
   sheetHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  sheetCloseButton: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginLeft: 10 },
   sheetTitle: { fontFamily: F.serifBold, fontSize: 20 }, sheetSubtitle: { fontFamily: F.body, fontSize: 12, marginTop: 3 },
   personRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 11, borderBottomWidth: StyleSheet.hairlineWidth },
   personName: { fontFamily: F.semi, fontSize: 14 }, personSub: { fontFamily: F.body, fontSize: 11, lineHeight: 16 },
@@ -2220,6 +2494,11 @@ const styles = StyleSheet.create({
   swatch: { height: 34, width: 34, borderRadius: 17, borderWidth: 2 },
   roomColorGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 8 },
   roomColorChoice: { width: '23%', alignItems: 'center', gap: 4, paddingVertical: 5 },
+  membershipPreferenceList: { gap: 9, marginBottom: 8 },
+  membershipOptionCard: { width: '100%', borderWidth: 1, borderRadius: 13, padding: 10 },
+  membershipOptionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  membershipOptionChoice: { width: '31%', minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, paddingVertical: 6, borderWidth: 1, borderRadius: 10 },
+  membershipOptionText: { fontFamily: F.semi, fontSize: 10, textAlign: 'center' },
   roomColorSwatch: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   roomColorLabel: { fontFamily: F.body, fontSize: 10, textAlign: 'center' },
   staffStylePreview: { borderRadius: 13, paddingHorizontal: 13, paddingVertical: 10, gap: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(140,120,150,.35)' },

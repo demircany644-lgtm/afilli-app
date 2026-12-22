@@ -2,35 +2,80 @@ import { randomUUID } from 'node:crypto';
 import { Router, type IRouter } from 'express';
 import {
   RegisterAccountBody, LoginAccountBody, RequestPasswordCodeBody, ResetAccountPasswordBody,
-  GetAccountSessionResponse, RegisterAccountResponse, LoginAccountResponse, ResetAccountPasswordResponse,
+  GetAccountSessionResponse, LoginAccountResponse, ResetAccountPasswordResponse,
+  UpdateAccountPreferencesBody, TranslateTextBatchBody,
   RequestPasswordCodeResponse, DeleteMyAccountBody, GetMyAccountDeletionResponse,
   GetAccountDeletionStatusBody, GetAccountDeletionStatusResponse,
   VerifyAccountEmailBody, VerifyAccountEmailResponse, ResendAccountEmailVerificationBody,
-  ResendAccountEmailVerificationResponse,
+  ResendAccountEmailVerificationResponse, RequestAccountEmailChangeBody,
+  RequestAccountEmailChangeResponse, ResendAccountEmailChangeBody,
+  ResendAccountEmailChangeResponse, VerifyAccountEmailChangeBody,
+  VerifyAccountEmailChangeResponse,
   CreateAccountWebHandoffBody,
   ExchangeAccountWebHandoffBody,
+  LogoutAccountBody,
 } from '@workspace/api-zod';
 import { pool } from '@workspace/db';
 import { fail, parse, route, requirePerson, transaction } from '../lib/community';
 import {
   accountUser, createEmailVerificationChallenge, limitAuth, login, normalizeEmail, passwordCode,
-  register, resendEmailVerificationCode, resetPassword, verifyEmail,
+  register, resendEmailChangeCode, resendEmailVerificationCode, requestEmailChange,
+  resetPassword, verifyEmail, verifyEmailChange,
 } from '../lib/accounts';
 import { authenticatedAccessMode, authenticatedRestriction, authenticatedUserId, clearSessionCookie, createSession, requestToken, setSessionCookie } from '../lib/auth-session';
 import { getActiveBan } from '../lib/account-restrictions';
 import { digest, sessionSecret } from '../lib/auth-crypto';
 import { deletionScope } from '../lib/admin-account-delete';
 import { removeOwnAccount } from '../lib/self-account';
-import { authMailReady, sendEmailVerificationCode } from '../lib/auth-mail';
+import { authMailReady, sendEmailChangeCode, sendEmailVerificationCode } from '../lib/auth-mail';
 import { ensureConfiguredPlatformOwner } from '../lib/admin-bootstrap';
+import { emailChangeSchemaReady } from '../lib/auth-schema';
+import { translateForAccount } from '../lib/content-translation';
+import { isSupportedCountry, isSupportedLanguage } from '@workspace/reader-core';
+import { logger } from '../lib/logger';
 
 type EmailCodeSender = (email: string, code: string) => Promise<void>;
-type AuthRouterDependencies = { isEmailReady?: () => boolean; sendVerificationCode?: EmailCodeSender };
+type AuthRouterDependencies = {
+  isEmailReady?: () => boolean;
+  sendVerificationCode?: EmailCodeSender;
+  sendEmailChangeCode?: EmailCodeSender;
+};
 
 export function createAuthRouter(dependencies: AuthRouterDependencies = {}): IRouter {
 const emailReady = dependencies.isEmailReady ?? authMailReady;
 const sendVerificationCode = dependencies.sendVerificationCode ?? sendEmailVerificationCode;
+const sendChangeCode = dependencies.sendEmailChangeCode ?? sendEmailChangeCode;
 const router: IRouter = Router();
+router.put('/auth/account/preferences', route(async (req, res) => {
+  const actor = await requirePerson(req), input = parse(UpdateAccountPreferencesBody, req.body);
+  const countryCode = input.countryCode.toUpperCase(), preferredLanguage = input.preferredLanguage.toLowerCase();
+  if (!isSupportedCountry(countryCode)) return fail(400, 'Ülke kodu desteklenmiyor.');
+  if (!isSupportedLanguage(preferredLanguage)) return fail(400, 'Görüntüleme dili desteklenmiyor.');
+  const updated = await pool.query(`UPDATE community_users
+    SET country_code=$2,preferred_language=$3,translation_consent=$4
+    WHERE id=$1 RETURNING id`, [actor.id, countryCode, preferredLanguage, input.translationConsent]);
+  if (!updated.rowCount) return fail(404, 'Hesap bulunamadı.');
+  if (!input.translationConsent) await pool.query('DELETE FROM account_translations WHERE user_id=$1', [actor.id]);
+  res.json(await accountUser(actor.id, authenticatedAccessMode(req) ?? 'normal'));
+}));
+router.post('/translations/batch', route(async (req, res) => {
+  const actor = await requirePerson(req), input = parse(TranslateTextBatchBody, req.body);
+  const targetLanguage = input.targetLanguage.toLowerCase();
+  if (!isSupportedLanguage(targetLanguage)) return fail(400, 'Hedef dil desteklenmiyor.');
+  const totalChars = input.items.reduce((total, item) => total + item.text.length, 0);
+  if (totalChars > 16_000) return fail(413, 'Çeviri grubu 16.000 karakteri aşamaz.');
+  await limitAuth(req, 'translation', actor.id, 30);
+  const consent = await pool.query<{ translation_consent: boolean }>(
+    'SELECT translation_consent FROM community_users WHERE id=$1', [actor.id]);
+  if (!consent.rows[0]?.translation_consent) return fail(403, 'Otomatik çeviri için önce profil ayarlarında izin vermelisin.');
+  try {
+    res.json({ items: await translateForAccount(actor.id, targetLanguage, input.items) });
+  } catch (error) {
+    logger.warn({ errorType: error instanceof Error ? error.name : 'Unknown' },
+      'Çeviri isteği tamamlanamadı; özgün metin korunuyor');
+    return fail(503, 'Çeviri şu anda kullanılamıyor. Özgün metin gösteriliyor.');
+  }
+}));
 router.get('/auth/account/deletion', route(async (req, res) => {
   const actor = await requirePerson(req);
   res.json(GetMyAccountDeletionResponse.parse(await deletionScope(pool, actor.id)));
@@ -95,12 +140,12 @@ router.post('/auth/web-handoff/exchange', route(async (req, res) => {
       [handoff.source_session_hash, handoff.user_id],
     )).rows[0];
     if (!sourceSession) return fail(401, 'Uygulama oturumu sona erdi. Sohbeti uygulamadan yeniden aç.');
-    const account = (await client.query<{ disabled: boolean; email_verified: boolean }>(
-      `SELECT disabled,email_verified FROM afilli_auth_accounts
+    const account = (await client.query<{ disabled: boolean; email_verified: boolean; email_verification_skipped: boolean }>(
+      `SELECT disabled,email_verified,email_verification_skipped FROM afilli_auth_accounts
        WHERE user_id=$1 FOR KEY SHARE`, [handoff.user_id],
     )).rows[0];
-    if (!account || account.disabled || !account.email_verified) {
-      return fail(401, 'Hesap web sohbeti için uygun değil. Uygulamadan yeniden giriş yap.');
+    if (!account || account.disabled || (!account.email_verified && !account.email_verification_skipped)) {
+      return fail(401, 'Hesap web bağlantısı için uygun değil. Uygulamadan yeniden giriş yap.');
     }
     const ban = await getActiveBan(handoff.user_id, client);
     if (ban) return fail(403, 'Bu hesap şu anda sohbete katılamaz.');
@@ -119,17 +164,20 @@ router.post('/auth/register', route(async (req, res) => {
   const email = normalizeEmail(data.email), nickname = data.nickname.trim();
   if (nickname.length < 3 || nickname.length > 15) { res.status(400).json({ error: 'Takma ad 3–15 karakter olmalı.' }); return; }
   await limitAuth(req, 'register', email, 6);
-  if (!emailReady()) fail(503, 'E-posta doğrulama hizmeti hazır değil. Kayıt oluşturulmadı; daha sonra yeniden dene.');
-  const user = await register(email, nickname, data.password);
-  const challenge = await createEmailVerificationChallenge(user.id, sendVerificationCode, emailReady);
-  res.status(202).json(RegisterAccountResponse.parse(challenge));
+  const token = sessionSecret();
+  const user = await register(email, nickname, data.password, token, data.countryCode);
+  setSessionCookie(res, token);
+  res.status(201).json(LoginAccountResponse.parse({
+    user,
+    ...(req.header('X-Afilli-Client') === 'native' ? { token } : {}),
+  }));
 }));
 router.post('/auth/login', route(async (req, res) => {
   const data = parse(LoginAccountBody, req.body), identifier = data.email.trim();
   await limitAuth(req, 'login', normalizeEmail(identifier));
   const result = await login(identifier, data.password, sendVerificationCode, emailReady);
   if ('challengeId' in result) {
-    res.status(202).json(RegisterAccountResponse.parse(result));
+    res.status(202).json(ResendAccountEmailVerificationResponse.parse(result));
     return;
   }
   const user = result;
@@ -143,6 +191,12 @@ router.post('/auth/login', route(async (req, res) => {
   }
   const token = await createSession(user.id, req, res, user.accessMode);
   res.json(LoginAccountResponse.parse({ user, ...(token ? { token } : {}) }));
+}));
+router.post('/auth/email-verification/request', route(async (req, res) => {
+  const actor = await requirePerson(req);
+  await limitAuth(req, 'request-email-verification', actor.id, 3);
+  const challenge = await createEmailVerificationChallenge(actor.id, sendVerificationCode, emailReady);
+  res.status(202).json(ResendAccountEmailVerificationResponse.parse(challenge));
 }));
 router.post('/auth/email-verification/verify', route(async (req, res) => {
   const data = parse(VerifyAccountEmailBody, req.body);
@@ -167,12 +221,57 @@ router.post('/auth/email-verification/resend', route(async (req, res) => {
   const challenge = await resendEmailVerificationCode(challengeId, sendVerificationCode, emailReady);
   res.status(202).json(ResendAccountEmailVerificationResponse.parse(challenge));
 }));
+router.post('/auth/email-change/request', route(async (req, res) => {
+  const data = parse(RequestAccountEmailChangeBody, req.body);
+  const actor = await requirePerson(req);
+  if (!(await emailChangeSchemaReady())) return fail(503, 'E-posta değişikliği şu anda kullanılamıyor. Mevcut adresin değişmedi; daha sonra yeniden dene.');
+  const targetEmail = normalizeEmail(data.newEmail);
+  await limitAuth(req, 'request-email-change', actor.id, 5);
+  await limitAuth(req, 'request-email-change-target', targetEmail, 3);
+  const challenge = await requestEmailChange(actor.id, data.currentPassword, targetEmail, sendChangeCode, emailReady);
+  res.status(202).json(RequestAccountEmailChangeResponse.parse(challenge));
+}));
+router.post('/auth/email-change/resend', route(async (req, res) => {
+  const { challengeId } = parse(ResendAccountEmailChangeBody, req.body);
+  const actor = await requirePerson(req);
+  if (!(await emailChangeSchemaReady())) return fail(503, 'E-posta değişikliği şu anda kullanılamıyor. Mevcut adresin değişmedi; daha sonra yeniden dene.');
+  await limitAuth(req, 'resend-email-change', challengeId, 3);
+  const challenge = await resendEmailChangeCode(actor.id, challengeId, sendChangeCode, emailReady);
+  res.status(202).json(ResendAccountEmailChangeResponse.parse(challenge));
+}));
+router.post('/auth/email-change/verify', route(async (req, res) => {
+  const data = parse(VerifyAccountEmailChangeBody, req.body);
+  const actor = await requirePerson(req);
+  if (!(await emailChangeSchemaReady())) return fail(503, 'E-posta değişikliği şu anda kullanılamıyor. Mevcut adresin değişmedi; daha sonra yeniden dene.');
+  await limitAuth(req, 'verify-email-change', data.challengeId, 10);
+  const changed = await verifyEmailChange(actor.id, data.challengeId, data.code);
+  await ensureConfiguredPlatformOwner(changed.id);
+  const user = await accountUser(changed.id);
+  const token = await createSession(user.id, req, res);
+  res.json(VerifyAccountEmailChangeResponse.parse({ user, ...(token ? { token } : {}) }));
+}));
 router.post('/auth/logout', route(async (req, res) => {
+  const input = req.body && typeof req.body === 'object' && Object.keys(req.body).length
+    ? parse(LogoutAccountBody, req.body)
+    : null;
   const token = requestToken(req);
-  if (token) await pool.query(
-    `UPDATE afilli_auth_sessions SET revoked_at=COALESCE(revoked_at,now())
-     WHERE token_hash=$1 OR parent_session_hash=$1`, [digest(token)],
-  );
+  if (token) await transaction(async (client) => {
+    if (input) {
+      const session = await client.query<{ userId: string }>(
+        `SELECT user_id AS "userId" FROM afilli_auth_sessions
+         WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now() FOR UPDATE`,
+        [digest(token)],
+      );
+      const userId = session.rows[0]?.userId;
+      if (userId) await client.query(`DELETE FROM push_subscriptions
+        WHERE device_id=$1 AND owner_id=$2 AND device_secret_hash=$3`,
+      [input.deviceId, userId, digest(input.deviceSecret)]);
+    }
+    await client.query(
+      `UPDATE afilli_auth_sessions SET revoked_at=COALESCE(revoked_at,now())
+       WHERE token_hash=$1 OR parent_session_hash=$1`, [digest(token)],
+    );
+  });
   clearSessionCookie(res);
   res.status(204).end();
 }));

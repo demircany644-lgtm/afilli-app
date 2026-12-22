@@ -12,5 +12,6 @@ export type WriterDocumentAgeRating = typeof WriterDocumentAgeRating[keyof typeo
 export const WriterDocumentAgeRating = {
   all: 'all',
   NUMBER_13: '13',
+  NUMBER_16: '16',
   NUMBER_18: '18',
 } as const;

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Image, Modal, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Modal, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import type { ThemeTokens } from '@/lib/themePalettes';
 import { Feather } from '@expo/vector-icons';
@@ -128,7 +129,7 @@ export function WriterCover({ uri, title, author, w, adult, completed, loading, 
   const st = useStStyles();
   const h = Math.round(w * 1.5);
   const small = w < 80;
-  return (
+  const content = (
     <View style={[st.cover, { width: w, height: h, borderRadius: small ? 6 : 12 }]} accessibilityLabel={(title || 'Adsız kitap') + ' kapağı'}>
       {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : (
         <View style={[StyleSheet.absoluteFill, st.coverBlank, { padding: w * 0.1 }]}>
@@ -146,6 +147,7 @@ export function WriterCover({ uri, title, author, w, adult, completed, loading, 
       {completed ? <View style={[st.badge, st.badgeBottom, small && st.badgeSmall]}><Text style={[st.badgeText, small && { fontSize: 7 }]}>Tamamlandı</Text></View> : null}
     </View>
   );
+  return content;
 }
 
 export function Confirm({ visible, title, text, confirm, danger, busy, onCancel, onConfirm }: { visible: boolean; title: string; text: string; confirm: string; danger?: boolean; busy?: boolean; onCancel: () => void; onConfirm: () => void }) {

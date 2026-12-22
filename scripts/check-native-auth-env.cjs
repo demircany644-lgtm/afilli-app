@@ -3,7 +3,8 @@ const { isIP } = require('node:net');
 // Validate names/shape only. Never log, persist or copy environment values.
 function validateNativeAuthEnvironment(env) {
   const problems = [];
-  if (!env.EXPO_PUBLIC_KLIPY_APP_KEY?.trim()) {
+  const pushTestPreview = env.EAS_BUILD_PROFILE === 'preview' && env.AFFILLI_PUSH_TEST_BUILD === '1';
+  if (!env.EXPO_PUBLIC_KLIPY_APP_KEY?.trim() && !pushTestPreview) {
     problems.push('EXPO_PUBLIC_KLIPY_APP_KEY is missing. Add the production KLIPY App Key to the native release build environment.');
   }
   const domain = env.EXPO_PUBLIC_DOMAIN?.trim();

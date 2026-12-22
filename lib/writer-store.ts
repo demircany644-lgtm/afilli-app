@@ -68,10 +68,14 @@ const optional = <T>(x: unknown, ok: (v: unknown) => boolean, dflt: T): T | fals
 
 function validDoc(d: unknown): d is WriterDocument {
   const x = d as WriterDocument;
+  const validEntities = (items: unknown) => items === undefined || Array.isArray(items) && items.length <= 200
+    && items.every((item) => !!item && typeof item === 'object' && isNonEmpty(item.id) && isStr(item.name)
+      && isStr(item.role) && isStr(item.desc));
   // Lengths are deliberately NOT checked: over-limit local text must stay recoverable.
   return !!x && typeof x === 'object' && isStr(x.title) && isStr(x.description) && Array.isArray(x.genres) && x.genres.every(g => isStr(g) && genres.has(g))
-    && ['all', '13', '18'].includes(x.ageRating) && ['ongoing', 'completed'].includes(x.completion)
+    && ['all', '13', '16', '18'].includes(x.ageRating) && ['ongoing', 'completed'].includes(x.completion)
     && isStr(x.language) && strOrNull(x.cover) && Array.isArray(x.chapters)
+    && validEntities(x.characters) && validEntities(x.locations)
     && x.chapters.every((c) => !!c && typeof c === 'object' && isNonEmpty(c.id) && isStr(c.title) && isStr(c.html) && (c.status === 'draft' || c.status === 'published'));
 }
 function validImage(i: unknown): i is LocalImage {
@@ -100,7 +104,8 @@ function validBase(b: unknown): b is SyncBase {
 }
 export function documentMetadata(doc: WriterDocument): WriterMetadata {
   return { title: doc.title, description: doc.description, genres: doc.genres, ageRating: doc.ageRating,
-    language: doc.language, completion: doc.completion, cover: doc.cover };
+    language: doc.language, completion: doc.completion, cover: doc.cover,
+    characters: doc.characters ?? [], locations: doc.locations ?? [] };
 }
 export async function fingerprintDocument(doc: WriterDocument, revision: number): Promise<SyncBase> {
   const hash = (value: unknown) => digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify(value));

@@ -9,10 +9,14 @@ import { purgeOwnerChatPhotos } from '@/lib/chat-photos';
 import { purgeOwnerWriterRecords } from '@/lib/writer-store';
 import { createDeletionJobs } from '@/lib/account-deletion-jobs';
 import { randomUUID } from 'expo-crypto';
+import {
+  getNativePushLogoutIdentity, pauseNativePush, resumeNativePush, unregisterNativePush,
+} from '@/lib/push-notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getAccountSession, loginAccount, registerAccount, logoutAccount, resetAccountPassword,
-  resendAccountEmailVerification, verifyAccountEmail,
+  requestAccountEmailVerification, resendAccountEmailVerification, verifyAccountEmail,
+  requestAccountEmailChange, resendAccountEmailChange, verifyAccountEmailChange,
   setAuthTokenGetter, setSessionRefreshHandler, getAccountDeletionStatus,
   type AccountRestrictionNotice, type AccountSession, type AccountUser, type EmailVerificationChallenge,
 } from '@workspace/api-client-react';
@@ -32,13 +36,22 @@ export type Session = {
   isLoaded: boolean; userId: string | null; isSignedIn: boolean; offline: boolean; error: string | null;
   getToken: () => Promise<string | null>;
   login: (email: string, password: string) => Promise<EmailVerificationChallenge | null>;
-  register: (email: string, nickname: string, password: string, acceptedRules: true) => Promise<EmailVerificationChallenge>;
+  register: (email: string, nickname: string, password: string, acceptedRules: true, countryCode: string) => Promise<void>;
+  email: string | null;
+  emailVerified: boolean;
+  requestEmailVerification: () => Promise<EmailVerificationChallenge>;
   verifyEmail: (challengeId: string, code: string) => Promise<void>;
   resendEmailVerification: (challengeId: string) => Promise<EmailVerificationChallenge>;
+  requestEmailChange: (newEmail: string, currentPassword: string) => Promise<EmailVerificationChallenge>;
+  verifyEmailChange: (challengeId: string, code: string) => Promise<void>;
+  resendEmailChange: (challengeId: string) => Promise<EmailVerificationChallenge>;
   resetPassword: (challengeId: string, code: string, password: string) => Promise<void>;
   signOut: () => Promise<void>; retry: () => Promise<void>;
   /** Highest role reported by the server for this account (never derived from email). */
   role: AccountUser['role'] | null;
+  countryCode: AccountUser['countryCode'] | null;
+  preferredLanguage: AccountUser['preferredLanguage'] | null;
+  translationConsent: AccountUser['translationConsent'];
   /** Appeal-only sessions are restricted to rules, notifications, and payment review. */
   accessMode: AccountUser['accessMode'] | null;
   /** Active account ban returned by the server session check, if any. */
@@ -67,7 +80,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUserState] = useState<AccountUser | null>(null);
   // Live identity, updated synchronously on every accept/restore/clear (never a stale closure).
   const liveUser = useRef<AccountUser | null>(null);
-  const setUser = useCallback((u: AccountUser | null) => { liveUser.current = u; setUserState(u); }, []);
+  const setUser = useCallback((u: AccountUser | null) => {
+    liveUser.current = u;
+    if (u?.id) resumeNativePush(u.id);
+    setUserState(u);
+  }, []);
   const [isLoaded, setLoaded] = useState(false), [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [restriction, setRestriction] = useState<AccountRestrictionNotice | null>(null);
@@ -197,27 +214,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return null;
     } finally { busy.current = false; }
   }, [accept]);
-  const register = useCallback(async (email: string, nickname: string, password: string, acceptedRules: true) => {
-    if (busy.current) throw new Error('Başka bir hesap işlemi sürüyor. Biraz bekleyip yeniden dene.');
-    busy.current = true; revision.current++;
-    try {
-      return await registerAccount({
-        email: email.trim().toLowerCase(), nickname: nickname.trim(), password, acceptedRules,
-      }, transport);
-    } finally { busy.current = false; }
-  }, []);
+  const register = useCallback(async (email: string, nickname: string, password: string, acceptedRules: true, countryCode: string) => {
+    return mutate(() => registerAccount({
+        email: email.trim().toLowerCase(), nickname: nickname.trim(), password, acceptedRules, countryCode,
+      }, transport));
+  }, [mutate]);
+  const requestEmailVerification = useCallback(() => requestAccountEmailVerification(transport), []);
   const verifyEmail = useCallback((challengeId: string, code: string) =>
     mutate(() => verifyAccountEmail({ challengeId, code }, transport)), [mutate]);
   const resendEmailVerification = useCallback((challengeId: string) =>
     resendAccountEmailVerification({ challengeId }, transport), []);
+  const requestEmailChange = useCallback((newEmail: string, currentPassword: string) =>
+    requestAccountEmailChange({ newEmail: newEmail.trim().toLowerCase(), currentPassword }, transport), []);
+  const verifyEmailChange = useCallback((challengeId: string, code: string) =>
+    mutate(() => verifyAccountEmailChange({ challengeId, code }, transport)), [mutate]);
+  const resendEmailChange = useCallback((challengeId: string) =>
+    resendAccountEmailChange({ challengeId }, transport), []);
   const signOut = useCallback(async () => {
     if (busy.current) return;
     busy.current = true; revision.current++;
+    const owner = liveUser.current?.id ?? null;
+    let remoteLogoutCompleted = false;
     try {
+      let pushIdentity: Awaited<ReturnType<typeof getNativePushLogoutIdentity>> = null;
+      if (native && owner) {
+        pauseNativePush(owner);
+        try {
+          pushIdentity = await getNativePushLogoutIdentity();
+          if (pushIdentity) await unregisterNativePush(owner, pushIdentity);
+        } catch { /* Logout also carries the device proof for transactional server cleanup. */ }
+      }
       // Never claim that remote sessions were revoked while offline.
-      await logoutAccount(transport);
+      await logoutAccount(pushIdentity ?? undefined, transport);
+      remoteLogoutCompleted = true;
       if (native) await persist(() => SecureStore.deleteItemAsync(storageKey));
        token.current = null; queryClient.clear(); setUser(null); setRestriction(null); setOffline(false); setError(null);
+    } catch (error) {
+      if (native && owner && !remoteLogoutCompleted) resumeNativePush(owner);
+      throw error;
     } finally { busy.current = false; }
   }, [queryClient, persist, setUser]);
   const beginDeletion = useCallback(async (owner: string) => {
@@ -257,12 +291,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return !result.unreadable && result.remaining.length === 0;
   }, [recoverDeletionJobs]);
   return <C.Provider value={{
-     role: user?.role ?? null, accessMode: user?.accessMode ?? null, restriction, finalizeDeletion, beginDeletion, abortDeletion, forgetError, retryForget,
+      role: user?.role ?? null, countryCode: user?.countryCode ?? null, preferredLanguage: user?.preferredLanguage ?? null,
+      translationConsent: user?.translationConsent ?? false,
+      accessMode: user?.accessMode ?? null, email: user?.email ?? null,
+      emailVerified: user?.emailVerified ?? false, requestEmailVerification,
+      restriction, finalizeDeletion, beginDeletion, abortDeletion, forgetError, retryForget,
     isLoaded, userId: user?.id ?? null, isSignedIn: !!user && !offline, offline, error, getToken, signOut, retry: restore,
     login,
     register,
     verifyEmail,
     resendEmailVerification,
+    requestEmailChange,
+    verifyEmailChange,
+    resendEmailChange,
     resetPassword: (challengeId, code, password) => mutate(() => resetAccountPassword({ challengeId, code, password }, transport)),
   }}>{children}</C.Provider>;
 }

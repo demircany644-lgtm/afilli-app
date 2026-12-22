@@ -1,32 +1,34 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
 import { pool } from '@workspace/db';
 import { hashPassword } from '../src/lib/auth-crypto.ts';
-import { AFILLI_BOT_ID } from '../src/lib/afilli-bot-identity.ts';
-import { completeAfilliBotModel, maybeReplyToAfilliBotMention, processAfilliBotMention, streamPrivateAfilliBotReply } from '../src/lib/afilli-bot-service.ts';
+import { AFILLI_BOT_ID, afilliBotWelcomeMessage } from '../src/lib/afilli-bot-identity.ts';
 import { assertDevelopmentDatabaseTarget } from '../tools/development-db-guard.ts';
 
-assertDevelopmentDatabaseTarget('Synthetic Afilli Bot tests');
+assertDevelopmentDatabaseTarget('Synthetic Afilli Bot policy tests');
 assert.ok(process.env.REPLIT_DEV_DOMAIN, 'Use the managed development API, never production.');
 
-const base = `https://${process.env.REPLIT_DEV_DOMAIN}/api`;
+const base = process.env.AFFILLI_TEST_API_BASE ?? 'http://127.0.0.1:8080/api';
 const tag = randomUUID().replaceAll('-', '');
-const names = ['owner', 'other', 'root', 'admin'];
-const roles = { owner: 'user', other: 'user', root: 'superadmin', admin: 'admin' };
-const ids = Object.fromEntries(names.map(name => [name, `ai_bot_${tag}_${name}`]));
-const emails = Object.fromEntries(names.map(name => [name, `ai-bot-${name}-${tag}@example.com`]));
-const tokens = {};
+const userId = `ai_policy_${tag}_reader`;
+const nickname = `Bot policy ${tag.slice(0, 8)}`;
+const email = `ai-policy-${tag}@example.com`;
+const password = `Synthetic-${randomUUID()}`;
+const roomId = randomUUID();
+const welcome = afilliBotWelcomeMessage(nickname);
+let token;
+let conversationId;
+let requestId;
+let streams = [];
 let checks = 0;
-let syntheticRoomId;
 
-async function api(path, name, method = 'GET', data, expected = 200) {
+async function api(path, method = 'GET', data, expected = 200) {
   const response = await fetch(base + path, {
-    method, signal: AbortSignal.timeout(15000),
+    method,
     headers: {
       'Content-Type': 'application/json',
       'X-Afilli-Client': 'native',
-      ...(tokens[name] ? { Authorization: `Bearer ${tokens[name]}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: data === undefined ? undefined : JSON.stringify(data),
   });
@@ -36,188 +38,125 @@ async function api(path, name, method = 'GET', data, expected = 200) {
   return text ? JSON.parse(text) : null;
 }
 
-class SseResponse extends EventEmitter {
-  statusCode = 0;
-  writableEnded = false;
-  headers = {};
-  chunks = [];
-  status(value) { this.statusCode = value; return this; }
-  setHeader(name, value) { this.headers[name] = value; }
-  flushHeaders() {}
-  write(value) { this.chunks.push(value); return true; }
-  end() { this.writableEnded = true; }
-  events() {
-    return this.chunks.join('').split('\n\n').filter(Boolean).map(frame => {
-      const line = frame.split('\n').find(part => part.startsWith('data:'));
-      return line ? JSON.parse(line.slice(5).trim()) : null;
-    }).filter(Boolean);
-  }
-}
-
-async function generate(ownerId, clientId, content, model) {
-  const response = new SseResponse();
-  await streamPrivateAfilliBotReply(ownerId, clientId, content, response, model);
-  return response.events();
+async function openEvents() {
+  const controller = new AbortController();
+  const headerTimeout = setTimeout(() => controller.abort(), 8000);
+  let response;
+  try {
+    response = await fetch(`${base}/community-chat-events?roomId=${roomId}`, {
+      headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    });
+  } finally { clearTimeout(headerTimeout); }
+  if (response.status !== 200) throw new Error(`Room event stream failed (${response.status}): ${await response.text()}`);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const readyTimeout = setTimeout(() => controller.abort(), 8000);
+  let buffer = '', ready = false;
+  try {
+    while (!ready) {
+      const { value, done } = await reader.read();
+      assert.ok(!done, 'The room event stream stayed open until its ready event.');
+      buffer += decoder.decode(value, { stream: true });
+      let boundary = buffer.search(/\r?\n\r?\n/);
+      while (boundary >= 0) {
+        const frame = buffer.slice(0, boundary);
+        const separator = /\r?\n\r?\n/.exec(buffer.slice(boundary));
+        buffer = buffer.slice(boundary + (separator?.[0].length ?? 2));
+        const line = frame.split(/\r?\n/).find(item => item.startsWith('data:'));
+        if (line && JSON.parse(line.slice(5).trim()).kind === 'ready') ready = true;
+        boundary = buffer.search(/\r?\n\r?\n/);
+      }
+    }
+  } finally { clearTimeout(readyTimeout); }
+  streams.push({ controller, reader });
 }
 
 try {
-  const password = `Synthetic-${randomUUID()}`;
+  const bot = await pool.query('SELECT 1 FROM community_users WHERE id=$1', [AFILLI_BOT_ID]);
+  assert.equal(bot.rowCount, 1, 'The system bot is initialized.');
+  const moderationTables = await pool.query(`SELECT
+    to_regclass('ai_bot_settings') IS NOT NULL
+    AND to_regclass('ai_bot_requests') IS NOT NULL
+    AND to_regclass('ai_bot_private_messages') IS NOT NULL
+    AND to_regclass('ai_bot_daily_word_usage') IS NOT NULL AS ready`);
+  assert.equal(moderationTables.rows[0]?.ready, true, 'The shared quota and existing bot history tables remain available.');
+
+  await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [userId, nickname]);
   const passwordHash = await hashPassword(password);
-  for (const name of names) {
-    await pool.query('INSERT INTO community_users(id,nickname) VALUES($1,$2)', [ids[name], `AI test ${name} ${tag.slice(0, 6)}`]);
-    await pool.query(`INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,email_verified)
-      VALUES($1,$2,$3,$4,true)`, [ids[name], emails[name], passwordHash, roles[name]]);
-    const login = await api('/auth/login', null, 'POST', { email: emails[name], password });
-    assert.ok(login.token, `${name}: authenticated test token`); checks++;
-    tokens[name] = login.token;
-  }
-
-  await api('/ai-bot/messages', null, 'GET', undefined, 401);
-  await api('/admin/ai-bot/settings', 'owner', 'GET', undefined, 403);
-  await api('/admin/ai-bot/settings', 'admin', 'GET', undefined, 403);
-  const rootSettings = await api('/admin/ai-bot/settings', 'root');
-  const botIdentity = await pool.query('SELECT nickname FROM community_users WHERE id=$1', [AFILLI_BOT_ID]);
-  assert.equal(rootSettings.nickname, botIdentity.rows[0]?.nickname);
-  assert.ok(rootSettings.nickname.trim().length > 0); checks++;
-  await api('/admin/ai-bot/settings', 'owner', 'PUT', {
-    nickname: 'Unauthorized test write', greeting: 'No change', personality: 'No change',
-  }, 403);
-
-  const online = await api('/community-chat/online', 'owner');
-  const bot = online.items.find(item => item.id === AFILLI_BOT_ID);
-  assert.equal(bot?.isBot, true, 'The permanent bot identity appears in the shared online list');
-  const botLogin = await pool.query('SELECT 1 FROM afilli_auth_accounts WHERE user_id=$1', [AFILLI_BOT_ID]);
-  assert.equal(botLogin.rowCount, 0, 'The bot has no login credential'); checks += 2;
-
-  syntheticRoomId = randomUUID();
+  await pool.query(`INSERT INTO afilli_auth_accounts(user_id,email,password_hash,role,email_verified)
+    VALUES($1,$2,$3,'user',true)`, [userId, email, passwordHash]);
   await pool.query(`INSERT INTO community_chat_rooms(id,owner_id,title,description,is_system)
-    VALUES($1,$2,'Synthetic Afilli Bot test room','Private integration-test fixture',false)`,
-  [syntheticRoomId, ids.owner]);
-  const syntheticSourceId = randomUUID();
-  const syntheticSourceBody = 'Afilli Bot, kısa bir kitap fikri ver.';
-  await pool.query(`INSERT INTO community_chat_messages(id,room_id,sender_id,client_id,payload_hash,body,type)
-    VALUES($1,$2,$3,$4,$5,$6,'text')`, [
-    syntheticSourceId, syntheticRoomId, ids.owner, randomUUID(),
-    createHash('sha256').update(syntheticSourceBody).digest('hex'), syntheticSourceBody,
-  ]);
-  assert.equal(await maybeReplyToAfilliBotMention(syntheticSourceId, ids.owner, syntheticRoomId, syntheticSourceBody,
-    async () => ({ promptTokens: 0, completionTokens: 0 })), null,
-    'The production wrapper rejects any room other than the shared public room');
-  let syntheticNotifies = 0;
-  const roomModel = async (messages, onChunk) => {
-    assert.ok(messages.some(message => message.content.includes(syntheticSourceBody)));
-    assert.ok(!messages.some(message => message.content.includes('Other account private phrase')));
-    onChunk('Synthetic room reply.');
-    return { promptTokens: 6, completionTokens: 3 };
-  };
-  const roomReplyId = await processAfilliBotMention(syntheticSourceId, ids.owner, syntheticRoomId, syntheticSourceBody,
-    roomModel, async () => { syntheticNotifies++; });
-  assert.ok(roomReplyId);
-  assert.equal(await processAfilliBotMention(syntheticSourceId, ids.owner, syntheticRoomId, syntheticSourceBody,
-    roomModel, async () => { syntheticNotifies++; }), null, 'A repeated public-room request creates no second reply');
-  const roomReplies = await pool.query(`SELECT id,body FROM community_chat_messages
-    WHERE room_id=$1 AND sender_id=$2 AND reply_to_id=$3`, [syntheticRoomId, AFILLI_BOT_ID, syntheticSourceId]);
-  assert.equal(roomReplies.rowCount, 1);
-  assert.equal(roomReplies.rows[0].body, 'Synthetic room reply.');
-  assert.equal(syntheticNotifies, 1, 'Only one synthetic-room sync event is emitted');
-  const failingSourceId = randomUUID();
-  await pool.query(`INSERT INTO community_chat_messages(id,room_id,sender_id,client_id,payload_hash,body,type)
-    VALUES($1,$2,$3,$4,$5,$6,'text')`, [
-    failingSourceId, syntheticRoomId, ids.owner, randomUUID(),
-    createHash('sha256').update('Afilli Bot fail test').digest('hex'), 'Afilli Bot fail test',
-  ]);
-  assert.equal(await processAfilliBotMention(failingSourceId, ids.owner, syntheticRoomId, 'Afilli Bot fail test',
-    async () => { throw Object.assign(new Error('Synthetic group provider error'), { status: 503 }); },
-    async () => { syntheticNotifies++; }), null);
-  assert.equal(await processAfilliBotMention(failingSourceId, ids.owner, syntheticRoomId, 'Afilli Bot fail test',
-    roomModel, async () => { syntheticNotifies++; }), null, 'The fallback also prevents duplicate replies');
-  const fallback = await pool.query(`SELECT m.body,r.status,r.error_code FROM community_chat_messages m
-    JOIN ai_bot_requests r ON r.response_message_id=m.id WHERE m.room_id=$1 AND m.reply_to_id=$2`,
-  [syntheticRoomId, failingSourceId]);
-  assert.equal(fallback.rowCount, 1);
-  assert.match(fallback.rows[0].body, /şu anda yanıt veremiyor/i);
-  assert.equal(fallback.rows[0].status, 'completed');
-  assert.equal(fallback.rows[0].error_code, 'provider_503');
-  assert.equal(syntheticNotifies, 2, 'A failed group request emits one synthetic-room sync event');
-  checks += 12;
+    VALUES($1,$2,'Synthetic Afilli Bot policy room','Isolated development test room',false)`, [roomId, userId]);
+  const login = await api('/auth/login', 'POST', { email, password });
+  token = login.token;
+  assert.ok(token, 'The synthetic test account authenticated.');
+  const quota = await api('/ai-bot/quota');
+  assert.equal(quota.dailyLimit, 500);
+  assert.equal(quota.remainingWords, 500);
 
-  let modelCalls = 0;
-  const model = async (messages, onChunk) => {
-    modelCalls++;
-    assert.ok(messages.some(message => message.role === 'user' && message.content === 'Synthetic question one'));
-    onChunk('Synthetic answer one.');
-    return { promptTokens: 4, completionTokens: 3 };
-  };
-  const firstId = randomUUID();
-  const first = await generate(ids.owner, firstId, 'Synthetic question one', model);
-  assert.deepEqual(first.map(event => event.content).filter(Boolean), ['Synthetic answer one.']);
-  assert.equal(first.at(-1)?.done, true);
-  const replay = await generate(ids.owner, firstId, 'Synthetic question one', model);
-  assert.equal(modelCalls, 1, 'A completed request replay does not call the model twice');
-  assert.deepEqual(replay.map(event => event.content).filter(Boolean), ['Synthetic answer one.']);
-  checks += 4;
+  await api('/ai-bot/messages', 'GET', undefined, 410);
+  await api('/ai-bot/messages', 'DELETE', undefined, 410);
+  await api('/ai-bot/messages', 'POST', { clientId: randomUUID(), content: 'A private bot request' }, 410);
+  const legacyRequest = await pool.query(`INSERT INTO ai_bot_requests(id,owner_id,client_id,scope,payload_hash,status)
+    VALUES($1,$2,$3,'private',$4,'completed') RETURNING id`,
+  [randomUUID(), userId, randomUUID(), createHash('sha256').update('synthetic-old-history').digest('hex')]);
+  requestId = legacyRequest.rows[0].id;
+  await pool.query(`INSERT INTO ai_bot_private_messages(owner_id,request_id,role,content)
+    VALUES($1,$2,'user','Preserved synthetic private history')`, [userId, requestId]);
+  const oldHistoryBefore = await pool.query('SELECT count(*)::int AS count FROM ai_bot_private_messages WHERE owner_id=$1', [userId]);
+  await api('/ai-bot/messages', 'GET', undefined, 410);
+  await api('/ai-bot/messages', 'DELETE', undefined, 410);
+  const oldHistoryAfter = await pool.query('SELECT count(*)::int AS count FROM ai_bot_private_messages WHERE owner_id=$1', [userId]);
+  assert.equal(oldHistoryAfter.rows[0].count, oldHistoryBefore.rows[0].count, 'Disabling private bot chat does not delete historical records.');
+  checks++;
 
-  const failedId = randomUUID();
-  const failed = await generate(ids.owner, failedId, 'Synthetic retry question', async () => {
-    modelCalls++;
-    throw Object.assign(new Error('Synthetic provider unavailable'), { status: 503 });
-  });
-  assert.equal(failed.find(event => event.error)?.error?.code, 'AI_UNAVAILABLE');
-  const retried = await generate(ids.owner, failedId, 'Synthetic retry question', async (messages, onChunk) => {
-    modelCalls++;
-    onChunk('Recovered synthetic answer.');
-    return { promptTokens: 5, completionTokens: 4 };
-  });
-  assert.equal(retried.find(event => event.content)?.content, 'Recovered synthetic answer.');
-  const failedStatus = await pool.query(`SELECT status,error_code FROM ai_bot_requests WHERE owner_id=$1 AND client_id=$2`,
-    [ids.owner, failedId]);
-  assert.equal(failedStatus.rows[0]?.status, 'completed');
-  assert.equal(failedStatus.rows[0]?.error_code, null);
-  checks += 4;
+  await api('/conversations', 'POST', { peerId: AFILLI_BOT_ID }, 410);
+  conversationId = randomUUID();
+  await pool.query(`INSERT INTO conversations(id,user_low,user_high)
+    VALUES($1,least($2::text,$3::text),greatest($2::text,$3::text))`, [conversationId, userId, AFILLI_BOT_ID]);
+  const inbox = await api('/conversations');
+  assert.ok(!inbox.some(item => item.peer.id === AFILLI_BOT_ID), 'Legacy bot conversations are hidden from the private inbox.');
+  await api(`/conversations/${conversationId}`, 'GET', undefined, 410);
+  await api(`/conversations/${conversationId}/messages`, 'POST', {
+    clientId: randomUUID(), body: 'Blocked legacy bot DM',
+  }, 410);
+  await api(`/community-chat/rooms/${roomId}/private-messages?peerId=${AFILLI_BOT_ID}`, 'GET', undefined, 410);
+  await api(`/community-chat/rooms/${roomId}/private-messages`, 'POST', {
+    peerId: AFILLI_BOT_ID, clientId: randomUUID(), body: 'Blocked room-private bot message',
+  }, 410);
 
-  const otherId = randomUUID();
-  const otherResponse = await generate(ids.other, otherId, 'Other account private phrase', async (messages, onChunk) => {
-    onChunk('Other synthetic answer.');
-    return { promptTokens: 3, completionTokens: 2 };
-  });
-  assert.equal(otherResponse.find(event => event.content)?.content, 'Other synthetic answer.');
-  const isolatedRealModel = (messages, onChunk, signal) => {
-    assert.ok(!JSON.stringify(messages).includes('Other account private phrase'), 'The real provider receives no other account text');
-    return completeAfilliBotModel(messages, onChunk, signal);
-  };
-  const realModelResponse = await generate(
-    ids.owner,
-    randomUUID(),
-    "Kısa test: deniz feneri sözünü içeren, yalnızca tek cümlelik hayalî bir kitap önerisi yaz.",
-    isolatedRealModel,
-  );
-  const realAnswer = realModelResponse.map(event => event.content ?? '').join('');
-  assert.ok(realAnswer.length > 8, 'The configured Replit OpenAI integration returned real streamed text');
-  assert.equal(realModelResponse.at(-1)?.done, true);
-  const ownerHistory = await api('/ai-bot/messages', 'owner');
-  const otherHistory = await api('/ai-bot/messages', 'other');
-  assert.ok(ownerHistory.items.some(item => item.content === 'Synthetic question one'));
-  assert.ok(!ownerHistory.items.some(item => item.content === 'Other account private phrase'));
-  assert.ok(otherHistory.items.some(item => item.content === 'Other account private phrase'));
-  assert.ok(!otherHistory.items.some(item => item.content === 'Synthetic question one'));
-  const ownerRows = await pool.query('SELECT count(*)::int AS count FROM ai_bot_private_messages WHERE owner_id=$1', [ids.owner]);
-  const otherRows = await pool.query('SELECT count(*)::int AS count FROM ai_bot_private_messages WHERE owner_id=$1', [ids.other]);
-  assert.equal(ownerRows.rows[0].count, 6);
-  assert.equal(otherRows.rows[0].count, 2);
-  checks += 10;
-
-  await api('/ai-bot/messages', 'owner', 'DELETE', undefined, 204);
-  assert.equal((await api('/ai-bot/messages', 'owner')).items.length, 0);
-  assert.equal((await api('/ai-bot/messages', 'other')).items.length, 2, 'Deleting one account history preserves the other account');
+  await Promise.all([openEvents(), openEvents()]);
+  const joined = await pool.query(`SELECT count(*)::int AS count FROM community_chat_messages
+    WHERE room_id=$1 AND sender_id=$2 AND body=$3`, [roomId, AFILLI_BOT_ID, welcome]);
+  assert.equal(joined.rows[0].count, 1, 'Parallel room connections create one public welcome per presence session.');
+  const mentionBody = `AfilliBot without an explicit mention stays silent ${tag}`;
+  const mention = await api('/community-chat/messages', 'POST', {
+    clientId: randomUUID(), roomId, body: mentionBody,
+  }, 201);
+  const mentionReply = await pool.query(`SELECT count(*)::int AS count FROM community_chat_messages
+    WHERE room_id=$1 AND sender_id=$2 AND reply_to_id=$3`, [roomId, AFILLI_BOT_ID, mention.id]);
+  assert.equal(mentionReply.rows[0].count, 0, 'A message without an explicit bot mention does not trigger an AI response.');
+  const groupRequests = await pool.query(`SELECT count(*)::int AS count FROM ai_bot_requests
+    WHERE owner_id=$1 AND scope='group'`, [userId]);
+  assert.equal(groupRequests.rows[0].count, 0, 'A message without an explicit mention does not create an AI generation request.');
   checks += 3;
 
-  console.log(`PASS: ${checks} synthetic auth, authorization, identity, privacy, streaming, retry, idempotency, and isolated group-room checks. One short real-model call used only synthetic text; no public-room messages or real-user notifications were created.`);
+  console.log(`PASS: ${checks} Afilli Bot policy checks: private APIs disabled, legacy records preserved, quota endpoint, inbox and old threads blocked, public welcome deduplicated, and explicit-mention behavior.`);
 } finally {
-  const userIds = Object.values(ids);
-  if (syntheticRoomId) await pool.query('DELETE FROM community_chat_rooms WHERE id=$1', [syntheticRoomId]);
-  await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1::text[])', [userIds]);
-  await pool.query('DELETE FROM afilli_auth_codes WHERE user_id=ANY($1::text[])', [userIds]);
-  await pool.query('DELETE FROM afilli_auth_accounts WHERE user_id=ANY($1::text[])', [userIds]);
-  await pool.query('DELETE FROM community_users WHERE id=ANY($1::text[])', [userIds]);
+  for (const stream of streams) {
+    stream.controller.abort();
+    await stream.reader.cancel().catch(() => {});
+  }
+  const botMessageBodies = [welcome, `AfilliBot without an explicit mention stays silent ${tag}`];
+  await pool.query('DELETE FROM chat_room_presence WHERE user_id=$1', [userId]);
+  await pool.query('DELETE FROM community_chat_messages WHERE sender_id=$1 OR (sender_id=$2 AND body=ANY($3::text[]))',
+    [userId, AFILLI_BOT_ID, botMessageBodies]);
+  await pool.query('DELETE FROM community_chat_rooms WHERE id=$1', [roomId]);
+  if (conversationId) await pool.query('DELETE FROM conversations WHERE id=$1', [conversationId]);
+  if (requestId) await pool.query('DELETE FROM ai_bot_requests WHERE id=$1', [requestId]);
+  await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=$1', [userId]);
+  await pool.query('DELETE FROM afilli_auth_accounts WHERE user_id=$1', [userId]);
+  await pool.query('DELETE FROM community_users WHERE id=$1', [userId]);
   await pool.end();
 }

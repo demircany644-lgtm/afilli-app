@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { pool } from '@workspace/db';
 import { UpdateMyProfileBody, SetProfileFollowBody, UpdateSocialSettingsBody, UpdatePresenceBody, RequestProfileUploadBody, type ProfileBook } from '@workspace/api-zod';
 import { route, parse, fail, viewer, requirePerson, transaction, uuid, postData } from '../lib/community';
-import { PERSON, PERSON_WITH_WRITER_BADGES, personId, profileData, getSettings, socialNotify, pageCursor } from '../lib/social';
+import { personJson, personId, profileData, getSettings, socialNotify, pageCursor } from '../lib/social';
 import { purchasedWriterBadgesSql } from '../lib/wallet-queries';
 import { profileCanonicalObject, profileObject, profileSourceObject, profileUploadUrl, prepareProfileObject } from '../lib/bulletin-storage';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
@@ -103,7 +103,7 @@ router.put('/profiles/:id/follow', route(async (req, res) => {
   await transaction(async (client) => {
     if (input.following) {
       const created = await client.query('INSERT INTO profile_follows(follower_id,followed_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING follower_id', [actor.id, id]);
-      if (created.rowCount) await socialNotify(client, id, actor.id, 'follow', 'follow:' + actor.id);
+      if (created.rowCount) await socialNotify(client, id, actor.id, 'follow', `follow:${actor.id}:${randomUUID()}`);
     } else await client.query('DELETE FROM profile_follows WHERE follower_id=$1 AND followed_id=$2', [actor.id, id]);
   });
   res.json(await profileData(id, actor.id));
@@ -123,7 +123,7 @@ router.get('/profiles/:id/content', route(async (req, res) => {
   const id = personId(req.params.id), uid = viewer(req), tab = req.query.tab;
   if (tab === 'books') {
     const cursor = req.query.cursor ? uuid(req.query.cursor) : null;
-    const rows = (await pool.query<ProfileBook>(`SELECT b.id,b.title,${PERSON_WITH_WRITER_BADGES} AS author,b.cover,b.genre,extract(year from b.created_at)::int AS year,
+    const rows = (await pool.query<ProfileBook>(`SELECT b.id,b.title,${personJson(true, '$2')} AS author,b.cover,b.genre,extract(year from b.created_at)::int AS year,
       (SELECT count(*)::int FROM book_reads WHERE book_id=b.id) AS "readCount",
       ${publicBook()} AS "isPublic"
       FROM authored_books b JOIN community_users u ON u.id=b.author_id WHERE b.author_id=$1 AND

@@ -41,8 +41,75 @@ export type ActiveChatMembership = CommunityChatMembership & {
   featureKeys: string[];
 };
 
+const DEFAULT_SUBSCRIPTION_PLANS: Array<{
+  planKey: string;
+  tier: 'vip' | 'premium';
+  name: string;
+  priceTry: number;
+  durationDays: number;
+  sortOrder: number;
+  features: string[];
+}> = [
+  {
+    planKey: 'afilli-baslangic',
+    tier: 'vip',
+    name: 'Afilli Başlangıç',
+    priceTry: 100,
+    durationDays: 30,
+    sortOrder: 1,
+    features: [
+      'Sohbette VIP üyelik',
+      'VIP profil simgesi',
+      'Özel profil görünümü',
+      'VIP kullanıcı işareti',
+    ],
+  },
+  {
+    planKey: 'afilli-gold',
+    tier: 'vip',
+    name: 'Afilli Gold',
+    priceTry: 199,
+    durationDays: 30,
+    sortOrder: 2,
+    features: [
+      'Başlangıç paketindeki bütün özellikler',
+      'Özel profil çerçevesi',
+      'Özel mesaj balonları',
+      'Sohbette özel görünüm',
+      'VIP kullanıcı ayrıcalıkları',
+    ],
+  },
+  {
+    planKey: 'afilli-premium',
+    tier: 'premium',
+    name: 'Afilli Premium',
+    priceTry: 299,
+    durationDays: 30,
+    sortOrder: 3,
+    features: [
+      'Gold paketindeki bütün özellikler',
+      'Premium profil görünümü',
+      'Özel profil arka planları',
+      'Özel kullanıcı adı renkleri',
+      'Sohbette daha fazla kişiselleştirme özelliği',
+      'Premium üyelik rozeti',
+    ],
+  },
+];
+
 export async function ensureChatMembershipSettings(db: ChatMembershipDb = pool) {
   await db.query(`INSERT INTO community_chat_membership_settings(id) VALUES(true) ON CONFLICT(id) DO NOTHING`);
+  const existing = await db.query<{ count: string }>('SELECT count(*)::text AS count FROM community_chat_membership_plans');
+  if (Number(existing.rows[0]?.count ?? 0) === 0) {
+    for (const plan of DEFAULT_SUBSCRIPTION_PLANS) {
+      await db.query(
+        `INSERT INTO community_chat_membership_plans(plan_key,tier,name,price_try,duration_days,features,enabled,sort_order)
+         VALUES($1,$2,$3,$4,$5,$6::jsonb,true,$7)
+         ON CONFLICT(plan_key) DO NOTHING`,
+        [plan.planKey, plan.tier, plan.name, plan.priceTry, plan.durationDays, JSON.stringify(plan.features), plan.sortOrder],
+      );
+    }
+  }
 }
 
 export async function getChatMembershipFeatures(db: ChatMembershipDb = pool): Promise<CommunityChatMembershipFeature[]> {
@@ -72,7 +139,8 @@ export async function getActiveChatMembership(userId: string, db: ChatMembership
     startsAt: Date; expiresAt: Date; features: unknown;
   }>(`SELECT id,tier,plan_name AS "planName",source,starts_at AS "startsAt",expires_at AS "expiresAt",features
       FROM community_chat_memberships
-     WHERE user_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()
+      WHERE user_id=$1 AND revoked_at IS NULL
+        AND starts_at<=clock_timestamp() AND expires_at>clock_timestamp()
      ORDER BY expires_at DESC,created_at DESC,id DESC LIMIT 1`, [userId]);
   const row = result.rows[0];
   if (!row) return null;
@@ -87,6 +155,27 @@ export async function getActiveChatMembership(userId: string, db: ChatMembership
     startsAt: new Date(row.startsAt),
     expiresAt: new Date(row.expiresAt),
     featureKeys,
+  };
+}
+
+export async function getScheduledChatMembership(userId: string, db: ChatMembershipDb = pool): Promise<CommunityChatMembership | null> {
+  const result = await db.query<{
+    id: string; tier: 'vip' | 'premium'; planName: string; source: 'payment' | 'admin';
+    startsAt: Date; expiresAt: Date;
+  }>(`SELECT id,tier,plan_name AS "planName",source,starts_at AS "startsAt",expires_at AS "expiresAt"
+      FROM community_chat_memberships
+      WHERE user_id=$1 AND revoked_at IS NULL
+        AND starts_at>clock_timestamp() AND expires_at>clock_timestamp()
+      ORDER BY starts_at ASC,created_at DESC,id DESC LIMIT 1`, [userId]);
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    tier: row.tier,
+    planName: row.planName,
+    source: row.source,
+    startsAt: new Date(row.startsAt),
+    expiresAt: new Date(row.expiresAt),
   };
 }
 

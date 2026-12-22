@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import { BookPublicationManager } from '@/components/BookPublicationManager';
@@ -36,14 +38,18 @@ import { AdminProhibitedImages } from '@/components/profile/AdminProhibitedImage
 import { AdminBookPromotions } from '@/components/profile/AdminBookPromotions';
 import { AdminTaskWorkspace } from '@/components/profile/AdminTaskWorkspace';
 import { AdminAccountRestrictions } from '@/components/profile/AdminAccountRestrictions';
+import { AdminChatMemberships } from '@/components/profile/AdminChatMemberships';
+import { AdminRetiredStoreAccess } from '@/components/profile/AdminRetiredStoreAccess';
+import { AdminStaffRoleAppearance } from '@/components/profile/AdminStaffRoleAppearance';
 import { StoreProductImage } from '@/components/store/StoreProductImage';
 import { mediaUrl } from '@/components/bulletins/common';
 import { actorRequest, go, scoped, useFocusedForeground, useOwnerGuard, withIdentity } from '@/components/profile/hooks';
+import { getAdminMenuColumnCount } from '@/lib/responsive-layout';
 
 const PAGE = 25;
-type Tab = 'overview' | 'tasks' | 'accounts' | 'content' | 'reports' | 'videoReports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited' | 'chatRooms';
+type Tab = 'overview' | 'tasks' | 'accounts' | 'content' | 'reports' | 'videoReports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited' | 'chatRooms' | 'subscriptions' | 'staffAppearance';
 const ROLE_LABEL: Record<AdminRole, string> = {
-  user: 'Okur', vip: 'VIP', master: 'Master', operator: 'Operatör',
+  user: 'Kullanıcı', vip: 'VIP yetkisi', master: 'Master yetkisi', operator: 'Operatör',
   admin: 'Yönetici', management: 'Yönetim', superadmin: 'Süper yönetici',
 };
 const ROLE_RANK: Record<AdminRole, number> = {
@@ -116,10 +122,20 @@ function Chip({ text, tone = 'plain' }: { text: string; tone?: 'plain' | 'gold' 
   return <View style={[st.chip, { borderColor: c }]}><Text style={[st.chipText, { color: c }]}>{text}</Text></View>;
 }
 
+type AdminMenuItem = {
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  sub: string;
+  testID: string;
+  onPress: () => void;
+};
+
 function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledUsers: number; books: number; bulletins: number; comments: number; hiddenContent: number }; onTab: (t: Tab) => void }) {
   const { magazine: P } = useTheme();
   const st = useStStyles();
-  const k = useKitStyles();
+  const { width } = useWindowDimensions();
+  const columns = getAdminMenuColumnCount(width);
+  const tileWidth = `${100 / columns - 2}%` as `${number}%`;
   const cells: { label: string; value: number; icon: keyof typeof Feather.glyphMap; id: string }[] = [
     { label: 'Hesap', value: o.users, icon: 'users', id: 'users' },
     { label: 'Askıdaki hesap', value: o.disabledUsers, icon: 'user-x', id: 'disabled' },
@@ -127,6 +143,72 @@ function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledU
     { label: 'Bülten', value: o.bulletins, icon: 'file-text', id: 'bulletins' },
     { label: 'Yorum', value: o.comments, icon: 'message-circle', id: 'comments' },
     { label: 'Gizlenen içerik', value: o.hiddenContent, icon: 'eye-off', id: 'hidden' },
+  ];
+  const groups: { title: string; items: AdminMenuItem[] }[] = [
+    {
+      title: 'İş akışı',
+      items: [
+        { label: 'Görevler', sub: 'Atanan işleri görüntüle ve durumunu güncelle', icon: 'check-square', testID: 'admin-go-tasks', onPress: () => onTab('tasks') },
+        { label: 'İşlem geçmişi', sub: 'Yönetici işlemleri ve kayıtlı gerekçeler', icon: 'clock', testID: 'admin-go-history', onPress: () => onTab('history') },
+      ],
+    },
+    {
+      title: 'Hesap ve güven',
+      items: [
+        ...(o.role === 'admin' || o.role === 'management' || o.role === 'superadmin'
+          ? [{ label: 'Hesap yönetimi', sub: 'Askı, takma ad ve erişim kısıtlamaları', icon: 'users' as const, testID: 'admin-go-accounts', onPress: () => onTab('accounts') }]
+          : []),
+        ...(o.role !== 'operator'
+          ? [{ label: 'Engel kaldırma talepleri', sub: 'İtirazları incele ve karar ver', icon: 'shield' as const, testID: 'admin-go-account-appeals', onPress: () => onTab('appeals') }]
+          : []),
+        ...(o.role !== 'operator'
+          ? [{ label: 'Yönetici kademeleri', sub: 'Kullanıcı adı ve rozet renklerini düzenle', icon: 'droplet' as const, testID: 'admin-go-staff-appearance', onPress: () => onTab('staffAppearance') }]
+          : []),
+      ],
+    },
+    {
+      title: 'İçerik ve yayın',
+      items: [
+        { label: 'İçerik denetimi', sub: 'Kitap, bülten ve yorumların görünürlüğü', icon: 'eye-off', testID: 'admin-go-content', onPress: () => onTab('content') },
+        { label: 'Yorum şikâyetleri', sub: 'Şikâyetleri incele, kapat veya gizle', icon: 'flag', testID: 'admin-go-reports', onPress: () => onTab('reports') },
+        { label: 'Video bildirimleri', sub: 'Bildirilen kayıtları incele', icon: 'video', testID: 'admin-go-video-reports', onPress: () => onTab('videoReports') },
+        { label: 'Yasaklı paylaşımlar', sub: 'Yasaklı görsel kayıtlarını yönet', icon: 'image', testID: 'admin-go-prohibited', onPress: () => onTab('prohibited') },
+        { label: 'Kitap tanıtım talepleri', sub: 'Tanıtım süresi ve yayın talepleri', icon: 'book-open', testID: 'admin-go-promotions', onPress: () => onTab('promotions') },
+        ...(o.role !== 'operator'
+          ? [{ label: 'Görsel Hikâyeler', sub: 'Yazar erişimi, talepler ve içerik denetimi', icon: 'book' as const, testID: 'admin-go-visual-stories', onPress: () => go('/admin-visual-stories') }]
+          : []),
+      ],
+    },
+    {
+      title: 'Topluluk araçları',
+      items: [
+        ...(o.role === 'superadmin'
+          ? [
+              { label: 'Afilli Bot', sub: 'Bot profili ve yönetim ayarları', icon: 'message-circle' as const, testID: 'admin-go-ai-bot', onPress: () => go('/ai-bot-admin') },
+              { label: 'Sohbet odaları', sub: 'Oda yönetimi ve moderasyon', icon: 'message-circle' as const, testID: 'admin-go-chat-rooms', onPress: () => onTab('chatRooms') },
+            ]
+          : []),
+        ...(o.role !== 'operator'
+          ? [{ label: 'GIF kitaplığı', sub: 'Sohbetlerde kullanılacak GIF’leri yönet', icon: 'film' as const, testID: 'admin-go-gifs', onPress: () => onTab('gifs') }]
+          : []),
+      ],
+    },
+    {
+      title: 'Üyelik ve mağaza',
+      items: [
+        { label: 'Abonelik talepleri', sub: 'Plan ve özellik taleplerini incele', icon: 'award', testID: 'admin-go-premium', onPress: () => onTab('premiumRequests') },
+        ...(o.role === 'superadmin'
+          ? [{ label: 'VIP / Premium sohbet üyelikleri', sub: 'Paketleri ve doğrulanmış talepleri yönet', icon: 'award' as const, testID: 'admin-go-subscriptions', onPress: () => onTab('subscriptions') }]
+          : []),
+        { label: 'Mağaza ve ürün kataloğu', sub: 'Ürünleri, talepleri ve mağaza durumunu yönet', icon: 'shopping-bag', testID: 'admin-go-store', onPress: () => onTab('store') },
+      ],
+    },
+    {
+      title: 'Ortak ayarlar',
+      items: [
+        { label: 'Instagram bağlantısı', sub: 'Tüm profillerde görünen ortak hesap', icon: 'instagram', testID: 'admin-go-settings', onPress: () => go('/social-admin') },
+      ],
+    },
   ];
   return (
     <View style={{ gap: 14 }}>
@@ -139,34 +221,28 @@ function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledU
           </View>
         ))}
       </View>
-      <View style={k.card}>
-        <NavRow icon="check-square" label="Görevler" sub="Atanan işleri görüntüle ve durumunu güncelle" testID="admin-go-tasks" onPress={() => onTab('tasks')} />
-        {o.role === 'superadmin' ? <NavRow icon="message-circle" label="Afilli Bot" sub="Bot profili, AI bağlantısı ve kullanım tanılaması" testID="admin-go-ai-bot" onPress={() => go('/ai-bot-admin')} /> : null}
-        {o.role === 'superadmin' ? <NavRow icon="message-circle" label="Sohbet odaları" sub="Oda yönetimi, yasaklı ifadeler ve susturmalar" testID="admin-go-chat-rooms" onPress={() => onTab('chatRooms')} /> : null}
-        {o.role === 'admin' || o.role === 'management' || o.role === 'superadmin' ? <NavRow icon="users" label="Hesap yönetimi" sub="Askı, takma ad ve erişim/iletişim kısıtlamaları" testID="admin-go-accounts" onPress={() => onTab('accounts')} /> : null}
-        {o.role !== 'operator' ? <NavRow icon="shield" label="Engel Kaldırma Talepleri" sub="Ücretli itirazları incele, hesabı aç veya reddet" testID="admin-go-account-appeals" onPress={() => onTab('appeals')} /> : null}
-        {o.role !== 'operator' ? <NavRow icon="film" label="GIF kitaplığı" sub="Sohbetlerde kullanılacak GIF'leri yükle" testID="admin-go-gifs" onPress={() => onTab('gifs')} /> : null}
-        <NavRow icon="shield" label="İçerik denetimi" sub="Kitap, bülten ve yorumları gizle ya da geri getir" testID="admin-go-content" onPress={() => onTab('content')} />
-        <NavRow icon="award" label="Abonelik Talepleri" sub="Plan ve özellik taleplerini incele" testID="admin-go-premium" onPress={() => onTab('premiumRequests')} />
-        <NavRow icon="book-open" label="Kitap tanıtım talepleri" sub="Ücretsiz tanıtım süresi ve yayın onayı" testID="admin-go-promotions" onPress={() => onTab('promotions')} />
-        <NavRow icon="shopping-bag" label="Mağaza ve ürün kataloğu" sub="Ürün ekle, talepleri ve mağaza durumunu yönet" testID="admin-go-store" onPress={() => onTab('store')} />
-        <NavRow icon="flag" label="Yorum şikâyetleri" sub="Şikâyet edilen yorumları incele, kapat ya da gizle" testID="admin-go-reports" onPress={() => onTab('reports')} />
-        <NavRow icon="video" label="Video bildirimleri" sub="Bildirilen videoları incele ve gerekiyorsa gizle" testID="admin-go-video-reports" onPress={() => onTab('videoReports')} />
-        <NavRow icon="clock" label="İşlem geçmişi" sub="Tüm yönetici işlemleri ve gerekçeleri" testID="admin-go-history" onPress={() => onTab('history')} />
-        <NavRow icon="instagram" label="Instagram Linki" sub="Tüm profillerde görünen ortak hesap" testID="admin-go-settings" onPress={() => go('/social-admin')} />
-      </View>
+      {groups.filter((group) => group.items.length > 0).map((group) => (
+        <View key={group.title} style={st.menuGroup}>
+          <Text accessibilityRole="header" style={st.menuGroupTitle}>{group.title}</Text>
+          <View style={st.menuGrid}>
+            {group.items.map((item) => (
+              <NavTile key={item.testID} {...item} width={tileWidth} />
+            ))}
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
-function NavRow({ icon, label, sub, onPress, testID }: { icon: keyof typeof Feather.glyphMap; label: string; sub: string; onPress: () => void; testID: string }) {
+function NavTile({ icon, label, sub, onPress, testID, width }: AdminMenuItem & { width: `${number}%` }) {
   const { magazine: P } = useTheme();
   const st = useStStyles();
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={() => { tap(); onPress(); }}
-      style={({ pressed }) => [st.navRow, { backgroundColor: pressed ? P.input : 'transparent' }]}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${label}. ${sub}`} onPress={() => { tap(); onPress(); }}
+      style={({ pressed }) => [st.navTile, { width, backgroundColor: pressed ? P.input : P.card, borderColor: pressed ? P.gold : P.border }]}>
       <Feather name={icon} size={18} color={P.gold} />
-      <View style={{ flex: 1 }}><Text style={st.rowTitle}>{label}</Text><Text style={st.rowSub}>{sub}</Text></View>
-      <Feather name="chevron-right" size={18} color={P.muted} />
+      <View style={st.navTileCopy}><Text style={st.navTileTitle}>{label}</Text><Text style={st.navTileSub}>{sub}</Text></View>
+      <Feather name="chevron-right" size={16} color={P.muted} />
     </Pressable>
   );
 }
@@ -209,7 +285,7 @@ function Accounts({ userId, live, onAct, role }: { userId: string; live: boolean
                   </View>
                   <Text style={st.rowSub} numberOfLines={1}>{a.email}</Text>
                   <View style={st.chips}>
-                    <Chip text={ROLE_LABEL[a.role]} tone={a.role === 'user' ? 'plain' : 'gold'} />
+                    <Chip text={`Hesap rolü · ${ROLE_LABEL[a.role]}`} tone={a.role === 'user' ? 'plain' : 'gold'} />
                     {a.disabled ? <Chip text="Askıda" tone="danger" /> : null}
                     <Chip text={a.emailVerified ? 'E-posta doğrulandı' : 'E-posta doğrulanmadı'} />
                     <Text style={st.meta}>{new Date(a.createdAt).toLocaleDateString('tr-TR')}</Text>
@@ -577,7 +653,7 @@ function PremiumFeatureRequests({ userId, live }: { userId: string; live: boolea
         qc.invalidateQueries({ queryKey: scoped(getGetAdminPremiumApplicationsQueryKey({ offset: 0 }), userId) }),
       ]);
       setNotice(result.status === 'payment_pending'
-        ? 'Ücretli onay kaydedildi; kullanıcıdan RevenueCat üzerinden ödeme bekleniyor.'
+        ? 'Bu eski mağaza ödeme talebi için ücretli onay kapalı.'
         : choice === 'free' ? 'Ücretsiz özellikler kullanıcı hesabına tanımlandı.' : 'Talep reddedildi.');
       setReasons((current) => { const next = { ...current }; delete next[id]; return next; });
     } catch (e) { setError(apiError(e, 'Karar kaydedilemedi. Yeniden dene.')); }
@@ -624,7 +700,7 @@ function PremiumFeatureRequests({ userId, live }: { userId: string; live: boolea
                 testID={'admin-premium-feature-reject-' + request.id} onPress={() => void decide(request.id, 'reject')} />
             </View>
           </> : request.status === 'payment_pending'
-            ? <Text style={st.rowSub}>{billingActive ? 'Ödeme tamamlanana kadar özellikler etkinleştirilmez.' : 'Ödeme geçici olarak kapalı; kullanıcılar özelliklere ücretsiz erişebilir.'}</Text>
+            ? <Text style={st.rowSub}>{billingActive ? 'Ödeme tamamlanana kadar özellikler etkinleştirilmez.' : 'Eski mağaza ödeme kaydıdır; yeni uygulama içi ödeme alınmaz.'}</Text>
             : null}
         </View>;
       })}
@@ -1013,25 +1089,35 @@ function AdminPanel() {
   else {
       const tabs: { key: Tab; label: string }[] = operator
         ? [{ key: 'tasks', label: 'Görevler' }]
-        : [{ key: 'overview', label: 'Genel' }, { key: 'tasks', label: 'Görevler' }, { key: 'premiumRequests', label: 'Abonelik talepleri' }, { key: 'promotions', label: 'Kitap tanıtımı' }, { key: 'store', label: 'Mağaza' }, { key: 'accounts', label: 'Hesaplar' }, { key: 'appeals', label: 'Engel itirazları' }, { key: 'prohibited', label: 'Yasaklı paylaşımlar' }, { key: 'content', label: 'İçerik' }, { key: 'reports', label: 'Şikâyetler' }, { key: 'videoReports', label: 'Video bildirimleri' }, { key: 'history', label: 'Geçmiş' }];
+        : [
+            { key: 'overview', label: 'Genel' },
+            { key: 'tasks', label: 'Görevler' },
+            { key: 'accounts', label: 'Hesaplar' },
+            { key: 'content', label: 'İçerik' },
+            { key: 'reports', label: 'Şikâyet' },
+            { key: 'history', label: 'Geçmiş' },
+          ];
       const t = operator ? 'tasks' : tab;
     body = (
       <View style={{ gap: 14 }}>
         <View style={st.roleLine}>
-          <Chip text={ROLE_LABEL[o.role]} tone="gold" />
+          <Chip text={`Hesap rolü · ${ROLE_LABEL[o.role]}`} tone="gold" />
           <Pressable testID="admin-refresh" accessibilityRole="button" accessibilityLabel="Yenile" onPress={() => { tap(); setMsg(null); void ov.refetch(); }} hitSlop={8} style={st.refresh}>
             {ov.isFetching ? <ActivityIndicator size="small" color={P.gold} /> : <Feather name="refresh-cw" size={15} color={P.gold} />}
             <Text style={st.refreshText}>Yenile</Text>
           </Pressable>
         </View>
-        {!operator ? <PillTabs tabs={tabs} value={t === 'gifs' || t === 'chatRooms' ? 'overview' : t} onChange={setTab} /> : null}
+        {!operator ? <PillTabs tabs={tabs} value={t === 'gifs' || t === 'chatRooms' || t === 'staffAppearance' ? 'overview' : t} onChange={setTab} /> : null}
         {msg ? <Notice text={msg} testID="admin-message" /> : null}
         {t === 'overview' ? <View style={{ paddingHorizontal: 18 }}><Overview o={o} onTab={setTab} /></View>
           : t === 'tasks' ? <View style={{ gap: 12 }}><SectionLabel>Görevler</SectionLabel><AdminTaskWorkspace userId={userId} live={live} role={o.role} /></View>
           : t === 'chatRooms' ? <AdminChatRoomWorkspaces owner={userId} live={live} canManage={o.role === 'superadmin'} />
+          : t === 'staffAppearance' && o.role !== 'operator' ? <AdminStaffRoleAppearance userId={userId} />
           : t === 'accounts' ? <Accounts userId={userId} live={live} onAct={act} role={o.role} />
           : t === 'gifs' ? <AdminGifLibrary userId={userId} />
           : t === 'premiumRequests' ? <View style={{ gap: 14 }}>
+            <SectionLabel>Eski mağaza Premium erişimi</SectionLabel>
+            <AdminRetiredStoreAccess userId={userId} live={live} />
             <SectionLabel>Premium plan başvuruları</SectionLabel>
             <PremiumApplications userId={userId} live={live} />
             <SectionLabel>Abonelik özellik talepleri</SectionLabel>
@@ -1039,6 +1125,7 @@ function AdminPanel() {
             <SectionLabel>Video paylaşım başvuruları</SectionLabel>
             <VideoPublishAccessRequests userId={userId} live={live} />
           </View>
+          : t === 'subscriptions' && o.role === 'superadmin' ? <AdminChatMemberships userId={userId} live={live} />
           : t === 'appeals' ? <AccountAppeals userId={userId} live={live} />
           : t === 'promotions' ? <AdminBookPromotions userId={userId} live={live} />
           : t === 'store' ? <StoreOrders userId={userId} live={live} />
@@ -1070,7 +1157,13 @@ const useStStyles = makeStyles((t) => {
   cell: { width: '31%', flexGrow: 1, minWidth: 96, padding: 12, gap: 4, borderRadius: 16, borderWidth: 1, borderColor: P.border, backgroundColor: P.card },
   cellValue: { fontFamily: F.serifBold, fontSize: 22, color: P.text },
   cellLabel: { fontFamily: F.body, fontSize: 12, color: P.muted },
-  navRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: P.border },
+   menuGroup: { gap: 9 },
+   menuGroupTitle: { marginLeft: 3, fontFamily: F.semi, fontSize: 13, color: P.gold },
+   menuGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+   navTile: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, minHeight: 92, padding: 11, borderRadius: 14, borderWidth: 1 },
+   navTileCopy: { flex: 1, minWidth: 0, gap: 5 },
+   navTileTitle: { fontFamily: F.semi, fontSize: 13, lineHeight: 17, color: P.text },
+   navTileSub: { fontFamily: F.body, fontSize: 11, lineHeight: 15, color: P.muted },
   rowTitle: { fontFamily: F.semi, fontSize: 15, color: P.text },
   rowSub: { fontFamily: F.body, fontSize: 13, lineHeight: 19, color: P.muted },
   body: { fontFamily: F.body, fontSize: 14, lineHeight: 20, color: P.text },

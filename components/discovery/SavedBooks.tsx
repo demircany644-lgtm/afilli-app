@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useGetBookCards, getGetBookCardsQueryKey, type DiscoveryBookCard } from '@workspace/api-client-react';

@@ -1,23 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Platform, Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { Image } from 'expo-image';
 import { makeStyles } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { getGetWriterLibraryQueryKey, getGetPublishedBooksQueryKey, getGetAuthoredBookQueryKey, getGetAuthoredBooksQueryKey, type WriterChapter } from '@workspace/api-client-react';
+import { getGetWriterLibraryQueryKey, getGetPublishedBooksQueryKey, getGetAuthoredBookQueryKey, getGetAuthoredBooksQueryKey, getGetMyProfileQueryKey, useGetMyProfile, type WriterChapter } from '@workspace/api-client-react';
 import { F, tap } from '@/components/ui';
-import { Btn, apiError, goSignIn } from '@/components/bulletins/common';
+import { Btn, Sheet, SheetRow, apiError, goSignIn } from '@/components/bulletins/common';
 import { KeyboardAwareScrollViewCompat, type ScrollViewHandle } from '@/components/KeyboardAwareScrollViewCompat';
 import { useCommunity } from '@/context/CommunityContext';
 import { useWriterBook } from '@/components/writer/useWriterBook';
 import { CoverCard } from '@/components/writer/CoverCard';
 import { BookInfo } from '@/components/writer/BookInfo';
 import { WriterChapterFields } from '@/components/writer/WriterChapterFields';
+import { BookEntities } from '@/components/writer/BookEntities';
 import { ChapterList } from '@/components/writer/ChapterList';
 import { EditorPanel } from '@/components/writer/EditorPanel';
-import { useWriterPalette, writerPalette, Toast, Banner, Confirm, Skeleton, FadeIn, type ToastMsg } from '@/components/writer/parts';
+import { useCoverUri, useWriterPalette, writerPalette, Toast, Banner, Confirm, Skeleton, FadeIn, type ToastMsg } from '@/components/writer/parts';
 import { newChapter, publishProblems, type Problem } from '@/lib/writer-text';
 import { isDirty } from '@/lib/writer-store';
+import { createBookShareDetails, createTelegramShareUrl } from '@/lib/book-share';
 
 export function WriterScreen({ owner, id, offline }: { owner: string; id: string; offline: boolean }) {
   const W = useWriterPalette();
@@ -25,6 +29,10 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
   const api = useWriterBook(owner, id, offline);
   const qc = useQueryClient();
   const { person } = useCommunity();
+  const shareProfile = useGetMyProfile({
+    query: { enabled: owner !== 'guest', queryKey: [...getGetMyProfileQueryKey(), { as: owner }], staleTime: 60_000 },
+    request: { headers: { 'X-Afilli-Actor': owner } },
+  });
   const { height } = useWindowDimensions();
   const [toastMsg, setToast] = useState<ToastMsg>(null);
   const toast = (m: ToastMsg) => setToast(m);
@@ -52,8 +60,11 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
   const [busy, setBusy] = useState<null | 'save' | 'publish' | 'unpublish' | 'delete' | 'resolve' | 'chapter'>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [confirm, setConfirm] = useState<null | 'delete' | 'unpublish'>(null);
+  const [firstPublicationShare, setFirstPublicationShare] = useState<ReturnType<typeof createBookShareDetails> | null>(null);
+  const [shareFeedback, setShareFeedback] = useState('');
   const [management, setManagement] = useState<'info' | 'chapters'>('info');
   const rec = api.rec;
+  const shareCoverUri = useCoverUri(rec?.doc.cover, rec?.coverLocal?.uri, 'published');
   const chapters = rec?.doc.chapters ?? [];
   const activeIdx = Math.max(0, chapters.findIndex((c) => c.id === active));
   const chapter = chapters[activeIdx];
@@ -67,6 +78,31 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
     void qc.invalidateQueries({ queryKey: getGetAuthoredBookQueryKey(id) });
   };
   const fail = (e: unknown, fb: string) => toast({ text: (e as Error)?.message && !(e as { status?: number }).status ? (e as Error).message : apiError(e, fb), tone: 'err', at: Date.now() });
+  const shareFirstPublication = async (target: 'instagram' | 'tiktok' | 'telegram') => {
+    if (!firstPublicationShare) return;
+    setShareFeedback('');
+    try {
+      if (target === 'telegram') {
+        await Linking.openURL(createTelegramShareUrl(firstPublicationShare));
+        setShareFeedback('Telegram paylaşım ekranı açıldı. Gönderiyi Telegram’da kendin tamamla.');
+        return;
+      }
+      const result = await Share.share({
+        title: firstPublicationShare.title,
+        message: Platform.OS === 'ios' ? firstPublicationShare.message : firstPublicationShare.text,
+        ...(Platform.OS === 'ios' ? { url: firstPublicationShare.shareUrl } : {}),
+      }, { dialogTitle: `${target === 'instagram' ? 'Instagram' : 'TikTok'} ile paylaş` });
+      setShareFeedback(result.action === Share.sharedAction
+        ? 'Paylaşım ekranı açıldı. Gönderiyi seçtiğin uygulamada kendin tamamla.'
+        : 'Paylaşım iptal edildi. Bağlantıyı aşağıdan seçip kopyalayabilirsin.');
+    } catch {
+      setShareFeedback('Paylaşım menüsü açılamadı. Aşağıdaki bağlantı metnini seçip kopyalayabilir; kapak görselini ayrı açabilirsin.');
+    }
+  };
+  const closeFirstPublicationShare = () => {
+    setFirstPublicationShare(null);
+    setShareFeedback('');
+  };
 
   if (api.loading) return <View style={{ padding: 16, gap: 12 }}><Skeleton h={180} /><Skeleton h={220} /><Skeleton h={320} /></View>;
   if (api.loadError || !rec || !chapter) {
@@ -131,7 +167,24 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
     if (!api.signed) { toast({ text: 'Yayınlamak için giriş yap. Taslağın bu cihazda kalır.', tone: 'warn', at: Date.now() }); return; }
     if (locked) { toast({ text: locked, tone: 'warn', at: Date.now() }); return; }
     setBusy('publish');
-    try { await api.act('publish'); refreshServer(); toast({ text: published ? 'Güncellendi' : 'Kitabın yayınlandı!', tone: 'ok', at: Date.now() }); }
+    try {
+      const result = await api.act('publish');
+      refreshServer();
+      toast({ text: published ? 'Güncellendi' : 'Kitabın yayınlandı!', tone: 'ok', at: Date.now() });
+      if (result.firstPublication && result.document.cover) {
+        let profile = shareProfile.data;
+        if (!profile?.handle) {
+          const refreshed = await shareProfile.refetch();
+          profile = refreshed.data ?? profile;
+        }
+        setFirstPublicationShare(createBookShareDetails({
+          id,
+          title: result.document.title,
+          authorHandle: profile?.handle || person?.nickname || '',
+          cover: result.document.cover,
+        }));
+      }
+    }
     catch (e) { fail(e, 'Yayınlanamadı.'); } finally { setBusy(null); }
   };
   const chapterAction = async (ch: WriterChapter, action: 'publishChapter' | 'draftChapter') => {
@@ -219,6 +272,7 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
             {management === 'info' ? <>
               <CoverCard api={api} author={author} offline={offline} toast={toast} />
               <BookInfo api={api} />
+              <BookEntities api={api} />
             </> : <ChapterList api={api} activeId={chapter.id} onSelect={setActive} onAdd={addChapter}
               onPublication={(ch, a) => void chapterAction(ch, a)} actionsLocked={locked} toast={toast} />}
           </FadeIn>
@@ -258,7 +312,30 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
       <Confirm visible={confirm === 'unpublish'} title="Yayından kaldırılsın mı?" confirm="Kaldır" busy={busy === 'unpublish'} onCancel={() => setConfirm(null)} onConfirm={() => void doConfirm()}
         text="Kitap okurlardan gizlenir. Metnin, beğeniler ve yorumlar silinmez; istediğinde yeniden yayınlayabilirsin." />
       <Confirm visible={confirm === 'delete'} title="Emin misin?" confirm="Sil" danger busy={busy === 'delete'} onCancel={() => setConfirm(null)} onConfirm={() => void doConfirm()}
-        text={api.signed ? 'Kitap bu cihazdan ve (gönderildiyse) buluttan kalıcı olarak silinecek. Silme sunucuda doğrulanmazsa kitap cihazında kalır.' : 'Bu cihazdaki kitap kalıcı olarak silinecek.'} />
+        text={api.signed ? 'Kitap aktif rafından kaldırılır. Sunucudaki metin ve ilişkili bültenler korunur; Kitap Yaz ekranındaki Silinen kitaplar bölümünden geri yükleyebilirsin. Silme sunucuda doğrulanmazsa kitap cihazında kalır.' : 'Yalnızca bu cihazdaki misafir taslağı silinir. Bu işlem geri alınamaz.'} />
+      <Sheet visible={!!firstPublicationShare} onClose={closeFirstPublicationShare} title="Kitabını paylaş" testID="writer-first-publication-share">
+        {firstPublicationShare ? <>
+          <View style={ws.shareBook}>
+            {shareCoverUri ? <Image source={{ uri: shareCoverUri }} style={ws.shareCover} contentFit="cover" accessibilityLabel={`${firstPublicationShare.title} kitap kapağı`} /> : null}
+            <View style={ws.shareBookCopy}>
+              <Text style={ws.shareBookTitle}>{firstPublicationShare.title}</Text>
+              <Text style={ws.shareAuthor}>Yazar: {firstPublicationShare.authorHandle}</Text>
+            </View>
+          </View>
+          <Text style={ws.shareCongrats}>Tebrikler! Kitabın başarıyla yayınlandı. Şimdi kitabını sosyal medyada paylaşarak daha fazla okuyucuya ulaşabilirsin.</Text>
+          <Text style={ws.shareHint}>Paylaşım ekranında uygulamayı seçip gönderiyi kendin tamamla. Afilli senin adına otomatik paylaşım yapmaz.</Text>
+          <SheetRow icon="instagram" label="Instagram ile paylaş" testID="writer-share-instagram" onPress={() => void shareFirstPublication('instagram')} />
+          <SheetRow icon="video" label="TikTok ile paylaş" testID="writer-share-tiktok" onPress={() => void shareFirstPublication('tiktok')} />
+          <SheetRow icon="send" label="Telegram’da paylaş" testID="writer-share-telegram" onPress={() => void shareFirstPublication('telegram')} />
+          <SheetRow icon="image" label="Kapak görselini aç veya kaydet" testID="writer-share-cover" onPress={() => {
+            void Linking.openURL(firstPublicationShare.coverUrl).catch(() => setShareFeedback('Kapak bağlantısı açılamadı.'));
+          }} />
+          <Text style={ws.shareLabel}>Paylaşım bağlantısı</Text>
+          <Text selectable accessibilityLabel="Kopyalanabilir kitap paylaşım bağlantısı" style={ws.shareLink}>{firstPublicationShare.shareUrl}</Text>
+          <Text selectable accessibilityLabel="Kopyalanabilir kitap paylaşım metni" style={ws.shareText}>{firstPublicationShare.text}</Text>
+          {shareFeedback ? <Text accessibilityRole="status" style={ws.shareFeedback}>{shareFeedback}</Text> : null}
+        </> : null}
+      </Sheet>
     </View>
   );
 }
@@ -284,6 +361,17 @@ const useWsStyles = makeStyles((t) => {
   publish: { height: 58, borderRadius: 16, backgroundColor: W.gold, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, shadowColor: W.deep, shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   publishText: { fontFamily: F.serifBold, fontSize: 19, color: W.ink },
   hint: { fontFamily: F.body, fontSize: 12, lineHeight: 17, color: W.muted, textAlign: 'center' },
+  shareBook: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, marginBottom: 12, borderRadius: 14, borderWidth: 1, borderColor: W.line, backgroundColor: W.cream },
+  shareCover: { width: 58, height: 82, borderRadius: 7, backgroundColor: W.input },
+  shareBookCopy: { flex: 1, gap: 5 },
+  shareBookTitle: { fontFamily: F.serifBold, fontSize: 18, color: W.ink },
+  shareAuthor: { fontFamily: F.body, fontSize: 12, color: W.muted },
+  shareCongrats: { marginBottom: 8, fontFamily: F.semi, fontSize: 14, lineHeight: 21, color: W.ink },
+  shareHint: { marginBottom: 8, fontFamily: F.body, fontSize: 12, lineHeight: 18, color: W.muted },
+  shareLabel: { marginTop: 10, marginBottom: 5, fontFamily: F.semi, fontSize: 11, color: W.ink },
+  shareLink: { padding: 10, borderRadius: 10, backgroundColor: W.cream, color: W.ink, fontFamily: F.body, fontSize: 11, lineHeight: 16 },
+  shareText: { marginTop: 8, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: W.line, color: W.muted, fontFamily: F.body, fontSize: 11, lineHeight: 16 },
+  shareFeedback: { marginTop: 8, fontFamily: F.med, fontSize: 12, lineHeight: 17, color: W.ink },
   row: { flexDirection: 'row', gap: 8 },
   focusBtn: { minWidth: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 },
   focusSave: { paddingHorizontal: 12, backgroundColor: W.gold },

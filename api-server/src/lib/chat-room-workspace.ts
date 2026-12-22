@@ -6,7 +6,11 @@ import { notifyCommunityChat, notifyCommunityChatKick } from './community-chat-e
 import { requireRoomAccess, roomAdmin, activeRoomMember, requireRoomWrite } from './chat-room-access';
 import { isPlatformOwner } from './platform-owner';
 import { isAutomaticTermMuteExempt } from './account-restrictions';
+import {
+  COMMUNITY_CHAT_TERM_MUTE_MESSAGE, communityChatAutomaticMuteReason,
+} from './community-chat-term-messages';
 import { changeChatRoomLifecycle } from './chat-room-lifecycle';
+import { AFILLI_BOT_ID } from './afilli-bot-identity';
 
 const memberSql = `SELECT u.id,u.nickname,u.avatar,coalesce(a.role,'user') AS role,
   EXISTS(SELECT 1 FROM chat_room_presence p WHERE p.room_id=$1 AND p.user_id=u.id AND p.expires_at>clock_timestamp()) AS online,
@@ -15,6 +19,8 @@ const memberSql = `SELECT u.id,u.nickname,u.avatar,coalesce(a.role,'user') AS ro
     AND (b.expires_at IS NULL OR b.expires_at>clock_timestamp())) AS banned,
   (SELECT expires_at FROM chat_room_bans b WHERE b.room_id=$1 AND b.user_id=u.id AND b.revoked_at IS NULL
     AND (b.expires_at IS NULL OR b.expires_at>clock_timestamp()) LIMIT 1) AS "banUntil"
+  ,EXISTS(SELECT 1 FROM direct_message_blocks b WHERE b.blocker_id=$2 AND b.blocked_id=u.id) AS "directMessageBlockedByMe"
+  ,EXISTS(SELECT 1 FROM direct_message_blocks b WHERE b.blocker_id=u.id AND b.blocked_id=$2) AS "directMessageBlockedMe"
   FROM community_users u LEFT JOIN afilli_auth_accounts a ON a.user_id=u.id AND NOT a.disabled`;
 export function roomJson(value: unknown): unknown {
   if (value instanceof Date) return value.toISOString();
@@ -31,8 +37,8 @@ export async function getRoomWorkspace(userId: string, roomId: string, targetId?
   if (!isSuperAdmin) await requireRoomAccess(pool, roomId, userId, guest);
   const [members, target, bans, conversations] = await Promise.all([
     pool.query(`${memberSql} WHERE u.online_visible AND EXISTS(SELECT 1 FROM chat_room_presence p WHERE p.room_id=$1
-      AND p.user_id=u.id AND p.expires_at>clock_timestamp()) ORDER BY u.nickname,u.id LIMIT 200`, [roomId]),
-    targetId ? pool.query(`${memberSql} WHERE u.id=$2`, [roomId, targetId]) : Promise.resolve({ rows: [] }),
+      AND p.user_id=u.id AND p.expires_at>clock_timestamp()) ORDER BY u.nickname,u.id LIMIT 200`, [roomId, userId]),
+    targetId ? pool.query(`${memberSql} WHERE u.id=$3`, [roomId, userId, targetId]) : Promise.resolve({ rows: [] }),
     isAdmin ? pool.query(`SELECT b.id,b.user_id AS "userId",u.nickname,b.actor_id AS "actorId",b.actor_name AS "actorName",
       b.reason,b.expires_at AS "expiresAt",b.revoked_at AS "revokedAt",b.created_at AS "createdAt",
       (b.revoked_at IS NULL AND (b.expires_at IS NULL OR b.expires_at>clock_timestamp())) AS active
@@ -41,7 +47,7 @@ export async function getRoomWorkspace(userId: string, roomId: string, targetId?
     pool.query(`SELECT DISTINCT ON (peer) peer AS "peerId",u.nickname,m.body AS "lastMessage",m.created_at AS "createdAt"
       FROM (SELECT *,CASE WHEN sender_id=$2 THEN recipient_id ELSE sender_id END AS peer
         FROM chat_room_private_messages WHERE room_id=$1 AND (sender_id=$2 OR recipient_id=$2)) m
-      JOIN community_users u ON u.id=m.peer ORDER BY peer,m.sequence DESC LIMIT 200`, [roomId, userId]),
+      JOIN community_users u ON u.id=m.peer WHERE m.peer<>$3 ORDER BY peer,m.sequence DESC LIMIT 200`, [roomId, userId, AFILLI_BOT_ID]),
   ]);
   return roomJson({ roomId, title: room.title, closedAt: room.closed_at, archivedAt: room.archived_at, isSystem: room.is_system,
     isAdmin, isSuperAdmin, isOperator: room.owner_id === userId, members: members.rows, target: target.rows[0] ?? null,
@@ -112,12 +118,18 @@ export async function assertRoomPrivateSend(db: PoolClient, roomId: string, send
     // restrictions and global chat mutes, but do not re-check room membership.
     await requirePrivateMessageAccount(db, sender);
     await requirePrivateMessageAccount(db, recipient);
-    const globalMute = (await db.query<{ reason: string }>(
-      'SELECT reason FROM community_chat_mutes WHERE user_id=$1 AND muted_until>clock_timestamp()',
+    const globalMute = (await db.query<{ reason: string; muted_until: Date }>(
+      'SELECT reason,muted_until FROM community_chat_mutes WHERE user_id=$1 AND muted_until>clock_timestamp()',
       [sender],
     )).rows[0];
+    if (globalMute?.reason === communityChatAutomaticMuteReason
+      && !await isAutomaticTermMuteExempt(db, sender)) {
+      return fail(403, COMMUNITY_CHAT_TERM_MUTE_MESSAGE, 'COMMUNITY_CHAT_AUTO_MUTED', {
+        mutedUntil: new Date(globalMute.muted_until).toISOString(),
+      });
+    }
     if (globalMute && !await isPlatformOwner(db, sender)
-      && !(globalMute.reason === 'Yasaklı ifade tekrarı' && await isAutomaticTermMuteExempt(db, sender))) {
+      && !(globalMute.reason === communityChatAutomaticMuteReason && await isAutomaticTermMuteExempt(db, sender))) {
       return fail(403, 'Genel sohbet kısıtlaman sürerken özel mesaj gönderemezsin.');
     }
   } else {
@@ -148,6 +160,7 @@ export async function assertRoomPrivateConversationAccess(
   options: { allowNew: boolean; guest?: boolean },
 ) {
   if (options.guest) return fail(403, 'Misafirler özel mesajlara erişemez.');
+  if (peerId === AFILLI_BOT_ID) return fail(410, 'Afilli Bot ile özel sohbet kapalı. Bot yalnızca herkese açık odada karşılar ve yasaklı kelimeleri denetler.', 'AFILLI_BOT_PRIVATE_DISABLED');
   if (actorId === peerId) return fail(400, 'Kendine özel mesaj gönderemezsin.');
   await requirePrivateMessageAccount(db, actorId);
   await requirePrivateMessageAccount(db, peerId);

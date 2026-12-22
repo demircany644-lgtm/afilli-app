@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
 import { fetch as expoFetch } from 'expo/fetch';

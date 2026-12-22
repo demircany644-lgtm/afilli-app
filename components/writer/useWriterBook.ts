@@ -286,8 +286,9 @@ export function useWriterBook(owner: string, id: string, offline: boolean) {
       setFrozen('drain');
       await ensureClean();
       setFrozen('lock');
-      await publicationAction(owner, id, action, chapterId);
+      const result = await publicationAction(owner, id, action, chapterId);
       await refreshMeta();
+      return result;
     } finally { unfreeze(); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [freeze, ensureClean, owner, id, refreshMeta]);

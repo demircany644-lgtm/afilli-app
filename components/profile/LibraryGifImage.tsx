@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Image } from 'expo-image';
 import { fetch as expoFetch } from 'expo/fetch';
 import { getLibraryGifMedia } from '@workspace/api-client-react';

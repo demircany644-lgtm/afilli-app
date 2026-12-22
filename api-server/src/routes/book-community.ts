@@ -7,16 +7,37 @@ import { publicBook } from '../lib/book-access';
 import { bookNotifications, readAllBookNotifications, readBookNotification } from '../lib/book-notifications';
 import { authenticatedAccessMode } from '../lib/auth-session';
 import { assertCanCommunicate } from '../lib/account-restrictions';
+import {
+  checkAndRecordUserTextViolation, communityChatModerationFailure,
+  getCommunityChatTermViolationReplay, isCommunityChatModerationResult,
+  moderationClientId, moderationPayloadHash,
+} from '../lib/community-chat-term-moderation';
 import readerInteractions from './reader-interactions';
 
 const router: IRouter = Router();
 router.use(readerInteractions);
 router.patch('/writer-comments/:id', route(async (req, res) => {
   const actor = await requirePerson(req), id = uuid(req.params.id), input = parse(EditWriterCommentBody, req.body);
-  res.json(await transaction(async db => {
+  const result = await transaction(async db => {
+    const owned = (await db.query<{ book_id: string }>(`SELECT n.book_id FROM writer_comment_nodes n
+      JOIN writer_comments c ON c.id=n.id
+      WHERE n.id=$1 AND c.author_id=$2 AND NOT c.moderation_hidden FOR UPDATE OF c`,
+    [id, actor.id])).rows[0];
+    if (!owned) return fail(403, 'Yalnızca kendi yorumunu değiştirebilirsin.');
+    const targetId = `${owned.book_id}:${id}`;
+    const clientId = moderationClientId(input.clientId, actor.id, 'book_comment', targetId, input.body);
+    const payloadHash = moderationPayloadHash('book_comment', targetId, input.body);
+    const replay = await getCommunityChatTermViolationReplay(db, actor.id, clientId, payloadHash);
+    if (replay) return replay;
     await assertCanCommunicate(db, actor.id);
+    const moderation = await checkAndRecordUserTextViolation(db, actor.id, { body: input.body, clientId }, {
+      source: 'book_comment', targetId, payloadHash,
+    });
+    if (moderation) return moderation;
     return editComment(db, id, actor.id, input.body);
-  }));
+  });
+  if (isCommunityChatModerationResult(result)) return communityChatModerationFailure(result);
+  res.json(result);
 }));
 router.delete('/writer-comments/:id', route(async (req, res) => {
   const actor = await requirePerson(req), id = uuid(req.params.id);

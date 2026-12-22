@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type ViewInstance } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { digestStringAsync, CryptoDigestAlgorithm } from 'expo-crypto';
 import {
-  useGetReaderChapter, getGetReaderChapterQueryKey, setReaderLike,
+  useGetReaderChapter, getGetReaderChapterQueryKey, setReaderLike, setReaderParagraphHighlight, setReaderChapterApplause,
   type ReaderChapter, type ReaderParagraph,
 } from '@workspace/api-client-react';
 import { F, tap } from '@/components/ui';
@@ -70,27 +71,73 @@ export function useReaderLike(bookId: string, chapterId: string | null, key: rea
   const locks = useRef(new Set<string>());
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [err, setErr] = useState<{ id: string; text: string } | null>(null);
-  // Each response is a whole-chapter snapshot. When likes on different targets overlap,
-  // no single response is known to be newest, so none is written; the aggregate is refetched once all settle.
-  const overlapped = useRef(false);
   const like = async (paragraphId: string | null, liked: boolean) => {
     if (!userId) { goSignIn(); return; }
     const id = paragraphId ?? 'chapter';
     if (!chapterId || locks.current.has(id)) return;
-    if (locks.current.size > 0) overlapped.current = true;
     locks.current.add(id);
     setBusy(new Set(locks.current)); setErr(null);
     try {
-      const next = await setReaderLike(bookId, chapterId, { liked, paragraphId }, actorRequest(userId));
-      if (guard() && !overlapped.current && locks.current.size === 1) qc.setQueryData<ReaderChapter>(key, next);
+      await setReaderLike(bookId, chapterId, { liked, paragraphId }, actorRequest(userId));
+      if (guard()) void qc.invalidateQueries({ queryKey: key });
     } catch (e) { if (guard()) setErr({ id, text: apiError(e, 'Beğeni kaydedilemedi.') }); }
     finally {
       locks.current.delete(id);
-      if (locks.current.size === 0 && overlapped.current) { overlapped.current = false; if (guard()) void qc.invalidateQueries({ queryKey: key }); }
       if (guard()) setBusy(new Set(locks.current));
     }
   };
   return { like, busy, err };
+}
+
+export function useReaderHighlight(bookId: string, chapterId: string | null, key: readonly unknown[]) {
+  const { userId } = useCommunity();
+  const guard = useOwnerGuard(userId);
+  const qc = useQueryClient();
+  const locks = useRef(new Set<string>());
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const [err, setErr] = useState<{ id: string; text: string } | null>(null);
+  const highlight = async (paragraphId: string, highlighted: boolean) => {
+    if (!userId) { goSignIn(); return; }
+    if (!chapterId || locks.current.has(paragraphId)) return;
+    locks.current.add(paragraphId);
+    setBusy(new Set(locks.current)); setErr(null);
+    try {
+      await setReaderParagraphHighlight(bookId, chapterId, paragraphId, { highlighted }, actorRequest(userId));
+      if (guard()) void qc.invalidateQueries({ queryKey: key });
+    } catch (e) {
+      if (guard()) setErr({ id: paragraphId, text: apiError(e, 'Paragraf vurgusu kaydedilemedi.') });
+      if (guard()) void qc.invalidateQueries({ queryKey: key });
+    } finally {
+      locks.current.delete(paragraphId);
+      if (guard()) setBusy(new Set(locks.current));
+    }
+  };
+  return { highlight, busy, err };
+}
+
+export function useChapterApplause(bookId: string, chapterId: string | null, key: readonly unknown[]) {
+  const { userId } = useCommunity();
+  const guard = useOwnerGuard(userId);
+  const qc = useQueryClient();
+  const lock = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const applause = async (applauded: boolean) => {
+    if (!userId) { goSignIn(); return; }
+    if (!chapterId || lock.current) return;
+    lock.current = true; setBusy(true); setErr(null);
+    try {
+      await setReaderChapterApplause(bookId, chapterId, { applauded }, actorRequest(userId));
+      if (guard()) void qc.invalidateQueries({ queryKey: key });
+    } catch (error) {
+      if (guard()) setErr(apiError(error, 'Alkış kaydedilemedi.'));
+      if (guard()) void qc.invalidateQueries({ queryKey: key });
+    } finally {
+      lock.current = false;
+      if (guard()) setBusy(false);
+    }
+  };
+  return { applause, busy, err };
 }
 
 export function HashErrorBanner({ text, onRetry }: { text: string; onRetry: () => void }) {
@@ -110,9 +157,9 @@ export function StaleChapterBanner({ onReload, busy }: { onReload: () => void; b
   );
 }
 
-/** Quiet inline strip under a paragraph: comments toggle + like. */
-export function ParagraphBar({ p, open, night, busy, error, onToggle, onLike }: {
-  p: ReaderParagraph; open: boolean; night: boolean; busy: boolean; error: string | null; onToggle: () => void; onLike: () => void;
+/** Quiet inline strip under a paragraph: comments, like and private highlight. */
+export function ParagraphBar({ p, open, night, busy, highlightBusy, error, onToggle, onLike, onHighlight }: {
+  p: ReaderParagraph; open: boolean; night: boolean; busy: boolean; highlightBusy: boolean; error: string | null; onToggle: () => void; onLike: () => void; onHighlight: () => void;
 }) {
   const W = useWriterPalette();
   const st = useStyles();
@@ -135,6 +182,12 @@ export function ParagraphBar({ p, open, night, busy, error, onToggle, onLike }: 
           style={({ pressed }) => [st.chip, p.liked && { borderColor: W.danger }, { opacity: busy ? 0.5 : pressed ? 0.7 : 1 }]}>
           <Feather name="heart" size={14} color={p.liked ? W.danger : muted} />
           <Text style={[st.chipText, { color: p.liked ? W.danger : muted }]}>{p.likeCount > 0 ? compactCount(p.likeCount) : ''}</Text>
+        </Pressable>
+        <Pressable testID={'para-highlight-' + p.id} accessibilityRole="button" accessibilityState={{ selected: p.highlighted, busy: highlightBusy }}
+          accessibilityLabel={p.highlighted ? 'Paragraf vurgusunu kaldır' : 'Paragrafı vurgula'}
+          disabled={highlightBusy} hitSlop={6} onPress={() => { tap(); onHighlight(); }}
+          style={({ pressed }) => [st.chip, p.highlighted && { borderColor: W.gold, backgroundColor: W.cream }, { opacity: highlightBusy ? 0.5 : pressed ? 0.7 : 1 }]}>
+          <Feather name="bookmark" size={14} color={p.highlighted ? W.gold : muted} />
         </Pressable>
       </View>
       {error ? <Text style={st.err} accessibilityLiveRegion="polite">{error}</Text> : null}
@@ -165,8 +218,9 @@ export function ParagraphThread({ bookId, chapterId, p, night, onClose, onCount,
 }
 
 /** Chapter end: chapter like, authoritative totals, chapter-only comments and archived paragraph discussions. */
-export function ChapterEnd({ bookId, chapterId, chapterTitle, disc, likes, onCount, chapterOpen, setChapterOpen, archivedOpen, setArchivedOpen, openArchived, setOpenArchived, night, focusId, onFocusTarget, readError, onRetryRead }: {
+export function ChapterEnd({ bookId, chapterId, chapterTitle, disc, likes, applause, highlights, onCount, chapterOpen, setChapterOpen, archivedOpen, setArchivedOpen, openArchived, setOpenArchived, night, focusId, onFocusTarget, readError, onRetryRead }: {
   bookId: string; chapterId: string; chapterTitle: string; disc: ReturnType<typeof useChapterDiscussion>; likes: ReturnType<typeof useReaderLike>;
+  applause: ReturnType<typeof useChapterApplause>; highlights: ReturnType<typeof useReaderHighlight>;
   onCount: () => void; chapterOpen: boolean; setChapterOpen: (v: boolean) => void; archivedOpen: boolean; setArchivedOpen: (v: boolean) => void;
   openArchived: string | null; setOpenArchived: (id: string | null) => void; night: boolean;
   focusId?: string | null; onFocusTarget?: (target: ViewInstance | null) => void;
@@ -195,6 +249,13 @@ export function ChapterEnd({ bookId, chapterId, chapterTitle, disc, likes, onCou
               <Feather name="heart" size={16} color={meta.liked ? W.paper : W.ink} />
               <Text style={[st.bigText, meta.liked && { color: W.paper }]}>{meta.liked ? 'Beğendin' : 'Bölümü beğen'} · {compactCount(meta.likeCount)}</Text>
             </Pressable>
+            <Pressable testID="chapter-applause" accessibilityRole="button" accessibilityState={{ selected: meta.applauded, busy: applause.busy }}
+              accessibilityLabel={meta.applauded ? 'Bölüm alkışını geri al' : 'Bölümü alkışla'} disabled={applause.busy}
+              onPress={() => { tap(); void applause.applause(!meta.applauded); }}
+              style={({ pressed }) => [st.big, meta.applauded && { borderColor: W.gold, backgroundColor: W.cream }, { opacity: applause.busy ? 0.55 : pressed ? 0.75 : 1 }]}>
+              <Feather name="award" size={16} color={meta.applauded ? W.gold : W.ink} />
+              <Text style={st.bigText}>{compactCount(meta.applauseCount)} alkış</Text>
+            </Pressable>
             <Pressable testID="chapter-comments-toggle" accessibilityRole="button" accessibilityState={{ expanded: chapterOpen }}
               onPress={() => { tap(); setChapterOpen(!chapterOpen); }}
               style={({ pressed }) => [st.big, chapterOpen && { borderColor: W.gold }, pressed && { opacity: 0.75 }]}>
@@ -204,6 +265,7 @@ export function ChapterEnd({ bookId, chapterId, chapterTitle, disc, likes, onCou
             </Pressable>
           </View>
           {likes.err?.id === 'chapter' ? <Text style={st.err} accessibilityLiveRegion="polite">{likes.err.text}</Text> : null}
+          {applause.err ? <Text style={st.err} accessibilityLiveRegion="polite">{applause.err}</Text> : null}
           <Text style={st.meta} accessibilityLabel={meta.commentCount + ' toplam yorum, paragraf yanıtları dahil'}>
             Bu bölümde toplam {meta.commentCount.toLocaleString('tr-TR')} yorum (paragraflar dahil)
           </Text>
@@ -244,6 +306,14 @@ export function ChapterEnd({ bookId, chapterId, chapterTitle, disc, likes, onCou
                       <Text style={[st.bigText, { fontSize: 12.5 }]}>{likes.busy.has(p.id) ? 'Geri alınıyor' : 'Beğenimi geri al'}</Text>
                     </Pressable>
                   ) : null}
+                  {p.highlighted ? <Pressable testID={'archived-unhighlight-' + p.id} accessibilityRole="button" accessibilityLabel="Arşivlenmiş paragraf vurgusunu kaldır"
+                    accessibilityState={{ busy: highlights.busy.has(p.id) }} disabled={highlights.busy.has(p.id)}
+                    onPress={() => { tap(); void highlights.highlight(p.id, false); }}
+                    style={({ pressed }) => [st.unlike, { borderColor: W.gold, opacity: highlights.busy.has(p.id) ? 0.55 : pressed ? 0.7 : 1 }]}>
+                    <Feather name="bookmark" size={14} color={W.gold} />
+                    <Text style={[st.bigText, { fontSize: 12.5 }]}>{highlights.busy.has(p.id) ? 'Kaldırılıyor' : 'Vurguyu kaldır'}</Text>
+                  </Pressable> : null}
+                  {highlights.err?.id === p.id ? <Text style={st.err} accessibilityLiveRegion="polite">{highlights.err.text}</Text> : null}
                   {likes.err?.id === p.id ? <Text style={st.err} accessibilityLiveRegion="polite">{likes.err.text}</Text> : null}
                   {openArchived === p.id ? <ParagraphThread bookId={bookId} chapterId={chapterId} p={p} night={night} locked onClose={() => setOpenArchived(null)} onCount={onCount} focusId={focusId} onFocusTarget={onFocusTarget} /> : null}
                 </View>

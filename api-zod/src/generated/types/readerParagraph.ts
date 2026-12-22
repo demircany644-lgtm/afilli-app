@@ -12,6 +12,7 @@ export interface ReaderParagraph {
   quote: string;
   likeCount: number;
   liked: boolean;
+  highlighted: boolean;
   commentCount: number;
   archived: boolean;
 }

@@ -7,6 +7,7 @@ export const authAccounts = pgTable('afilli_auth_accounts', {
   userId: text('user_id').primaryKey(),
   email: text('email').notNull().unique('afilli_auth_accounts_email_key'), passwordHash: text('password_hash'),
   emailVerified: boolean('email_verified').notNull().default(false),
+  emailVerificationSkipped: boolean('email_verification_skipped').notNull().default(false),
   role: text('role').notNull().default('user'), disabled: boolean('disabled').notNull().default(false),
   migrated: boolean('migrated').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -36,12 +37,14 @@ export const authCodes = pgTable('afilli_auth_codes', {
   id: uuid('id').primaryKey(), userId: text('user_id').notNull(),
   purpose: text('purpose').notNull().default('password_reset'),
   sourceSessionHash: text('source_session_hash'),
+  targetEmail: text('target_email'),
   codeHash: text('code_hash').notNull(), attempts: integer('attempts').notNull().default(0),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   usedAt: timestamp('used_at', { withTimezone: true }),
 }, t => [
   foreignKey({ name: 'afilli_auth_codes_user_id_fkey', columns: [t.userId], foreignColumns: [authAccounts.userId] }),
-  check('afilli_auth_codes_purpose_check_v2', sql`${t.purpose} IN ('password_reset','email_verification','web_session_handoff')`),
+  check('afilli_auth_codes_purpose_check_v3', sql`${t.purpose} IN ('password_reset','email_verification','email_change','web_session_handoff')`),
+  check('afilli_auth_codes_target_email_check', sql`(${t.purpose} = 'email_change' AND (${t.targetEmail} IS NOT NULL OR ${t.usedAt} IS NOT NULL)) OR (${t.purpose} <> 'email_change' AND ${t.targetEmail} IS NULL)`),
 ]);
 export const authLimits = pgTable('afilli_auth_limits', {
   key: text('key').primaryKey(), count: integer('count').notNull(),

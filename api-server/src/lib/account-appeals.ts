@@ -88,7 +88,7 @@ export async function verifyAndCreateAccountAppeal(
   userId: string,
   input: { productIdentifier: string; packageIdentifier: string; platform: 'ios' | 'android'; transactionId: string },
 ): Promise<{ appeal: AccountAppeal; created: boolean }> {
-  if (!billingEnabled()) return fail(503, 'Ücretli itiraz ödemeleri geçici olarak kapalı. Ücretsiz başvuru gönderebilirsin.');
+  if (!billingEnabled()) return fail(410, 'Uygulama mağazası üzerinden itiraz ödemesi kaldırıldı. Ücretsiz başvuru gönderebilirsin.');
   const config = await accountAppealRevenueCatConfig();
   if (!config.configured || !config.projectId) return fail(503, config.message ?? 'Tek seferlik ödeme şu anda yapılandırılmamış.');
   const product = config.packages.find(item =>

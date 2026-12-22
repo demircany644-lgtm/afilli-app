@@ -25,7 +25,10 @@ CREATE TABLE IF NOT EXISTS community_chat_room_notices (
   created_at timestamptz NOT NULL DEFAULT now(),
   read_at timestamptz,
   CONSTRAINT community_chat_room_notices_kind
-    CHECK (kind IN ('room_closed','room_reopened','room_expired','room_expiring','room_request_approved','room_request_rejected')),
+    CHECK (kind IN (
+      'room_closed','room_reopened','room_expired','room_expiring','room_request_approved','room_request_rejected',
+      'membership_approved','membership_rejected','membership_revoked','room_payment_rejected',
+      'book_promotion_approved','book_promotion_rejected')),
   CONSTRAINT community_chat_room_notices_message_length
     CHECK (length(message) BETWEEN 1 AND 500),
   CONSTRAINT community_chat_room_notices_room_id_community_chat_rooms_id_fk
@@ -41,8 +44,25 @@ CREATE TABLE IF NOT EXISTS community_chat_room_notices (
 ALTER TABLE community_chat_room_notices
   DROP CONSTRAINT IF EXISTS community_chat_room_notices_kind,
   ADD CONSTRAINT community_chat_room_notices_kind CHECK (
-    kind IN ('room_closed','room_reopened','room_expired','room_expiring','room_request_approved','room_request_rejected')
+    kind IN (
+      'room_closed','room_reopened','room_expired','room_expiring','room_request_approved','room_request_rejected',
+      'membership_approved','membership_rejected','membership_revoked','room_payment_rejected',
+      'book_promotion_approved','book_promotion_rejected')
   );
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='community_chat_room_notices'::regclass
+      AND conname='community_chat_room_notices_room_id_community_chat_rooms_id_fk'
+  ) THEN
+    ALTER TABLE community_chat_room_notices
+      ADD CONSTRAINT community_chat_room_notices_room_id_community_chat_rooms_id_fk
+      FOREIGN KEY (room_id) REFERENCES community_chat_rooms(id) ON DELETE CASCADE;
+  END IF;
+END
+$$;
 
 CREATE TABLE IF NOT EXISTS community_chat_room_payment_settings (
   id boolean PRIMARY KEY DEFAULT true,
@@ -59,7 +79,7 @@ CREATE TABLE IF NOT EXISTS community_chat_room_payment_settings (
   CONSTRAINT community_chat_room_payment_settings_payment_in_length CHECK (length(payment_in) <= 200),
   CONSTRAINT community_chat_room_payment_settings_payee_length CHECK (length(payee_name) <= 160),
   CONSTRAINT community_chat_room_payment_settings_description_length CHECK (length(payment_description) <= 1000),
-  CONSTRAINT community_chat_room_payment_settings_updated_by_community_users_id_fk
+  CONSTRAINT community_chat_room_payment_settings_updated_by_community_users
     FOREIGN KEY (updated_by) REFERENCES community_users(id) ON DELETE SET NULL
 );
 

@@ -16,6 +16,8 @@ const emptyState = () => ({ id: 'book', firstPublishedAt: '2026-01-01T12:00:00.0
 const mocks = {
   react: React,
   'react-native': Object.fromEntries(['ActivityIndicator', 'Modal', 'Pressable', 'Text', 'TextInput', 'View'].map(name => [name, host(name)])),
+  '@/components/locale/LocalizedText': { LocalizedText: host('Text') },
+  '@/components/locale/LocalizedTextInput': { LocalizedTextInput: host('TextInput') },
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 24, bottom: 24 }) },
   '@tanstack/react-query': { useQueryClient: () => ({ setQueryData: (_, value) => { state = value; }, invalidateQueries: async () => {} }) },
   '@workspace/api-client-react': {

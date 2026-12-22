@@ -43,7 +43,10 @@ export async function pushBook(owner: string, id: string, live: () => boolean): 
   try {
     const book = p.delta
       ? await patchWriterBook(id, p.delta, actor(owner))
-      : await saveWriterBook(id, { document: p.snapshot, expectedRevision: p.baseRevision, saveId: p.saveId, localId: prepared.localId.slice(0, 200) }, actor(owner));
+      : await saveWriterBook(id, {
+        document: p.snapshot, expectedRevision: p.baseRevision, saveId: p.saveId,
+        localId: prepared.localId.slice(0, 200), ...(p.baseRevision === 0 ? { sourcePlatform: 'app' as const } : {}),
+      }, actor(owner));
     if (book.id !== id || ('saveId' in book && book.saveId !== p.saveId)) throw new Error('Kayıt yanıtı doğrulanamadı.');
     const syncBase = await fingerprintDocument(p.snapshot, book.revision);
     await updateRecord(owner, id, (r) => {
@@ -108,13 +111,14 @@ export async function publicationAction(owner: string, id: string, action: Write
   if (r.conflict) throw new Error('Önce sürüm çakışmasını çöz.');
   if (r.pending || isDirty(r)) throw new Error('Değişiklikler henüz buluta kaydedilmedi.');
   const book = await changeWriterPublication(id, { expectedRevision: r.baseRevision, action, ...(chapterId ? { chapterId } : {}) }, actor(owner));
-  return updateRecord(owner, id, async (cur) => {
+  await updateRecord(owner, id, async (cur) => {
     if (!cur || cur.baseRevision !== r.baseRevision || cur.pending) return null;
     const next = absorb(cur, book);
     // Publication only changes statuses in the local text. Fingerprint the acknowledged
     // pre-request content with those statuses, never edits typed during the request.
     return { ...next, syncBase: await fingerprintDocument(absorb(r, book).doc, book.revision) };
   });
+  return book;
 }
 
 /**

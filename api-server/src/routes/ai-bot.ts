@@ -2,23 +2,17 @@ import { Router, type IRouter } from 'express';
 import { pool } from '@workspace/db';
 import { z } from 'zod/v4';
 import {
-  GetAfilliBotHistoryQueryParams,
-  type AfilliBotDiagnosticEvent, type AfilliBotDiagnostics, type AfilliBotSettings,
+  GetAfilliBotDailyQuotaResponse, type AfilliBotDiagnosticEvent, type AfilliBotDiagnostics, type AfilliBotSettings,
 } from '@workspace/api-zod';
 import { route, requirePerson, parse, fail, transaction, uuid } from '../lib/community';
 import { adminActor, adminWrite, audit } from '../lib/admin';
 import { profileCanonicalObject, profileSourceObject, prepareProfileObject } from '../lib/bulletin-storage';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
 import { AFILLI_BOT_ID, AFILLI_BOT_MODEL } from '../lib/afilli-bot-identity';
-import { getAfilliBotSettings, streamPrivateAfilliBotReply } from '../lib/afilli-bot-service';
-import { assertCanCommunicate } from '../lib/account-restrictions';
 import { notifyCommunityChat } from '../lib/community-chat-events';
+import { getAfilliBotQuota } from '../lib/ai-bot-public-chat';
 
 const router: IRouter = Router();
-const SendAfilliBotMessageBody = z.object({
-  clientId: z.uuid(),
-  content: z.string().trim().min(1).max(4000),
-});
 const UpdateAfilliBotSettingsBody = z.object({
   nickname: z.string().trim().min(1).max(40),
   greeting: z.string().trim().min(1).max(500),
@@ -26,47 +20,24 @@ const UpdateAfilliBotSettingsBody = z.object({
   avatarUploadId: z.uuid().nullable().optional(),
 });
 
-function historyCursor(value: unknown): { createdAt: string; id: string } | null {
-  if (value === undefined) return null;
-  if (typeof value !== 'string' || value.length > 120) return fail(400, 'Mesaj geçmişi sırası geçersiz.');
-  const [createdAt, id, extra] = value.split('|');
-  if (!createdAt || !id || extra !== undefined || !Number.isFinite(Date.parse(createdAt))) return fail(400, 'Mesaj geçmişi sırası geçersiz.');
-  return { createdAt: new Date(createdAt).toISOString(), id: uuid(id) };
-}
-
-router.get('/ai-bot/messages', route(async (req, res) => {
-  const actor = await requirePerson(req);
-  const { cursor } = parse(GetAfilliBotHistoryQueryParams, req.query);
-  const before = historyCursor(cursor);
-  const settings = await getAfilliBotSettings();
-  const rows = (await pool.query<{ id: string; role: 'user' | 'assistant'; content: string; createdAt: Date }>(
-    `SELECT id,role,content,created_at AS "createdAt" FROM ai_bot_private_messages
-      WHERE owner_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::uuid))
-      ORDER BY created_at DESC,id DESC LIMIT 51`,
-    [actor.id, before?.createdAt ?? null, before?.id ?? null],
-  )).rows;
-  const page = rows.slice(0, 50);
-  const last = page.at(-1);
-  res.json({
-    items: page.map(item => ({ ...item, createdAt: item.createdAt.toISOString() })),
-    nextCursor: rows.length > 50 && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
-    greeting: settings.greeting,
-  });
+router.get('/ai-bot/messages', route(async (req, _res) => {
+  await requirePerson(req);
+  return fail(410, 'Afilli Bot özel sohbeti kapalı. Bot yalnızca herkese açık odada karşılar ve yasaklı kelimeleri denetler.', 'AFILLI_BOT_PRIVATE_DISABLED');
 }));
 
-router.delete('/ai-bot/messages', route(async (req, res) => {
-  const actor = await requirePerson(req);
-  await transaction(async db => {
-    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`ai-bot-private-owner:${actor.id}`]);
-    await db.query(`DELETE FROM ai_bot_requests WHERE owner_id=$1 AND scope='private'`, [actor.id]);
-  });
-  res.status(204).end();
+router.delete('/ai-bot/messages', route(async (req, _res) => {
+  await requirePerson(req);
+  return fail(410, 'Afilli Bot özel sohbeti kapalı. Eski konuşma kayıtları silinmedi.', 'AFILLI_BOT_PRIVATE_DISABLED');
 }));
 
-router.post('/ai-bot/messages', route(async (req, res) => {
-  const actor = await requirePerson(req), input = parse(SendAfilliBotMessageBody, req.body);
-  await transaction(db => assertCanCommunicate(db, actor.id, AFILLI_BOT_ID));
-  await streamPrivateAfilliBotReply(actor.id, input.clientId, input.content, res);
+router.post('/ai-bot/messages', route(async (req, _res) => {
+  await requirePerson(req);
+  return fail(410, 'Afilli Bot özel sohbeti kapalı. Bot yalnızca herkese açık odada karşılar ve yasaklı kelimeleri denetler.', 'AFILLI_BOT_PRIVATE_DISABLED');
+}));
+
+router.get('/ai-bot/quota', route(async (req, res) => {
+  const actor = await requirePerson(req);
+  res.json(GetAfilliBotDailyQuotaResponse.parse(await getAfilliBotQuota(actor.id)));
 }));
 
 router.get('/admin/ai-bot/settings', route(async (req, res) => {

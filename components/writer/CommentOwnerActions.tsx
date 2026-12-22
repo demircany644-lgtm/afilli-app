@@ -1,5 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { randomUUID } from 'expo-crypto';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { deleteWriterComment, editWriterComment, type WriterComment } from '@workspace/api-client-react';
 import { useCommunity } from '@/context/CommunityContext';
 import { actorRequest, useOwnerGuard } from '@/components/profile/hooks';
@@ -21,6 +24,7 @@ export function CommentOwnerActions({ comment, blocked, onChanged }: {
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const lock = useRef(false);
+  const editRequestRef = useRef<{ body: string; id: string } | null>(null);
   const own = !!userId && comment.author.id === userId && !comment.deleted;
   const change = async (remove: boolean) => {
     if (!own || !userId || !guard() || lock.current || blocked) return;
@@ -28,11 +32,16 @@ export function CommentOwnerActions({ comment, blocked, onChanged }: {
     if (!remove && !sent) { setError('Yorumunu yaz.'); return; }
     lock.current = true; setBusy(true); setError(null); setNotice(null);
     try {
-      const next = remove
+       const editClientId = !remove
+         ? editRequestRef.current?.body === sent ? editRequestRef.current.id : randomUUID()
+         : undefined;
+       if (editClientId) editRequestRef.current = { body: sent, id: editClientId };
+       const next = remove
         ? await deleteWriterComment(comment.id, actorRequest(userId))
-        : await editWriterComment(comment.id, { body: sent }, actorRequest(userId));
+         : await editWriterComment(comment.id, { body: sent, clientId: editClientId }, actorRequest(userId));
       if (!guard()) return;
       onChanged(next);
+       if (!remove) editRequestRef.current = null;
       if (remove || latest.current.trim() === sent) setMode('closed');
       else setNotice('Önceki metin kaydedildi. Son değişikliğini de kaydedebilirsin.');
     } catch (e) {
@@ -40,12 +49,12 @@ export function CommentOwnerActions({ comment, blocked, onChanged }: {
     } finally { lock.current = false; if (guard()) setBusy(false); }
   };
   if (!own) return null;
-  const cancel = () => { if (!lock.current) { setMode('closed'); setError(null); setNotice(null); } };
+  const cancel = () => { if (!lock.current) { editRequestRef.current = null; setMode('closed'); setError(null); setNotice(null); } };
   return (
     <View style={styles.wrap}>
       {mode === 'closed' ? <View style={styles.actions}>
         <Btn label="Düzenle" icon="edit-3" ghost testID={'comment-edit-' + comment.id} disabled={blocked}
-          onPress={() => { latest.current = comment.body; setDraft(comment.body); setMode('edit'); setError(null); setNotice(null); }} />
+          onPress={() => { editRequestRef.current = null; latest.current = comment.body; setDraft(comment.body); setMode('edit'); setError(null); setNotice(null); }} />
         <Btn label="Sil" icon="trash-2" ghost testID={'comment-delete-' + comment.id} disabled={blocked}
           onPress={() => { setMode('delete'); setError(null); setNotice(null); }} />
       </View> : mode === 'edit' ? <View style={styles.editor}>

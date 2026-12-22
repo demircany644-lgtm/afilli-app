@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WriterSummaryPublication } from './writerSummaryPublication';
+import type { WriterSummarySourcePlatform } from './writerSummarySourcePlatform';
 
 export interface WriterSummary {
   id: string;
@@ -15,7 +16,11 @@ export interface WriterSummary {
   coverUrl: string | null;
   publication: WriterSummaryPublication;
   chapterCount: number;
+  readCount: number;
+  likeCount: number;
   revision: number;
   /** @nullable */
   updatedAt: string | null;
+  /** @nullable */
+  sourcePlatform: WriterSummarySourcePlatform;
 }

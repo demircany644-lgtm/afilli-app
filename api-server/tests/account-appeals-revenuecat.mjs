@@ -90,7 +90,7 @@ test('billing defaults off and returns a free appeal config without contacting R
       verifyAndCreateAccountAppeal('blocked-user', {
         productIdentifier: 'unused', packageIdentifier: 'unused', platform: 'android', transactionId: 'unused',
       }),
-      error => error?.status === 503,
+      error => error?.status === 410,
     );
   } finally {
     if (old === undefined) delete process.env.AFILLI_BILLING_ENABLED;

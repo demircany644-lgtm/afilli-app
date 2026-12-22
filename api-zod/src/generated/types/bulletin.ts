@@ -7,15 +7,43 @@
  */
 import type { AuthoredBook } from './authoredBook';
 import type { BulletinPhoto } from './bulletinPhoto';
+import type { BulletinQuoteCard } from './bulletinQuoteCard';
 import type { BulletinReaction } from './bulletinReaction';
+import type { BulletinSourcePlatform } from './bulletinSourcePlatform';
 import type { CommunityPerson } from './communityPerson';
 
 export interface Bulletin {
   id: string;
+  /** Present only on POST /bulletins; false when this request reuses an existing post for the same account and client ID. */
+  created?: boolean;
   author: CommunityPerson;
   body: string;
   photos: BulletinPhoto[];
   book: AuthoredBook | null;
+  /** @nullable */
+  bookId: string | null;
+  /** @nullable */
+  bookTitle: string | null;
+  /** @nullable */
+  sourcePlatform: BulletinSourcePlatform;
+  quoteCard: BulletinQuoteCard | null;
+  /** @nullable */
+  chapterId: string | null;
+  /** @nullable */
+  chapterTitle: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  paragraphIndex: number | null;
+  /** @nullable */
+  paragraphText: string | null;
+  /** @nullable */
+  paragraphImageUrl: string | null;
+  /** @nullable */
+  deepLink: string | null;
+  /** @nullable */
+  shareType: string | null;
   createdAt: string;
   updatedAt: string;
   likeCount: number;

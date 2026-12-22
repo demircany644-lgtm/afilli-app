@@ -1,5 +1,6 @@
 import React, { forwardRef, useImperativeHandle, useRef } from 'react';
-import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, type ScrollViewProps, type ScrollViewInstance } from 'react-native';
+import { Platform, Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewProps, type ScrollViewInstance } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';

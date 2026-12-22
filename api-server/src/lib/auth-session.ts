@@ -17,7 +17,9 @@ export const authenticatedAccessMode = (req: Request) => (req as AuthRequest).af
 export const authenticatedRestriction = (req: Request) => (req as AuthRequest).afilliRestriction ?? null;
 const cookieName = 'afilli_session';
 export function isAppealRouteAllowed(method: string, path: string) {
-  if (method === 'GET' && ['/api/auth/session', '/api/account-appeals/config', '/api/account-appeals/me', '/api/book-notifications'].includes(path)) return true;
+  if (method === 'GET' && ['/api/auth/session', '/api/account-appeals/config', '/api/account-appeals/me', '/api/book-notifications', '/api/push/config'].includes(path)) return true;
+  if (method === 'POST' && path === '/api/push/subscriptions') return true;
+  if (method === 'DELETE' && /^\/api\/push\/subscriptions\/[0-9a-f-]{36}$/i.test(path)) return true;
   if (method === 'POST' && ['/api/auth/logout', '/api/account-appeals/verify', '/api/account-appeals/free'].includes(path)) return true;
   if (method === 'PATCH' && path === '/api/book-notifications/read-all') return true;
   return method === 'PATCH' && /^\/api\/book-notifications\/[0-9a-f-]{36}$/i.test(path);
@@ -65,9 +67,10 @@ export const authMiddleware: RequestHandler = async (req, res, next) => {
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) { next(); return; }
   try {
     const found = await pool.query<{
-      user_id: string; access_mode: AccessMode; disabled: boolean; email_verified: boolean;
+      user_id: string; access_mode: AccessMode; disabled: boolean;
+      email_verified: boolean; email_verification_skipped: boolean;
       banReason: string | null; banCreatedAt: Date | null; banExpiresAt: Date | null;
-    }>(`SELECT s.user_id,s.access_mode,a.disabled,a.email_verified,
+    }>(`SELECT s.user_id,s.access_mode,a.disabled,a.email_verified,a.email_verification_skipped,
         ban.reason AS "banReason",ban.created_at AS "banCreatedAt",ban.expires_at AS "banExpiresAt"
       FROM afilli_auth_sessions s
       JOIN afilli_auth_accounts a ON a.user_id=s.user_id
@@ -126,7 +129,7 @@ export const authMiddleware: RequestHandler = async (req, res, next) => {
       });
       return;
     }
-    if (session && session.access_mode === 'normal' && !session.email_verified) {
+    if (session && session.access_mode === 'normal' && !session.email_verified && !session.email_verification_skipped) {
       if (!isEmailVerificationRouteAllowed(req.method, req.path)) {
         res.status(403).json({
           error: 'E-posta adresini doğrulamadan bu işlemi yapamazsın.',

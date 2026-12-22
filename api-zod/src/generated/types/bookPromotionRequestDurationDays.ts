@@ -12,6 +12,7 @@ export type BookPromotionRequestDurationDays = typeof BookPromotionRequestDurati
 export const BookPromotionRequestDurationDays = {
   NUMBER_3: 3,
   NUMBER_7: 7,
+  NUMBER_10: 10,
   NUMBER_15: 15,
   NUMBER_30: 30,
 } as const;

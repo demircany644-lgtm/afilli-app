@@ -46,10 +46,11 @@ export function escapeHtml(s: string): string {
 }
 
 export function newChapter(n: number, html = ''): WriterChapter {
-  return { id: randomUUID(), title: 'Bölüm ' + n, html, status: 'draft' };
+  return { id: randomUUID(), title: 'Bölüm ' + n, html, image: null, status: 'draft' };
 }
 export function emptyDocument(): WriterDocument {
-  return { title: '', description: '', genres: [], ageRating: 'all', language: 'Türkçe', completion: 'ongoing', cover: null, chapters: [newChapter(1)] };
+  return { title: '', description: '', genres: [], ageRating: 'all', language: 'Türkçe', completion: 'ongoing',
+    cover: null, characters: [], locations: [], chapters: [newChapter(1)] };
 }
 
 /** Lossless conversion of old plain text into chapters, each under the 50k TEXT limit. Never truncates. */
@@ -97,7 +98,7 @@ export function clockTR(at: number | string | null | undefined): string {
   const d = new Date(at);
   return d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 }
-export const AGE_LABEL: Record<string, string> = { all: 'Herkese Uygun', '13': '+13', '18': '+18' };
+export const AGE_LABEL: Record<string, string> = { all: 'Herkese Uygun', '13': '+13', '16': '+16', '18': '+18' };
 
 /** Canonical own image path -> media id. */
 export function writerMediaId(src: string | null | undefined): string | null {

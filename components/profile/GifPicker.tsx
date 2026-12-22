@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
 import type { MessageGif } from '@workspace/api-client-react';

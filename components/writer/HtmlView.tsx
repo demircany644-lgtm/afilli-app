@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Platform, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { ActivityIndicator, Image, Linking, Platform, StyleSheet, View, type TextStyle, type ViewInstance } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import { useGetWriterImageAccess, getGetWriterImageAccessQueryKey } from '@workspace/api-client-react';
@@ -41,19 +42,21 @@ function styleOf(attrs: Record<string, string>): TextStyle & { align?: 'left' | 
   return out;
 }
 
-export function HtmlView({ html, night, owner, privatePreview = false, fontSize = 17, annotate, onParagraphLongPress }: {
-  html: string; night?: boolean; owner: string | null; privatePreview?: boolean; fontSize?: number;
+export function HtmlView({ html, night, owner, privatePreview = false, fontSize = 17, typeface = 'sans', lineSpacing = 1.65, inkColor, annotate, onParagraphLongPress, focusPath, onFocusParagraph }: {
+  html: string; night?: boolean; owner: string | null; privatePreview?: boolean; fontSize?: number; typeface?: 'serif' | 'sans'; lineSpacing?: number;
+  inkColor?: string;
   annotate?: (path: string, text: React.ReactNode) => React.ReactNode; onParagraphLongPress?: (path: string) => void;
+  focusPath?: string | null; onFocusParagraph?: (node: ViewInstance) => void;
 }) {
   const W = useWriterPalette();
   const rs = useRsStyles();
   const [link, setLink] = useState<string | null>(null);
-  const ink = night ? '#EADBC4' : W.ink;
-  const base: TextStyle = { fontFamily: F.body, fontSize, lineHeight: Math.round(fontSize * 1.65), color: ink };
+  const ink = inkColor ?? (night ? '#EADBC4' : W.ink);
+  const base: TextStyle = { fontFamily: typeface === 'serif' ? F.serif : F.body, fontSize, lineHeight: Math.round(fontSize * lineSpacing), color: ink };
   const scaleStyle = (s: TextStyle): TextStyle => ({
     ...s,
     ...(s.fontSize ? { fontSize: s.fontSize * fontSize / 17 } : {}),
-    ...(s.lineHeight ? { lineHeight: s.lineHeight * fontSize / 17 } : {}),
+    ...(s.lineHeight ? { lineHeight: s.lineHeight * fontSize / 17 * (lineSpacing / 1.65) } : {}),
     ...(night && s.color ? { color: ink } : {}),
   });
 
@@ -79,12 +82,19 @@ export function HtmlView({ html, night, owner, privatePreview = false, fontSize 
   const flowText = (nodes: Node[], k: string, style: TextStyle[], align?: string) => {
     const parts = nodes.map((c, i) => inline(c, k + '.' + i));
     const txt = nodes.length === 0 ? '' : null;
-    const el = <Text key={k} testID={onParagraphLongPress ? 'reader-paragraph-' + k : undefined}
+    const el = <Text testID={onParagraphLongPress ? 'reader-paragraph-' + k : undefined}
       selectable={false} onLongPress={onParagraphLongPress ? () => onParagraphLongPress(k) : undefined}
-      accessibilityHint={onParagraphLongPress ? 'Paragraf yorum seçeneğini açmak için basılı tut.' : undefined}
+      accessibilityHint={onParagraphLongPress ? 'Paragraf seçeneklerini açmak için basılı tut.' : undefined}
       style={[base, ...style.map(scaleStyle), align ? { textAlign: align as TextStyle['textAlign'] } : null]}>{txt ?? parts}</Text>;
     // Paragraph discussion controls attach by the same path reader-core reports.
-    return annotate ? <React.Fragment key={k}>{annotate(k, el)}</React.Fragment> : el;
+    const content = annotate ? annotate(k, el) : el;
+    if (focusPath === k && onFocusParagraph) {
+      return <View key={k} ref={(node) => { if (node) onFocusParagraph(node); }} collapsable={false}
+        style={{ borderLeftWidth: 3, borderLeftColor: '#D9A64E', backgroundColor: '#D9A64E18', paddingLeft: 8, borderRadius: 6 }}>
+        {content}
+      </View>;
+    }
+    return <React.Fragment key={k}>{content}</React.Fragment>;
   };
   const blocks = (nodes: Node[], k: string, inherited: TextStyle[] = [], inheritedAlign?: string): React.ReactNode[] => {
     const out: React.ReactNode[] = []; let run: Node[] = [];

@@ -100,7 +100,8 @@ export async function promotedBooks() {
       SELECT p.book_id,max(p.starts_at) AS starts_at,
         least(max(p.expires_at),max(b.removal_scheduled_at)) AS expires_at
       FROM book_promotion_requests p JOIN authored_books b ON b.id=p.book_id
-      WHERE p.status='active' AND p.decision='free' AND p.decided_by IS NOT NULL AND p.decided_at IS NOT NULL
+      WHERE p.status='active' AND p.decision IN ('free','paid')
+        AND p.decided_by IS NOT NULL AND p.decided_at IS NOT NULL
         AND p.starts_at<=clock_timestamp() AND p.expires_at>clock_timestamp()
       GROUP BY p.book_id
     )

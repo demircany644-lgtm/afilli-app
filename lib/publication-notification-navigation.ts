@@ -1,11 +1,14 @@
 import type { SocialNotification } from '@workspace/api-client-react';
 
-type Notice = Pick<SocialNotification, 'id' | 'kind' | 'bookId' | 'bulletinId' | 'videoId' | 'chapterId' | 'commentId'>;
-type Target = { pathname: '/authored-book/[id]' | '/bulletin/[id]'; params: Record<string, string> };
+type Notice = Pick<SocialNotification, 'id' | 'kind' | 'actorId' | 'bookId' | 'bulletinId' | 'videoId' | 'chapterId' | 'commentId'>;
+type Target = { pathname: '/authored-book/[id]' | '/bulletin/[id]' | '/people/[id]'; params: Record<string, string> };
 const bookKinds = new Set(['chapter', 'book_like', 'book_comment', 'comment_reply']);
 
 /** Never guess a replacement publication from ambiguous or missing references. */
 export function publicationNotificationTarget(n: Notice): Target | null {
+  if (n.kind === 'follow') {
+    return n.actorId ? { pathname: '/people/[id]', params: { id: n.actorId } } : null;
+  }
   if (n.kind === 'admin_publication') {
     if (n.videoId || Number(!!n.bookId) + Number(!!n.bulletinId) !== 1) return null;
     if (n.bulletinId) return { pathname: '/bulletin/[id]', params: { id: n.bulletinId } };

@@ -15,10 +15,10 @@ export async function assertCommunityChatMembershipSchema() {
     WHERE table_schema=current_schema() AND table_name='community_chat_messages'
       AND column_name IN ('style','highlighted_until','room_id','sender_id')`);
   if (!columns.rows[0]?.present) throw new Error('Community chat membership schema is missing message style storage.');
-  const typingColumn = await pool.query<{ present: boolean }>(`SELECT EXISTS(
-    SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema()
-      AND table_name='chat_room_presence' AND column_name='typing_until') AS present`);
-  if (!typingColumn.rows[0]?.present) throw new Error('Community chat membership schema is missing VIP typing presence storage.');
+  const typingColumns = await pool.query<{ present: boolean }>(`SELECT count(*)=2 AS present
+    FROM information_schema.columns WHERE table_schema=current_schema()
+      AND table_name='chat_room_presence' AND column_name IN ('typing_until','typing_started_at')`);
+  if (!typingColumns.rows[0]?.present) throw new Error('Community chat membership schema is missing chat typing presence storage.');
   const requestColumns = await pool.query<{ present: boolean }>(`SELECT count(*)=7 AS present
     FROM information_schema.columns
     WHERE table_schema=current_schema() AND table_name='community_chat_payment_requests'

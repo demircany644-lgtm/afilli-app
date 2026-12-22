@@ -1,8 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useGetBulletins, getGetBulletinsQueryKey, type Bulletin } from '@workspace/api-client-react';
 import { F, tap } from '@/components/ui';
 import { ARTICLES } from '@/data/catalog';
@@ -11,6 +12,15 @@ import { TopBar } from '@/components/bulletins/TopBar';
 import { Composer } from '@/components/bulletins/Composer';
 import { BulletinCard } from '@/components/bulletins/BulletinCard';
 import { Btn, apiError, OFFLINE, goSignIn } from '@/components/bulletins/common';
+import { Toast, type ToastMsg } from '@/components/writer/parts';
+
+type SourceFilter = 'all' | 'web' | 'app' | 'unknown';
+const SOURCE_FILTERS: { key: SourceFilter; label: string }[] = [
+  { key: 'all', label: 'Tümü' },
+  { key: 'web', label: 'Web' },
+  { key: 'app', label: 'Uygulama' },
+  { key: 'unknown', label: 'Kaynağı bilinmiyor' },
+];
 
 const ARCHIVE = ARTICLES.filter((a) => a.kind === 'bulten');
 
@@ -40,12 +50,24 @@ export default function Bultenler() {
   const { magazine: b } = useTheme();
   const st = useStStyles();
   const { userId, ready, error: sessionError } = useCommunity();
+  const { shared } = useLocalSearchParams<{ shared?: string }>();
+  const [shareToast, setShareToast] = useState<ToastMsg>(null);
+  React.useEffect(() => {
+    if (shared !== '1' && shared !== 'exists') return;
+    setShareToast({
+      text: shared === 'exists' ? 'Bu paragraf zaten paylaşılmış.' : 'Bültenlerde paylaşıldı.',
+      tone: shared === 'exists' ? 'warn' : 'ok',
+      at: Date.now(),
+    });
+    router.setParams({ shared: undefined } as never);
+  }, [shared]);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [older, setOlder] = useState<Bulletin[]>([]);
   const [patches, setPatches] = useState<Record<string, Bulletin>>({});
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [created, setCreated] = useState<Bulletin[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   React.useEffect(() => {
     setCursor(undefined); setOlder([]); setPatches({}); setRemoved(new Set()); setCreated([]);
   }, [userId]);
@@ -83,6 +105,13 @@ export default function Bultenler() {
     }
     return out;
   }, [head.data, older, patches, removed, created]);
+  const visibleItems = useMemo(() => {
+    if (sourceFilter === 'all') return items;
+    if (sourceFilter === 'unknown') {
+      return items.filter((item) => item.sourcePlatform === null || item.sourcePlatform === undefined);
+    }
+    return items.filter((item) => item.sourcePlatform === sourceFilter);
+  }, [items, sourceFilter]);
 
   const nextCursor = cursor ? pageCursor ?? null : head.data?.nextCursor ?? null;
   const loadMore = () => { if (nextCursor && !page.isFetching && !head.isFetching) setCursor(nextCursor); };
@@ -103,6 +132,24 @@ export default function Bultenler() {
       ) : null}
       {sessionError ? <Text style={st.err}>{sessionError}</Text> : null}
       <Composer key={userId ?? 'anonymous'} onCreated={(x) => setCreated((c) => [x, ...c])} />
+      <View style={st.filters} accessibilityRole="radiogroup" accessibilityLabel="Bülten kaynağı">
+        {SOURCE_FILTERS.map((filter) => {
+          const selected = sourceFilter === filter.key;
+          return (
+            <Pressable
+              key={filter.key}
+              testID={`bulletin-filter-${filter.key}`}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected }}
+              aria-checked={selected}
+              onPress={() => setSourceFilter(filter.key)}
+              style={[st.filter, selected && st.filterSelected]}
+            >
+              <Text style={[st.filterText, selected && st.filterTextSelected]}>{filter.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
       <Text style={st.section}>Akış</Text>
     </View>
   );
@@ -110,8 +157,9 @@ export default function Bultenler() {
   return (
     <View style={{ flex: 1, backgroundColor: b.background }}>
       <TopBar title="Bültenler" />
+      <Toast msg={shareToast} />
       <FlatList
-        data={offline || head.isLoading ? [] : items}
+        data={offline || head.isLoading ? [] : visibleItems}
         keyExtractor={(x) => x.id}
         renderItem={({ item }) => <BulletinCard post={item} onChange={onChange} onRemoved={onRemoved} />}
         ListHeaderComponent={header}
@@ -125,6 +173,16 @@ export default function Bultenler() {
         ) : offline ? (
           <View style={st.empty}><Feather name="wifi-off" size={28} color={b.danger} /><Text style={st.emptyTitle}>{apiError(head.error, OFFLINE)}</Text>
             <Btn label="Tekrar dene" icon="refresh-cw" onPress={() => head.refetch()} testID="bulletins-retry" /></View>
+        ) : items.length > 0 ? (
+          <View style={st.empty}>
+            <Feather name="filter" size={26} color={b.gold} />
+            <Text style={st.emptyTitle}>{nextCursor ? 'Yüklenenlerde eşleşme yok' : 'Bu kaynakta bülten yok'}</Text>
+            {nextCursor ? (
+              <Btn label="Daha eski bültenleri yükle" ghost busy={page.isFetching} onPress={loadMore} testID="bulletin-filter-load-more" />
+            ) : (
+              <Btn label="Tümünü göster" ghost onPress={() => setSourceFilter('all')} testID="bulletin-filter-reset" />
+            )}
+          </View>
         ) : (
           <View style={st.empty}><Feather name="feather" size={28} color={b.gold} /><Text style={st.emptyTitle}>Akış henüz boş</Text>
             <Text style={st.muted}>İlk bülteni sen paylaş; topluluk seni okusun.</Text></View>
@@ -147,6 +205,11 @@ const useStStyles = makeStyles((t) => {
   const { magazine: b } = t;
   return StyleSheet.create({
   list: { padding: 14, paddingBottom: 24, maxWidth: 680, width: '100%', alignSelf: 'center' },
+  filters: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  filter: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 999, borderWidth: 1, borderColor: b.border, backgroundColor: b.card },
+  filterSelected: { borderColor: b.gold, backgroundColor: b.gold },
+  filterText: { fontFamily: F.semi, fontSize: 12, color: b.text },
+  filterTextSelected: { color: b.background },
   section: { fontFamily: F.semi, fontSize: 11, letterSpacing: 1.6, color: b.gold, marginBottom: 10, textTransform: 'uppercase' },
   signin: { flexDirection: 'row', gap: 8, alignItems: 'center', padding: 12, borderRadius: 14, backgroundColor: b.input, marginBottom: 12, borderWidth: 1, borderColor: b.gold },
   signinText: { flex: 1, fontFamily: F.med, fontSize: 13, color: b.text, lineHeight: 18 },

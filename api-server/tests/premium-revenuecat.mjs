@@ -5,7 +5,31 @@ import {
   revenueCatWebhookAccessChange, revenueCatWebhookAuthorizationMatches,
   verifyActiveRevenueCatEntitlement,
 } from '../src/lib/revenuecat-premium.ts';
-import { processRevenueCatPremiumEvent } from '../src/lib/premium.ts';
+import { processRevenueCatPremiumEvent, revokeLegacyStorePremiumAccess } from '../src/lib/premium.ts';
+
+test('store retirement revokes store-backed Premium but preserves Web IBAN grants', async () => {
+  const statements = [];
+  const database = {
+    query: async (sql, params = []) => {
+      statements.push({ sql, params });
+      return sql.includes('UPDATE premium_memberships')
+        ? { rows: [{ userId: 'store-user', applicationId: 'store-app' }], rowCount: 1 }
+        : { rows: [], rowCount: 1 };
+    },
+  };
+  const count = await revokeLegacyStorePremiumAccess(async (run) => run(database));
+  assert.equal(count, 1);
+  const updateMembership = statements.find(({ sql }) => sql.includes('UPDATE premium_memberships'));
+  assert.match(updateMembership.sql, /source='paid' AND status='active'/);
+  assert.match(updateMembership.sql, /product_id IS NOT NULL OR product_identifier IS NOT NULL/);
+  assert.match(updateMembership.sql, /store_transaction_id IS NOT NULL OR store_original_transaction_id IS NOT NULL/);
+  assert.equal(statements.find(({ sql }) => sql.includes('UPDATE premium_applications')).params[0], 'store-app');
+  const entitlementUpdate = statements.find(({ sql }) => sql.includes('UPDATE premium_feature_entitlements'));
+  assert.match(entitlementUpdate.sql, /source='paid'/);
+  assert.match(entitlementUpdate.sql, /premium_application_id=\$2/);
+  const notice = statements.find(({ sql }) => sql.includes('INSERT INTO social_notifications'));
+  assert.equal(notice.params[4].includes('para iadesi değildir'), true);
+});
 
 const fixture = () => ({
   current: {

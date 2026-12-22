@@ -12,6 +12,8 @@ export interface CommunityChatBankDetails {
   payeeName: string;
   /** @minimum 1 */
   amountTry: number;
+  /** @minimum 1 */
+  amountKurus: number;
   description: string;
   referenceCode: string;
 }

@@ -1,5 +1,5 @@
 import { pool } from '@workspace/db';
-import type { AuthoredBook, WriterDocument, WriterSaveInput, WriterDeltaInput, WriterSaveAck, WriterPublicationInput, WriterSummary } from '@workspace/api-zod';
+import type { AuthoredBook, DeletedWriterSummary, WriterDocument, WriterSaveInput, WriterDeltaInput, WriterSaveAck, WriterPublicationInput, WriterSummary } from '@workspace/api-zod';
 import { createHash, randomUUID } from 'node:crypto';
 import { fail, type Transaction } from './community';
 import { publicBook } from './book-access';
@@ -13,11 +13,12 @@ import { notifyBookRecommendations } from './book-recommendation-events';
 import { coverUrl, deltaMediaIds, legacyDocument, mediaIds, normalizeDocument, plain, validatePublication, writerBook, type WriterRow } from './writer-document';
 import { writerObject } from './bulletin-storage';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from './prohibited-images';
+import { isFirstPublicRelease } from './writer-publication-share';
 
 type Db = Transaction | typeof pool;
 export async function writerRow(id: string, db: Db = pool, lock = false): Promise<WriterRow> {
   const result = await db.query<WriterRow>(`SELECT b.*,${publicBook()} AS public_visible,(b.writer_data IS NULL AND EXISTS(SELECT 1 FROM bulletins WHERE book_id=b.id)) AS legacy_public
-    FROM authored_books b WHERE b.id=$1 ${lock ? 'FOR UPDATE OF b' : ''}`, [id]);
+    FROM authored_books b WHERE b.id=$1 AND b.deleted_at IS NULL ${lock ? 'FOR UPDATE OF b' : ''}`, [id]);
   return result.rows[0] ?? fail(404, 'Kitap bulunamadı.');
 }
 export async function ownWriter(id: string, owner: string, db: Db = pool, lock = false) {
@@ -78,8 +79,8 @@ export async function saveWriter(db: Transaction, id: string, owner: string, inp
   const document = normalizeDocument(input.document);
   const hash = createHash('sha256').update(JSON.stringify([input.expectedRevision, document])).digest('hex');
   if (input.expectedRevision === 0) {
-    await db.query(`INSERT INTO authored_books(id,author_id,local_id,title,body,created_at)
-      VALUES($1,$2,$3,'','',now()) ON CONFLICT DO NOTHING`, [id, owner, input.localId ?? id]);
+    await db.query(`INSERT INTO authored_books(id,author_id,local_id,title,body,created_at,source_platform)
+      VALUES($1,$2,$3,'','',now(),$4) ON CONFLICT DO NOTHING`, [id, owner, input.localId ?? id, input.sourcePlatform ?? null]);
   }
   const row = await ownWriter(id, owner, db, true);
   if (row.last_save_id === input.saveId) {
@@ -91,7 +92,7 @@ export async function saveWriter(db: Transaction, id: string, owner: string, inp
 }
 
 /** Copies only the owner's manuscript and owned media refs; all interaction tables remain attached to the source ID. */
-export async function copyWriterBook(db: Transaction, sourceId: string, owner: string, clientRequestId: string) {
+export async function copyWriterBook(db: Transaction, sourceId: string, owner: string, clientRequestId: string, sourcePlatform?: 'web' | 'app') {
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`writer-book:${sourceId}`]);
   const source = await ownWriter(sourceId, owner, db, true);
   const previous = await db.query<{ copy_book_id: string | null }>(
@@ -116,9 +117,9 @@ export async function copyWriterBook(db: Transaction, sourceId: string, owner: s
     genre: document.genres.join(' · ') || null,
   };
   await db.query(`INSERT INTO authored_books(
-    id,author_id,local_id,title,body,cover,genre,writer_data,published_data,writer_revision,publication,created_at,writer_updated_at
-  ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULL,1,'draft',now(),now())`,
-  [id, owner, id, display.title, display.body, display.cover, display.genre, document]);
+    id,author_id,local_id,title,body,cover,genre,writer_data,published_data,writer_revision,publication,created_at,writer_updated_at,source_platform
+  ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULL,1,'draft',now(),now(),$9)`,
+  [id, owner, id, display.title, display.body, display.cover, display.genre, document, sourcePlatform ?? null]);
   await syncMediaRefs(db, id, owner, 'draft', document);
   await db.query(`INSERT INTO writer_book_copies(owner_id,source_book_id,client_request_id,copy_book_id)
     VALUES($1,$2,$3,$4)`, [owner, sourceId, clientRequestId, id]);
@@ -214,15 +215,54 @@ export async function librarySummaries(owner: string): Promise<WriterSummary[]> 
   const rows = await pool.query<Omit<WriterSummary, 'coverUrl' | 'updatedAt'> & { cover_ref: string | null; saved_at: Date | null }>(`SELECT
     b.id,b.local_id AS "localId",CASE WHEN b.writer_data IS NULL THEN b.title ELSE b.writer_data->>'title' END AS title,
     CASE WHEN b.writer_data IS NULL THEN b.cover ELSE b.writer_data->>'cover' END AS cover_ref,
-    CASE WHEN ${publicBook()} THEN 'published' ELSE 'draft' END AS publication,
+    CASE WHEN b.publication='published' OR (b.writer_data IS NULL AND EXISTS(
+      SELECT 1 FROM bulletins legacy_share WHERE legacy_share.book_id=b.id AND NOT legacy_share.moderation_hidden
+    )) THEN 'published' ELSE 'draft' END AS publication,
     CASE WHEN b.writer_data IS NULL THEN greatest(1,ceil(length(b.body)::numeric/50000))::int ELSE jsonb_array_length(b.writer_data->'chapters') END AS "chapterCount",
-    b.writer_revision AS revision,b.writer_updated_at AS saved_at
-    FROM authored_books b WHERE b.author_id=$1 ORDER BY b.writer_updated_at DESC NULLS LAST,b.id DESC`, [owner]);
+    (SELECT count(*)::int FROM book_reads r WHERE r.book_id=b.id) AS "readCount",
+    (SELECT count(*)::int FROM writer_likes l WHERE l.book_id=b.id) AS "likeCount",
+    b.writer_revision AS revision,b.writer_updated_at AS saved_at,b.source_platform AS "sourcePlatform"
+    FROM authored_books b WHERE b.author_id=$1 AND b.deleted_at IS NULL ORDER BY b.writer_updated_at DESC NULLS LAST,b.id DESC`, [owner]);
   return rows.rows.map(({ cover_ref, saved_at, ...row }) => ({ ...row, coverUrl: coverUrl(cover_ref), updatedAt: saved_at?.toISOString() ?? null }));
+}
+export async function deletedLibrarySummaries(owner: string): Promise<DeletedWriterSummary[]> {
+  type DeletedRow = Omit<DeletedWriterSummary, 'coverUrl' | 'updatedAt' | 'deletedAt'> & {
+    cover_ref: string | null; saved_at: Date | null; deletedAt: Date | string;
+  };
+  const rows = await pool.query<DeletedRow>(`SELECT b.id,b.local_id AS "localId",
+    CASE WHEN b.writer_data IS NULL THEN b.title ELSE b.writer_data->>'title' END AS title,
+    CASE WHEN b.writer_data IS NULL THEN b.cover ELSE b.writer_data->>'cover' END AS cover_ref,
+    CASE WHEN b.publication='published' OR (b.writer_data IS NULL AND EXISTS(
+      SELECT 1 FROM bulletins legacy_share WHERE legacy_share.book_id=b.id AND NOT legacy_share.moderation_hidden
+    )) THEN 'published' ELSE 'draft' END AS publication,
+    CASE WHEN b.writer_data IS NULL THEN greatest(1,ceil(length(b.body)::numeric/50000))::int ELSE jsonb_array_length(b.writer_data->'chapters') END AS "chapterCount",
+    (SELECT count(*)::int FROM book_reads r WHERE r.book_id=b.id) AS "readCount",
+    (SELECT count(*)::int FROM writer_likes l WHERE l.book_id=b.id) AS "likeCount",
+    b.writer_revision AS revision,b.writer_updated_at AS saved_at,b.source_platform AS "sourcePlatform",b.deleted_at AS "deletedAt"
+    FROM authored_books b JOIN writer_book_deletions d ON d.book_id=b.id AND d.owner_id=b.author_id
+    WHERE b.author_id=$1 AND b.deleted_at IS NOT NULL ORDER BY b.deleted_at DESC,b.id DESC`, [owner]);
+  return rows.rows.map(({ cover_ref, saved_at, ...row }) => ({
+    ...row, coverUrl: coverUrl(cover_ref), updatedAt: saved_at?.toISOString() ?? null,
+    deletedAt: row.deletedAt instanceof Date ? row.deletedAt.toISOString() : new Date(row.deletedAt).toISOString(),
+  }));
+}
+export async function restoreWriter(db: Transaction, id: string, owner: string) {
+  await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`writer-book:${id}`]);
+  const row = (await db.query<{ author_id: string; deleted_at: Date | null }>(
+    'SELECT author_id,deleted_at FROM authored_books WHERE id=$1 FOR UPDATE', [id],
+  )).rows[0];
+  if (!row || row.author_id !== owner || !row.deleted_at) return fail(404, 'Silinen kitap bulunamadı.');
+  const tombstone = (await db.query<{ owner_id: string }>(
+    'SELECT owner_id FROM writer_book_deletions WHERE book_id=$1 FOR UPDATE', [id],
+  )).rows[0];
+  if (!tombstone || tombstone.owner_id !== owner) return fail(404, 'Silinen kitap bulunamadı.');
+  await db.query(`UPDATE authored_books SET deleted_at=NULL,writer_revision=writer_revision+1,writer_updated_at=now() WHERE id=$1`, [id]);
+  await db.query('DELETE FROM writer_book_deletions WHERE book_id=$1 AND owner_id=$2', [id, owner]);
+  return writerBook(await writerRow(id, db, true));
 }
 export async function authoredCards(owner: string | null): Promise<AuthoredBook[]> {
   // Project scalar metadata in SQL: a feed must never transfer entire manuscripts.
-  const identity = staffIdentitySql('u.id');
+  const identity = staffIdentitySql('u.id', '$1');
   const rows = await pool.query<AuthoredBook>(`SELECT b.id,
     b.title AS title,
     '' AS body,json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
@@ -246,7 +286,7 @@ export async function authoredCards(owner: string | null): Promise<AuthoredBook[
     ${publicCommentCount()} AS "commentCount",
     EXISTS(SELECT 1 FROM writer_likes WHERE book_id=b.id AND user_id=$1) AS liked
     FROM authored_books b JOIN community_users u ON u.id=b.author_id
-    WHERE CASE WHEN $1::text IS NULL THEN ${publicBook()} ELSE b.author_id=$1 END
+     WHERE CASE WHEN $1::text IS NULL THEN ${publicBook()} ELSE b.author_id=$1 AND b.deleted_at IS NULL END
     ORDER BY b.published_at DESC NULLS LAST,b.writer_updated_at DESC NULLS LAST,b.id DESC
     LIMIT CASE WHEN $1::text IS NULL THEN 100 ELSE NULL END`, [owner]);
   return rows.rows.map(row => ({ ...row, coverUrl: coverUrl(row.cover) }));
@@ -321,15 +361,21 @@ export async function publishWriter(db: Transaction, id: string, owner: string, 
   [id, document, snapshot, published ? 'published' : 'draft', display.title, display.chapters.map(ch => plain(ch.html)).join('\n\n'),
     coverUrl(display.cover), display.genres.join(' · ') || null, previouslyPublished]);
   const released = await writerRow(id, db);
+  const firstPublication = isFirstPublicRelease({
+    action: input.action,
+    previouslyPublished,
+    publicationFirstAt: row.publication_first_at,
+    publishedAt: row.published_at,
+    hasPublishedSnapshot: !!row.published_data,
+    publicVisible: released.public_visible === true,
+  });
   // A new release cycle is not a first publication. In particular, joining
   // after the original release must not turn an old book into a new broadcast.
-  if (!previouslyPublished && published && input.action === 'publish'
-    && !row.publication_first_at && !row.published_at && !row.published_data
-    && released.public_visible === true) {
+  if (firstPublication) {
     await notifyAdminPublication(db, owner, 'book', id);
   }
   await notifyBookRecommendations(db);
-  return writerBook(released);
+  return { ...writerBook(released), firstPublication };
 }
 export async function authoredBook(id: string, viewer: string | null, db: Db = pool): Promise<AuthoredBook> {
   const row = await writerRow(id, db), own = row.author_id === viewer, published = row.public_visible === true;
@@ -345,7 +391,8 @@ export async function authoredBook(id: string, viewer: string | null, db: Db = p
     EXISTS(SELECT 1 FROM writer_likes WHERE book_id=$1 AND user_id=$2) AS liked`, [id, viewer, doc.chapters.map(c => c.id)])).rows[0];
   return { id, title: doc.title, body: doc.chapters.map(ch => plain(ch.html)).join('\n\n'), author, cover: doc.cover, coverUrl: coverUrl(doc.cover),
     description: doc.description, genres: doc.genres, ageRating: doc.ageRating, language: doc.language, completion: doc.completion,
-    published, chapters: doc.chapters, publishedAt: row.published_at?.toISOString() ?? null, readCount: counts.read_count,
+    published, chapters: doc.chapters, characters: doc.characters ?? [], locations: doc.locations ?? [],
+    publishedAt: row.published_at?.toISOString() ?? null, readCount: counts.read_count,
     likeCount: counts.like_count, commentCount: counts.comment_count, liked: counts.liked, canEdit: own };
 }
 export async function requirePublished(id: string, db: Db = pool) {

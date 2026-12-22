@@ -16,16 +16,21 @@ test('Afilli writer room explains the automatic guest nickname and shared-room v
   assert.match(copy, /Android cihaz/);
 });
 
-test('writer-chat entry opens the Afilli room full-screen and never imports Minnit', () => {
+test('writer-chat entry opens the canonical Afilli main room', () => {
   const messages = read('app/messages.tsx');
-  assert.match(messages, /onPress=\{\(\) => \{ tap\(\); go\('\/writer-chat'\); \}\}/);
-  assert.match(messages, /accessibilityLabel="Afilli Sohbet"/);
-  assert.match(messages, /Afilli Sohbet odasını tam ekran açar/);
-  assert.match(messages, /<Text style=\{st\.writerChatLabel\}>Afilli Sohbet<\/Text>/);
+  assert.match(messages, /testID="messages-choice-private"/);
+  assert.match(messages, /go\('\/messages-inbox'\)/);
+  assert.match(messages, /testID="messages-choice-writer-chat"/);
+  assert.match(messages, /go\('\/android-web-chat\?from=messages'\)/);
+  assert.match(read('app/messages-inbox.tsx'), /MessagesInboxScreen as default/);
   const route = read('app/writer-chat.tsx');
   assert.match(route, /CommunityChatScreen writerOnly guestSession=\{guest\}/);
   assert.match(route, /getWriterChatGuestSession/);
   assert.match(route, /Platform\.OS !== 'android'/);
+  const chat = read('app/community-chat.tsx');
+  assert.match(chat, /const initialRoomId = writerOnly \|\| requestedRoomId === WRITER_CHAT_ROOM_ID\s*\? SHARED_ROOM_ID/);
+  assert.match(chat, /writerOnly \|\| selectedRoomId === SHARED_ROOM_ID && selectedRoomAvailable \? 'Afilli – Ana Sohbet 1'/);
+  assert.match(chat, /\.filter\(room => room\.id !== WRITER_CHAT_ROOM_ID\)/);
   assert.doesNotMatch(route, /Minnit|organizations\.minnit|WriterChatFrame/);
   assert.equal(isFullscreenChatPath('/writer-chat'), true);
   assert.equal(isFullscreenChatPath('/community-chat'), true);

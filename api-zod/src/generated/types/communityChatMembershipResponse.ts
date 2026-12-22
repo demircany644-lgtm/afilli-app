@@ -10,13 +10,16 @@ import type { CommunityChatMembershipFeature } from './communityChatMembershipFe
 import type { CommunityChatMembershipPlan } from './communityChatMembershipPlan';
 import type { CommunityChatMembershipPreferences } from './communityChatMembershipPreferences';
 import type { CommunityChatPaymentRequest } from './communityChatPaymentRequest';
+import type { ProfilePurchasePrices } from './profilePurchasePrices';
 
 export interface CommunityChatMembershipResponse {
   plans: CommunityChatMembershipPlan[];
   membership: CommunityChatMembership | null;
+  scheduledMembership: CommunityChatMembership | null;
   payments: CommunityChatPaymentRequest[];
   preferences: CommunityChatMembershipPreferences;
   features: CommunityChatMembershipFeature[];
+  profilePrices: ProfilePurchasePrices;
   /**
      * @minimum 1
      * @maximum 1000000

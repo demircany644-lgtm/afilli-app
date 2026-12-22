@@ -87,9 +87,9 @@ let networkCalls = 0, online = false, server = null, firstSave = null;
 const api = {
   async saveWriterBook(bookId, input, request) {
     networkCalls++; assert.equal(request.headers['X-Afilli-Actor'], 'A');
+    if (!online) throw new TypeError('Network failed before server commit');
     if (!server) { firstSave = input.saveId; server = { id: bookId, localId: input.localId, document: structuredClone(input.document), revision: 1, publication: 'draft', publishedAt: null, updatedAt: new Date().toISOString() }; }
-    if (!online) throw new TypeError('Network failed after server commit');
-    if (input.saveId !== firstSave) server = { ...server, document: structuredClone(input.document), revision: server.revision + 1 };
+    else if (input.saveId !== firstSave) server = { ...server, document: structuredClone(input.document), revision: server.revision + 1 };
     return server;
   },
   async getWriterBook() { return server; },
@@ -109,13 +109,31 @@ const sync = await load('lib/writer-sync.ts', { 'expo-crypto': crypto, '@workspa
 const syncId = await create('A');
 assert.equal(await sync.pushBook('A', syncId, () => true), 'offline');
 const pendingId = (await a.readRecord('A', syncId)).pending.saveId;
-await a.updateRecord('A', syncId, r => ({ ...r, version: r.version + 1, editStamp: a.newStamp(), doc: { ...r.doc, description: 'Daha yeni yazı' } }));
+await a.updateRecord('A', syncId, r => ({ ...r, version: r.version + 1, editStamp: a.newStamp(), doc: {
+  ...r.doc, description: 'Daha yeni yazı',
+  chapters: r.doc.chapters.map((chapter, index) => index === 0 ? { ...chapter, html: '<p>Ağ kapalıyken yazılan bölüm.</p>' } : chapter),
+} }));
+const reopenedOfflineRecord = await b.readRecord('A', syncId);
+assert.equal(reopenedOfflineRecord.doc.description, 'Daha yeni yazı', 'a fresh native storage context must restore the account-bound offline draft');
+assert.equal(reopenedOfflineRecord.doc.chapters[0].html, '<p>Ağ kapalıyken yazılan bölüm.</p>');
+assert.equal(reopenedOfflineRecord.pending.saveId, pendingId);
+assert.equal(await b.readRecord('B', syncId), null, 'the test account draft must not appear under another owner');
+const restartedSync = await load('lib/writer-sync.ts', {
+  'expo-crypto': crypto,
+  '@workspace/api-client-react': api,
+  '@/lib/writer-store': b,
+  '@/components/bulletins/common': { apiError: (e, fallback) => e.message ?? fallback, OFFLINE: 'Bağlantı yok.' },
+});
 online = true;
-assert.equal(await sync.pushBook('A', syncId, () => true), 'saved');
-let current = await a.readRecord('A', syncId);
+assert.equal(await restartedSync.pushBook('A', syncId, () => true), 'saved');
+let current = await b.readRecord('A', syncId);
 assert.equal(firstSave, pendingId); assert.equal(current.doc.description, 'Daha yeni yazı'); assert.equal(current.ackedVersion, 1); assert.equal(current.version, 2);
-await sync.pushBook('A', syncId, () => true);
-assert.equal((await a.readRecord('A', syncId)).ackedVersion, 2); assert.equal(server.revision, 2);
+assert.equal(server.revision, 1, 'the acknowledged offline outbox should create only its captured server revision');
+assert.equal(await restartedSync.pushBook('A', syncId, () => true), 'saved');
+current = await b.readRecord('A', syncId);
+assert.equal(current.ackedVersion, 2); assert.equal(server.revision, 2);
+assert.equal(server.document.description, 'Daha yeni yazı');
+assert.equal(server.document.chapters[0].html, '<p>Ağ kapalıyken yazılan bölüm.</p>');
 await a.updateRecord('A', syncId, r => ({ ...r, version: r.version + 1, doc: { ...r.doc, title: 'x'.repeat(100) } }));
 const callsBefore = networkCalls;
 assert.equal(await sync.pushBook('A', syncId, () => false), 'stale'); assert.equal(networkCalls, callsBefore);
@@ -213,7 +231,12 @@ await a.updateRecord('A', conflictId, r => ({ ...r, cloud: true, baseRevision: 3
 const rawDoc = document('<p style="unknown: value">Ham metin</p>');
 await sync.adoptRemote('A', { ...remote, id: conflictId, document: rawDoc, revision: 4 });
 await a.updateRecord('A', conflictId, r => ({ ...r, version: r.version + 1, doc: { ...r.doc, description: 'Yerel ve korunacak' } }));
-const conflictApi = { ...api, async patchWriterBook() { throw { status: 409 }; } };
+const newerRemoteDocument = { ...rawDoc, title: 'Daha yeni sunucu sürümü' };
+const conflictServer = { revision: 5, document: structuredClone(newerRemoteDocument) };
+const conflictApi = { ...api, async patchWriterBook(_id, input) {
+  if (input.expectedRevision !== conflictServer.revision) throw { status: 409 };
+  throw new Error('The stale-revision fixture unexpectedly accepted a write.');
+} };
 const cs = await load('lib/writer-sync.ts', { 'expo-crypto': crypto, '@workspace/api-client-react': conflictApi,
   '@/lib/writer-store': a, '@/components/bulletins/common': { apiError: () => 'hata', OFFLINE: 'Bağlantı yok.' } });
 assert.equal(await cs.pushBook('A', conflictId, () => true), 'conflict');
@@ -222,6 +245,10 @@ assert.ok(clashed.pending && clashed.conflict && a.isDirty(clashed));
 assert.equal(clashed.doc.description, 'Yerel ve korunacak');
 assert.equal(clashed.pending.delta.upserts.length, 0);
 assert.equal(clashed.baseRevision, 4);
+assert.equal(clashed.pending.baseRevision, 4);
+assert.equal(conflictServer.revision, 5);
+assert.deepEqual(conflictServer.document, newerRemoteDocument,
+  'a stale native draft must not replace a newer server version after reconnection');
 // Server-normalized HTML must not become the comparison baseline for untouched editor HTML.
 server = null; online = true;
 const normalizedApi = { ...api, async saveWriterBook(id, input, request) {
@@ -244,7 +271,7 @@ const resurrectedId = randomUUID();
 await assert.rejects(b.updateRecord(deletedOwner, resurrectedId, () => a.newRecord(deletedOwner, resurrectedId, randomUUID(), document())), /silinmiş/);
 assert.ok(await a.readRecord(otherOwner, retainedBook));
 assert.ok(![...memory.entries()].some(([k, v]) => k.startsWith(key(deletedOwner, '')) && v?.includes('Kaybolmayacak')));
-console.log(`PASS chapter deltas: ${fullBytes} → ${deltaBytes} request bytes (${(100 * (1 - deltaBytes / fullBytes)).toFixed(1)}% less), durable replay, structural edits, account switch, storage failure, delete race, v1 migration and deleted owner cleanup`);
+console.log(`PASS chapter deltas: ${fullBytes} → ${deltaBytes} request bytes (${(100 * (1 - deltaBytes / fullBytes)).toFixed(1)}% less), account-bound offline restore/reconnect, stale remote conflict safety, structural edits, storage failure, delete race and cleanup`);
 
 // Exercise the native adapter against real files, including File.move's URI mutation.
 const generatedRoot = fileURLToPath(new URL('../../generated-artifacts/', import.meta.url));

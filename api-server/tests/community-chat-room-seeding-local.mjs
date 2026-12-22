@@ -77,8 +77,9 @@ try {
   assert.match(settings.backgroundColor, /^#[0-9a-f]{6}$/i);
   const styleColumns = (await pool.query(`SELECT column_name FROM information_schema.columns
     WHERE table_schema=current_schema() AND table_name='community_chat_user_preferences'
-      AND column_name IN ('staff_text_color','staff_bubble_color') ORDER BY column_name`)).rows.map(row => row.column_name);
-  assert.deepEqual(styleColumns, ['staff_bubble_color', 'staff_text_color']);
+      AND column_name IN ('staff_text_color','staff_bubble_color','staff_name_color','staff_style_permission')
+    ORDER BY column_name`)).rows.map(row => row.column_name);
+  assert.deepEqual(styleColumns, ['staff_bubble_color', 'staff_name_color', 'staff_style_permission', 'staff_text_color']);
   const guestColumns = (await pool.query(`SELECT column_name FROM information_schema.columns
     WHERE table_schema=current_schema() AND table_name='community_chat_guest_sessions'
     ORDER BY ordinal_position`)).rows.map(row => row.column_name);

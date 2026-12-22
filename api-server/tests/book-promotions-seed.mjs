@@ -33,6 +33,12 @@ test('missing promotion settings are restored from the existing schema seed', as
   assert.equal(db.seedAttempts, 1, 'Concurrent-safe seed should only run while the singleton is absent.');
   assert.equal(first.enabled, true, 'Seed preserves the existing migration default.');
   assert.deepEqual(first.allowedDurations, [3, 7, 15, 30]);
+  assert.deepEqual(first.paidPrices, [
+    { durationDays: 3, priceKurus: null },
+    { durationDays: 7, priceKurus: null },
+    { durationDays: 10, priceKurus: null },
+  ]);
+  assert.equal(first.checkoutAvailable, false);
   assert.deepEqual(second, first);
 });
 
@@ -49,4 +55,10 @@ test('existing administrator settings are never overwritten by the idempotent se
   assert.equal(db.seedAttempts, 0);
   assert.equal(result.enabled, false);
   assert.deepEqual(result.allowedDurations, [7, 30]);
+  assert.deepEqual(result.paidPrices, [
+    { durationDays: 3, priceKurus: null },
+    { durationDays: 7, priceKurus: null },
+    { durationDays: 10, priceKurus: null },
+  ]);
+  assert.equal(result.checkoutAvailable, false);
 });

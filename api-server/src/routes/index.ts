@@ -31,14 +31,19 @@ import adminRestrictionsRouter from './admin-restrictions';
 import videoRouter from './videos';
 import klipyDiagnosticsRouter from './klipy-diagnostics';
 import aiBotRouter from './ai-bot';
+import pushNotificationsRouter from './push-notifications';
+import visualStoriesRouter from './visual-stories';
+import adminVisualStoriesRouter from './admin-visual-stories';
 
 const router: IRouter = Router();
 router.use(gifLibraryRouter);
 router.use(klipyDiagnosticsRouter);
 router.use(aiBotRouter);
+router.use(pushNotificationsRouter);
 
 router.use(authRouter);
 router.use(adminRouter);
+router.use(adminVisualStoriesRouter);
 router.use(adminWalletRouter);
 router.use(adminTreasuryRouter);
 router.use(adminTasksRouter);
@@ -60,6 +65,7 @@ router.use(messageRouter);
 router.use(writerRouter);
 router.use(discoveryRouter);
 router.use(bookCommunityRouter);
+router.use(visualStoriesRouter);
 router.use(writerMediaRouter);
 router.use(directMediaRouter);
 router.use(communityChatRouter);

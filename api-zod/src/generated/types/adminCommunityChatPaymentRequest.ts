@@ -13,4 +13,6 @@ export type AdminCommunityChatPaymentRequest = CommunityChatPaymentRequest & ({
   /** @nullable */
   receiptClientId: string | null;
   receiptReady: boolean;
+  /** @nullable */
+  promotionBookTitle: string | null;
 });

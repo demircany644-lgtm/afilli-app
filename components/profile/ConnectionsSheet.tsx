@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { useTheme } from '@/hooks/useTheme';
 import { useGetProfileConnections, getGetProfileConnectionsQueryKey, type CommunityPerson } from '@workspace/api-client-react';
 import { Avatar, Sheet } from '@/components/bulletins/common';

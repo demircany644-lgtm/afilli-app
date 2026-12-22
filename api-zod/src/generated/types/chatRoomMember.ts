@@ -18,4 +18,6 @@ export interface ChatRoomMember {
   banned: boolean;
   /** @nullable */
   banUntil: string | null;
+  directMessageBlockedByMe: boolean;
+  directMessageBlockedMe: boolean;
 }

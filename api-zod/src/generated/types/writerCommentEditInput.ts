@@ -12,4 +12,5 @@ export interface WriterCommentEditInput {
      * @maxLength 3000
      */
   body: string;
+  clientId?: string;
 }

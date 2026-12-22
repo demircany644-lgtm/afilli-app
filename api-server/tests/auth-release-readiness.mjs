@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { transformSync } from 'esbuild';
 import { pool } from '@workspace/db';
 import { authCodes } from '../../db/src/schema/auth.ts';
-import { assertAuthSchemaReady } from '../src/lib/auth-schema.ts';
+import { assertAuthSchemaReady, emailChangeSchemaReady } from '../src/lib/auth-schema.ts';
 
 if (process.env.NODE_ENV === 'production' || process.env.REPLIT_DEPLOYMENT === '1') {
   throw new Error('Run readiness tests locally, never in a deployment');
@@ -43,6 +43,23 @@ test('missing schema, missing purpose, and ambiguous readiness all block release
   }
 });
 
+test('email change readiness is a read-only feature gate isolated from service startup', async () => {
+  let sql = '';
+  const ready = await emailChangeSchemaReady({ query: async value => {
+    sql = value;
+    assert.match(value, /^SELECT\b/);
+    assert.doesNotMatch(value, /\b(INSERT|UPDATE|DELETE|ALTER|CREATE|DROP|TRUNCATE|COPY)\b/i);
+    return { rows: [{ ready: true }] };
+  } });
+  assert.equal(ready, true);
+  assert.match(sql, /column_name='target_email'/);
+  assert.match(sql, /afilli_auth_codes_purpose_check_v3/);
+  assert.match(sql, /afilli_auth_codes_target_email_check/);
+  assert.match(sql, /NOT EXISTS/);
+  assert.match(sql, /afilli_auth_codes_purpose_check_v2/);
+  assert.equal(await emailChangeSchemaReady({ query: async () => ({ rows: [{ ready: false }] }) }), false);
+});
+
 test('database lookup failure is not treated as a ready schema', async () => {
   await assert.rejects(assertAuthSchemaReady({ query: async () => {
     throw new Error('Synthetic metadata lookup failure');
@@ -51,11 +68,13 @@ test('database lookup failure is not treated as a ready schema', async () => {
 
 test('local PostgreSQL has the required schema; this check never mutates it', async () => {
   await assertAuthSchemaReady();
+  assert.equal(await emailChangeSchemaReady(), true, 'the development database has the additive email-change schema');
 });
 
 test('ORM preserves password reset as the default purpose for pre-existing codes', () => {
   assert.equal(authCodes.purpose.notNull, true);
   assert.equal(authCodes.purpose.default, 'password_reset');
+  assert.equal(authCodes.targetEmail.notNull, false);
 });
 
 // Exercise the real production startup function with an isolated module loader:

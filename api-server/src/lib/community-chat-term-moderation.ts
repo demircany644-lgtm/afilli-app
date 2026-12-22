@@ -1,15 +1,26 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { pool, type PoolClient } from '@workspace/db';
 import type { CommunityChatMessageInput } from '@workspace/api-zod';
 import { fail, transaction } from './community';
 import { notifyCommunityChat } from './community-chat-events';
 import { findCommunityChatBannedTerm, normalizeCommunityChatTerm } from './community-chat-term-matcher';
 import { AFILLI_BOT_ID } from './afilli-bot-identity';
+import {
+  COMMUNITY_CHAT_TERM_MUTE_MESSAGE, COMMUNITY_CHAT_TERM_WARNING,
+  communityChatAutomaticMuteReason as AUTOMATIC_MUTE_REASON,
+} from './community-chat-term-messages';
 
 export { findCommunityChatBannedTerm, normalizeCommunityChatTerm } from './community-chat-term-matcher';
+export { COMMUNITY_CHAT_TERM_MUTE_MESSAGE, COMMUNITY_CHAT_TERM_WARNING, communityChatAutomaticMuteReason } from './community-chat-term-messages';
 
 const MAX_BANNED_TERMS = 500;
-const AUTOMATIC_MUTE_REASON = 'Yasaklı ifade tekrarı';
+export type CommunityChatWriteSource =
+  | 'public_chat'
+  | 'direct_message'
+  | 'room_private_message'
+  | 'book_comment'
+  | 'bulletin_comment';
+type ModeratedTextInput = { body: string; clientId: string };
 export type CommunityChatModerationResult = {
   kind: 'blocked';
   violationNumber: 1 | 2;
@@ -28,12 +39,10 @@ export async function getCommunityChatTermViolationReplay(
 ): Promise<CommunityChatModerationResult | null> {
   const previous = (await db.query<{
     payload_hash: string; violation_number: 1 | 2; muted_until: Date | null;
-  }>(`SELECT v.payload_hash,v.violation_number,
-      CASE WHEN v.violation_number=2 THEN m.muted_until ELSE NULL END AS muted_until
+  }>(`SELECT v.payload_hash,v.violation_number,v.muted_until
     FROM community_chat_term_violations v
-    LEFT JOIN community_chat_mutes m ON m.user_id=v.user_id AND m.reason=$3
     WHERE v.user_id=$1 AND v.client_id=$2 FOR UPDATE OF v`,
-  [actorId, clientId, AUTOMATIC_MUTE_REASON])).rows[0];
+  [actorId, clientId])).rows[0];
   if (!previous) return null;
   if (previous.payload_hash !== payloadHash) return fail(409, 'Bu gönderim kimliği farklı bir içerik için kullanılmış.');
   return {
@@ -61,13 +70,17 @@ export async function ensureCommunityChatTermModerationSchema() {
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id text NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,
     client_id uuid NOT NULL,payload_hash text NOT NULL,
-    room_id uuid NOT NULL REFERENCES community_chat_rooms(id) ON DELETE CASCADE,
+    room_id uuid REFERENCES community_chat_rooms(id) ON DELETE CASCADE,
+    source text NOT NULL DEFAULT 'public_chat',target_id text,
     banned_term_id uuid REFERENCES community_chat_banned_terms(id) ON DELETE SET NULL,
-    matched_term text NOT NULL,violation_number integer NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),
+    matched_term text NOT NULL,violation_number integer NOT NULL,muted_until timestamptz,
+    lifted_at timestamptz,lifted_by text REFERENCES community_users(id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT community_chat_term_violations_user_client UNIQUE (user_id,client_id),
     CONSTRAINT community_chat_term_violations_payload_hash CHECK (length(payload_hash)=64),
     CONSTRAINT community_chat_term_violations_matched_term_length CHECK (length(matched_term) BETWEEN 2 AND 80),
-    CONSTRAINT community_chat_term_violations_number CHECK (violation_number IN (1,2))
+    CONSTRAINT community_chat_term_violations_number CHECK (violation_number IN (1,2)),
+    CONSTRAINT community_chat_term_violations_source CHECK (source IN ('public_chat','direct_message','room_private_message','book_comment','bulletin_comment'))
   )`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS community_chat_banned_terms_normalized
     ON community_chat_banned_terms(normalized_term)`);
@@ -78,6 +91,8 @@ export async function ensureCommunityChatTermModerationSchema() {
     ON community_chat_term_violations(created_at,id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS community_chat_term_violations_user_recent
     ON community_chat_term_violations(user_id,created_at)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS community_chat_term_violations_source_recent
+    ON community_chat_term_violations(source,created_at)`);
 }
 
 export async function assertCommunityChatTermModerationSchema() {
@@ -85,9 +100,14 @@ export async function assertCommunityChatTermModerationSchema() {
     to_regclass('community_chat_banned_terms') IS NOT NULL
     AND to_regclass('community_chat_term_states') IS NOT NULL
     AND to_regclass('community_chat_term_violations') IS NOT NULL
-    AND (SELECT count(*)=4 FROM information_schema.columns WHERE table_schema=current_schema()
+    AND (SELECT count(*)=10 FROM information_schema.columns WHERE table_schema=current_schema()
       AND table_name='community_chat_term_violations'
-      AND column_name IN ('user_id','client_id','payload_hash','matched_term')) AS ready`);
+      AND column_name IN ('user_id','client_id','payload_hash','matched_term','source','target_id',
+        'muted_until','lifted_at','lifted_by','room_id'))
+    AND (SELECT is_nullable='YES' FROM information_schema.columns WHERE table_schema=current_schema()
+      AND table_name='community_chat_term_violations' AND column_name='room_id')
+    AND EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='community_chat_term_violations'::regclass
+      AND conname='community_chat_term_violations_source' AND contype='c') AS ready`);
   if (!result.rows[0]?.ready) throw new Error('Community-chat release blocked: term moderation schema is missing.');
 }
 
@@ -97,6 +117,55 @@ export async function checkAndRecordCommunityChatTermViolation(
   input: CommunityChatMessageInput,
   roomId: string,
   payloadHash: string,
+): Promise<CommunityChatModerationResult | null> {
+  return checkAndRecordUserTextViolation(db, actorId, input, {
+    source: 'public_chat', targetId: roomId, roomId, payloadHash,
+  });
+}
+
+export function moderationClientId(
+  clientId: string | undefined,
+  actorId: string,
+  source: CommunityChatWriteSource,
+  targetId: string,
+  body: string,
+) {
+  if (clientId) return clientId;
+  const minuteBucket = Math.floor(Date.now() / 60_000);
+  const bytes = createHash('sha256').update(`${actorId}:${source}:${targetId}:${body.trim()}:${minuteBucket}`)
+    .digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function moderationPayloadHash(source: CommunityChatWriteSource, targetId: string, body: string) {
+  return createHash('sha256').update(JSON.stringify([source, targetId, body.trim()])).digest('hex');
+}
+
+export function communityChatModerationFailure(result: CommunityChatModerationResult): never {
+  if (result.kind === 'already-muted') {
+    return fail(403, COMMUNITY_CHAT_TERM_MUTE_MESSAGE, 'COMMUNITY_CHAT_AUTO_MUTED', { mutedUntil: result.mutedUntil });
+  }
+  const secondViolation = result.violationNumber === 2;
+  return fail(secondViolation ? 403 : 422,
+    secondViolation ? COMMUNITY_CHAT_TERM_MUTE_MESSAGE : COMMUNITY_CHAT_TERM_WARNING,
+    secondViolation ? 'COMMUNITY_CHAT_AUTO_MUTED' : 'COMMUNITY_CHAT_BANNED_TERM',
+    result.mutedUntil ? { mutedUntil: result.mutedUntil } : undefined);
+}
+
+export function isCommunityChatModerationResult(value: unknown): value is CommunityChatModerationResult {
+  if (!value || typeof value !== 'object') return false;
+  const kind = (value as { kind?: unknown }).kind;
+  return kind === 'blocked' || kind === 'already-muted';
+}
+
+export async function checkAndRecordUserTextViolation(
+  db: PoolClient,
+  actorId: string,
+  input: ModeratedTextInput,
+  context: { source: CommunityChatWriteSource; targetId: string; roomId?: string | null; payloadHash: string },
 ): Promise<CommunityChatModerationResult | null> {
   if (!input.body.trim()) return null;
   const termRows = await db.query<{ id: string; term: string; normalized_term: string }>(
@@ -109,13 +178,10 @@ export async function checkAndRecordCommunityChatTermViolation(
   if (!match) return null;
 
   if (actorId === AFILLI_BOT_ID) return null;
-  const actorRole = (await db.query<{ role: string }>(
-    `SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled`,
-    [actorId],
-  )).rows[0]?.role;
-  if (actorRole === 'admin' || actorRole === 'management' || actorRole === 'superadmin') return null;
 
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`community-chat-term-user:${actorId}`]);
+  const replay = await getCommunityChatTermViolationReplay(db, actorId, input.clientId, context.payloadHash);
+  if (replay) return replay;
   const activeMute = (await db.query<{ muted_until: Date }>(
     'SELECT muted_until FROM community_chat_mutes WHERE user_id=$1 AND muted_until>clock_timestamp() FOR UPDATE',
     [actorId],
@@ -136,9 +202,10 @@ export async function checkAndRecordCommunityChatTermViolation(
     : null;
 
   await db.query(`INSERT INTO community_chat_term_violations
-      (user_id,client_id,payload_hash,room_id,banned_term_id,matched_term,violation_number)
-    VALUES($1,$2,$3,$4,$5,$6,$7)`,
-  [actorId, input.clientId, payloadHash, roomId, match.id, match.term, violationNumber]);
+      (user_id,client_id,payload_hash,room_id,source,target_id,banned_term_id,matched_term,violation_number,muted_until)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+  [actorId, input.clientId, context.payloadHash, context.roomId ?? null, context.source, context.targetId,
+    match.id, match.term, violationNumber, mutedUntil]);
   await db.query(`INSERT INTO community_chat_term_states(user_id,violation_count,reset_at,updated_at)
     VALUES($1,$2,$3,clock_timestamp())
     ON CONFLICT(user_id) DO UPDATE SET violation_count=excluded.violation_count,
@@ -152,16 +219,6 @@ export async function checkAndRecordCommunityChatTermViolation(
         muted_by=NULL,created_at=clock_timestamp()`,
     [actorId, mutedUntil, AUTOMATIC_MUTE_REASON]);
     await notifyCommunityChat(db, 'state');
-  } else {
-    const warning = 'Lütfen argo / küfürlü kelime kullanma. Tekrarlarsan 1 saat susturulacaksın.';
-    const warningId = randomUUID();
-    const warningClientId = randomUUID();
-    const warningPayloadHash = createHash('sha256').update(`community-chat-term-warning:${actorId}:${input.clientId}`).digest('hex');
-    await db.query(`INSERT INTO community_chat_messages(
-        id,room_id,sender_id,client_id,payload_hash,body,type)
-      VALUES($1,$2,$3,$4,$5,$6,'text')`,
-    [warningId, roomId, AFILLI_BOT_ID, warningClientId, warningPayloadHash, warning]);
-    await notifyCommunityChat(db, 'sync', roomId);
   }
 
   return {
@@ -187,4 +244,10 @@ export async function resetCommunityChatTermState(db: PoolClient, userId: string
     ON CONFLICT(user_id) DO UPDATE SET violation_count=0,reset_at=NULL,updated_at=clock_timestamp()`, [userId]);
 }
 
-export const communityChatAutomaticMuteReason = AUTOMATIC_MUTE_REASON;
+export async function recordCommunityChatTermMuteLift(db: PoolClient, userId: string, actorId: string) {
+  await db.query(`UPDATE community_chat_term_violations
+    SET lifted_at=clock_timestamp(),lifted_by=$2
+    WHERE id=(SELECT id FROM community_chat_term_violations
+      WHERE user_id=$1 AND violation_number=2 AND muted_until IS NOT NULL AND lifted_at IS NULL
+      ORDER BY created_at DESC,id DESC LIMIT 1)`, [userId, actorId]);
+}

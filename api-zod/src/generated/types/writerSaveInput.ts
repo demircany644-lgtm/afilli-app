@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WriterDocument } from './writerDocument';
+import type { WriterSaveInputSourcePlatform } from './writerSaveInputSourcePlatform';
 
 export interface WriterSaveInput {
   document: WriterDocument;
@@ -14,4 +15,5 @@ export interface WriterSaveInput {
   saveId: string;
   /** @maxLength 200 */
   localId?: string;
+  sourcePlatform?: WriterSaveInputSourcePlatform;
 }

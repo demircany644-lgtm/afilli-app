@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { useTheme } from '@/hooks/useTheme';
 
 export function CopyProtectionHint() {

@@ -40,22 +40,29 @@ test('retired administrative components and transfer helpers are removed', async
   }
 });
 
-test('profile no longer requests balances and retains its existing content and actions', async () => {
+test('profile hides device-local shortcuts and retains profile content and actions', async () => {
   const profile = await read('app/(tabs)/profile.tsx');
   assert.doesNotMatch(profile, /wallet|balance/i);
-  for (const marker of ['profile-edit', 'profile-messages', '<ProfileTabs', '<LocalShelf', '<OnlineVisibility']) {
+  assert.doesNotMatch(profile, /LocalShelf|Bu cihazda|profile-local-/);
+  for (const marker of ['profile-edit', 'profile-messages', '<ProfileTabs', '<OnlineVisibility']) {
     assert.ok(profile.includes(marker), marker);
   }
 });
 
 test('Premium leaves appearance choices free and displays previously acquired writer badges', async () => {
-  const premium = await read('app/premium.tsx');
+  const [premium, profileHeader, packageJson] = await Promise.all([
+    read('app/premium.tsx'),
+    read('components/profile/ProfileHeader.tsx'),
+    read('package.json'),
+  ]);
   assert.match(premium, /option\.choices\.map/);
   assert.match(premium, /purchasedWriterBadges\.includes\(badge\.key\)/);
-  assert.match(premium, /Tüm profil, sohbet ve mağaza görünüm seçenekleri ücretsizdir/);
+  assert.match(premium, /görünüm seçenekleri herkese ücretsizdir/);
   assert.doesNotMatch(premium, /useGetWallet|walletCatalog|\.balance\b|coinPass|priceLabel|Cüzdanda|usePurchase/i);
-  assert.match(premium, /useVerifyPremiumPurchase/);
-  assert.match(premium, /useRestorePremiumPurchase/);
+  assert.doesNotMatch(premium, /useVerifyPremiumPurchase|useRestorePremiumPurchase|RevenueCat/i);
+  assert.match(premium, /Google Play|App Store/i);
+  assert.match(profileHeader, /pathname: '\/web-purchase'/);
+  assert.doesNotMatch(packageJson, /react-native-purchases/);
   assert.match(premium, /<SectionLabel>Yazar başarıları<\/SectionLabel>/);
 });
 

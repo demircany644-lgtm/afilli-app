@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
-import { Redirect, router, useFocusEffect } from 'expo-router';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,6 +20,7 @@ const CHAT_ORIGIN = resolveChatOrigin();
 
 export default function AndroidWebChatScreen() {
   const { isLoaded, userId } = useAuth();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const insets = useSafeAreaInsets();
   const palette = getHomePalette(useTheme());
   const [welcomeVisible, setWelcomeVisible] = useState(true);
@@ -32,9 +34,13 @@ export default function AndroidWebChatScreen() {
   const { mutateAsync } = createHandoff;
 
   const goBack = useCallback(() => {
+    if (from === 'messages') {
+      router.replace('/messages');
+      return;
+    }
     if (router.canGoBack()) router.back();
     else router.replace('/');
-  }, []);
+  }, [from]);
 
   useFocusEffect(useCallback(() => {
     if (Platform.OS !== 'android') return undefined;
@@ -62,7 +68,7 @@ export default function AndroidWebChatScreen() {
     setError('');
     void mutateAsync({ data: {} }).then(
       ({ code }) => {
-        if (active) setHandoffUrl(`${CHAT_ORIGIN}/auth/web-handoff#handoff=${encodeURIComponent(code)}`);
+        if (active) setHandoffUrl(`${CHAT_ORIGIN}/auth/web-handoff${from === 'messages' ? '?destination=messages' : ''}#handoff=${encodeURIComponent(code)}`);
       },
       (reason: unknown) => {
         if (!active) return;
@@ -77,9 +83,9 @@ export default function AndroidWebChatScreen() {
       },
     );
     return () => { active = false; };
-  }, [isLoaded, userId, attempt, mutateAsync]);
+  }, [isLoaded, userId, attempt, mutateAsync, from]);
 
-  if (Platform.OS !== 'android') {
+  if (Platform.OS === 'web') {
     return <Redirect href="/community-chat" />;
   }
 
@@ -90,7 +96,21 @@ export default function AndroidWebChatScreen() {
       keyboardVerticalOffset={0}
       testID="android-web-chat-screen"
     >
-      <View style={[styles.webviewFrame, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      {Platform.OS === 'ios' ? (
+        <View style={[styles.iosHeader, { paddingTop: insets.top, borderBottomColor: palette.goldDark }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={from === 'messages' ? 'Mesajlara dön' : 'Uygulamaya dön'}
+            testID="button-back-in-app-chat"
+            onPress={goBack}
+            style={styles.iosBack}
+          >
+            <Feather name="arrow-left" size={19} color={palette.cream} />
+            <Text style={[styles.iosBackText, { color: palette.cream }]}>Sohbet</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <View style={[styles.webviewFrame, { paddingTop: Platform.OS === 'ios' ? 0 : insets.top, paddingBottom: insets.bottom }]}>
         {handoffUrl ? (
           <WebView
             key={handoffUrl}
@@ -107,6 +127,15 @@ export default function AndroidWebChatScreen() {
             }}
             onOpenWindow={() => {}}
             onLoadEnd={() => setPageLoaded(true)}
+            onMessage={(event) => {
+              if (event.nativeEvent.data !== 'afilli:navigate-profile') return;
+              try {
+                if (new URL(event.nativeEvent.url).origin !== CHAT_ORIGIN) return;
+              } catch {
+                return;
+              }
+              router.replace('/profile');
+            }}
             onHttpError={(event) => {
               if (event.nativeEvent.statusCode >= 500) {
                 setError('Sohbet sunucusuna şu anda ulaşılamıyor. Yeniden deneyebilirsin.');
@@ -134,7 +163,8 @@ export default function AndroidWebChatScreen() {
               >
                 <Text style={[styles.retryText, { color: palette.background }]}>Yeniden dene</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" onPress={goBack} style={styles.back}>
+              <Pressable accessibilityRole="button" accessibilityLabel={from === 'messages' ? 'Mesajlara dön' : 'Geri dön'}
+                testID="button-back-to-messages" onPress={goBack} style={styles.back}>
                 <Feather name="arrow-left" size={16} color={palette.creamMuted} />
                 <Text style={[styles.backText, { color: palette.creamMuted }]}>Geri dön</Text>
               </Pressable>
@@ -164,6 +194,9 @@ export default function AndroidWebChatScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, overflow: 'hidden' },
+  iosHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10 },
+  iosBack: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8 },
+  iosBackText: { fontSize: 14, fontWeight: '600' },
   webviewFrame: { flex: 1, minHeight: 0 },
   webview: { flex: 1, backgroundColor: 'transparent' },
   welcome: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },

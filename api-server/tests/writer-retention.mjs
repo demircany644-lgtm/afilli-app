@@ -6,6 +6,7 @@ import { pool } from '@workspace/db';
 import { transaction } from '../src/lib/community.ts';
 import { setMediaReservation, previewWriterCleanup, applyWriterCleanup } from '../src/lib/writer-retention.ts';
 import { syncMediaRefs } from '../src/lib/writer-service.ts';
+import { deltaMediaIds, mediaIds, normalizeDocument } from '../src/lib/writer-document.ts';
 import { transcribeVoice } from '../src/lib/writer-voice.ts';
 import { writerObject } from '../src/lib/bulletin-storage.ts';
 import { getWriterCleanupHealth, recordWriterCleanupAlertTransition, monitorWriterCleanup } from '../src/lib/writer-cleanup-health.ts';
@@ -41,6 +42,24 @@ async function image(fields = '') {
 }
 const has = async id => !!(await pool.query('SELECT id FROM writer_uploads WHERE id=$1', [id])).rowCount;
 const document = id => ({ cover: `/api/writer-media/${id}`, chapters: [] });
+{
+  const photoId = randomUUID(), otherId = randomUUID(), chapterId = randomUUID(), secondChapterId = randomUUID();
+  const legacy = normalizeDocument({ title: 'Eski taslak', description: '', genres: [], ageRating: 'all', language: 'Türkçe',
+    completion: 'ongoing', cover: null, chapters: [{ id: randomUUID(), title: 'Bölüm', html: '<p>Metin</p>', status: 'draft' }] });
+  assert.equal(legacy.chapters[0].image, null, 'old documents without a chapter photo remain valid');
+  assert.throws(() => normalizeDocument({ ...legacy, chapters: [{ ...legacy.chapters[0], image: 'https://example.com/photo.jpg' }] }),
+    error => error.status === 400, 'chapter photos must use the protected writer-media path');
+  const before = { cover: null, chapters: [
+    { id: chapterId, title: 'Bölüm', html: '', image: `/api/writer-media/${photoId}`, status: 'draft' },
+    { id: secondChapterId, title: 'İkinci bölüm', html: `<p><img src="/api/writer-media/${otherId}"></p>`, image: `/api/writer-media/${photoId}`, status: 'draft' },
+  ] };
+  assert.deepEqual(mediaIds(before), [photoId, otherId]);
+  const after = { ...before, chapters: [{ ...before.chapters[0], image: null }, before.chapters[1]] };
+  assert.deepEqual(deltaMediaIds(before, after, [chapterId], []), { next: [], removed: [] },
+    'media shared by another chapter remains retained after clearing one photo');
+  const withoutSharedPhoto = { ...after, chapters: [after.chapters[0], { ...after.chapters[1], image: null }] };
+  assert.deepEqual(deltaMediaIds(before, withoutSharedPhoto, [chapterId, secondChapterId], []), { next: [otherId], removed: [photoId] });
+}
 async function expectStatus(promise, status) {
   await assert.rejects(promise, error => error.status === status);
 }

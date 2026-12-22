@@ -29,7 +29,7 @@ export async function commentScope(id: string, db: Db = pool, lock = false): Pro
   return { id, author: row.author_id, chapters: (row.published_data ?? legacyDocument(row)).chapters.map(c => c.id) };
 }
 async function nodes(scope: Scope, who: string | null, where: string, extra: unknown[], db: Db) {
-  const identity = staffIdentitySql('u.id');
+  const identity = staffIdentitySql('u.id', '$3');
   const result = await db.query<NodeRow>(`WITH RECURSIVE ${commentTree()}
     SELECT n.id,n.book_id AS "bookId",n.parent_id AS "parentId",n.chapter_id AS "chapterId",rt.paragraph_id AS "paragraphId",n.created_at AS "createdAt",
     to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorDate",

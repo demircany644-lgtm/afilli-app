@@ -20,4 +20,6 @@ export interface AccountRegistration {
      */
   nickname: string;
   acceptedRules: true;
+  /** @pattern ^[A-Z]{2}$ */
+  countryCode?: string;
 }

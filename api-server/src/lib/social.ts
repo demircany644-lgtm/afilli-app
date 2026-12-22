@@ -16,8 +16,8 @@ import { AFILLI_BOT_ID } from './afilli-bot-identity';
 
 // The only default official handle. All clients receive it from this configuration.
 export const DEFAULT_SOCIAL_SETTINGS: SocialSettings = { instagramUrl: null, popularDays: 30, popularLimit: 10 };
-const personJson = (includeWriterBadges: boolean) => {
-  const identity = staffIdentitySql('u.id');
+export const personJson = (includeWriterBadges: boolean, viewerIdSql = 'NULL::text') => {
+  const identity = staffIdentitySql('u.id', viewerIdSql);
   return `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
   'staff',${identity.staff},'usernameColor',${identity.usernameColor},'isGuest',${identity.isGuest},'staffStyle',${identity.staffStyle},
   ${includeWriterBadges ? `'writerBadges',${writerBadgesSql('u.id')},` : ''}
@@ -77,7 +77,7 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
     catch (error) { if ((error as { code?: string }).code !== '23505' || attempt === 2) throw error; }
   }
   const settings = await getSettings();
-  const identity = staffIdentitySql('u.id');
+  const identity = staffIdentitySql('u.id', '$2');
   const result = await pool.query<ReaderProfile>(`SELECT u.id,u.nickname,coalesce(u.handle,'okur_'||substr(md5(u.id),1,12)) AS handle,
     u.avatar,u.cover,u.bio,u.quote,
     ${identity.staff} AS staff,${identity.usernameColor} AS "usernameColor",
@@ -161,7 +161,7 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
 }
 export async function socialNotify(client: Transaction, recipient: string, actor: string, kind: string, event: string,
   threadId: string | null = null, bookId: string | null = null, commentId: string | null = null, chapterId: string | null = null) {
-  if (recipient === actor || !['chapter', 'book_like', 'book_comment', 'comment_reply'].includes(kind)) return;
+  if (recipient === actor || !['chapter', 'book_like', 'book_comment', 'comment_reply', 'follow'].includes(kind)) return;
   await client.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,thread_id,book_id,comment_id,chapter_id)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(recipient_id,event_key) DO NOTHING`,
   [recipient, actor, kind, event, threadId, bookId, commentId, chapterId]);

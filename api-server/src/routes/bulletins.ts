@@ -4,17 +4,27 @@ import { pool } from '@workspace/db';
 import {
   SaveCommunityProfileBody, CreateBulletinBody, UpdateBulletinBody, SetBulletinLikeBody,
   CreateBulletinCommentBody, UpdateBulletinCommentBody, SetBulletinReactionBody,
-  RequestBulletinUploadBody,
+  RequestBulletinUploadBody, ShareParagraphBulletinBody,
 } from '@workspace/api-zod';
 import {
-  EMOJIS, route, parse, uuid, fail, viewer, requirePerson, postOwner, transaction,
+  EMOJIS, route, parse, uuid, fail, viewer, requirePerson, postOwner, transaction, bookData,
   notify, postData, reactions, commentsData, type Transaction,
 } from '../lib/community';
 import { bulletinCanonicalObject, bulletinObject, bulletinSourceObject, bulletinUploadUrl, prepareBulletinObject } from '../lib/bulletin-storage';
 import { publicBook } from '../lib/book-access';
+import { isPublished, ownWriter } from '../lib/writer-service';
+import { legacyDocument } from '../lib/writer-document';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
 import { premiumNameAvailabilitySql } from '../lib/premium-features';
+import { getReaderParagraphs } from '@workspace/reader-core';
+import { readerContext } from '../lib/reader-interactions';
+import { renderParagraphCardSvg } from '../lib/paragraph-card';
 import { assertCanCommunicate } from '../lib/account-restrictions';
+import {
+  checkAndRecordUserTextViolation, communityChatModerationFailure,
+  getCommunityChatTermViolationReplay, isCommunityChatModerationResult,
+  moderationClientId, moderationPayloadHash,
+} from '../lib/community-chat-term-moderation';
 import { isPlatformOwner } from '../lib/platform-owner';
 import { staffIdentitySql } from '../lib/staff-styling';
 import { notifyAdminPublication } from '../lib/admin-publication-notifications';
@@ -77,6 +87,91 @@ router.get('/bulletins/posting-status', route(async (req, res) => {
   }
   res.json({ canPost: true, reason: null });
 }));
+router.post('/bulletins/share-paragraph', route(async (req, res) => {
+  const person = await requirePerson(req);
+  const input = parse(ShareParagraphBulletinBody, req.body);
+  if (!input.bookId.trim() || !input.chapterId.trim() || !input.paragraphText.trim()) {
+    return fail(400, 'Kitap, bölüm ve paragraf bilgileri zorunludur.');
+  }
+  const context = await readerContext(input.bookId, input.chapterId);
+  const book = await bookData(input.bookId, person.id);
+  const paragraph = getReaderParagraphs(context.html)[input.paragraphIndex];
+  if (!paragraph || paragraph.text.trim() !== input.paragraphText.trim()) {
+    return fail(400, 'Paragraf kitabın güncel bölüm metniyle eşleşmiyor. Bölümü yenileyip tekrar dene.');
+  }
+  if (paragraph.text.length > 10_000) return fail(400, 'Bu paragraf bülten kartı için çok uzun.');
+
+  const result = await transaction(async (client) => {
+    const lockKey = `${person.id}:${input.bookId}:${input.chapterId}:${input.paragraphIndex}`;
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockKey]);
+    const previous = await client.query<{ id: string }>(
+      `SELECT id FROM bulletins WHERE author_id=$1 AND book_id=$2 AND chapter_id=$3
+       AND paragraph_index=$4 AND share_type='paragraph_photo'`,
+      [person.id, input.bookId, input.chapterId, input.paragraphIndex],
+    );
+    if (previous.rows[0]) return { id: previous.rows[0].id, alreadyShared: true };
+
+    await assertCanPostBulletin(client, person.id);
+    await assertCanCommunicate(client, person.id);
+    await enforceBulletinRateLimit(person.id, 'post');
+    const id = randomUUID();
+    const deepLink = `/oku?${new URLSearchParams({
+      book: input.bookId,
+      chapter: input.chapterId,
+      paragraph: String(input.paragraphIndex),
+    }).toString()}`;
+    const paragraphImageUrl = `/api/bulletins/${id}/paragraph-card.svg`;
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO bulletins
+        (id,author_id,client_id,body,photo_ids,book_id,book_title,source_platform,
+         chapter_id,chapter_title,paragraph_index,paragraph_text,paragraph_image_url,deep_link,share_type)
+       VALUES($1,$2,$3,$4,'{}'::uuid[],$5,$6,$7,$8,$9,$10,$11,$12,$13,'paragraph_photo')
+       ON CONFLICT DO NOTHING RETURNING id`,
+      [id, person.id, randomUUID(), paragraph.text, input.bookId, book.title,
+        input.sourcePlatform === 'web' || input.sourcePlatform === 'app' ? input.sourcePlatform : null,
+         context.chapterId, context.chapterTitle, input.paragraphIndex, paragraph.text, paragraphImageUrl, deepLink],
+    );
+    if (!inserted.rows[0]) {
+      const duplicate = await client.query<{ id: string }>(
+        `SELECT id FROM bulletins WHERE author_id=$1 AND book_id=$2 AND chapter_id=$3
+         AND paragraph_index=$4 AND share_type='paragraph_photo'`,
+        [person.id, input.bookId, input.chapterId, input.paragraphIndex],
+      );
+      if (duplicate.rows[0]) return { id: duplicate.rows[0].id, alreadyShared: true };
+      return fail(409, 'Paragraf paylaşımı tamamlanamadı. Tekrar dene.');
+    }
+    await notifyAdminPublication(client, person.id, 'bulletin', id);
+    return { id, alreadyShared: false };
+  });
+
+  res.status(result.alreadyShared ? 200 : 201).json({
+    bulletin: (await postData([result.id], person.id))[0],
+    alreadyShared: result.alreadyShared,
+  });
+}));
+router.get('/bulletins/:id/paragraph-card.svg', route(async (req, res) => {
+  const id = uuid(req.params.id);
+  const post = await pool.query<{
+    book_title: string | null;
+    chapter_title: string | null;
+    paragraph_text: string | null;
+  }>(
+    `SELECT book_title,chapter_title,paragraph_text FROM bulletins
+     WHERE id=$1 AND share_type='paragraph_photo' AND NOT moderation_hidden`,
+    [id],
+  );
+  const row = post.rows[0];
+  if (!row?.paragraph_text) return fail(404, 'Paragraf fotoğrafı bulunamadı.');
+  const svg = renderParagraphCardSvg({
+    bookTitle: row.book_title ?? 'Kitap',
+    chapterTitle: row.chapter_title ?? 'Bölüm',
+    paragraphText: row.paragraph_text,
+  });
+  res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.send(svg);
+}));
 router.get('/bulletins/:id', route(async (req, res) => {
   const id = uuid(req.params.id); await postOwner(id);
   res.json((await postData([id], viewer(req)))[0]);
@@ -110,32 +205,49 @@ async function validateAttachments(client: Transaction, owner: string, photoIds:
       WHERE id=$1`, [id, image.length]);
   }
 }
+type BulletinQuoteCardInput = { chapterId: string; quote: string };
+type BulletinQuoteCard = BulletinQuoteCardInput & { chapterTitle: string };
+async function validateQuoteCard(client: Transaction, owner: string, bookId: string | null | undefined, quoteCard: BulletinQuoteCardInput | null | undefined): Promise<BulletinQuoteCard | null> {
+  if (!quoteCard) return null;
+  if (!bookId) return fail(400, 'Alıntı kartı için önce kendi yayınlanmış kitabını seç.');
+  const quote = quoteCard.quote.trim();
+  if (!quote || quote.length > 500) return fail(400, 'Alıntı 1–500 karakter arasında olmalı.');
+  const book = await ownWriter(bookId, owner, client, true);
+  if (!isPublished(book)) return fail(400, 'Alıntı kartında yalnızca yayınlanmış kitap kullanılabilir.');
+  const chapter = (book.published_data ?? legacyDocument(book)).chapters.find(
+    (item) => item.id === quoteCard.chapterId && item.status === 'published',
+  );
+  if (!chapter) return fail(400, 'Seçilen bölüm bu kitabın yayınlanmış bölümleri arasında değil.');
+  return { chapterId: chapter.id, chapterTitle: chapter.title.slice(0, 150), quote };
+}
 router.post('/bulletins', route(async (req, res) => {
   const person = await requirePerson(req);
   const input = parse(CreateBulletinBody, req.body);
   if (!input.body.trim() && !input.photoIds.length && !input.bookId) return fail(400, 'Önce yazını yaz');
   const sourcesToDelete: string[] = [];
-  const id = await transaction(async (client) => {
+  const outcome = await transaction(async (client) => {
     // An idempotency lock also prevents concurrent retries from producing two posts.
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [person.id + input.clientId]);
     const previous = await client.query<{ id: string }>('SELECT id FROM bulletins WHERE author_id=$1 AND client_id=$2', [person.id, input.clientId]);
-    if (previous.rows[0]) return previous.rows[0].id;
+    if (previous.rows[0]) return { id: previous.rows[0].id, created: false };
     await assertCanPostBulletin(client, person.id);
     await assertCanCommunicate(client, person.id);
     await enforceBulletinRateLimit(person.id, 'post');
     await assertNoDuplicateRecentBulletin(client, person.id, input.body);
     await validateAttachments(client, person.id, input.photoIds, input.bookId, undefined, sourcesToDelete);
+    const quoteCard = await validateQuoteCard(client, person.id, input.bookId, input.quoteCard);
     const post = await client.query<{ id: string }>(
-      'INSERT INTO bulletins(author_id,client_id,body,photo_ids,book_id) VALUES($1,$2,$3,$4,$5) RETURNING id',
-      [person.id, input.clientId, input.body.trim(), input.photoIds, input.bookId || null],
+      'INSERT INTO bulletins(author_id,client_id,body,photo_ids,book_id,source_platform,quote_card) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+      [person.id, input.clientId, input.body.trim(), input.photoIds, input.bookId || null, input.sourcePlatform || null, quoteCard],
     );
     const id = post.rows[0].id;
     await client.query('UPDATE bulletin_uploads SET post_id=$1 WHERE id=ANY($2::uuid[])', [id, input.photoIds]);
     await notifyAdminPublication(client, person.id, 'bulletin', id);
-    return id;
+    return { id, created: true };
   });
   await Promise.all(sourcesToDelete.map(id => bulletinSourceObject(id).delete({ ignoreNotFound: true }).catch(() => {})));
-  res.status(201).json((await postData([id], person.id))[0]);
+  const bulletin = (await postData([outcome.id], person.id))[0];
+  res.status(outcome.created ? 201 : 200).json({ ...bulletin, created: outcome.created });
 }));
 router.patch('/bulletins/:id', route(async (req, res) => {
   const person = await requirePerson(req), id = uuid(req.params.id);
@@ -149,9 +261,16 @@ router.patch('/bulletins/:id', route(async (req, res) => {
     await assertCanPostBulletin(client, person.id);
     await assertCanCommunicate(client, person.id);
     await validateAttachments(client, person.id, input.photoIds, input.bookId, id, sourcesToDelete);
+    const quoteCard = input.quoteCard === undefined
+      ? undefined
+      : await validateQuoteCard(client, person.id, input.bookId, input.quoteCard);
     await client.query('UPDATE bulletin_uploads SET post_id=NULL WHERE post_id=$1 AND NOT(id=ANY($2::uuid[]))', [id, input.photoIds]);
     await client.query('UPDATE bulletin_uploads SET post_id=$1 WHERE id=ANY($2::uuid[])', [id, input.photoIds]);
-    await client.query('UPDATE bulletins SET body=$2,photo_ids=$3,book_id=$4,updated_at=now() WHERE id=$1', [id, input.body.trim(), input.photoIds, input.bookId || null]);
+    await client.query(`UPDATE bulletins SET body=$2,photo_ids=$3,book_id=$4,
+      quote_card=CASE WHEN $5::boolean THEN $6::jsonb WHEN $4::uuid IS DISTINCT FROM book_id THEN NULL ELSE quote_card END,
+      updated_at=now() WHERE id=$1`, [
+      id, input.body.trim(), input.photoIds, input.bookId || null, input.quoteCard !== undefined, quoteCard ?? null,
+    ]);
   });
   await Promise.all(sourcesToDelete.map(photoId => bulletinSourceObject(photoId).delete({ ignoreNotFound: true }).catch(() => {})));
   res.json((await postData([id], person.id))[0]);
@@ -192,7 +311,16 @@ router.post('/bulletins/:id/comments', route(async (req, res) => {
   if (!body) return fail(400, 'Önce yorumunu yaz.');
   const id = await transaction(async (client) => {
     const owner = await postOwner(postId, client);
+    const targetId = `${postId}:${input.parentId ?? ''}`;
+    const clientId = moderationClientId(input.clientId, person.id, 'bulletin_comment', targetId, body);
+    const payloadHash = moderationPayloadHash('bulletin_comment', targetId, body);
+    const replay = await getCommunityChatTermViolationReplay(client, person.id, clientId, payloadHash);
+    if (replay) return replay;
     await assertCanCommunicate(client, person.id);
+    const moderation = await checkAndRecordUserTextViolation(client, person.id, { body, clientId }, {
+      source: 'bulletin_comment', targetId, payloadHash,
+    });
+    if (moderation) return moderation;
     await enforceBulletinRateLimit(person.id, 'comment');
     let depth = 1, parentAuthor: string | null = null;
     if (input.parentId) {
@@ -208,15 +336,30 @@ router.post('/bulletins/:id/comments', route(async (req, res) => {
     if (parentAuthor && parentAuthor !== owner) await notify(client, parentAuthor, person.id, 'reply', postId, id);
     return id;
   });
+  if (isCommunityChatModerationResult(id)) return communityChatModerationFailure(id);
   res.status(201).json((await commentsData(postId, person.id)).find((c) => c.id === id));
 }));
 router.patch('/bulletin-comments/:id', route(async (req, res) => {
   const person = await requirePerson(req), id = uuid(req.params.id), input = parse(UpdateBulletinCommentBody, req.body);
-  if (!input.body.trim()) return fail(400, 'Önce yorumunu yaz.');
+  const body = input.body.trim();
+  if (!body) return fail(400, 'Önce yorumunu yaz.');
   const result = await transaction(async client => {
+    const owned = (await client.query<{ post_id: string }>(`SELECT post_id FROM bulletin_comments
+      WHERE id=$1 AND author_id=$2 AND NOT deleted FOR UPDATE`, [id, person.id])).rows[0];
+    if (!owned) return fail(403, 'Bu yorumu düzenleyemezsin.');
+    const targetId = `${owned.post_id}:${id}`;
+    const clientId = moderationClientId(input.clientId, person.id, 'bulletin_comment', targetId, body);
+    const payloadHash = moderationPayloadHash('bulletin_comment', targetId, body);
+    const replay = await getCommunityChatTermViolationReplay(client, person.id, clientId, payloadHash);
+    if (replay) return replay;
     await assertCanCommunicate(client, person.id);
-    return client.query<{ post_id: string }>('UPDATE bulletin_comments SET body=$3 WHERE id=$1 AND author_id=$2 AND NOT deleted RETURNING post_id', [id, person.id, input.body.trim()]);
+    const moderation = await checkAndRecordUserTextViolation(client, person.id, { body, clientId }, {
+      source: 'bulletin_comment', targetId, payloadHash,
+    });
+    if (moderation) return moderation;
+    return client.query<{ post_id: string }>('UPDATE bulletin_comments SET body=$3 WHERE id=$1 AND author_id=$2 AND NOT deleted RETURNING post_id', [id, person.id, body]);
   });
+  if (isCommunityChatModerationResult(result)) return communityChatModerationFailure(result);
   if (!result.rows[0]) return fail(403, 'Bu yorumu düzenleyemezsin.');
   res.json((await commentsData(result.rows[0].post_id, person.id)).find((c) => c.id === id));
 }));
@@ -233,14 +376,14 @@ router.delete('/bulletin-comments/:id', route(async (req, res) => {
 router.get('/bulletin-reactions', route(async (req, res) => {
   const id = uuid(req.query.targetId), type = req.query.targetType;
   if (type !== 'post' && type !== 'comment') return fail(400, 'Geçersiz tepki hedefi.');
-  const identity = staffIdentitySql('u.id');
+  const identity = staffIdentitySql('u.id', '$3');
   const result = await pool.query(`SELECT json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
       'staff',${identity.staff},'usernameColor',${identity.usernameColor},'isGuest',${identity.isGuest},'staffStyle',${identity.staffStyle},
       'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
         AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
       'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
         AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1)) AS person,r.emoji
-    FROM bulletin_reactions r JOIN community_users u ON u.id=r.user_id WHERE r.target_type=$1 AND r.target_id=$2 ORDER BY u.nickname,u.id`, [type, id]);
+    FROM bulletin_reactions r JOIN community_users u ON u.id=r.user_id WHERE r.target_type=$1 AND r.target_id=$2 ORDER BY u.nickname,u.id`, [type, id, viewer(req)]);
   res.json(result.rows);
 }));
 router.put('/bulletin-reactions', route(async (req, res) => {

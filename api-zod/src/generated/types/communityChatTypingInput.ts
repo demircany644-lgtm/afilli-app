@@ -9,4 +9,5 @@
 export interface CommunityChatTypingInput {
   roomId?: string;
   typing: boolean;
+  connectionId?: string;
 }

@@ -14,5 +14,6 @@ export type BookPromotionRequestDecision = typeof BookPromotionRequestDecision[k
 
 export const BookPromotionRequestDecision = {
   free: 'free',
+  paid: 'paid',
   reject: 'reject',
 } as const;

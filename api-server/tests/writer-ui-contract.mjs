@@ -56,3 +56,10 @@ test('saved book refreshes the author shelf without replacing the main writer sc
   assert.match(routes, /<WriterShelf key=\{owner\} owner=\{owner\} offline=\{offline\} \/>/);
   assert.match(routes, /<WriterScreen key=\{owner \+ ':' \+ wanted\}/);
 });
+
+test('native drafts flush to owner storage when the app backgrounds or the writer screen closes', () => {
+  const hook = read('components/writer/useWriterBook.ts');
+  assert.match(hook, /if \(s !== 'active'\) \{ void flushRef\.current\?\.\(1500\)\.catch\(\(\) => undefined\); void persistNow\(\)\.catch\(\(\) => undefined\); \}/);
+  assert.match(hook, /sub\.remove\(\); w\?\.removeEventListener\?\.\('pagehide', onHide\); w\?\.removeEventListener\?\.\('blur', onHide\); void persistNow\(\)\.catch\(\(\) => undefined\);/);
+  assert.match(hook, /if \(dirty && offline\) return \{ kind: 'offline', text: 'Çevrimdışı · cihazda saklı '/);
+});

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
 import { Feather } from '@expo/vector-icons';
 import { makeStyles } from '@/hooks/useTheme';
 import type { WriterDocumentAgeRating, WriterDocumentCompletion } from '@workspace/api-client-react';
@@ -82,7 +84,7 @@ export function BookInfo({ api }: { api: WriterBookApi }) {
       {more ? <>
         <Label>Yaş / İçerik Uyarısı</Label>
         <Segmented<WriterDocumentAgeRating> testID="writer-age" value={doc.ageRating} onChange={(v) => api.edit((d) => ({ ...d, ageRating: v }))}
-          options={[{ v: 'all', label: 'Herkese Uygun' }, { v: '13', label: '+13' }, { v: '18', label: '+18' }]} />
+          options={[{ v: 'all', label: 'Herkese Uygun' }, { v: '13', label: '+13' }, { v: '16', label: '+16' }, { v: '18', label: '+18' }]} />
         {doc.ageRating === '18' ? <Text style={bi.hint}>Kapakta küçük bir +18 etiketi görünecek.</Text> : null}
 
         <Label>Dil</Label>

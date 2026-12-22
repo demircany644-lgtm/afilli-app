@@ -3,8 +3,9 @@
 ## Safe migration
 
 `reader-interactions.sql` is an additive transaction. It creates only the paragraph
-registry, comment-to-paragraph associations, chapter/paragraph likes, daily-
-deduplicated chapter reads, short anti-spam counters and reader reports. The
+registry, comment-to-paragraph associations, chapter/paragraph likes, private
+paragraph highlights, chapter applause, per-account book ratings, daily-deduplicated
+chapter reads, short anti-spam counters and reader reports. The
 separate `writer-book-copies.sql` adds an idempotency ledger for author-owned
 manuscript copies. Neither migration rewrites existing users, books, manuscripts,
 comments, likes, reads or sessions.
@@ -36,6 +37,12 @@ trigger is missing. No production migration is performed by this application.
 
 - Each chapter and paragraph has an independent discussion and reversible like.
   Unique indexes prevent duplicate likes even across concurrent requests.
+- Paragraph highlights are private to the signed-in account and follow the stable
+  paragraph identity across mobile and web. A highlight cannot be added to changed
+  text; the owner can remove one from its archived quotation.
+- Chapter applause is reversible and counted once per account. Book ratings are
+  one editable 1–5 score per account, with the public average and total count.
+  Authors cannot rate their own books.
 - A signed-in reader contributes at most one chapter read per chapter per day.
   Authors' own reads do not inflate public counts; the existing book-level read
   ledger remains separate.
@@ -46,8 +53,9 @@ trigger is missing. No production migration is performed by this application.
   Changed or ambiguous duplicate passages keep their old discussion in an archive
   instead of assigning readers' writing to different text.
 - Archived conversations remain readable/replyable. Owners can edit/delete their
-  comments and revoke old likes; new root comments and new likes require current
-  text. Deleting a parent keeps its replies, without a visible deleted-parent card.
+  comments and revoke old likes; new root comments, new likes and new highlights
+  require current text. Deleting a parent keeps its replies, without a visible
+  deleted-parent card.
 - Exact released-HTML hashes protect the client against attaching paragraph
   controls to a different publication. A mismatch prompts a safe reload without
   silently moving reading progress.

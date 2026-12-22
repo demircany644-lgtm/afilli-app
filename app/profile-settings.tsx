@@ -1,9 +1,15 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
+import { useQueryClient } from '@tanstack/react-query';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useGetMyProfile, getGetMyProfileQueryKey } from '@workspace/api-client-react';
+import {
+  getGetConversationsQueryKey, getGetDirectMessageBlocksQueryKey, getGetMyProfileQueryKey,
+  useGetDirectMessageBlocks, useGetMyProfile, useSetDirectMessagePeerBlock,
+} from '@workspace/api-client-react';
 import { useCommunity } from '@/context/CommunityContext';
 import { useApp } from '@/context/AppContext';
 import { COLOR_THEMES, MAX_VOLUME, THEME_NAMES, useAppearance, type ThemeId } from '@/context/AppearanceContext';
@@ -13,6 +19,7 @@ import { FoilButton, MarbleBackground, Notice, TopBar, SectionLabel , useKitStyl
 import { DeleteAccountSheet, DeletionCleanupNotice } from '@/components/profile/DeleteAccount';
 import { useAuth } from '@/context/AuthContext';
 import { go, scoped, useOwnerGuard, withIdentity } from '@/components/profile/hooks';
+import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 
 function Row({ icon, label, sub, onPress, testID, danger }: { icon: keyof typeof Feather.glyphMap; label: string; sub?: string; onPress: () => void; testID: string; danger?: boolean }) {
   const { magazine: P } = useTheme();
@@ -121,6 +128,319 @@ function AppearanceSection() {
   </>);
 }
 
+function EmailVerificationSection({ auth, userId }: { auth: ReturnType<typeof useAuth>; userId: string }) {
+  const { magazine: P } = useTheme();
+  const st = useStStyles();
+  const k = useKitStyles();
+  const [challenge, setChallenge] = useState<{ ownerId: string; challengeId: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState('');
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+  const ownedChallenge = challenge?.ownerId === userId ? challenge : null;
+
+  const run = async (action: () => Promise<{ challengeId: string; message: string; emailSent: boolean }>) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true); setError(''); setInfo('');
+    try {
+      const next = await action();
+      setChallenge({ ownerId: userId, challengeId: next.challengeId });
+      setCode('');
+      setInfo(next.message);
+      if (!next.emailSent) setError('E-posta gönderilemedi. Biraz sonra yeniden göndermeyi dene.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Doğrulama kodu gönderilemedi. Yeniden dene.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+
+  const verify = async () => {
+    if (!ownedChallenge || code.length !== 6 || lock.current) return;
+    lock.current = true;
+    setBusy(true); setError(''); setInfo('');
+    try {
+      await auth.verifyEmail(ownedChallenge.challengeId, code);
+      setChallenge(null);
+      setCode('');
+      setInfo('E-posta adresin doğrulandı. Doğrulama gerektiren özellikler artık kullanılabilir.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Kod doğrulanamadı. Kontrol edip yeniden dene.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+
+  return (<>
+    <SectionLabel>E-posta doğrulaması</SectionLabel>
+    <View style={[k.card, { padding: 16, gap: 10 }]} testID="settings-email-verification">
+      <Text style={st.label}>{auth.email ?? 'E-posta adresin'}</Text>
+      <Text testID="settings-email-verification-status" style={[st.sub, { color: auth.emailVerified ? P.gold : P.muted }]}>
+        {auth.emailVerified ? 'E-posta adresi doğrulandı.' : 'E-posta adresi henüz doğrulanmadı.'}
+      </Text>
+      {!auth.emailVerified ? <>
+        <Text style={st.sub}>Doğrulama kodu isteyebilir, e-postadaki 6 haneli kodu buraya girebilirsin. Kayıt ve oturum açma bu adıma bağlı değildir.</Text>
+        {ownedChallenge ? <>
+          {info ? <Text testID="settings-email-verification-info" style={st.sub}>{info}</Text> : null}
+          <TextInput
+            value={code}
+            onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
+            keyboardType="number-pad"
+            autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            maxLength={6}
+            editable={!busy}
+            accessibilityLabel="6 haneli e-posta doğrulama kodu"
+            placeholder="000000"
+            placeholderTextColor={P.muted}
+            style={{ minHeight: 48, borderWidth: 1, borderColor: P.border, borderRadius: 12, backgroundColor: P.input, color: P.text, fontFamily: F.body, fontSize: 18, letterSpacing: 5, textAlign: 'center', paddingHorizontal: 14 }}
+            testID="settings-email-verification-code"
+          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <FoilButton label="Kodu doğrula" icon="check" testID="settings-email-verification-submit" busy={busy} disabled={code.length !== 6} onPress={() => void verify()} style={{ flex: 1 }} />
+            <FoilButton variant="outline" label="Yeniden gönder" icon="refresh-cw" testID="settings-email-verification-resend" busy={busy} disabled={busy} onPress={() => void run(() => auth.resendEmailVerification(ownedChallenge.challengeId))} style={{ flex: 1 }} />
+          </View>
+        </> : <FoilButton label="Doğrulama kodu iste" icon="mail" testID="settings-email-verification-request" busy={busy} onPress={() => void run(auth.requestEmailVerification)} style={{ flex: 0 }} />}
+        {error ? <Text accessibilityRole="alert" testID="settings-email-verification-error" style={[st.sub, { color: P.danger }]}>{error}</Text> : null}
+      </> : null}
+      {auth.emailVerified && info ? <Text testID="settings-email-verification-info" style={st.sub}>{info}</Text> : null}
+    </View>
+  </>);
+}
+
+function EmailChangeSection({ auth, userId }: { auth: ReturnType<typeof useAuth>; userId: string }) {
+  const { magazine: P } = useTheme();
+  const st = useStStyles();
+  const k = useKitStyles();
+  const [challenge, setChallenge] = useState<{ ownerId: string; challengeId: string } | null>(null);
+  const [newEmail, setNewEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState('');
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+  const ownedChallenge = challenge?.ownerId === userId ? challenge : null;
+
+  const start = async () => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true); setError(''); setInfo('');
+    try {
+      const result = await auth.requestEmailChange(newEmail, password);
+      setChallenge({ ownerId: userId, challengeId: result.challengeId });
+      setCode('');
+      setPassword('');
+      setInfo(result.message);
+      if (!result.emailSent) setError('E-posta gönderilemedi. Süre dolmadan yeniden göndermeyi dene.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'E-posta değişikliği başlatılamadı. Bilgilerini kontrol et.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    if (!ownedChallenge || lock.current) return;
+    lock.current = true;
+    setBusy(true); setError(''); setInfo('');
+    try {
+      const result = await auth.resendEmailChange(ownedChallenge.challengeId);
+      setCode('');
+      setInfo(result.message);
+      if (!result.emailSent) setError('E-posta gönderilemedi. Biraz sonra yeniden dene.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Yeni kod gönderilemedi. Şifrenle yeni bir istek başlat.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+
+  const verify = async () => {
+    if (!ownedChallenge || code.length !== 6 || lock.current) return;
+    lock.current = true;
+    setBusy(true); setError(''); setInfo('');
+    try {
+      await auth.verifyEmailChange(ownedChallenge.challengeId, code);
+      setChallenge(null);
+      setNewEmail('');
+      setCode('');
+      setInfo('Yeni e-posta adresin doğrulandı. Güvenlik için diğer oturumların kapatıldı; bu cihazda yeni oturum açtın.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Kod doğrulanamadı. Mevcut e-posta adresin değiştirilmedi.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+
+  return (<>
+    <SectionLabel>E-posta adresini değiştir</SectionLabel>
+    <View style={[k.card, { padding: 16, gap: 10 }]} testID="settings-email-change">
+      <Text style={st.label}>Mevcut adres: {auth.email ?? '—'}</Text>
+      <Text style={st.sub}>Yeni adres, gönderdiğimiz kod doğrulanana kadar hesabında etkinleşmez. Değişikliği başlatmak için mevcut şifren gerekir. Doğrulama tamamlanınca diğer cihazlardaki oturumlar kapatılır.</Text>
+      {info ? <Text testID="settings-email-change-info" style={st.sub}>{info}</Text> : null}
+      {!ownedChallenge ? <>
+        <TextInput
+          value={newEmail}
+          onChangeText={setNewEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!busy}
+          accessibilityLabel="Yeni e-posta adresi"
+          placeholder="Yeni e-posta adresi"
+          placeholderTextColor={P.muted}
+          style={{ minHeight: 48, borderWidth: 1, borderColor: P.border, borderRadius: 12, backgroundColor: P.input, color: P.text, fontFamily: F.body, fontSize: 15, paddingHorizontal: 14 }}
+          testID="settings-email-change-address"
+        />
+        <TextInput
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          autoCapitalize="none"
+          editable={!busy}
+          accessibilityLabel="Mevcut hesap şifresi"
+          placeholder="Mevcut şifren"
+          placeholderTextColor={P.muted}
+          style={{ minHeight: 48, borderWidth: 1, borderColor: P.border, borderRadius: 12, backgroundColor: P.input, color: P.text, fontFamily: F.body, fontSize: 15, paddingHorizontal: 14 }}
+          testID="settings-email-change-password"
+        />
+        <FoilButton label="Doğrulama kodu gönder" icon="mail" testID="settings-email-change-request" busy={busy}
+          disabled={!newEmail.trim() || !password} onPress={() => void start()} style={{ flex: 0 }} />
+      </> : <>
+        <Text style={st.sub}>Kod yalnızca yeni adresine gönderildi. Mevcut adresin, kod doğrulanana kadar kullanılmaya devam eder.</Text>
+        <TextInput
+          value={code}
+          onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          maxLength={6}
+          editable={!busy}
+          accessibilityLabel="E-posta değişikliği için 6 haneli kod"
+          placeholder="000000"
+          placeholderTextColor={P.muted}
+          style={{ minHeight: 48, borderWidth: 1, borderColor: P.border, borderRadius: 12, backgroundColor: P.input, color: P.text, fontFamily: F.body, fontSize: 18, letterSpacing: 5, textAlign: 'center', paddingHorizontal: 14 }}
+          testID="settings-email-change-code"
+        />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <FoilButton label="E-postayı doğrula" icon="check" testID="settings-email-change-verify" busy={busy} disabled={code.length !== 6} onPress={() => void verify()} style={{ flex: 1 }} />
+          <FoilButton variant="outline" label="Yeniden gönder" icon="refresh-cw" testID="settings-email-change-resend" busy={busy} disabled={busy} onPress={() => void resend()} style={{ flex: 1 }} />
+          <FoilButton variant="outline" label="Yeni istek başlat" icon="edit-2" testID="settings-email-change-restart" busy={busy} disabled={busy} onPress={() => {
+            setChallenge(null); setCode(''); setInfo(''); setError('');
+          }} style={{ flex: 0 }} />
+        </View>
+      </>}
+      {error ? <Text accessibilityRole="alert" testID="settings-email-change-error" style={[st.sub, { color: P.danger }]}>{error}</Text> : null}
+    </View>
+  </>);
+}
+
+function DirectMessageBlocksSection({ userId, ready }: { userId: string; ready: boolean }) {
+  const { magazine: P } = useTheme();
+  const st = useStStyles();
+  const k = useKitStyles();
+  const queryClient = useQueryClient();
+  const alive = useOwnerGuard(userId);
+  const [search, setSearch] = useState('');
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const blocksKey = scoped(getGetDirectMessageBlocksQueryKey(), userId);
+  const conversationsKey = scoped(getGetConversationsQueryKey(), userId);
+  const blocks = useGetDirectMessageBlocks({
+    query: { enabled: ready, queryKey: blocksKey, retry: false, refetchOnMount: 'always' },
+  });
+  const removeBlock = useSetDirectMessagePeerBlock();
+  const items = blocks.data ?? [];
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLocaleLowerCase('tr-TR');
+    return items.filter(item => item.nickname.toLocaleLowerCase('tr-TR').includes(needle));
+  }, [items, search]);
+
+  const remove = async (peerId: string, nickname: string) => {
+    if (!alive() || removingId) return;
+    setRemovingId(peerId);
+    setError('');
+    setNotice('');
+    try {
+      await removeBlock.mutateAsync({ peerId, data: { blocked: false } });
+      if (!alive()) return;
+      setNotice(`Kendi mesaj engelin kaldırıldı. Karşı tarafın engeli varsa devam eder. Sohbet geçmişi değişmedi.`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: blocksKey }),
+        queryClient.invalidateQueries({ queryKey: conversationsKey }),
+      ]);
+    } catch {
+      if (alive()) setError('Engel kaldırılamadı. Bağlantını kontrol edip yeniden dene.');
+    } finally {
+      if (alive()) setRemovingId(null);
+    }
+  };
+
+  return (
+    <>
+      <SectionLabel>Özel mesaj engelleri</SectionLabel>
+      <View style={[k.card, { paddingHorizontal: 16, paddingVertical: 14 }]} testID="settings-direct-message-blocks">
+        <Text style={st.sub}>Yalnızca senin engellediğin kişiler listelenir. Engeli kaldırmak sohbet geçmişini veya okunmamış durumunu değiştirmez.</Text>
+        {notice ? <Notice tone="info" text={notice} testID="settings-direct-message-block-notice" /> : null}
+        {error ? <Notice tone="error" text={error} testID="settings-direct-message-block-error" /> : null}
+        {blocks.isLoading ? <Text style={st.sub} testID="settings-direct-message-blocks-loading">Engel listesi yükleniyor…</Text>
+          : blocks.isError && !blocks.data ? <Notice tone="error" text="Engel listesi alınamadı." action={{ label: 'Yeniden yükle', onPress: () => void blocks.refetch() }} testID="settings-direct-message-blocks-error" />
+            : !items.length ? <Text style={st.sub} testID="settings-direct-message-blocks-empty">Engellediğin kimse yok.</Text>
+              : <>
+                {blocks.isRefetchError ? <Notice tone="error" text="Liste güncellenemedi; görünen kayıtlar korunuyor." testID="settings-direct-message-blocks-refresh-error" /> : null}
+                <View style={st.blockSearch}>
+                  <Feather name="search" size={16} color={P.muted} />
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Engellenen kişileri ara"
+                    placeholderTextColor={P.muted}
+                    accessibilityLabel="Engellenen kişileri ara"
+                    testID="settings-direct-message-blocks-search"
+                    style={st.blockSearchInput}
+                  />
+                </View>
+                {filtered.length ? filtered.map(item => (
+                  <View key={item.peerId} style={st.blockRow} testID={`settings-direct-message-block-${item.peerId}`}>
+                    <Feather name="user-x" size={18} color={P.danger} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text numberOfLines={1} style={st.blockName}>{item.nickname}</Text>
+                      <Text style={st.blockSub}>Senin engelin etkin</Text>
+                    </View>
+                    <Pressable
+                      testID={`settings-direct-message-unblock-${item.peerId}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.nickname} için özel mesaj engelini kaldır`}
+                      disabled={!!removingId}
+                      onPress={() => {
+                        tap();
+                        Alert.alert('Engeli kaldır?', `Yalnızca senin koyduğun engel kalkar. ${item.nickname} sana engel koyduysa o engel devam eder. Sohbet geçmişi ve okunmamış durumu değişmez.`, [
+                          { text: 'Vazgeç', style: 'cancel' },
+                          { text: 'Engeli kaldır', style: 'destructive', onPress: () => void remove(item.peerId, item.nickname) },
+                        ]);
+                      }}
+                      style={({ pressed }) => [st.unblockAction, { opacity: pressed || removingId === item.peerId ? 0.65 : 1 }]}
+                    >
+                      <Feather name="user-check" size={15} color={P.gold} />
+                      <Text style={st.unblockText}>{removingId === item.peerId ? 'Kaldırılıyor…' : 'Engeli kaldır'}</Text>
+                    </Pressable>
+                  </View>
+                )) : <Text style={st.sub} testID="settings-direct-message-blocks-no-results">Bu aramada engellenen kişi yok.</Text>}
+              </>}
+      </View>
+    </>
+  );
+}
+
 function ProfileSettings() {
   const { magazine: P } = useTheme();
   const st = useStStyles();
@@ -136,7 +456,8 @@ function ProfileSettings() {
   const [err, setErr] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [deletionOpen, setDeletionOpen] = useState(false);
-  const { role } = useAuth();
+  const auth = useAuth();
+  const { role } = auth;
   const canManage = role === 'operator' || role === 'admin' || role === 'management' || role === 'superadmin';
 
   const doImport = async () => {
@@ -159,7 +480,7 @@ function ProfileSettings() {
   return (
     <View style={{ flex: 1, backgroundColor: P.background }}>
       <MarbleBackground />
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      <KeyboardAwareScrollViewCompat contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled" bottomOffset={60}>
         <TopBar back title="Ayarlar" />
         <DeletionCleanupNotice />
         {err ? <Notice tone="error" text={err} testID="settings-error" /> : null}
@@ -174,6 +495,8 @@ function ProfileSettings() {
                 <Text style={st.sub}>{mine ? '@' + mine.handle : 'Oturum açık'}{role === 'superadmin' ? '  ·  En Üst Yetkili' : role === 'management' ? '  ·  Yönetim' : role === 'admin' ? '  ·  Yönetici' : role === 'operator' ? '  ·  Operatör' : role === 'master' ? '  ·  Master' : role === 'vip' ? '  ·  VIP' : ''}</Text>
               </View>
             </View>
+            <Row icon="globe" label="Ülke ve dil" sub="Görüntüleme dili ve otomatik çeviri" testID="settings-locale"
+              onPress={() => go('/country-language?from=settings')} />
             <Row icon="edit-2" label="Profili Düzenle" testID="settings-edit-profile" onPress={() => go('/profile-edit')} />
             <Row icon="repeat" label="Hesap değiştir" sub="Çıkış yapıp başka bir hesapla gir" testID="settings-switch-account" onPress={() => leave(true)} />
             <Row icon="log-out" label={signingOut ? 'Çıkış yapılıyor...' : 'Çıkış yap'} testID="settings-sign-out" danger onPress={() => leave(false)} />
@@ -182,10 +505,13 @@ function ProfileSettings() {
             <Row icon="user-plus" label="Hesap oluştur" testID="settings-sign-up" onPress={() => go('/sign-up')} />
           </>)}
         </View>
+        {userId ? <EmailVerificationSection auth={auth} userId={userId} /> : null}
+        {userId ? <EmailChangeSection auth={auth} userId={userId} /> : null}
 
         <AppearanceSection />
 
         <SectionLabel>Gizlilik ve bilgilendirme</SectionLabel>
+        {userId ? <DirectMessageBlocksSection userId={userId} ready={ready} /> : null}
         <View style={k.card}>
           <Row icon="info" label="Yazar sohbeti gizliliği" sub="Misafir lakabı ve ortak oda bilgisi"
             testID="settings-writer-chat-info" onPress={() => go('/writer-chat-info')} />
@@ -230,7 +556,7 @@ function ProfileSettings() {
           </View>
         </>) : null}
 
-      </ScrollView>
+      </KeyboardAwareScrollViewCompat>
       <Sheet visible={confirm} onClose={() => { if (!busy) setConfirm(false); }} title="Eski verileri aktar" testID="settings-import-sheet">
         <View style={{ padding: 18, gap: 12 }}>
           <Text style={st.sub}>Bu cihazdaki eski kitaplık ilerlemesi, kayıtlar ve taslaklar şu anki hesabına bağlanacak. Adın ve tanıtımın otomatik değiştirilmez.</Text>
@@ -260,6 +586,13 @@ const useStStyles = makeStyles((t) => {
   steps: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 10, marginBottom: 6, height: 34 },
   step: { flex: 1, borderRadius: 4 },
   sub: { fontFamily: F.body, fontSize: 13, lineHeight: 19, color: P.muted, marginTop: 2 },
+  blockSearch: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 12, paddingHorizontal: 12, borderWidth: 1, borderColor: P.border, borderRadius: 12, backgroundColor: P.input },
+  blockSearchInput: { minWidth: 0, flex: 1, paddingVertical: 8, color: P.text, fontFamily: F.body, fontSize: 14 },
+  blockRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: P.border },
+  blockName: { fontFamily: F.semi, fontSize: 14, color: P.text },
+  blockSub: { marginTop: 2, fontFamily: F.body, fontSize: 11, color: P.muted },
+  unblockAction: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8 },
+  unblockText: { fontFamily: F.semi, fontSize: 11, color: P.gold },
   });
 });
 

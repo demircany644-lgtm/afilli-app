@@ -9,7 +9,7 @@ import { assertBookCommunitySchema } from './lib/book-community-schema';
 import { assertDirectMessageSchema } from './lib/direct-messages';
 import { assertGifLibrarySchema } from './lib/gif-library';
 import { assertKlipyDiagnosticsSchema } from './lib/klipy-diagnostics';
-import { assertPremiumSchema, schedulePremiumExpiryReminders } from './lib/premium';
+import { assertPremiumSchema, revokeLegacyStorePremiumAccess, schedulePremiumExpiryReminders } from './lib/premium';
 import { assertAccountAppealsSchema } from './lib/account-appeals';
 import { purgeDirectPhotoQueue, sweepExpiredDirectMedia } from './lib/direct-media';
 import { recordWriterPopularitySnapshot, syncWriterPopularityBadgeNotifications } from './lib/writer-achievements';
@@ -17,7 +17,9 @@ import {
   assertCommunityChatSchema, ensureChatRoomPrivateReadSchema, ensureCommunityChatGuestSessionsSchema, ensureCommunityChatPreferencesSchema,
   ensureCommunityChatRoomRequestStatusSchema, ensureWriterChatRoom,
 } from './lib/community-chat-read';
-import { ensureStaffRoleSchema } from './lib/staff-role-schema';
+import { ensureStaffRoleAppearanceSchema, ensureStaffRoleSchema } from './lib/staff-role-schema';
+import { ensureLocaleSchema } from './lib/locale-schema';
+import { purgeExpiredAccountTranslations } from './lib/content-translation';
 import { sweepCommunityChatMedia } from './lib/community-chat-media';
 import { sweepExpiredCommunityChatRooms, sweepExpiringCommunityChatRoomWarnings, assertCommunityChatRoomWarningSchema } from './lib/community-chat-room-expiry';
 import { assertVideoSchema, sweepVideoMedia } from './lib/video-cleanup';
@@ -28,6 +30,8 @@ import {
   ensureCommunityChatTermModerationSchema, sweepExpiredCommunityChatTermMutes,
 } from './lib/community-chat-term-moderation';
 import { assertCommunityChatMembershipSchema } from './lib/community-chat-membership-schema';
+import { sweepDueCommunityChatMembershipActivationNotices } from './lib/community-chat-membership-notices';
+import { processPushNotificationQueue } from './lib/push-notifications';
 
 // Do not accept production traffic with an incomplete legacy-account transition.
 if (process.env.NODE_ENV !== 'production') await ensureAuthWebSessionBindingSchema();
@@ -36,6 +40,11 @@ await assertKlipyDiagnosticsSchema();
 await assertAfilliBotSchema();
 await ensureAfilliBotIdentity();
 await ensureStaffRoleSchema();
+await ensureStaffRoleAppearanceSchema();
+await ensureLocaleSchema();
+await purgeExpiredAccountTranslations().catch((error: unknown) => {
+  logger.warn({ errorType: error instanceof Error ? error.name : 'Unknown' }, 'Expired translations could not be removed during startup');
+});
 await bootstrapAdministrator().catch((error: unknown) => {
   logger.error({ errorType: error instanceof Error ? error.name : 'Unknown' },
     'İlk yönetici kurulumu tamamlanamadı; yönetici işlemleri kapalı kalır');
@@ -45,11 +54,20 @@ if (process.env.NODE_ENV === 'production') {
   await assertDirectMessageSchema();
   await assertGifLibrarySchema();
   await assertPremiumSchema();
+  const revokedStoreAccess = await revokeLegacyStorePremiumAccess();
+  if (revokedStoreAccess) {
+    logger.info({ count: revokedStoreAccess }, 'Eski mağaza kaynaklı Premium erişimleri kapatıldı; işlem iade değildir');
+  }
   await assertAccountAppealsSchema();
   await assertCommunityChatSchema();
   await assertCommunityChatRoomWarningSchema();
   await assertVideoSchema();
 }
+setInterval(() => {
+  void purgeExpiredAccountTranslations().catch((error: unknown) => {
+    logger.warn({ errorType: error instanceof Error ? error.name : 'Unknown' }, 'Expired translations could not be removed');
+  });
+}, 24 * 60 * 60_000).unref();
 if (process.env.NODE_ENV !== 'production') {
   // The dev database can be older than the checked-in schema after a project merge.
   await ensureChatRoomPrivateReadSchema();
@@ -82,6 +100,9 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  void processPushNotificationQueue();
+  const pushNotificationTimer = setInterval(() => void processPushNotificationQueue(), 10_000);
+  pushNotificationTimer.unref();
   let removingScheduledBooks = false;
   const removeScheduledBooks = async () => {
     if (removingScheduledBooks) return;
@@ -175,6 +196,22 @@ app.listen(port, (err) => {
   };
   void warnCommunityChatRooms();
   setInterval(() => { void warnCommunityChatRooms(); }, 60_000).unref();
+  let activatingCommunityChatMemberships = false;
+  const activateCommunityChatMemberships = async () => {
+    if (activatingCommunityChatMemberships) return;
+    activatingCommunityChatMemberships = true;
+    try {
+      const notified = await sweepDueCommunityChatMembershipActivationNotices();
+      if (notified) logger.info({ notified }, 'Başlayan CHT üyelikleri için etkinleştirme bildirimi gönderildi');
+    } catch {
+      logger.warn({ warning: 'community_chat_membership_activation_notice_retry' },
+        'Başlayan CHT üyeliklerinin bildirimi yeniden denenecek');
+    } finally {
+      activatingCommunityChatMemberships = false;
+    }
+  };
+  void activateCommunityChatMemberships();
+  setInterval(() => { void activateCommunityChatMemberships(); }, 15_000).unref();
   let cleaningVideoMedia = false;
   const cleanVideoMedia = async () => {
     if (cleaningVideoMedia) return;

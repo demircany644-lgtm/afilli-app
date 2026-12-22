@@ -5,7 +5,9 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CopyWriterBookInputSourcePlatform } from './copyWriterBookInputSourcePlatform';
 
 export interface CopyWriterBookInput {
   clientRequestId: string;
+  sourcePlatform?: CopyWriterBookInputSourcePlatform;
 }

@@ -1,14 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type ViewInstance } from 'react-native';
+import { Image, Linking, Platform, Pressable, Share, StyleSheet, View, type ViewInstance } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useGetAuthoredBook, getGetAuthoredBookQueryKey, useGetWriterBook, getGetWriterBookQueryKey, getGetReaderChapterQueryKey, recordReaderChapterRead, setAuthoredBookLike,
+  useGetReaderBookRating, getGetReaderBookRatingQueryKey, setReaderBookRating,
   useGetReadingPosition, getGetReadingPositionQueryKey, useGetWriterCommentPath, getGetWriterCommentPathQueryKey,
+  useShareParagraphBulletin, getGetBulletinsQueryKey,
   type AuthoredBook, type ReaderChapter, type ReaderParagraph, type WriterChapter,
 } from '@workspace/api-client-react';
+import * as Clipboard from 'expo-clipboard';
+import { getReaderParagraphs } from '@workspace/reader-core';
 import { F, tap } from '@/components/ui';
 import { MagazineScrollView, type MagazineScrollHandle } from '@/components/MagazineUI';
 import { TopBar } from '@/components/bulletins/TopBar';
@@ -16,32 +21,41 @@ import { Avatar, Btn, Sheet, SheetRow, apiError, goSignIn, OFFLINE } from '@/com
 import { scoped, actorRequest, useOwnerGuard, compactCount, useFocusedForeground } from '@/components/profile/hooks';
 import { useCommunity } from '@/context/CommunityContext';
 import { useApp } from '@/context/AppContext';
-import { useWriterPalette, writerPalette, WriterCover, useCoverUri, Banner, Skeleton, FadeIn } from '@/components/writer/parts';
+import { useWriterPalette, writerPalette, WriterCover, useCoverUri, Banner, Skeleton, FadeIn, Toast, type ToastMsg } from '@/components/writer/parts';
 import { HtmlView } from '@/components/writer/HtmlView';
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import { writerBadgeLabel } from '@/components/profile/writer-badges';
 import { BookComments, DiscussionLive } from '@/components/writer/BookComments';
-import { useChapterDiscussion, useReaderLike, ParagraphBar, ParagraphThread, ChapterEnd, StaleChapterBanner, HashErrorBanner } from '@/components/writer/ReaderDiscussion';
+import { useChapterDiscussion, useReaderLike, useReaderHighlight, useChapterApplause, ParagraphBar, ParagraphThread, ChapterEnd, StaleChapterBanner, HashErrorBanner } from '@/components/writer/ReaderDiscussion';
 import { CopyGuard, CopyProtectionHint } from '@/components/writer/CopyGuard';
 import { chapterStats, escapeHtml, AGE_LABEL } from '@/lib/writer-text';
 import { progressStore, useProgress } from '@/lib/reading-progress';
 import { useSavedBookSetter } from '@/lib/book-subscriptions';
-import { ReaderControls } from '@/components/writer/ReaderControls';
+import { ReaderControls, type ReaderSurface, type ReaderTypeface } from '@/components/writer/ReaderControls';
 import { useReaderSwipe } from '@/hooks/useReaderSwipe';
 import { BookPromotionRequest } from '@/components/writer/BookPromotionRequest';
+import { BookEntityShelf } from '@/components/writer/BookEntityShelf';
+import { createBookShareDetails } from '@/lib/book-share';
+import { ParagraphPhotoCard } from '@/components/bulletins/ParagraphPhotoCard';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+const READER_COLORS: Record<ReaderSurface, { bg: string; paper: string; ink: string; muted: string; line: string }> = {
+  day: { bg: '#FFF9EC', paper: '#FFFDF7', ink: '#3E2A1A', muted: '#75695C', line: '#E3D7C5' },
+  night: { bg: '#211A14', paper: '#2A1F15', ink: '#EADBC4', muted: '#B9A58A', line: '#3A2C1F' },
+  sepia: { bg: '#E8D7BB', paper: '#F4E7D0', ink: '#402B1D', muted: '#76614E', line: '#CBB99D' },
+  gold: { bg: '#F4E9C5', paper: '#FBF1D3', ink: '#3B2A18', muted: '#80652F', line: '#D9C68D' },
+};
 
 /** Reader instance is keyed by book + live owner: an account switch remounts it with no carried-over progress. */
 export default function AuthoredBookScreen() {
-  const { id, preview, focusComment, chapter } = useLocalSearchParams<{ id: string; preview?: string; focusComment?: string; chapter?: string }>();
+  const { id, preview, focusComment, chapter, quoteChapter, quoteRequest, paragraphChapter, paragraphIndex, paragraphRequest } = useLocalSearchParams<{ id: string; preview?: string; focusComment?: string; chapter?: string; quoteChapter?: string; quoteRequest?: string; paragraphChapter?: string; paragraphIndex?: string; paragraphRequest?: string }>();
   const bookId = String(id ?? '');
   const { ready, userId } = useCommunity();
   const owner = ready ? userId ?? 'guest' : 'pending';
-  return <Reader key={bookId + ':' + owner} bookId={bookId} preview={preview === '1'} focusComment={focusComment ? String(focusComment) : null} notifChapter={chapter ? String(chapter) : null} />;
+  return <Reader key={bookId + ':' + owner} bookId={bookId} preview={preview === '1'} focusComment={focusComment ? String(focusComment) : null} notifChapter={chapter ? String(chapter) : null} quoteChapter={quoteChapter ? String(quoteChapter) : null} quoteRequest={quoteRequest ? String(quoteRequest) : null} paragraphChapter={paragraphChapter ? String(paragraphChapter) : null} paragraphIndex={paragraphIndex ? String(paragraphIndex) : null} paragraphRequest={paragraphRequest ? String(paragraphRequest) : null} />;
 }
 
-function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: string; preview: boolean; focusComment: string | null; notifChapter: string | null }) {
+function Reader({ bookId, preview, focusComment, notifChapter, quoteChapter, quoteRequest, paragraphChapter, paragraphIndex, paragraphRequest }: { bookId: string; preview: boolean; focusComment: string | null; notifChapter: string | null; quoteChapter: string | null; quoteRequest: string | null; paragraphChapter: string | null; paragraphIndex: string | null; paragraphRequest: string | null }) {
   const W = useWriterPalette();
   const st = useStStyles();
   const { userId, ready } = useCommunity();
@@ -69,12 +83,22 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
   const w = useGetWriterBook(bookId, { query: { enabled: ready && wantPreview, queryKey: scoped(getGetWriterBookQueryKey(bookId), userId), retry: false }, request: actorRequest(userId) });
   const draft = wantPreview && w.data ? w.data : null;
   const book = q.data;
-  const [night, setNight] = useState(false);
+  const [surface, setSurface] = useState<ReaderSurface>('day');
+  const [typeface, setTypeface] = useState<ReaderTypeface>('sans');
+  const [lineSpacing, setLineSpacing] = useState(1.65);
+  const night = surface === 'night';
   const [fontSize, setFontSize] = useState(17);
   const [reading, setReading] = useState(false);
   const likeLock = useRef(false);
   const [likeBusy, setLikeBusy] = useState(false);
   const [likeErr, setLikeErr] = useState<string | null>(null);
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const [ratingErr, setRatingErr] = useState<string | null>(null);
+  const ratingKey = scoped(getGetReaderBookRatingQueryKey(bookId), userId);
+  const bookRating = useGetReaderBookRating(bookId, {
+    query: { enabled: ready && !!book?.published && !draft, queryKey: ratingKey, refetchInterval: 15_000 },
+    request: actorRequest(userId),
+  });
 
   const chapters: WriterChapter[] = useMemo(() => {
     if (draft) return draft.document.chapters;
@@ -143,6 +167,7 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
 
   const cur = chapters.find((c) => c.id === chId) ?? null;
   const curIdx = cur ? chapters.indexOf(cur) : -1;
+  const readerParagraphs = useMemo(() => cur ? getReaderParagraphs(cur.html) : [], [cur?.html]);
   const select = (id: string, scroll = true) => {
     if (progressOn && !hydrated && !pos.isError && !hydrateError) return;
     setChId(id); setMissing(false);
@@ -194,6 +219,36 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
       if (guard()) qc.setQueryData<AuthoredBook>(key, next);
     } catch (e) { if (guard()) setLikeErr(apiError(e, 'Beğeni kaydedilemedi.')); } finally { likeLock.current = false; if (guard()) setLikeBusy(false); }
   };
+  const shareBook = async () => {
+    if (!book || draft) return;
+    const details = createBookShareDetails({
+      id: bookId,
+      title: book.title,
+      authorHandle: book.author.nickname,
+      cover: book.coverUrl ?? book.cover ?? '',
+    });
+    try {
+      await Share.share({ title: details.title, message: Platform.OS === 'ios' ? details.message : details.text,
+        ...(Platform.OS === 'ios' ? { url: details.shareUrl } : {}) }, { dialogTitle: 'Kitabı paylaş' });
+    } catch {
+      await Linking.openURL(details.canonicalUrl).catch(() => undefined);
+    }
+  };
+  const rateBook = async (rating: number) => {
+    if (!book || !book.published || draft) return;
+    if (!userId) { goSignIn(); return; }
+    if (book.author.id === userId) { setRatingErr('Yazar kendi kitabına puan veremez.'); return; }
+    if (ratingBusy || !guard()) return;
+    setRatingBusy(true); setRatingErr(null);
+    try {
+      const result = await setReaderBookRating(bookId, { rating }, actorRequest(userId));
+      if (guard()) qc.setQueryData(ratingKey, result);
+    } catch (error) {
+      if (guard()) setRatingErr(apiError(error, 'Kitap puanı kaydedilemedi.'));
+    } finally {
+      if (guard()) setRatingBusy(false);
+    }
+  };
   const saved = app.isSaved(bookId);
   const saver = useSavedBookSetter();
   const bookmarkBusy = saver.busyId === bookId;
@@ -204,12 +259,30 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
   const [chapterDismissed, setChapterDismissed] = useState(false);
   const positionSettled = !progressOn || hydrated || pos.isError || !!hydrateError;
   const notifTarget = notifChapter && !focusComment && !chapterDismissed && positionSettled && chId ? chapters.find((c) => c.id === notifChapter) ?? null : null;
-  const bg = night ? W.night : W.cream;
+  const openedQuoteChapter = useRef<string | null>(null);
+  useEffect(() => {
+    const requestKey = quoteRequest ?? quoteChapter;
+    if (!quoteChapter || !requestKey || openedQuoteChapter.current === requestKey || !positionSettled || !chId) return;
+    const target = chapters.find((chapter) => chapter.id === quoteChapter);
+    if (!target) {
+      openedQuoteChapter.current = requestKey;
+      return;
+    }
+    if (target.id === chId) {
+      openedQuoteChapter.current = requestKey;
+      return;
+    }
+    if (!canSelect || !ready || (userId && !guard())) return;
+    openedQuoteChapter.current = requestKey;
+    navigateChapter(target.id);
+  }, [quoteChapter, quoteRequest, chapters, positionSettled, chId, canSelect, ready, userId, guard, navigateChapter]);
+  const readerColors = READER_COLORS[surface];
+  const bg = surface === 'day' ? W.cream : readerColors.bg;
   const loading = !ready || q.isLoading || (wantPreview && w.isLoading);
   const positionFailed = progressOn && !hydrated && (pos.isError || !!hydrateError);
   const positionPending = progressOn && !hydrated && !positionFailed;
   const resumeLabel = progressOn && hydrated && lastKnownChapter && curIdx > 0 ? 'Okumaya devam et' : 'Oku';
-  const nightInk = night ? { color: '#EADBC4' } : null;
+  const nightInk = { color: surface === 'day' ? W.ink : readerColors.ink };
 
   // Public snapshots only; older books also receive stable released chapter IDs.
   const focused = useFocusedForeground();
@@ -220,14 +293,21 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
     onStale: () => { void q.refetch(); },
   });
   const likes = useReaderLike(bookId, discussable && cur ? cur.id : null, disc.key);
+  const highlights = useReaderHighlight(bookId, discussable && cur ? cur.id : null, disc.key);
+  const applause = useChapterApplause(bookId, discussable && cur ? cur.id : null, disc.key);
   const [openPara, setOpenPara] = useState<string | null>(null);
-  const [longPressParagraph, setLongPressParagraph] = useState<ReaderParagraph | null>(null);
+  const [selectedReaderParagraph, setSelectedReaderParagraph] = useState<{ path: string; index: number; text: string } | null>(null);
+  const [previewParagraph, setPreviewParagraph] = useState<{ index: number; text: string; chapterId: string } | null>(null);
+  const [shareToast, setShareToast] = useState<ToastMsg>(null);
+  const [focusParagraphPath, setFocusParagraphPath] = useState<string | null>(null);
+  const shareParagraph = useShareParagraphBulletin();
+  const focusRequestHandled = useRef<string | null>(null);
   const [chapterReadError, setChapterReadError] = useState<string | null>(null);
   const [chapterReadAttempt, setChapterReadAttempt] = useState(0);
   const [chapterOpen, setChapterOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [openArchived, setOpenArchived] = useState<string | null>(null);
-  useEffect(() => { setOpenPara(null); setLongPressParagraph(null); setChapterReadError(null); setChapterOpen(false); setArchivedOpen(false); setOpenArchived(null); }, [chId]);
+  useEffect(() => { setOpenPara(null); setSelectedReaderParagraph(null); setFocusParagraphPath(null); setChapterReadError(null); setChapterOpen(false); setArchivedOpen(false); setOpenArchived(null); }, [chId]);
   useEffect(() => {
     if (!reading || !discussable || !userId || !cur || !guard()) return;
     let alive = true;
@@ -239,6 +319,23 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
     });
     return () => { alive = false; };
   }, [reading, discussable, userId, cur?.id, bookId, guard, qc, chapterReadAttempt]);
+  useEffect(() => {
+    const index = paragraphIndex === null ? Number.NaN : Number(paragraphIndex);
+    const requestKey = paragraphRequest ?? `${paragraphChapter}:${paragraphIndex}`;
+    if (!paragraphChapter || !Number.isInteger(index) || index < 0 || !positionSettled || !chId || !cur || !requestKey) return;
+    const target = chapters.find((chapter) => chapter.id === paragraphChapter);
+    if (!target) return;
+    if (target.id !== chId) {
+      if (canSelect && ready && (!userId || guard())) navigateChapter(target.id);
+      return;
+    }
+    if (focusRequestHandled.current === requestKey) return;
+    const selected = getReaderParagraphs(cur.html)[index];
+    if (!selected) return;
+    focusRequestHandled.current = requestKey;
+    setReading(true);
+    setFocusParagraphPath(selected.path);
+  }, [paragraphChapter, paragraphIndex, paragraphRequest, positionSettled, chId, cur, chapters, canSelect, ready, userId, guard, navigateChapter]);
   const refreshCounts = () => { void qc.invalidateQueries({ queryKey: key }); void disc.q.refetch(); };
   // Comment notifications open the target chapter and discussion without changing saved reading progress.
   const focusPath = useGetWriterCommentPath(focusComment ?? '', { query: { enabled: ready && !!focusComment, queryKey: scoped(getGetWriterCommentPathQueryKey(focusComment ?? ''), userId) }, request: actorRequest(userId) });
@@ -267,23 +364,59 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
     if (!p) return el;
     const open = openPara === p.id;
     return (
-      <View>
+        <View style={p.highlighted ? { borderLeftWidth: 3, borderLeftColor: W.gold, backgroundColor: night ? readerColors.bg : W.cream, borderRadius: 8, paddingLeft: 8 } : undefined}>
         {el}
-        <ParagraphBar p={p} open={open} night={night} busy={likes.busy.has(p.id)} error={likes.err?.id === p.id ? likes.err.text : null}
-          onToggle={() => setOpenPara(open ? null : p.id)} onLike={() => { void likes.like(p.id, !p.liked); }} />
+          <ParagraphBar p={p} open={open} night={night} busy={likes.busy.has(p.id)} highlightBusy={highlights.busy.has(p.id)}
+            error={likes.err?.id === p.id ? likes.err.text : highlights.err?.id === p.id ? highlights.err.text : null}
+            onToggle={() => setOpenPara(open ? null : p.id)} onLike={() => { void likes.like(p.id, !p.liked); }}
+            onHighlight={() => { void highlights.highlight(p.id, !p.highlighted); }} />
         {open ? <ParagraphThread bookId={bookId} chapterId={cur.id} p={p} night={night} onClose={() => setOpenPara(null)} onCount={refreshCounts} focusId={focusComment} onFocusTarget={scrollToFocusTarget} /> : null}
       </View>
     );
   } : undefined;
-  const requestParagraphComment = (path: string) => {
-    const paragraph = disc.byPath.get(path);
-    if (paragraph) setLongPressParagraph(paragraph);
+  const requestParagraphActions = (path: string) => {
+    const index = readerParagraphs.findIndex((paragraph) => paragraph.path === path);
+    const paragraph = readerParagraphs[index];
+    if (paragraph) setSelectedReaderParagraph({ path, index, text: paragraph.text });
   };
   const openSelectedParagraph = () => {
-    const selected = longPressParagraph;
-    setLongPressParagraph(null);
-    if (selected && disc.matched && disc.meta?.paragraphs.some(paragraph => paragraph.id === selected.id && !paragraph.archived)) {
-      setOpenPara(selected.id);
+    const selected = selectedReaderParagraph;
+    setSelectedReaderParagraph(null);
+    const paragraph = selected ? disc.byPath.get(selected.path) : null;
+    if (paragraph && disc.matched && disc.meta?.paragraphs.some(item => item.id === paragraph.id && !item.archived)) setOpenPara(paragraph.id);
+  };
+  const copySelectedParagraph = async () => {
+    const selected = selectedReaderParagraph;
+    if (!selected) return;
+    try {
+      await Clipboard.setStringAsync(selected.text);
+      setShareToast({ text: 'Paragraf kopyalandı.', tone: 'ok', at: Date.now() });
+    } catch {
+      setShareToast({ text: 'Paragraf kopyalanamadı.', tone: 'err', at: Date.now() });
+    }
+    setSelectedReaderParagraph(null);
+  };
+  const confirmParagraphShare = async () => {
+    if (!previewParagraph || !userId) {
+      setShareToast({ text: 'Paylaşmak için giriş yapmalısın.', tone: 'warn', at: Date.now() });
+      return;
+    }
+    try {
+      const result = await shareParagraph.mutateAsync({
+        data: {
+          bookId,
+          chapterId: previewParagraph.chapterId,
+          paragraphIndex: previewParagraph.index,
+          paragraphText: previewParagraph.text,
+          sourcePlatform: Platform.OS === 'web' ? 'web' : 'app',
+        },
+      });
+      setPreviewParagraph(null);
+      await qc.invalidateQueries({ queryKey: getGetBulletinsQueryKey() });
+      setShareToast({ text: result.alreadyShared ? 'Bu paragraf zaten paylaşılmış.' : 'Bültenlerde paylaşıldı.', tone: result.alreadyShared ? 'warn' : 'ok', at: Date.now() });
+      router.replace(result.alreadyShared ? '/bultenler?shared=exists' : '/bultenler?shared=1');
+    } catch (error) {
+      setShareToast({ text: apiError(error, 'Paragraf paylaşılamadı.'), tone: 'err', at: Date.now() });
     }
   };
 
@@ -292,9 +425,9 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
       {!reading || !meta || chapters.length === 0 ? <TopBar title={draft ? 'Taslak önizleme' : 'Kitap'} backTo="/library" icons={false} /> : null}
       {meta && chapters.length > 0 ? <ReaderControls
         chapters={chapterOptions} currentId={chId} disabled={!canSelect} fontSize={fontSize}
-        night={night} reading={reading} bookTitle={meta.title || 'Adsız kitap'} onSelect={navigateChapter}
+        surface={surface} typeface={typeface} lineSpacing={lineSpacing} reading={reading} bookTitle={meta.title || 'Adsız kitap'} onSelect={navigateChapter}
         onFontChange={delta => setFontSize(size => Math.max(14, Math.min(28, size + delta)))}
-        onNightToggle={() => setNight(value => !value)}
+        onSurfaceChange={setSurface} onTypefaceChange={setTypeface} onLineSpacingChange={setLineSpacing}
         onDetails={() => { setReading(false); requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: false })); }}
       /> : null}
       <View ref={scrollViewportRef} style={{ flex: 1 }}>
@@ -321,6 +454,7 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
                 <Text style={st.meta}>{[...meta.genres, AGE_LABEL[meta.age] ?? meta.age, meta.lang, meta.completion === 'completed' ? 'Tamamlandı' : 'Devam ediyor'].join(' · ')}</Text>
                 <Text style={st.meta}>{chapters.length} bölüm · {stats.words.toLocaleString('tr-TR')} kelime · {stats.minutes} dk</Text>
                 {meta.description ? <Text style={[st.desc, nightInk]}>{meta.description}</Text> : null}
+                {book && !draft ? <BookEntityShelf characters={book.characters ?? []} locations={book.locations ?? []} night={night} /> : null}
 
                 {chapters.length > 0 ? (
                   <View style={st.cta}>
@@ -348,9 +482,34 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
                       <Feather name="heart" size={16} color={book.liked ? W.paper : W.ink} />
                       <Text style={[st.likeText, book.liked && { color: W.paper }]}>{book.liked ? 'Beğendin' : 'Beğen'} · {compactCount(book.likeCount ?? 0)}</Text>
                     </Pressable>
+                    <Pressable testID="book-share" accessibilityRole="button" accessibilityLabel="Kitabı paylaş"
+                      onPress={() => { tap(); void shareBook(); }} style={({ pressed }) => [st.saveBtn, { opacity: pressed ? 0.7 : 1 }]}>
+                      <Feather name="share-2" size={16} color={W.ink} /><Text style={st.saveText}>Paylaş</Text>
+                    </Pressable>
                     <View style={st.stat} accessible accessibilityLabel={(book.readCount ?? 0) + ' okuma'}><Feather name="eye" size={15} color={W.muted} /><Text style={st.meta}>{compactCount(book.readCount ?? 0)}</Text></View>
                     <View style={st.stat} accessible accessibilityLabel={(book.commentCount ?? 0) + ' yorum'}><Feather name="message-circle" size={15} color={W.muted} /><Text style={st.meta}>{compactCount(book.commentCount ?? 0)}</Text></View>
                     {book.canEdit ? <Btn label="Düzenle" icon="edit-3" ghost onPress={() => router.push({ pathname: '/write', params: { book: bookId } })} /> : null}
+                  </View>
+                ) : null}
+                {book?.published && !draft ? (
+                  <View style={st.rating} testID="book-rating">
+                    <Text style={st.ratingTitle}>Okur puanı</Text>
+                    <View style={st.ratingStars} accessibilityRole="radiogroup" accessibilityLabel="Kitaba yıldız puanı ver">
+                      {[1, 2, 3, 4, 5].map(value => (
+                        <Pressable key={value} testID={`book-rating-${value}`} accessibilityRole="button"
+                          accessibilityState={{ selected: bookRating.data?.rating === value, disabled: ratingBusy || book.author.id === userId, busy: ratingBusy }}
+                          accessibilityLabel={`${value} yıldız ver`} disabled={ratingBusy || book.author.id === userId}
+                          onPress={() => { tap(); void rateBook(value); }} style={({ pressed }) => [st.ratingStar, { opacity: ratingBusy ? 0.5 : pressed ? 0.65 : 1 }]}>
+                          <Feather name="star" size={20} color={bookRating.data?.rating != null && bookRating.data.rating >= value ? W.gold : W.muted} />
+                        </Pressable>
+                      ))}
+                      <Text style={st.ratingSummary}>
+                        {bookRating.data?.ratingCount ? `${bookRating.data.averageRating.toFixed(1)} · ${compactCount(bookRating.data.ratingCount)} puan` : 'Henüz puan yok'}
+                      </Text>
+                    </View>
+                    {!userId ? <Text style={st.meta}>Puan vermek için giriş yap.</Text> : null}
+                    {book.author.id === userId ? <Text style={st.meta}>Yazar kendi kitabına puan veremez.</Text> : null}
+                    {ratingErr ? <Text style={st.err} accessibilityLiveRegion="polite">{ratingErr}</Text> : null}
                   </View>
                 ) : null}
                 {likeErr ? <Text style={st.err}>{likeErr}</Text> : null}
@@ -370,17 +529,21 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
                   <Btn label="Burada kal" ghost onPress={() => setChapterDismissed(true)} />
                 </Banner>
               ) : null}
-              <View onLayout={(e) => { pageY.current = e.nativeEvent.layout.y; }} style={[st.page, night && st.nightCard]}>
+              <View onLayout={(e) => { pageY.current = e.nativeEvent.layout.y; }} style={[st.page, { backgroundColor: surface === 'day' ? W.paper : readerColors.paper, borderColor: surface === 'day' ? W.line : readerColors.line }]}>
                 <View style={st.pageHead}>
                   <Text style={[st.chTitle, nightInk]}>{cur?.title ?? ''}</Text>
                 </View>
+                {cur?.image ? <ChapterPhoto image={cur.image} privatePreview={!!draft} /> : null}
               {progressOn ? <SaveLine state={saveState} err={saveErr} onRetry={() => { if (userId && guard()) progressStore.retry(userId, bookId); }} /> : null}
                 {discussable && disc.hashError ? <HashErrorBanner text={disc.hashError} onRetry={disc.retryHash} /> : null}
                 {discussable && disc.mismatch ? <StaleChapterBanner busy={q.isFetching} onReload={() => { void q.refetch(); void disc.q.refetch(); }} /> : null}
                 <View testID="reader-chapter-body" {...swipeHandlers}>
                 {positionPending || !cur ? <View style={{ gap: 10 }} accessibilityLabel="Kaldığın yer yükleniyor"><Skeleton h={18} /><Skeleton h={18} /><Skeleton h={18} /></View>
-                  : !perChapter[curIdx]?.empty || /<img\b/i.test(cur.html) ? <HtmlView html={cur.html} night={night} fontSize={fontSize} owner={userId} privatePreview={!!draft} annotate={annotate}
-                    onParagraphLongPress={disc.matched ? requestParagraphComment : undefined} />
+                  : !perChapter[curIdx]?.empty || /<img\b/i.test(cur.html) ? <HtmlView html={cur.html} night={night} fontSize={fontSize} typeface={typeface} lineSpacing={lineSpacing}
+                    inkColor={surface === 'day' ? W.ink : readerColors.ink} owner={userId} privatePreview={!!draft} annotate={annotate}
+                    onParagraphLongPress={cur && !positionPending ? requestParagraphActions : undefined}
+                    focusPath={focusParagraphPath}
+                    onFocusParagraph={focusParagraphPath ? scrollToFocusTarget : undefined} />
                   : <Text style={st.meta}>Bu bölümde henüz metin yok.</Text>}
                 </View>
                 {chapters.length > 1 ? <Text style={st.meta}>Sonraki bölüm için sağa, önceki bölüm için sola kaydır.</Text> : null}
@@ -393,7 +556,7 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
                 <CopyProtectionHint />
               </View>
               <DiscussionLive value={live}>
-                {discussable && cur ? <ChapterEnd bookId={bookId} chapterId={cur.id} chapterTitle={cur.title} disc={disc} likes={likes} onCount={refreshCounts} night={night} focusId={focusComment} onFocusTarget={scrollToFocusTarget}
+                {discussable && cur ? <ChapterEnd bookId={bookId} chapterId={cur.id} chapterTitle={cur.title} disc={disc} likes={likes} applause={applause} highlights={highlights} onCount={refreshCounts} night={night} focusId={focusComment} onFocusTarget={scrollToFocusTarget}
                   readError={chapterReadError} onRetryRead={() => setChapterReadAttempt(attempt => attempt + 1)}
                   chapterOpen={chapterOpen} setChapterOpen={setChapterOpen} archivedOpen={archivedOpen} setArchivedOpen={setArchivedOpen}
                   openArchived={openArchived} setOpenArchived={setOpenArchived} /> : null}
@@ -403,11 +566,59 @@ function Reader({ bookId, preview, focusComment, notifChapter }: { bookId: strin
           )}
       </MagazineScrollView>
       </View>
-      <Sheet visible={!!longPressParagraph} onClose={() => setLongPressParagraph(null)} title="Paragraf yorumu" testID="paragraph-long-press-menu">
-        <SheetRow icon="message-circle" label="Bu kısma yorum yap" testID="paragraph-long-press-comment" onPress={openSelectedParagraph} />
+      <Sheet visible={!!selectedReaderParagraph} onClose={() => setSelectedReaderParagraph(null)} title="Paragraf seçenekleri" testID="paragraph-long-press-menu">
+        <SheetRow icon="copy" label="Paragrafı kopyala" testID="paragraph-long-press-copy" onPress={() => { void copySelectedParagraph(); }} />
+        {discussable ? <SheetRow icon="image" label="Bültenlerde Fotoğraf Olarak Paylaş" testID="paragraph-long-press-share" onPress={() => {
+          if (!userId) {
+            setSelectedReaderParagraph(null);
+            setShareToast({ text: 'Paylaşmak için giriş yapmalısın.', tone: 'warn', at: Date.now() });
+            return;
+          }
+          if (selectedReaderParagraph && selectedReaderParagraph.text.length > 10_000) {
+            setSelectedReaderParagraph(null);
+            setShareToast({ text: 'Paragraf, paylaşım için en fazla 10.000 karakter olabilir.', tone: 'warn', at: Date.now() });
+            return;
+          }
+          if (selectedReaderParagraph && cur) {
+            setPreviewParagraph({ index: selectedReaderParagraph.index, text: selectedReaderParagraph.text, chapterId: cur.id });
+          }
+          setSelectedReaderParagraph(null);
+        }} /> : null}
+        {disc.matched && selectedReaderParagraph && disc.byPath.has(selectedReaderParagraph.path) ? (
+          <SheetRow icon="message-circle" label="Bu kısma yorum yap" testID="paragraph-long-press-comment" onPress={openSelectedParagraph} />
+        ) : null}
       </Sheet>
+      <Sheet visible={!!previewParagraph} onClose={() => setPreviewParagraph(null)} title="Bülten önizlemesi" testID="paragraph-share-preview">
+        {previewParagraph && cur ? (
+          <View style={{ gap: 12, paddingBottom: 8 }}>
+            <ParagraphPhotoCard
+              book={book}
+              bookTitle={meta?.title ?? book?.title ?? 'Kitap'}
+              chapterTitle={cur.title}
+              paragraphText={previewParagraph.text}
+              deepLink={`/oku?book=${encodeURIComponent(bookId)}&chapter=${encodeURIComponent(cur.id)}&paragraph=${previewParagraph.index}`}
+              authorName="Sen"
+              interactive={false}
+              testID="paragraph-share-preview-card"
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Btn label="Vazgeç" ghost onPress={() => setPreviewParagraph(null)} testID="paragraph-share-cancel" style={{ flex: 1 }} />
+              <Btn label="Onayla ve paylaş" icon="send" busy={shareParagraph.isPending} disabled={shareParagraph.isPending}
+                onPress={() => { void confirmParagraphShare(); }} testID="paragraph-share-confirm" style={{ flex: 1 }} />
+            </View>
+          </View>
+        ) : null}
+      </Sheet>
+      <Toast msg={shareToast} />
     </View>
   );
+}
+
+function ChapterPhoto({ image, privatePreview }: { image: string; privatePreview: boolean }) {
+  const uri = useCoverUri(image, null, privatePreview ? 'private' : 'published');
+  if (!uri) return null;
+  return <Image source={{ uri }} resizeMode="cover" accessibilityLabel="Yatay bölüm fotoğrafı" testID="reader-chapter-photo"
+    style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 14, marginTop: 12, marginBottom: 8, backgroundColor: '#EADFC9' }} />;
 }
 
 function SaveLine({ state, err, onRetry }: { state: SaveState; err: string | null; onRetry: () => void }) {
@@ -453,6 +664,11 @@ const useStStyles = makeStyles((t) => {
   likeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 38, borderRadius: 19, borderWidth: 1, borderColor: W.border, backgroundColor: W.paper },
   likeOn: { backgroundColor: W.danger, borderColor: W.danger },
   likeText: { fontFamily: F.semi, fontSize: 13, color: W.ink },
+  rating: { alignItems: 'center', gap: 4, marginTop: 8 },
+  ratingTitle: { fontFamily: F.semi, fontSize: 12, color: W.muted },
+  ratingStars: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, flexWrap: 'wrap' },
+  ratingStar: { minWidth: 38, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  ratingSummary: { marginLeft: 6, fontFamily: F.semi, fontSize: 12, color: W.ink },
   stat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   err: { fontFamily: F.med, fontSize: 12.5, color: W.danger, textAlign: 'center' },
   toc: { marginTop: 10, backgroundColor: W.paper, borderRadius: 18, borderWidth: 1, borderColor: W.line, paddingVertical: 6, overflow: 'hidden' },

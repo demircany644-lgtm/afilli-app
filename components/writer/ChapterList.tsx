@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
 import { makeStyles } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import type { WriterChapter } from '@workspace/api-client-react';
 import { F, tap } from '@/components/ui';
 import { Sheet, SheetRow, Btn } from '@/components/bulletins/common';
-import { chapterStats, newChapter, CHAPTER_TITLE_MAX, MAX_CHAPTER_CHARS } from '@/lib/writer-text';
+import { chapterStats, htmlToPlain, newChapter, CHAPTER_TITLE_MAX, MAX_CHAPTER_CHARS } from '@/lib/writer-text';
 import { chapterWindow, CHAPTER_PAGE_SIZE } from '@/lib/writer-chapter-pages';
 import { useWriterPalette, writerPalette, Confirm, type ToastMsg } from '@/components/writer/parts';
 import type { WriterBookApi } from '@/components/writer/useWriterBook';
@@ -24,6 +26,10 @@ export function ChapterList({ api, activeId, onSelect, onAdd, onPublication, act
   const [del, setDel] = useState<WriterChapter | null>(null);
   const [drag, setDrag] = useState<{ from: number; dy: number } | null>(null);
   const [requestedPage, setPage] = useState(0);
+  const [search, setSearch] = useState('');
+  const matches = useMemo(() => chapters.map((chapter, index) => ({ chapter, index }))
+    .filter(({ chapter }) => !search.trim() || `${chapter.title} ${htmlToPlain(chapter.html)}`.toLocaleLowerCase('tr-TR')
+      .includes(search.trim().toLocaleLowerCase('tr-TR'))), [chapters, search]);
   const activePage = Math.floor(Math.max(0, chapters.findIndex(ch => ch.id === activeId)) / CHAPTER_PAGE_SIZE);
   const window = chapterWindow(chapters.length, requestedPage);
   useEffect(() => { setPage(activePage); }, [activeId, activePage]);
@@ -70,6 +76,17 @@ export function ChapterList({ api, activeId, onSelect, onAdd, onPublication, act
         <Text style={cl.title} accessibilityRole="header">Bölümler <Text style={cl.count}>- {chapters.length} bölüm</Text></Text>
       </View>
       <Text style={cl.hint}>Bölümü açmak için adına dokun. Ad değiştirmek, taşımak veya silmek için yanındaki menüyü aç.</Text>
+      <TextInput testID="chapter-search" accessibilityLabel="Bölümlerde ara" value={search} onChangeText={setSearch}
+        placeholder="Bölüm başlığı veya kelime sayısı" placeholderTextColor={W.muted} style={cl.input} />
+      {search.trim() ? <View style={cl.searchResults}>
+        {matches.slice(0, 30).map(({ chapter, index }) => (
+          <Pressable key={chapter.id} testID={`chapter-search-result-${index}`} onPress={() => onSelect(chapter.id)} style={cl.searchResult}>
+            <Text style={cl.name} numberOfLines={1}>{index + 1}. {chapter.title || 'Bölüm ' + (index + 1)}</Text>
+            <Text style={cl.meta}>{chapterStats(chapter.html).words.toLocaleString('tr-TR')} kelime</Text>
+          </Pressable>
+        ))}
+        {!matches.length ? <Text style={cl.hint}>Eşleşen bölüm bulunamadı.</Text> : null}
+      </View> : <>
       {pager('top')}
       <View style={{ height: (window.end - window.start) * ROW }}>
         {chapters.slice(window.start, window.end).map((ch, rowIndex) => {
@@ -86,6 +103,7 @@ export function ChapterList({ api, activeId, onSelect, onAdd, onPublication, act
         })}
       </View>
       {pager('bottom')}
+      </>}
       <Pressable testID="chapter-add" accessibilityRole="button" accessibilityLabel="Yeni bölüm ekle" onPress={() => { tap(); onAdd(); }}
         style={({ pressed }) => [cl.add, pressed && { opacity: 0.7 }]}>
         <Feather name="plus" size={18} color={W.ink} /><Text style={cl.addText}>Yeni Bölüm Ekle</Text>
@@ -158,7 +176,7 @@ function ChapterRow({ ch, index, rowIndex, active, bookPublic, offset, dragging,
           <Text style={cl.name} numberOfLines={1}>{ch.title || 'Bölüm ' + (index + 1)}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={[cl.pill, ch.status === 'published' && { backgroundColor: bookPublic ? W.ok : W.gold }]}><Text style={[cl.pillText, ch.status === 'published' && { color: W.paper }]}>{label}</Text></View>
-            <Text style={[cl.meta, over && { color: W.danger }]}>{stats.chars.toLocaleString('tr-TR')} karakter</Text>
+            <Text style={[cl.meta, over && { color: W.danger }]}>{stats.words.toLocaleString('tr-TR')} kelime · {stats.chars.toLocaleString('tr-TR')} karakter</Text>
           </View>
         </View>
       </Pressable>
@@ -194,6 +212,8 @@ const useClStyles = makeStyles((t) => {
   add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 46, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: W.gold, marginTop: 6 },
   addText: { fontFamily: F.semi, fontSize: 14, color: W.ink },
   input: { fontFamily: F.serif, fontSize: 17, color: W.ink, borderBottomWidth: 1.5, borderColor: W.gold, paddingVertical: 8 },
+  searchResults: { gap: 6, maxHeight: 280, overflow: 'scroll', marginVertical: 8 },
+  searchResult: { minHeight: 48, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: W.line, backgroundColor: W.cream },
   lock: { fontFamily: F.body, fontSize: 12, color: W.muted, paddingHorizontal: 4, paddingVertical: 4 },
   });
 });

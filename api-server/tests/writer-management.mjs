@@ -48,7 +48,7 @@ if (cleanupIndex !== -1) {
     const id = randomUUID(), path = `/writer-books/${id}`;
     const document = { title: 'Yazarlık 201 bölüm kontrolü', description: 'Sadece geliştirme testi', genres: ['Roman'], ageRating: 'all',
       language: 'Türkçe', completion: 'ongoing', cover: null,
-      chapters: Array.from({ length: 201 }, (_, index) => ({ id: randomUUID(), title: `Bölüm ${index + 1}`, html: `<p>Korunan metin ${index + 1}</p>`, status: 'draft' })) };
+      chapters: Array.from({ length: 201 }, (_, index) => ({ id: randomUUID(), title: `Bölüm ${index + 1}`, html: `<p>Korunan metin ${index + 1}</p>`, image: null, status: 'draft' })) };
     const save = (who, doc, revision, expected = 200) => api(who, path, 'PUT', { document: doc, expectedRevision: revision, saveId: randomUUID(), localId: id }, expected);
     const patch = (who, revision, delta, expected = 200) => api(who, path, 'PATCH', { expectedRevision: revision, saveId: randomUUID(),
       upserts: [], deletedChapterIds: [], ...delta }, expected);
@@ -56,7 +56,10 @@ if (cleanupIndex !== -1) {
     let book = await save(a, document, 0);
     assert.equal(book.document.chapters.length, 201);
     assert.deepEqual((await api(a, path)).document, document);
-    assert.equal((await api(a, '/writer-books')).find(item => item.id === id).chapterCount, 201);
+    const summary = (await api(a, '/writer-books')).find(item => item.id === id);
+    assert.equal(summary.chapterCount, 201);
+    assert.equal(summary.readCount, 0);
+    assert.equal(summary.likeCount, 0);
     await api(b, path, 'GET', undefined, 404);
     await save(b, document, book.revision, 404);
     await patch(b, book.revision, { upserts: [document.chapters[0]] }, 404);
@@ -70,7 +73,7 @@ if (cleanupIndex !== -1) {
     book = await api(a, path);
     assert.equal(book.revision, receipt.revision);
     assert.deepEqual(book.document.chapters, changed);
-    const extra = { id: randomUUID(), title: 'Bölüm 202', html: '<p>Son bölüm de saklanır.</p>', status: 'draft' };
+    const extra = { id: randomUUID(), title: 'Bölüm 202', html: '<p>Son bölüm de saklanır.</p>', image: null, status: 'draft' };
     const order = [...changed.map(ch => ch.id), extra.id];
     receipt = await patch(a, book.revision, { upserts: [extra], chapterOrder: order });
     book = await api(a, path);

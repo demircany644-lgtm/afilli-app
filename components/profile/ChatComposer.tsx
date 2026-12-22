@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput, type LocalizedTextInputRef } from '@/components/locale/LocalizedTextInput';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import { randomUUID } from 'expo-crypto';
@@ -60,7 +62,7 @@ export function ChatComposer({ userId, threadId, onQueued, disabled, replyTo, on
   const queuePromise = useRef<Promise<unknown> | null>(null);
   const [panel, setPanel] = useState<'none' | 'gif'>('none');
   const [attempt, setAttempt] = useState(0);
-  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const input = useRef<LocalizedTextInputRef>(null);
   const typing = useSetConversationTyping({ request: actorRequest(userId) });
   const typingRef = useRef(typing.mutate); typingRef.current = typing.mutate;
   const lastSent = useRef(0);

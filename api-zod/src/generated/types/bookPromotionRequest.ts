@@ -7,6 +7,7 @@
  */
 import type { BookPromotionRequestDecision } from './bookPromotionRequestDecision';
 import type { BookPromotionRequestDurationDays } from './bookPromotionRequestDurationDays';
+import type { BookPromotionRequestPaymentStatus } from './bookPromotionRequestPaymentStatus';
 import type { BookPromotionRequestStatus } from './bookPromotionRequestStatus';
 
 export interface BookPromotionRequest {
@@ -27,6 +28,15 @@ export interface BookPromotionRequest {
   decision: BookPromotionRequestDecision;
   /** @nullable */
   decisionNote: string | null;
+  /** @nullable */
+  paymentRequestId: string | null;
+  /** @nullable */
+  paymentStatus: BookPromotionRequestPaymentStatus;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  paymentAmountKurus: number | null;
   requestedAt: Date;
   /** @nullable */
   decidedAt: Date | null;

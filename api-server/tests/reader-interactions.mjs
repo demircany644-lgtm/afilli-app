@@ -43,50 +43,128 @@ if (fileIndex >= 0) {
       await pool.query(`INSERT INTO afilli_auth_accounts(user_id,email,password_hash,email_verified,role)
         VALUES($1,$2,$3,true,$4)`, [id, emails[i], hash, id === admin ? 'admin' : 'user']);
     }
+    await pool.query('UPDATE community_users SET avatar=$2 WHERE id=$1', [reader, `https://example.invalid/${tag}.png`]);
     const tokens = [];
     for (let i = 0; i < users.length; i++) tokens.push((await api('/auth/login', null, 'POST', { email: emails[i], password })).token);
     const [a, r, o, m, s] = tokens;
+    const guideCharacter = { id: randomUUID(), name: 'Ada', role: 'Başkahraman', desc: 'Kurgusal test karakteri.' };
+    const guideLocation = { id: randomUUID(), name: 'Eski istasyon', role: 'Mekân', desc: 'Kurgusal test mekânı.' };
     let document = { title: `Sosyal okuma ${tag.slice(0, 7)}`, description: 'Geçici geliştirme kontrolü', cover: 'preset:forest',
-      genres: ['Roman'], ageRating: 'all', completion: 'ongoing', language: 'Türkçe', chapters: [
+      genres: ['Roman'], ageRating: 'all', completion: 'ongoing', language: 'Türkçe',
+      characters: [guideCharacter], locations: [guideLocation], chapters: [
         { id: chapterId, title: 'Birinci bölüm', html: '<h2>Başlık</h2><p>İlk paragraf.</p><p>Tekrar.</p><p>Tekrar.</p><p>Son paragraf.</p>', status: 'published' },
         { id: secondId, title: 'İkinci bölüm', html: '<p>Başka bölüm.</p>', status: 'published' },
         { id: draftId, title: 'Gizli taslak', html: '<p>Yayınlanmamış içerik.</p>', status: 'draft' },
       ] };
     let revision = 0;
+    const unownedPhoto = { ...document, chapters: document.chapters.map((chapter, index) => index ? chapter : ({
+      ...chapter, image: `/api/writer-media/${randomUUID()}`,
+    })) };
+    await api(`/writer-books/${bookId}`, a, 'PUT', {
+      document: unownedPhoto, expectedRevision: revision, saveId: randomUUID(), localId: bookId,
+    }, 403);
+    const externalPhoto = { ...document, chapters: document.chapters.map((chapter, index) => index ? chapter : ({
+      ...chapter, image: 'https://example.com/photo.jpg',
+    })) };
+    await api(`/writer-books/${bookId}`, a, 'PUT', {
+      document: externalPhoto, expectedRevision: revision, saveId: randomUUID(), localId: bookId,
+    }, 400);
     const publish = async () => {
       const saved = await api(`/writer-books/${bookId}`, a, 'PUT', { document, expectedRevision: revision, saveId: randomUUID(), localId: bookId });
       const released = await api(`/writer-books/${bookId}/publication`, a, 'POST', { action: 'publish', expectedRevision: saved.revision });
       revision = released.revision;
     };
     await publish();
+    const publishedBook = await api(`/authored-books/${bookId}`, r);
+    assert.deepEqual(publishedBook.characters, [guideCharacter], 'published character guide persists');
+    assert.deepEqual(publishedBook.locations, [guideLocation], 'published location guide persists');
+    if (process.argv.includes('--entities-only')) {
+      console.log('PASS published character and location guide persistence');
+    } else {
     const chapter = (id = chapterId, token = r) => api(`/authored-books/${bookId}/chapters/${id}/interactions`, token);
     const readChapter = (id = chapterId, token = r, expected = 200) =>
       api(`/authored-books/${bookId}/chapters/${id}/read`, token, 'POST', undefined, expected);
     const like = (token, paragraphId, liked = true, expected = 200, id = chapterId) =>
       api(`/authored-books/${bookId}/chapters/${id}/interactions`, token, 'PUT', { paragraphId, liked }, expected);
+    const applaud = (token, applauded = true, expected = 200, id = chapterId, platform = 'native') =>
+      api(`/authored-books/${bookId}/chapters/${id}/applause`, token, 'PUT', { applauded }, expected, { 'X-Afilli-Client': platform });
+    const highlight = (token, paragraphId, highlighted = true, expected = 200, id = chapterId, platform = 'native') =>
+      api(`/authored-books/${bookId}/chapters/${id}/paragraphs/${paragraphId}/highlight`, token, 'PUT', { highlighted }, expected, { 'X-Afilli-Client': platform });
+    const rate = (token, rating, expected = 200, platform = 'native') =>
+      api(`/authored-books/${bookId}/rating`, token, 'PUT', { rating }, expected, { 'X-Afilli-Client': platform });
     const add = (token, body, chapter = chapterId, paragraphId = null, parentId = null, clientId = randomUUID(), expected = 200) =>
       api(`/authored-books/${bookId}/comments`, token, 'POST', { body, chapterId: chapter, paragraphId, parentId, clientId }, expected);
     const list = (scope, id = chapterId, paragraphId, cursor) => api(`/authored-books/${bookId}/comment-threads?` +
       new URLSearchParams({ scope, ...(id ? { chapterId: id } : {}), ...(paragraphId ? { paragraphId } : {}), ...(cursor ? { cursor } : {}) }), r);
     let meta = await chapter();
     assert.equal(meta.contentHash, createHash('sha256').update(document.chapters[0].html).digest('hex'));
+    assert.equal(meta.applauseCount, 0);
+    assert.equal(meta.applauded, false);
+    assert.equal(meta.paragraphs.every(paragraph => paragraph.highlighted === false), true);
+    const emptyRating = await api(`/authored-books/${bookId}/rating`);
+    assert.deepEqual(emptyRating, { bookId, averageRating: 0, ratingCount: 0, rating: null });
+    await rate(null, 5, 401);
+    await rate(a, 5, 403);
+    await rate(r, 0, 400);
+    await rate(r, 5.5, 400);
+    let rating = await rate(r, 5, 200, 'web');
+    assert.deepEqual([rating.averageRating, rating.ratingCount, rating.rating], [5, 1, 5]);
+    assert.equal((await api(`/authored-books/${bookId}/rating`, o)).rating, null);
+    assert.equal((await rate(r, 3)).ratingCount, 1, 'changing a rating keeps one row per account');
+    const concurrentRatingWrites = await Promise.all([rate(r, 2, 200, 'web'), rate(r, 4)]);
+    assert.ok(concurrentRatingWrites.every(result => result.ratingCount === 1));
+    rating = await api(`/authored-books/${bookId}/rating`, r);
+    assert.equal(rating.ratingCount, 1);
+    assert.equal(rating.averageRating, rating.rating);
+    await rate(o, 4);
+    rating = await api(`/authored-books/${bookId}/rating`, r);
+    assert.equal(rating.ratingCount, 2);
+    assert.equal(rating.averageRating, Math.round(((rating.rating + 4) / 2) * 10) / 10);
     await readChapter(chapterId, null, 401);
     assert.equal((await readChapter()).readCount, 1);
     assert.equal((await readChapter()).readCount, 1);
     assert.equal((await readChapter(chapterId, o)).readCount, 2);
-    assert.equal((await readChapter(chapterId, a)).readCount, 2, 'book author reads are excluded');
+    const simultaneousReads = await Promise.all([readChapter(chapterId, s), readChapter(chapterId, s)]);
+    assert.deepEqual(simultaneousReads.map(result => result.readCount), [3, 3], 'simultaneous same-reader requests count once');
+    const beforeAuthorRead = (await chapter()).readCount;
+    assert.equal((await readChapter(chapterId, a)).readCount, beforeAuthorRead, 'book author reads are excluded');
     assert.equal((await readChapter(secondId)).readCount, 1, 'each chapter has an independent daily count');
-    assert.equal((await chapter()).readCount, 2);
+    assert.equal((await chapter()).readCount, 3);
     assert.equal(meta.paragraphs.length, 5);
     const p = meta.paragraphs.find(p => p.quote === 'İlk paragraf.'), dup = meta.paragraphs.find(p => p.quote === 'Tekrar.');
     assert.ok(p?.id && dup?.id);
+    const highlightWrites = await Promise.all([highlight(r, p.id, true, 200, chapterId, 'web'), highlight(r, p.id, true)]);
+    assert.ok(highlightWrites.every(result => result.paragraphs.find(item => item.id === p.id).highlighted));
+    assert.equal((await chapter(chapterId, r)).paragraphs.find(item => item.id === p.id).highlighted, true, 'same account sees the saved highlight on another client');
+    assert.equal((await chapter(chapterId, o)).paragraphs.find(item => item.id === p.id).highlighted, false, 'paragraph highlights are private to their owner');
     assert.equal((await chapter()).paragraphs.find(x => x.path === p.path).id, p.id);
     const otherParagraph = (await chapter(secondId)).paragraphs[0];
     await api(`/authored-books/${bookId}/chapters/${draftId}/interactions`, r, 'GET', undefined, 404);
     await like(null, null, true, 401); await like(r, otherParagraph.id, true, 404);
+    await applaud(null, true, 401);
+    await applaud(r, true, 404, draftId);
+    await highlight(null, otherParagraph.id, true, 401);
+    await highlight(r, otherParagraph.id, true, 404);
+    const applauses = await Promise.all([applaud(r, true, 200, chapterId, 'web'), applaud(r, true)]);
+    assert.deepEqual(applauses.map(result => result.applauseCount), [1, 1], 'retries across clients count one applause');
+    assert.equal((await chapter(chapterId, o)).applauded, false, 'applause selection is account-private');
+    assert.equal((await chapter(chapterId, o)).applauseCount, 1, 'applause total is public');
+    assert.equal((await applaud(r, false)).applauseCount, 0);
     assert.equal((await like(r, null)).likeCount, 1);
+    let chapterLikeNotices = (await api('/book-notifications', a)).items.filter(n =>
+      n.kind === 'book_like' && n.bookId === bookId && n.chapterId === chapterId);
+    assert.equal(chapterLikeNotices.length, 1);
+    assert.deepEqual(chapterLikeNotices[0].actor, {
+      id: reader, nickname: `Okur1-${tag.slice(0, 7)}`, avatar: `https://example.invalid/${tag}.png`,
+    });
+    assert.ok(chapterLikeNotices[0].body.includes('Birinci bölüm'));
     assert.equal((await like(r, null)).likeCount, 1);
     assert.equal((await like(r, null, false)).likeCount, 0);
+    await like(r, null, true);
+    chapterLikeNotices = (await api('/book-notifications', a)).items.filter(n =>
+      n.kind === 'book_like' && n.bookId === bookId && n.chapterId === chapterId);
+    assert.equal(chapterLikeNotices.length, 1, 'retries and later likes cannot duplicate the chapter event');
+    await like(r, null, false);
     assert.equal((await like(r, p.id)).paragraphs.find(x => x.id === p.id).likeCount, 1);
     assert.equal((await like(r, p.id)).paragraphs.find(x => x.id === p.id).likeCount, 1);
     assert.equal((await chapter(secondId)).likeCount, 0);
@@ -108,12 +186,13 @@ if (fileIndex >= 0) {
     await api(`/writer-books/${bookId}/copy`, o, 'POST', { clientRequestId: randomUUID() }, 404);
     await api(`/writer-books/${bookId}/copy`, null, 'POST', { clientRequestId: randomUUID() }, 401);
     const copyRequestId = randomUUID();
-    const copied = await api(`/writer-books/${bookId}/copy`, a, 'POST', { clientRequestId: copyRequestId });
+    const copied = await api(`/writer-books/${bookId}/copy`, a, 'POST', { clientRequestId: copyRequestId, sourcePlatform: 'web' });
     fixture.copyIds.push(copied.id);
     const retriedCopy = await api(`/writer-books/${bookId}/copy`, a, 'POST', { clientRequestId: copyRequestId });
     assert.equal(retriedCopy.id, copied.id, 'retry returns the same independent copy');
     assert.notEqual(copied.id, bookId);
     assert.equal(copied.publication, 'draft');
+    assert.equal(copied.sourcePlatform, 'web');
     assert.equal(copied.document.title, document.title);
     assert.equal(copied.document.chapters.length, document.chapters.length);
     assert.deepEqual(copied.document.chapters.map(ch => ch.html), document.chapters.map(ch => ch.html));
@@ -129,8 +208,9 @@ if (fileIndex >= 0) {
       document: editedCopyDocument, expectedRevision: copied.revision, saveId: randomUUID(), localId: copied.id,
     });
     assert.equal(editedCopy.document.title, 'Bağımsız kopya düzenlendi');
-    const retriedAfterEdit = await api(`/writer-books/${bookId}/copy`, a, 'POST', { clientRequestId: copyRequestId });
+    const retriedAfterEdit = await api(`/writer-books/${bookId}/copy`, a, 'POST', { clientRequestId: copyRequestId, sourcePlatform: 'app' });
     assert.equal(retriedAfterEdit.id, copied.id);
+    assert.equal(retriedAfterEdit.sourcePlatform, 'web', 'copy retries preserve the original source');
     assert.equal(retriedAfterEdit.document.title, 'Bağımsız kopya düzenlendi', 'a late retry does not overwrite copy edits');
     const stillOriginal = await api(`/authored-books/${bookId}`, r);
     assert.deepEqual(stillOriginal.chapters.map(ch => ch.id), originalSnapshot.chapters.map(ch => ch.id));
@@ -178,10 +258,12 @@ if (fileIndex >= 0) {
       assert.ok(meta.paragraphs.filter(x => x.quote === 'Tekrar.').every(x => x.id !== dup.id && x.commentCount === 0));
       document = { ...document, chapters: document.chapters.map(c => c.id === chapterId ? { ...c, html: c.html.replace('İlk paragraf.', 'Değişen paragraf.') } : c) };
       await publish(); meta = await chapter();
-      assert.ok(meta.archived.some(x => x.id === p.id && x.commentCount === 1));
+      assert.ok(meta.archived.some(x => x.id === p.id && x.commentCount === 1 && x.highlighted));
       await add(r, 'No new roots on stale text', chapterId, p.id, null, randomUUID(), 409);
       await like(r, p.id, true, 409);
       await like(r, p.id, false);
+      await highlight(r, p.id, true, 409);
+      assert.equal((await highlight(r, p.id, false)).archived.find(x => x.id === p.id).highlighted, false, 'an owner can remove a stale archived highlight without moving it');
       const archivedReply = await add(a, 'Arşivdeki konuşmaya yanıt', chapterId, p.id, root.id);
       await api(`/writer-comments/${root.id}`, r, 'PATCH', { body: 'Arşiv yorumu düzenlendi' });
       await api(`/writer-comments/${root.id}`, r, 'DELETE');
@@ -197,7 +279,8 @@ if (fileIndex >= 0) {
       assert.equal((await add(s, 'Aynı spam metni', chapterId, null, null, lastClient)).id, last.id);
       await api(`/writer-comments/${last.id}`, s, 'DELETE');
       await add(s, 'Aynı spam metni', chapterId, null, null, randomUUID(), 429);
-      console.log(`PASS ${checks} chapter/paragraph/reaction/report/ownership/notification/archive/spam API checks`);
+      console.log(`PASS ${checks} chapter/paragraph/highlight/applause/rating/report/ownership/notification/archive/spam API checks`);
+    }
     }
   } finally { if (!keep) await cleanup(fixture); await pool.end(); }
 }

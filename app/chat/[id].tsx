@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { useLocalSearchParams } from 'expo-router';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -114,7 +115,7 @@ function Chat({ id }: { id: string }) {
   let body: React.ReactNode;
   if (!ready || (userId && (conv.isLoading || t.loading))) body = <View style={{ padding: 18, gap: 12 }}>{[0, 1, 2].map((i) => <Skeleton key={i} w={i % 2 ? '60%' : '72%'} h={48} r={18} style={{ alignSelf: i % 2 ? 'flex-end' : 'flex-start' }} />)}</View>;
   else if (!userId) body = <StateCard icon="lock" title="Sohbet için giriş yap" text="Mesajlar yalnızca sohbetin iki tarafına görünür." action={{ label: 'Giriş yap', testID: 'chat-signin', onPress: () => go('/sign-in') }} />;
-  else if (status === 403 || status === 404) body = <StateCard testID="chat-forbidden" icon="lock" title="Bu sohbete erişimin yok" text="Sohbet yalnızca katılımcılarına açıktır." action={{ label: 'Mesajlara dön', testID: 'chat-back-messages', onPress: () => go('/messages') }} />;
+  else if (status === 403 || status === 404) body = <StateCard testID="chat-forbidden" icon="lock" title="Bu sohbete erişimin yok" text="Sohbet yalnızca katılımcılarına açıktır." action={{ label: 'Mesajlara dön', testID: 'chat-back-messages', onPress: () => go('/messages-inbox') }} />;
   else if (!conv.data) body = <StateCard testID="chat-error" icon="wifi-off" title="Sohbet açılamadı" text="İnternet bağlantısı yok, tekrar dene." action={{ label: 'Tekrar dene', testID: 'chat-retry', onPress: () => { void conv.refetch(); t.retry(); } }} />;
   else body = (
     <>
@@ -140,7 +141,7 @@ function Chat({ id }: { id: string }) {
             const q = localQuote(p.replyToId);
             return (
               <View style={[st.bubble, st.mine, person?.staffStyle?.bubbleColor ? { backgroundColor: person.staffStyle.bubbleColor } : null, { opacity: p.status === 'sending' ? 0.7 : 1 }]}>
-                <StyledNickname style={{ fontFamily: F.semi, fontSize: 12, color: person?.staff?.color ?? S.bubbleMineText }}
+                <StyledNickname style={{ fontFamily: F.semi, fontSize: 12, color: person?.staffStyle?.nameColor ?? person?.staff?.color ?? S.bubbleMineText }}
                   staff={person?.staff} usernameColor={person?.usernameColor}>{person?.nickname ?? 'Sen'}</StyledNickname>
                 {q ? <Quote q={q} mine peerId={peer?.id} /> : null}
                 {p.gif ? <GifMessage gif={p.gif} /> : null}
@@ -171,7 +172,7 @@ function Chat({ id }: { id: string }) {
                 m.sender.premiumChatEffect === 'rose' ? { borderColor: '#B86678', borderWidth: 1.5 } : null,
                 m.sender.premiumChatEffect === 'violet' ? { borderColor: '#8071A6', borderWidth: 1.5 } : null,
               ]}>
-                <StyledNickname style={{ fontFamily: F.semi, fontSize: 12, color: m.sender.staff?.color ?? m.sender.usernameColor ?? (mine ? S.bubbleMineText : P.text) }}
+                <StyledNickname style={{ fontFamily: F.semi, fontSize: 12, color: staffStyle?.nameColor ?? m.sender.staff?.color ?? m.sender.usernameColor ?? (mine ? S.bubbleMineText : P.text) }}
                   staff={m.sender.staff} usernameColor={m.sender.usernameColor}>{m.sender.nickname}</StyledNickname>
                 {m.deletedAt ? <Text testID={'chat-deleted-' + m.id} style={[mine ? st.mineText : st.theirText, { color: messageTextColor, fontStyle: 'italic', opacity: 0.8 }]}>Bu mesaj silindi</Text> : <>
                   {m.reply ? <Quote q={m.reply} mine={mine} peerId={peer?.id} /> : null}
@@ -258,7 +259,7 @@ function Chat({ id }: { id: string }) {
       <MarbleBackground />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, minHeight: 0 }} keyboardVerticalOffset={0}>
         <View style={[st.header, { paddingTop: webTop + 6 }]}>
-          <Pressable testID="chat-back" accessibilityRole="button" accessibilityLabel="Geri" hitSlop={10} onPress={() => { tap(); goBack('/messages'); }} style={st.back}>
+          <Pressable testID="chat-back" accessibilityRole="button" accessibilityLabel="Geri" hitSlop={10} onPress={() => { tap(); goBack('/messages-inbox'); }} style={st.back}>
             <Feather name="arrow-left" size={24} color={P.text} />
           </Pressable>
           <View style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>

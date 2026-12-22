@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, View, useWindowDimensions } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
 import { useGetGifLibrary, getGetGifLibraryQueryKey, type MessageGif } from '@workspace/api-client-react';
 import { useCommunity } from '@/context/CommunityContext';

@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCreateBulletin, useUpdateBulletin, getGetBulletinsQueryKey, type AuthoredBook, type Bulletin } from '@workspace/api-client-react';
+import { getAuthoredBook, useCreateBulletin, useUpdateBulletin, getGetBulletinsQueryKey, type AuthoredBook, type Bulletin } from '@workspace/api-client-react';
+import { getReaderParagraphs } from '@workspace/reader-core';
 import { F, tap } from '@/components/ui';
 import { useApp } from '@/context/AppContext';
 import { useCommunity } from '@/context/CommunityContext';
@@ -13,23 +16,26 @@ import { restoreBulletinPhotos, uploadBulletinPhoto, type LocalBulletinPhoto } f
 import { Avatar, BookCover, Btn, apiError, goSignIn } from '@/components/bulletins/common';
 import { PhotoSourceSheet, PhotoPreview, MAX_PHOTOS } from '@/components/bulletins/PhotoTools';
 import { BookPicker } from '@/components/bulletins/BookPicker';
+import { BulletinQuoteCard } from '@/components/bulletins/QuoteCard';
 import { StyledNickname } from '@/components/profile/StyledNickname';
 
-type Mode = 'text' | 'photo' | 'book';
-type Draft = { clientId: string; mode: Mode; body: string; photos: LocalBulletinPhoto[]; book: AuthoredBook | null };
+type Mode = 'text' | 'photo' | 'book' | 'quote';
+type QuoteDraft = { chapterId: string; chapterTitle: string; quote: string };
+type Draft = { clientId: string; mode: Mode; body: string; photos: LocalBulletinPhoto[]; book: AuthoredBook | null; quoteCard: QuoteDraft | null };
 const LIMIT = 1000;
-const fresh = (): Draft => ({ clientId: Crypto.randomUUID(), mode: 'text', body: '', photos: [], book: null });
+const fresh = (): Draft => ({ clientId: Crypto.randomUUID(), mode: 'text', body: '', photos: [], book: null, quoteCard: null });
 const keyFor = (uid: string) => 'afilli:bulletin-draft:v1:' + uid;
 const MODES: { key: Mode; label: string; icon: keyof typeof Feather.glyphMap }[] = [
   { key: 'text', label: 'Yazı Paylaş', icon: 'edit-3' },
   { key: 'photo', label: 'Fotoğraf Paylaş', icon: 'image' },
-  { key: 'book', label: 'Kitabını Paylaş', icon: 'book' },
+  { key: 'book', label: 'Kitap Paylaş', icon: 'book' },
+  { key: 'quote', label: 'Alıntı Kartı', icon: 'book-open' },
 ];
 
 function fromPost(p: Bulletin): Draft {
   return {
-    clientId: Crypto.randomUUID(), body: p.body, book: p.book,
-    mode: p.book ? 'book' : p.photos.length ? 'photo' : 'text',
+    clientId: Crypto.randomUUID(), body: p.body, book: p.book, quoteCard: p.quoteCard,
+    mode: p.quoteCard ? 'quote' : p.book ? 'book' : p.photos.length ? 'photo' : 'text',
     photos: p.photos.map((x) => ({ id: x.id, uri: x.url, width: 0, height: 0, mimeType: 'image/jpeg', size: 0, uploadedId: x.id })),
   };
 }
@@ -77,6 +83,17 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
   }, [userId, editing, loadAttempt]);
 
   useEffect(() => {
+    if (!editing?.quoteCard || !userId || !d.book?.id || d.book.chapters?.length) return;
+    const owner = userId;
+    let live = true;
+    void getAuthoredBook(d.book.id, { headers: { 'X-Afilli-Actor': owner } }).then((book) => {
+      if (!live || currentOwner.current !== owner || book.author.id !== owner || book.published === false) return;
+      setD((current) => current.book?.id === book.id ? { ...current, book } : current);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [editing?.id, userId, d.book?.id, d.book?.chapters?.length]);
+
+  useEffect(() => {
     if (editing || !userId || !loaded || loadedFor.current !== userId) return;
     AsyncStorage.setItem(keyFor(userId), JSON.stringify(d)).then(() => setStoreErr(null))
       .catch(() => setStoreErr('Taslak cihaza kaydedilemedi; sayfadan ayrılırsan kaybolabilir.'));
@@ -85,9 +102,16 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
   const patch = (p: Partial<Draft>) => { setMsg(null); setD((x) => ({ ...x, ...p })); };
   const setMode = (mode: Mode) => {
     if (!userId) return goSignIn();
+    if (mode === 'quote' && d.book) {
+      const chapters = d.book.chapters?.filter((chapter) => chapter.status === 'published') ?? [];
+      const existing = d.quoteCard && chapters.some((chapter) => chapter.id === d.quoteCard?.chapterId) ? d.quoteCard : null;
+      const first = chapters[0];
+      patch({ mode, quoteCard: existing ?? (first ? { chapterId: first.id, chapterTitle: first.title, quote: '' } : d.quoteCard) });
+      return;
+    }
     patch({ mode });
     if (mode === 'photo' && d.photos.length < MAX_PHOTOS) setPhotoSheet(true);
-    if (mode === 'book') setBookSheet(true);
+    if (mode === 'book' || mode === 'quote') setBookSheet(true);
   };
 
   const publish = async () => {
@@ -96,10 +120,12 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
     if (busyRef.current) return;
     const body = d.body.trim().slice(0, LIMIT);
     const photos = d.mode === 'photo' ? d.photos : [];
-    const book = d.mode === 'book' ? d.book : null;
+    const book = d.mode === 'book' || d.mode === 'quote' ? d.book : null;
     if (!body && d.mode === 'text') return setMsg({ text: 'Önce yazını yaz', tone: 'error' });
     if (!body && d.mode === 'photo' && !photos.length) return setMsg({ text: 'En az bir fotoğraf ya da yazı ekle', tone: 'error' });
     if (!body && d.mode === 'book' && !book) return setMsg({ text: 'Bir kitap seç ya da yazı ekle', tone: 'error' });
+    if (d.mode === 'quote' && !book) return setMsg({ text: 'Alıntı kartı için kendi yayınlanmış kitabını seç.', tone: 'error' });
+    if (d.mode === 'quote' && (!d.quoteCard?.chapterId || !d.quoteCard.quote.trim())) return setMsg({ text: 'Bir yayınlanmış bölüm ve alıntı metni seç.', tone: 'error' });
     busyRef.current = true; setBusy(true); setMsg(null);
     try {
       const ids: string[] = [];
@@ -117,7 +143,14 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
           throw new Error('Fotoğraf yüklenemedi. ' + apiError(e, 'Bağlantı yok, tekrar dene'));
         }
       }
-      const data = { clientId: d.clientId, body, photoIds: ids, bookId: book?.id ?? null };
+      const data = {
+        clientId: d.clientId,
+        body,
+        photoIds: ids,
+        bookId: book?.id ?? null,
+        sourcePlatform: Platform.OS === 'web' ? 'web' as const : 'app' as const,
+        quoteCard: d.mode === 'quote' && d.quoteCard ? { chapterId: d.quoteCard.chapterId, quote: d.quoteCard.quote.trim() } : null,
+      };
       if (currentOwner.current !== owner) return;
       if (editing) {
         const next = await update.mutateAsync({ id: editing.id, data });
@@ -140,6 +173,9 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
 
   const display = person ?? { nickname: name, avatar: null, premiumNameColor: null, premiumNameEffect: null,
     staff: null, usernameColor: null, isGuest: false, staffStyle: null };
+  const quoteChapters = d.book?.chapters?.filter((chapter) => chapter.status === 'published') ?? [];
+  const selectedQuoteChapter = quoteChapters.find((chapter) => chapter.id === d.quoteCard?.chapterId);
+  const quoteTitle = selectedQuoteChapter?.title ?? d.quoteCard?.chapterTitle ?? '';
   const locked = busy || !loaded;
   return (
     <View style={st.card} testID={editing ? 'bulletin-editor' : 'bulletin-composer'}>
@@ -171,6 +207,72 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
           <Pressable disabled={locked} accessibilityRole="button" accessibilityLabel="Kitabı kaldır" onPress={() => patch({ book: null })} hitSlop={8}><Feather name="x" size={20} color={b.text} /></Pressable>
         </View>
       ) : <Btn label="Kitabını seç" ghost icon="book-open" disabled={locked} onPress={() => setBookSheet(true)} style={{ marginTop: 10, alignSelf: 'flex-start' }} testID="choose-book" />) : null}
+      {d.mode === 'quote' ? (
+        <View style={st.quotePanel} testID="quote-card-editor">
+          {!d.book ? (
+            <Btn label="Yayınlanmış kitabını seç" ghost icon="book-open" disabled={locked} onPress={() => setBookSheet(true)} testID="quote-choose-book" />
+          ) : (
+            <>
+              <View style={st.quoteBookRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={st.quoteLabel}>Kitap</Text>
+                  <Text style={st.quoteBookTitle} numberOfLines={2}>{d.book.title}</Text>
+                </View>
+                <Btn label="Değiştir" ghost icon="refresh-cw" disabled={locked} onPress={() => setBookSheet(true)} testID="quote-change-book" />
+              </View>
+              <Text style={st.quoteLabel}>Yayınlanmış bölüm</Text>
+              {quoteChapters.length ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chapterList} accessibilityLabel="Yayınlanmış bölümler">
+                  {quoteChapters.map((chapter, index) => (
+                    <Pressable
+                      key={chapter.id}
+                      testID={`quote-chapter-${chapter.id}`}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`${index + 1}. bölüm, ${chapter.title}`}
+                      accessibilityState={{ checked: d.quoteCard?.chapterId === chapter.id }}
+                      aria-checked={d.quoteCard?.chapterId === chapter.id}
+                      onPress={() => patch({ quoteCard: { chapterId: chapter.id, chapterTitle: chapter.title, quote: d.quoteCard?.quote ?? '' } })}
+                      style={[st.chapterChip, d.quoteCard?.chapterId === chapter.id && st.chapterChipOn]}
+                    >
+                      <Text style={[st.chapterText, d.quoteCard?.chapterId === chapter.id && st.chapterTextOn]} numberOfLines={1}>{index + 1}. {chapter.title}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : <Text style={st.muted}>Bu kitapta paylaşılabilir yayınlanmış bölüm bulunamadı.</Text>}
+              {selectedQuoteChapter ? (
+                <>
+                  <Text style={st.quoteLabel}>Bölümden hazır alıntı seç</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.excerptList} accessibilityLabel="Bölüm alıntı seçenekleri">
+                    {getReaderParagraphs(selectedQuoteChapter.html).slice(0, 12).map((paragraph) => {
+                      const excerpt = paragraph.text.trim().slice(0, 500);
+                      if (!excerpt) return null;
+                      return <Pressable key={paragraph.path} accessibilityRole="button" accessibilityLabel={`Alıntıyı kullan: ${excerpt}`} onPress={() => patch({ quoteCard: { chapterId: selectedQuoteChapter.id, chapterTitle: selectedQuoteChapter.title, quote: excerpt } })} style={st.excerptChip}>
+                        <Text numberOfLines={3} style={st.excerptText}>{excerpt}</Text>
+                      </Pressable>;
+                    })}
+                  </ScrollView>
+                </>
+              ) : null}
+              <TextInput
+                testID="quote-card-text"
+                value={d.quoteCard?.quote ?? ''}
+                editable={!locked}
+                maxLength={500}
+                multiline
+                onChangeText={(quote) => d.quoteCard && patch({ quoteCard: { ...d.quoteCard, chapterTitle: quoteTitle, quote: quote.slice(0, 500) } })}
+                placeholder="Kendi bölümünden bir alıntı yaz veya yukarıdan seç..."
+                placeholderTextColor={b.muted}
+                style={st.quoteInput}
+                accessibilityLabel="Kitap alıntısı"
+              />
+              <Text style={st.quoteCounter}>{d.quoteCard?.quote.length ?? 0} / 500</Text>
+              {d.quoteCard?.quote.trim() && quoteTitle ? (
+                <BulletinQuoteCard book={d.book} quoteCard={{ chapterId: d.quoteCard.chapterId, chapterTitle: quoteTitle, quote: d.quoteCard.quote.trim() }} testID="quote-card-preview" allowImageExport={false} />
+              ) : <Text style={st.muted}>Alıntını yazınca kartın önizlemesi burada görünür.</Text>}
+            </>
+          )}
+        </View>
+      ) : null}
       <View style={st.modes}>
         {MODES.map((x) => {
           const on = d.mode === x.key;
@@ -196,7 +298,13 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
       </View>
       <PhotoSourceSheet visible={photoSheet} onClose={() => setPhotoSheet(false)} remaining={MAX_PHOTOS - d.photos.length}
         onAdd={(ps, e) => { setD((x) => ({ ...x, mode: 'photo', photos: [...x.photos, ...ps].slice(0, MAX_PHOTOS) })); setMsg(e ? { text: e, tone: 'error' } : null); }} />
-      <BookPicker visible={bookSheet} onClose={() => setBookSheet(false)} onSelect={(book) => { setBookSheet(false); patch({ book, mode: 'book' }); }} />
+      <BookPicker visible={bookSheet} onClose={() => setBookSheet(false)} onSelect={(book) => {
+        setBookSheet(false);
+        if (d.mode === 'quote') {
+          const first = book.chapters?.find((chapter) => chapter.status === 'published');
+          patch({ book, mode: 'quote', quoteCard: first ? { chapterId: first.id, chapterTitle: first.title, quote: '' } : null });
+        } else patch({ book, mode: 'book' });
+      }} />
     </View>
   );
 }
@@ -220,5 +328,19 @@ const useStStyles = makeStyles((t) => {
   muted: { fontFamily: F.body, fontSize: 12, color: b.muted },
   book: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: b.background, borderWidth: 1, borderColor: b.gold },
   bookTitle: { fontFamily: F.serifBold, fontSize: 15, color: b.text },
+  quotePanel: { marginTop: 12, padding: 12, gap: 8, borderRadius: 14, backgroundColor: b.background, borderWidth: 1, borderColor: b.border },
+  quoteBookRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  quoteLabel: { fontFamily: F.semi, fontSize: 11, color: b.gold, letterSpacing: 0.5 },
+  quoteBookTitle: { fontFamily: F.serifBold, fontSize: 15, color: b.text, marginTop: 3 },
+  chapterList: { gap: 7, paddingVertical: 3 },
+  chapterChip: { maxWidth: 210, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: b.border, backgroundColor: b.card },
+  chapterChipOn: { backgroundColor: b.text, borderColor: b.text },
+  chapterText: { fontFamily: F.med, fontSize: 11, color: b.text },
+  chapterTextOn: { color: b.card },
+  excerptList: { gap: 8, paddingVertical: 3 },
+  excerptChip: { width: 190, minHeight: 60, justifyContent: 'center', padding: 9, borderRadius: 10, backgroundColor: b.card, borderWidth: 1, borderColor: b.border },
+  excerptText: { fontFamily: F.body, fontSize: 11, lineHeight: 16, color: b.text },
+  quoteInput: { minHeight: 86, maxHeight: 180, backgroundColor: b.card, borderRadius: 12, padding: 10, fontFamily: F.body, fontSize: 14, lineHeight: 20, color: b.text, textAlignVertical: 'top', borderWidth: 1, borderColor: b.border },
+  quoteCounter: { alignSelf: 'flex-end', fontFamily: F.med, fontSize: 10, color: b.muted },
   });
 });

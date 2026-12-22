@@ -7,6 +7,7 @@
  */
 import type { CommunityPerson } from './communityPerson';
 import type { WriterChapter } from './writerChapter';
+import type { WriterEntity } from './writerEntity';
 
 export interface AuthoredBook {
   id: string;
@@ -24,6 +25,8 @@ export interface AuthoredBook {
   completion?: string;
   published?: boolean;
   chapters?: WriterChapter[];
+  characters?: WriterEntity[];
+  locations?: WriterEntity[];
   /** @nullable */
   publishedAt?: string | null;
   readCount?: number;

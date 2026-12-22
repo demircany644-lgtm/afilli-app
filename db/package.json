@@ -8,7 +8,13 @@
     "./schema": "./src/schema/index.ts"
   },
   "scripts": {
-    "push": "node ./push-development-schema.mjs"
+    "push": "node ./push-development-schema.mjs",
+    "push:community-chat-presence": "node ./push-development-chat-presence-schema.mjs",
+    "push:push-notifications": "node ./push-development-push-notifications-schema.mjs",
+    "push-profile-purchase": "node ./push-development-profile-purchase-schema.mjs",
+    "push:auth-email-change": "node ./push-development-auth-email-change-schema.mjs",
+    "push:visual-story": "node ./push-development-visual-story-schema.mjs",
+    "push:ai-bot-moderation": "node ./push-development-ai-bot-moderation-schema.mjs"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",

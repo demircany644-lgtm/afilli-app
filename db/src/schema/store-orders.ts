@@ -5,6 +5,7 @@ import { communityUsers } from './community';
 export const storeSettings = pgTable('store_settings', {
   id: boolean('id').primaryKey().default(true),
   active: boolean('active').notNull().default(false),
+  salesEnabled: boolean('sales_enabled').notNull().default(false),
   updatedAt: timestamp('updated_at', { withTimezone: true }),
   updatedBy: text('updated_by').references(() => communityUsers.id, { onDelete: 'set null' }),
 }, (t) => [check('store_settings_singleton', sql`${t.id} = true`)]);

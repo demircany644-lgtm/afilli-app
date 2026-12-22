@@ -14,5 +14,6 @@ export interface CommunityChatPreferences {
   roomColor: CommunityChatPreferencesRoomColor;
   staffTextColor: StaffMessageTextColor | null;
   staffBubbleColor: StaffMessageBubbleColor | null;
+  staffNameColor: StaffMessageTextColor | null;
   canCustomizeStaffStyle: boolean;
 }

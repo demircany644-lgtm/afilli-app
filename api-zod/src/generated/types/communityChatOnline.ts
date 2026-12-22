@@ -5,10 +5,12 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CommunityChatOnlineTypingUser } from './communityChatOnlineTypingUser';
 import type { CommunityChatOnlineUser } from './communityChatOnlineUser';
 
 export interface CommunityChatOnline {
   /** @minimum 0 */
   count: number;
   items: CommunityChatOnlineUser[];
+  typingUser?: CommunityChatOnlineTypingUser;
 }

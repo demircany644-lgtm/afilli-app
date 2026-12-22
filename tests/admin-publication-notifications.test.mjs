@@ -18,7 +18,7 @@ test('Superadmin publication notices display in the inbox and open their publish
 });
 
 const notice = (extra = {}) => ({ id: 'notice-a', kind: 'admin_publication', bookId: 'book-a',
-  bulletinId: null, videoId: null, chapterId: null, commentId: null, ...extra });
+  actorId: 'actor-a', bulletinId: null, videoId: null, chapterId: null, commentId: null, ...extra });
 const recordActions = (extra = {}) => {
   const calls = { reads: [], routes: [], refreshes: 0 };
   return { calls, actions: {
@@ -71,6 +71,12 @@ test('chapter and comment notices preserve the exact book and focus identifiers'
       pathname: '/authored-book/[id]', params: { id: 'book-a', chapter: 'chapter-c', focusComment: 'comment-d' },
     });
   }
+});
+
+test('follow notices open the exact follower profile', () => {
+  assert.deepEqual(publicationNotificationTarget(notice({
+    kind: 'follow', bookId: null, actorId: 'follower-a',
+  })), { pathname: '/people/[id]', params: { id: 'follower-a' } });
 });
 test('account switches stop late responses from opening or refreshing another account', async () => {
   let current = true;

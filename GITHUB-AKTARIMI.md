@@ -1,7 +1,7 @@
-# Afilli 1.2.11 — inceleme dalı
+# Afilli 1.2.14 — inceleme dalı
 
-Bu dal mevcut main (01e5f03be0ec4fd14108bd6e4e6eb04b9b79404b) üzerine hazırlandı. Ana dal ve canlı uygulama değiştirilmedi.
-Android paket kimliği ve mevcut Expo proje bağlantısı korundu. Sürüm kodu 18.
+Bu dal mevcut main (3e4038b6ba9e30b4441938b64d054de96b071cfc) üzerine hazırlandı. Ana dal ve canlı uygulama değiştirilmedi.
+Android paket kimliği ve mevcut Expo proje bağlantısı korundu. Sürüm kodu 21.
 
 ## Kontroller
 - pnpm sürümü: pnpm@10.26.1
@@ -18,5 +18,7 @@ Eski kurulumun üzerine güncelleyerek taslakları koruyun; uygulama verilerini 
 
 ## Bilerek kaldırılan eski kaynaklar
 Yeni uygulamada kullanılmayan Clerk proxy ara katmanı, eski kişisel sosyal bağlantı
-yardımcısı ve ona ait eski test kaldırıldı. Geçmişleri Git geçmişinde korunur.
+yardımcısı, ona ait eski test ve artık kullanılmayan mobil RevenueCat SDK
+yardımcısı kaldırıldı. Sunucu tarafındaki RevenueCat kayıtları ve doğrulamaları korunur.
+Geçmişleri Git geçmişinde korunur.
 Diğer mevcut dosyalar korunmuştur.

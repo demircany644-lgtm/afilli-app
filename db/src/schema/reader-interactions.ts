@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, uuid, text, timestamp, date, bigserial, foreignKey, unique, uniqueIndex, index, check, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, timestamp, date, bigserial, integer, foreignKey, unique, uniqueIndex, index, check, primaryKey } from 'drizzle-orm/pg-core';
 import { authoredBooks, communityUsers } from './community';
 import { writerCommentNodes } from './writer';
 import { createInsertSchema } from 'drizzle-zod';
@@ -62,6 +62,39 @@ export const readerReports = pgTable('reader_reports', {
   index('reader_reports_inbox').on(t.status, t.createdAt, t.id),
   check('reader_report_reason', sql`${t.reason} IN ('spam','abuse','other')`),
   check('reader_report_status', sql`${t.status} IN ('pending','dismissed','hidden')`)]);
+export const readerParagraphHighlights = pgTable('reader_paragraph_highlights', {
+  paragraphId: uuid('paragraph_id').notNull(),
+  userId: text('user_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  primaryKey({ name: 'reader_paragraph_highlights_pkey', columns: [t.paragraphId, t.userId] }),
+  foreignKey({ name: 'reader_paragraph_highlights_paragraph_id_fkey', columns: [t.paragraphId], foreignColumns: [readerParagraphs.id] }).onDelete('cascade'),
+  foreignKey({ name: 'reader_paragraph_highlights_user_id_fkey', columns: [t.userId], foreignColumns: [communityUsers.id] }).onDelete('cascade'),
+]);
+export const readerChapterApplause = pgTable('reader_chapter_applause', {
+  bookId: uuid('book_id').notNull(),
+  chapterId: uuid('chapter_id').notNull(),
+  userId: text('user_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  primaryKey({ name: 'reader_chapter_applause_pkey', columns: [t.bookId, t.chapterId, t.userId] }),
+  foreignKey({ name: 'reader_chapter_applause_book_id_fkey', columns: [t.bookId], foreignColumns: [authoredBooks.id] }).onDelete('cascade'),
+  foreignKey({ name: 'reader_chapter_applause_user_id_fkey', columns: [t.userId], foreignColumns: [communityUsers.id] }).onDelete('cascade'),
+  index('reader_chapter_applause_count').on(t.bookId, t.chapterId),
+]);
+export const readerBookRatings = pgTable('reader_book_ratings', {
+  bookId: uuid('book_id').notNull(),
+  userId: text('user_id').notNull(),
+  rating: integer('rating').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  primaryKey({ name: 'reader_book_ratings_pkey', columns: [t.bookId, t.userId] }),
+  foreignKey({ name: 'reader_book_ratings_book_id_fkey', columns: [t.bookId], foreignColumns: [authoredBooks.id] }).onDelete('cascade'),
+  foreignKey({ name: 'reader_book_ratings_user_id_fkey', columns: [t.userId], foreignColumns: [communityUsers.id] }).onDelete('cascade'),
+  index('reader_book_ratings_summary').on(t.bookId, t.rating),
+  check('reader_book_rating_range', sql`(${t.rating} >= 1) AND (${t.rating} <= 5)`),
+]);
 
 export const insertReaderParagraphSchema = createInsertSchema(readerParagraphs).omit({ id: true, createdAt: true });
 export const insertReaderCommentTargetSchema = createInsertSchema(readerCommentTargets);
@@ -69,9 +102,15 @@ export const insertReaderLikeSchema = createInsertSchema(readerLikes).omit({ id:
 export const insertReaderChapterReadSchema = createInsertSchema(readerChapterReads).omit({ createdAt: true });
 export const insertReaderCommentEventSchema = createInsertSchema(readerCommentEvents).omit({ id: true, createdAt: true });
 export const insertReaderReportSchema = createInsertSchema(readerReports).omit({ id: true, createdAt: true });
+export const insertReaderParagraphHighlightSchema = createInsertSchema(readerParagraphHighlights).omit({ createdAt: true });
+export const insertReaderChapterApplauseSchema = createInsertSchema(readerChapterApplause).omit({ createdAt: true });
+export const insertReaderBookRatingSchema = createInsertSchema(readerBookRatings).omit({ createdAt: true, updatedAt: true });
 export type InsertReaderParagraph = z.infer<typeof insertReaderParagraphSchema>;
 export type InsertReaderCommentTarget = z.infer<typeof insertReaderCommentTargetSchema>;
 export type InsertReaderLike = z.infer<typeof insertReaderLikeSchema>;
 export type InsertReaderChapterRead = z.infer<typeof insertReaderChapterReadSchema>;
 export type InsertReaderCommentEvent = z.infer<typeof insertReaderCommentEventSchema>;
 export type InsertReaderReport = z.infer<typeof insertReaderReportSchema>;
+export type InsertReaderParagraphHighlight = z.infer<typeof insertReaderParagraphHighlightSchema>;
+export type InsertReaderChapterApplause = z.infer<typeof insertReaderChapterApplauseSchema>;
+export type InsertReaderBookRating = z.infer<typeof insertReaderBookRatingSchema>;

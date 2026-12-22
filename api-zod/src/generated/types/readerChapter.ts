@@ -14,6 +14,8 @@ export interface ReaderChapter {
   readCount: number;
   likeCount: number;
   liked: boolean;
+  applauseCount: number;
+  applauded: boolean;
   commentCount: number;
   chapterCommentCount: number;
   paragraphs: ReaderParagraph[];

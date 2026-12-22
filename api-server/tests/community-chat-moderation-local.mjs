@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getTableConfig } from 'drizzle-orm/pg-core';
+import { aiBotDailyWordUsage, aiBotRequests } from '../../db/src/schema/ai-bot.ts';
 import { communityChatBannedTerms, communityChatTermStates, communityChatTermViolations } from '../../db/src/schema/community-chat.ts';
 import { findCommunityChatBannedTerm, normalizeCommunityChatTerm } from '../src/lib/community-chat-term-matcher.ts';
+import { COMMUNITY_CHAT_TERM_MUTE_MESSAGE, COMMUNITY_CHAT_TERM_WARNING } from '../src/lib/community-chat-term-moderation.ts';
 
 const forbidden = (term) => ({
   id: `term-${term}`,
@@ -45,5 +47,18 @@ test('durable tables enforce idempotent violation identity and bounded strike st
   assert.ok(states.checks.some(check => check.name === 'community_chat_term_states_count'));
   assert.ok(violations.indexes.some(index => index.config.name === 'community_chat_term_violations_user_client' && index.config.unique));
   assert.ok(violations.columns.some(column => column.name === 'matched_term'));
+  assert.ok(violations.columns.some(column => column.name === 'source'));
+  assert.ok(violations.columns.some(column => column.name === 'target_id'));
+  assert.ok(violations.columns.some(column => column.name === 'lifted_at'));
   assert.ok(violations.checks.some(check => check.name === 'community_chat_term_violations_number'));
+  const usage = getTableConfig(aiBotDailyWordUsage);
+  const requests = getTableConfig(aiBotRequests);
+  assert.ok(usage.indexes.some(index => index.config.name === 'ai_bot_daily_word_usage_date'));
+  assert.ok(usage.checks.some(check => check.name === 'ai_bot_daily_word_usage_count'));
+  assert.ok(requests.columns.some(column => column.name === 'quota_date'));
+  assert.ok(requests.checks.some(check => check.name === 'ai_bot_request_reserved_words'));
+  assert.equal(COMMUNITY_CHAT_TERM_WARNING,
+    'Uyarı: Topluluk kurallarına aykırı bir kelime kullandınız. Lütfen sohbet kurallarına uyun. Tekrarında hesabınıza geçici yazma kısıtlaması uygulanacaktır.');
+  assert.equal(COMMUNITY_CHAT_TERM_MUTE_MESSAGE,
+    'Yasaklı kelimeyi ikinci kez kullandığınız için bir saat boyunca sohbet ve yorum yazamazsınız.');
 });

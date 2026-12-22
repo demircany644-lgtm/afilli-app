@@ -25,6 +25,8 @@ async function harness(file, initialProps, overrides = {}) {
     react,
     'react-native': { View: 'View', Text: 'Text', TextInput: 'TextInput', Pressable: 'Pressable',
       Keyboard: { dismiss() {} }, StyleSheet: { create: value => value, hairlineWidth: 1 } },
+    '@/components/locale/LocalizedText': { LocalizedText: 'Text' },
+    '@/components/locale/LocalizedTextInput': { LocalizedTextInput: 'TextInput' },
     '@expo/vector-icons': { Feather: 'Feather' },
     '@/hooks/useTheme': { makeStyles: fn => () => fn({}) },
     '@/components/ui': { F: {}, tap() {} },
@@ -107,15 +109,21 @@ assert.equal(api.rec.doc.cover, original.cover);
 assert.equal(api.rec.doc.ageRating, original.ageRating);
 assert.equal(api.rec.doc.language, original.language);
 assert.equal(api.rec.doc.completion, original.completion);
-const beforeDisclosure = JSON.stringify(api.rec.doc), beforeDisclosureEdits = edits;
+const beforeDisclosure = JSON.stringify(api.rec.doc);
 byId(tree, 'writer-more-toggle').props.onPress();
 tree = form.render();
 assert.ok(byId(tree, 'writer-age'));
 assert.ok(byId(tree, 'writer-completion'));
+assert.equal(JSON.stringify(api.rec.doc), beforeDisclosure, 'Opening advanced settings must not rewrite saved values');
+const ageControl = byId(tree, 'writer-age');
+assert.ok(ageControl.props.options.some(option => option.v === '16'), 'both clients should offer the 16+ rating');
+ageControl.props.onChange('16');
+assert.equal(api.rec.doc.ageRating, '16');
+const afterAgeChange = JSON.stringify(api.rec.doc), afterAgeChangeEdits = edits;
 byId(tree, 'writer-more-toggle').props.onPress();
 tree = form.render();
-assert.equal(JSON.stringify(api.rec.doc), beforeDisclosure);
-assert.equal(edits, beforeDisclosureEdits, 'Opening/collapsing advanced settings must not alter saved values');
+assert.equal(JSON.stringify(api.rec.doc), afterAgeChange);
+assert.equal(edits, afterAgeChangeEdits, 'Collapsing advanced settings must preserve the selected age rating');
 byId(tree, 'writer-title').props.onChangeText('Yeni kitap adı');
 byId(tree, 'writer-description').props.onChangeText('Yeni açıklama');
 assert.equal(api.rec.doc.title, 'Yeni kitap adı');
@@ -157,20 +165,25 @@ screenApi.liveRef.current = screenApi.rec;
 const screen = await harness('WriterScreen', { owner: 'guest', id: 'test-book', offline: true }, {
   'react-native': { View: 'View', Text: 'Text', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
     useWindowDimensions: () => ({ width: 360, height: 800 }), StyleSheet: { create: value => value, hairlineWidth: 1 } },
+  'expo-image': { Image: 'Image' },
   'expo-router': { router: { push() {}, replace() {} } },
   '@tanstack/react-query': { useQueryClient: () => ({ invalidateQueries: async () => {} }) },
-  '@workspace/api-client-react': Object.fromEntries(['getGetWriterLibraryQueryKey', 'getGetPublishedBooksQueryKey',
-    'getGetAuthoredBookQueryKey', 'getGetAuthoredBooksQueryKey'].map(name => [name, () => []])),
+  '@workspace/api-client-react': {
+    ...Object.fromEntries(['getGetWriterLibraryQueryKey', 'getGetPublishedBooksQueryKey', 'getGetAuthoredBookQueryKey',
+      'getGetAuthoredBooksQueryKey', 'getGetMyProfileQueryKey'].map(name => [name, () => []])),
+    useGetMyProfile: () => ({ data: null, refetch: async () => ({ data: null }) }),
+  },
   '@/components/bulletins/common': { Btn: 'Btn', apiError: (_, fallback) => fallback, goSignIn() {} },
   '@/components/KeyboardAwareScrollViewCompat': { KeyboardAwareScrollViewCompat: 'KeyboardAwareScrollViewCompat' },
   '@/context/CommunityContext': { useCommunity: () => ({ person: null }) },
   '@/components/writer/useWriterBook': { useWriterBook: () => screenApi },
-  ...Object.fromEntries(['CoverCard', 'BookInfo', 'WriterChapterFields', 'ChapterList', 'EditorPanel'].map(name =>
+  ...Object.fromEntries(['CoverCard', 'BookInfo', 'WriterChapterFields', 'BookEntities', 'ChapterList', 'EditorPanel'].map(name =>
     ['@/components/writer/' + name, { [name]: name }])),
   '@/components/writer/parts': { useWriterPalette: () => colors, writerPalette: () => colors,
-    Toast: 'Toast', Banner: 'Banner', Confirm: 'Confirm', Skeleton: 'Skeleton', FadeIn: 'FadeIn' },
+    Toast: 'Toast', Banner: 'Banner', Confirm: 'Confirm', Skeleton: 'Skeleton', FadeIn: 'FadeIn', useCoverUri: () => null },
   '@/lib/writer-text': { publishProblems: () => [], newChapter: number => ({ id: 'new-chapter', title: 'Bölüm ' + number, html: '', status: 'draft' }) },
   '@/lib/writer-store': { isDirty: () => false },
+  '@/lib/book-share': { createBookShareDetails: () => ({}), createTelegramShareUrl: () => '' },
 });
 tree = screen.render();
 const currentChapterFields = allNodes(tree).find(node => node.type === 'WriterChapterFields');

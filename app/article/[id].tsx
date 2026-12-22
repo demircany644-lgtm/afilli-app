@@ -1,5 +1,6 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { useLocalSearchParams } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
 import { Empty, SampleTag, ScreenHeader, webBottom } from '@/components/ui';

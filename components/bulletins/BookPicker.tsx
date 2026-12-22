@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -56,8 +57,8 @@ export function BookPicker({ visible, onClose, onSelect }: { visible: boolean; o
         </Pressable>
       ))}
       {older.map((x) => (
-        <Pressable key={x.id} testID={'pick-book-' + x.id} accessibilityRole="button" accessibilityLabel={x.title + ' kitabını seç'}
-          onPress={() => { tap(); onSelect(x); }} style={({ pressed }) => [st.row, { opacity: pressed ? 0.6 : 1 }]}>
+        <Pressable key={x.id} testID={'pick-book-' + x.id} disabled={!!busy} accessibilityRole="button" accessibilityLabel={x.title + ' kitabını seç'}
+          onPress={() => { tap(); void pick(x.id); }} style={({ pressed }) => [st.row, { opacity: busy ? 0.4 : pressed ? 0.6 : 1 }]}>
           <BookCover title={x.title} author={x.author.nickname} w={44} />
           <View style={{ flex: 1 }}><Text style={st.title} numberOfLines={2}>{x.title}</Text><Text style={st.muted}>Daha önce paylaşılmış</Text></View>
           <Feather name="plus-circle" size={20} color={b.gold} />

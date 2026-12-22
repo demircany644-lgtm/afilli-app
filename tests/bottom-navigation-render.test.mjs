@@ -9,14 +9,17 @@ import {
   getBottomNavigationLabel,
   getBottomNavigationLayout,
 } from '../lib/bottom-navigation.ts';
+import { getThemeTokens } from '../lib/themePalettes.ts';
 
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const viewport = { width: 320, fontScale: 1 };
-let notificationUnreadCount = 0;
+let messageConversations = [];
+let bookNotificationUnreadCount = 0;
 let pathname = '/';
+let navigatedPath = null;
 const host = (name) => function Host({ children, ...props }) {
   return React.createElement(name, props, children);
 };
@@ -37,7 +40,7 @@ const homeTheme = {
   mutedForeground: '#777',
   badge: '#d00',
 };
-const theme = {
+let theme = {
   id: 'classic',
   home: homeTheme,
   social: { onBrand: '#fff' },
@@ -48,6 +51,7 @@ Icon.glyphMap = {};
 
 const mocks = {
   react: React,
+  '@/components/locale/LocalizedText': { LocalizedText: host('Text') },
   'react-native': {
     View: host('View'),
     Text: host('Text'),
@@ -56,16 +60,14 @@ const mocks = {
     Platform: { OS: 'android' },
     useWindowDimensions: () => ({ width: viewport.width, fontScale: viewport.fontScale }),
   },
+    'expo-blur': { BlurView: host('BlurView') },
+    'expo-linear-gradient': { LinearGradient: host('LinearGradient') },
   '@expo/vector-icons': { MaterialCommunityIcons: Icon },
-  'expo-router': { router: { navigate() {} }, usePathname: () => pathname },
+  'expo-router': { router: { navigate(path) { navigatedPath = path; } }, usePathname: () => pathname },
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 24 }) },
   '@/hooks/useColors': { useColors: () => palette },
   '@/components/ui': { tap() {} },
   '@tanstack/react-query': { useQueryClient: () => ({ invalidateQueries() {} }) },
-  '@workspace/api-client-react': {
-    useGetBookNotifications: () => ({ data: { unreadCount: notificationUnreadCount } }),
-    getGetBookNotificationsQueryKey: () => ['book-notifications'],
-  },
   '@/context/CommunityContext': { useCommunity: () => ({ ready: true, userId: 'synthetic-user' }) },
   '@/components/profile/hooks': {
     scoped: (queryKey) => queryKey,
@@ -73,13 +75,24 @@ const mocks = {
   },
   '@/components/home/Marks': { WriteDisc: host('WriteDisc') },
   '@/constants/colors': colors,
-  '@/lib/homeLuxuryPalette': { HOME_LUXURY: {
-    background: '#210009', backgroundDeep: '#120006', cream: '#FFF4E2', creamMuted: '#E6CBB5',
-    gold: '#D9A64E', goldLight: '#FFE5A0', goldDark: '#8B5521', nav: 'rgba(42, 0, 12, 0.97)',
-  } },
-  '@/context/AppearanceContext': { useAppearance: () => ({ isLava: false }) },
-  '@/context/DirectMessagesContext': { useDirectMessages: () => ({ videoNotificationRevision: 0 }) },
+  '@/lib/homeLuxuryPalette': {
+    HOME_LUXURY: {
+      background: '#210009', backgroundDeep: '#120006', cream: '#FFF4E2', creamMuted: '#E6CBB5',
+      gold: '#D9A64E', goldLight: '#FFE5A0', goldDark: '#8B5521', nav: 'rgba(42, 0, 12, 0.97)',
+    },
+    getHomePalette: () => ({
+      background: '#210009', backgroundDeep: '#120006', cream: '#FFF4E2', creamMuted: '#E6CBB5',
+      gold: '#D9A64E', goldLight: '#FFE5A0', goldDark: '#8B5521', nav: 'rgba(42, 0, 12, 0.97)',
+    }),
+  },
+  '@/context/AppearanceContext': { useAppearance: () => ({ isLava: theme.id === 'lava' }) },
+  '@/context/DirectMessagesContext': { useDirectMessages: () => ({
+    videoNotificationRevision: 0,
+    conversations: messageConversations,
+    bookNotificationUnreadCount,
+  }) },
   '@/hooks/useTheme': { useTheme: () => theme },
+  '@/lib/responsive-layout': { TABLET_CONTENT_MAX_WIDTH: 1120 },
   '@/lib/bottom-navigation': await import('../lib/bottom-navigation.ts'),
 };
 
@@ -113,8 +126,8 @@ function styleObjects(style) {
   );
 }
 
-test('the real bottom bar renders readable labels and preserves its center button at 320–390 px', async () => {
-  for (const width of [320, 350, 390]) {
+test('the real bottom bar renders readable, actionable tabs from narrow phones through tablets', async () => {
+  for (const width of [320, 350, 360, 375, 390, 430, 600, 768, 1024, 1280]) {
     for (const fontScale of [1, 1.5, 2]) {
       viewport.width = width;
       viewport.fontScale = fontScale;
@@ -128,42 +141,57 @@ test('the real bottom bar renders readable labels and preserves its center butto
       try {
         const root = renderer.root.findByProps({ testID: 'bottom-navigation' });
         const rootStyles = styleObjects(root.props.style);
-        assert.ok(rootStyles.some((style) => style.paddingTop === 34));
-        assert.ok(rootStyles.some((style) => style.paddingBottom === 24));
+        assert.ok(rootStyles.some((style) => style.paddingTop === 7));
+        assert.ok(rootStyles.some((style) => style.paddingBottom === 36));
 
         const bar = renderer.root.findByProps({ testID: 'bottom-navigation-bar' });
         const barStyles = styleObjects(bar.props.style);
         assert.ok(barStyles.some((style) => style.height === layout.barHeight));
         assert.ok(barStyles.some((style) => style.borderRadius === 999));
+        assert.ok(barStyles.some((style) => style.width === Math.min(width - 36, width >= 680 ? 368 : 344)));
 
         const circle = renderer.root.findByProps({ testID: 'bottom-navigation-write-circle' });
         const circleStyles = styleObjects(circle.props.style);
-        assert.ok(circleStyles.some((style) => style.top === -32 && style.width === 80));
-         assert.ok(circleStyles.some((style) => style.borderColor === '#FFE5A0'));
+        assert.ok(circleStyles.some((style) => style.width === 40 && style.height === 40));
+        assert.ok(circleStyles.some((style) => style.borderColor === '#0b0d11'));
 
         const buttonIDs = {
           home: 'tab-index',
           library: 'tab-library',
           write: 'tab-write',
-          saved: 'tab-saved',
+          messages: 'tab-messages',
           profile: 'tab-profile',
         };
+        const routeTargets = {
+          home: '/',
+          library: '/library',
+          write: '/write',
+          messages: '/messages',
+          profile: '/profile',
+        };
         const accessibleNames = {
-          home: 'Anasayfa',
+          home: 'Ana Sayfa',
           library: 'Kitaplarım',
           write: 'Kitap Yaz',
-          saved: 'Bildirimler',
-          profile: 'Profil',
+          messages: 'Mesajlar',
+          profile: 'Profilim',
         };
-        for (const tab of ['home', 'library', 'write', 'saved', 'profile']) {
+        for (const tab of ['home', 'library', 'write', 'messages', 'profile']) {
           const label = renderer.root.findByProps({ testID: `tab-label-${tab}` });
-          assert.equal(label.props.children, getBottomNavigationLabel(tab, fontScale));
+          assert.equal(label.props.children, getBottomNavigationLabel(tab, fontScale, width));
           assert.equal(label.props.allowFontScaling, true);
           assert.equal(label.props.numberOfLines, layout.wrapLabels ? 2 : 1);
           assert.equal(label.props.ellipsizeMode, 'clip');
           const button = renderer.root.findByProps({ testID: buttonIDs[tab] });
           assert.equal(button.props.accessibilityLabel, accessibleNames[tab]);
+          assert.equal(typeof button.props.onPress, 'function');
+          await act(async () => button.props.onPress());
+          assert.equal(navigatedPath, routeTargets[tab]);
         }
+        const orderedTabs = renderer.root.findAllByType('Pressable')
+          .filter((node) => node.props.accessibilityRole === 'tab')
+          .map((node) => node.props.testID);
+        assert.deepEqual(orderedTabs, ['tab-index', 'tab-library', 'tab-write', 'tab-messages', 'tab-profile']);
 
         const selectedTabs = renderer.root.findAllByType('Pressable')
           .filter((node) => node.props.accessibilityState?.selected);
@@ -176,7 +204,7 @@ test('the real bottom bar renders readable labels and preserves its center butto
   }
 });
 
-test('the luxury navigation treatment is limited to the home route', async () => {
+test('navigation uses the supplied navy and green dock on home and inner routes', async () => {
   viewport.width = 390;
   viewport.fontScale = 1;
   let renderer;
@@ -184,9 +212,8 @@ test('the luxury navigation treatment is limited to the home route', async () =>
   try {
     const homeRoot = styleObjects(renderer.root.findByProps({ testID: 'bottom-navigation' }).props.style);
     const homeBar = styleObjects(renderer.root.findByProps({ testID: 'bottom-navigation-bar' }).props.style);
-    assert.ok(homeRoot.some((style) => style.backgroundColor === '#210009'));
-    assert.ok(homeBar.some((style) => style.backgroundColor === 'rgba(42, 0, 12, 0.97)'));
-    assert.ok(homeBar.some((style) => style.borderColor === '#D9A64E'));
+    assert.ok(!homeRoot.some((style) => style.backgroundColor));
+    assert.ok(homeBar.some((style) => style.borderColor === 'rgba(255,255,255,0.14)'));
   } finally {
     await act(async () => renderer.unmount());
   }
@@ -196,29 +223,91 @@ test('the luxury navigation treatment is limited to the home route', async () =>
   try {
     const libraryRoot = styleObjects(renderer.root.findByProps({ testID: 'bottom-navigation' }).props.style);
     const libraryBar = styleObjects(renderer.root.findByProps({ testID: 'bottom-navigation-bar' }).props.style);
-    assert.ok(libraryRoot.some((style) => style.backgroundColor === '#fff'));
-    assert.ok(libraryBar.some((style) => style.backgroundColor === '#f0e0d0'));
-    assert.ok(libraryBar.some((style) => style.borderColor === '#fff'));
+    assert.ok(!libraryRoot.some((style) => style.backgroundColor));
+    assert.ok(libraryBar.some((style) => style.borderColor === 'rgba(255,255,255,0.14)'));
   } finally {
     pathname = '/';
     await act(async () => renderer.unmount());
   }
 });
 
-test('the notification dot follows the canonical unread count', async () => {
+test('the messages tab shows message unread count, not notification count', async () => {
   viewport.width = 390;
   viewport.fontScale = 1;
+  pathname = '/messages';
   let renderer;
-  notificationUnreadCount = 2;
+  messageConversations = [{ unreadCount: 2 }, { unreadCount: 1 }];
+  bookNotificationUnreadCount = 8;
   await act(async () => { renderer = TestRenderer.create(React.createElement(BottomNavigation)); });
   try {
-    assert.ok(renderer.root.findAllByProps({ testID: 'notification-unread-dot' }).length > 0);
-    assert.match(renderer.root.findByProps({ testID: 'tab-saved' }).props.accessibilityLabel, /2 okunmamış bildirim/);
-    notificationUnreadCount = 0;
+    const findMessageBadges = () => renderer.root.findAllByType('View')
+      .filter(node => node.props.testID === 'messages-unread-dot');
+    const initialBadges = findMessageBadges();
+    assert.equal(initialBadges.length, 1);
+    assert.equal(initialBadges[0].findByType('Text').props.children, 3);
+    assert.match(renderer.root.findByProps({ testID: 'tab-messages' }).props.accessibilityLabel, /3 okunmamış mesaj/);
+    assert.equal(renderer.root.findAllByProps({ testID: 'notifications-unread-dot' }).length, 0);
+    assert.equal(renderer.root.findByProps({ testID: 'tab-messages' }).props.accessibilityState.selected, true);
+    await act(async () => renderer.root.findByProps({ testID: 'tab-messages' }).props.onPress());
+    assert.equal(navigatedPath, '/messages');
+
+    // The provider replaces its conversation snapshot after a message event.
+    // One new unread message changes the total once, without adding a second badge.
+    messageConversations = [{ unreadCount: 3 }, { unreadCount: 1 }];
     await act(async () => { renderer.update(React.createElement(BottomNavigation)); });
-    assert.equal(renderer.root.findAllByProps({ testID: 'notification-unread-dot' }).length, 0);
+    const updatedBadges = findMessageBadges();
+    assert.equal(updatedBadges.length, 1);
+    assert.equal(updatedBadges[0].findByType('Text').props.children, 4);
+    assert.match(renderer.root.findByProps({ testID: 'tab-messages' }).props.accessibilityLabel, /4 okunmamış mesaj/);
+
+    // Marking the opened conversation read preserves unread messages elsewhere.
+    messageConversations = [{ unreadCount: 0 }, { unreadCount: 1 }];
+    await act(async () => { renderer.update(React.createElement(BottomNavigation)); });
+    assert.equal(findMessageBadges()[0].findByType('Text').props.children, 1);
+    messageConversations = [{ unreadCount: 0 }, { unreadCount: 0 }];
+    await act(async () => { renderer.update(React.createElement(BottomNavigation)); });
+    assert.equal(findMessageBadges().length, 0);
   } finally {
-    notificationUnreadCount = 0;
+    messageConversations = [];
+    bookNotificationUnreadCount = 0;
+    pathname = '/';
     await act(async () => renderer.unmount());
   }
+});
+
+test('private-message events and read receipts refresh the server-backed conversation counts', () => {
+  const context = readFileSync(new URL('../context/DirectMessagesContext.tsx', import.meta.url), 'utf8');
+  const thread = readFileSync(new URL('../lib/useDirectThread.ts', import.meta.url), 'utf8');
+  assert.match(context, /setConversations\(rows\)/);
+  assert.match(context, /setRevision\(n => n \+ 1\);\s*void refresh\(\);/);
+  assert.match(thread, /readConversation\(id, \{ throughSequence: newest\.sequence \}, run\.request\)\.then\(\(\) => \{[\s\S]*?void refreshList\(\);/);
+});
+
+test('the supplied green active state is consistent across Android appearance themes', async () => {
+  for (const id of ['classic', 'lava', 'matSiyah', 'koyuLila', 'acikBordo', 'natural', 'kirikBeyaz']) {
+    theme = getThemeTokens(id);
+    pathname = '/library';
+    let renderer;
+    await act(async () => { renderer = TestRenderer.create(React.createElement(BottomNavigation)); });
+    try {
+      const barStyles = styleObjects(renderer.root.findByProps({ testID: 'bottom-navigation-bar' }).props.style);
+      assert.ok(barStyles.some((style) => style.borderColor === 'rgba(255,255,255,0.14)'), `${id} uses the supplied glass outline`);
+      const selected = renderer.root.findByProps({ testID: 'tab-library' });
+      assert.equal(selected.props.accessibilityState.selected, true);
+      const labelStyles = styleObjects(renderer.root.findByProps({ testID: 'tab-label-library' }).props.style);
+      assert.ok(labelStyles.some((style) => style.color === '#4ade80'), `${id} keeps the active destination green`);
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  }
+  theme = getThemeTokens('classic');
+  pathname = '/';
+});
+
+test('notifications remain reachable from the Android home header with the existing unread query', () => {
+  const home = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
+  assert.match(home, /testID="open-notifications"/);
+  assert.match(home, /router\.push\('\/saved'\)/);
+  assert.match(home, /useGetBookNotifications/);
+  assert.match(home, /notifications-unread-dot/);
 });

@@ -12,5 +12,6 @@ export type WriterMetadataAgeRating = typeof WriterMetadataAgeRating[keyof typeo
 export const WriterMetadataAgeRating = {
   all: 'all',
   NUMBER_13: '13',
+  NUMBER_16: '16',
   NUMBER_18: '18',
 } as const;

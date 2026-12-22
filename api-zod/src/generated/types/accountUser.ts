@@ -6,12 +6,22 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AccountUserAccessMode } from './accountUserAccessMode';
+import type { AccountUserPreferredLanguage } from './accountUserPreferredLanguage';
 import type { AdminRole } from './adminRole';
 
 export interface AccountUser {
   id: string;
   nickname: string;
   email: string;
+  emailVerified: boolean;
   role?: AdminRole;
   accessMode: AccountUserAccessMode;
+  /**
+     * @nullable
+     * @pattern ^[A-Z]{2}$
+     */
+  countryCode: string | null;
+  /** @nullable */
+  preferredLanguage: AccountUserPreferredLanguage;
+  translationConsent: boolean;
 }

@@ -70,10 +70,12 @@
     "expo-asset": "~58.0.20",
     "expo-audio": "~58.0.12",
     "expo-battery": "~58.0.4",
+    "expo-clipboard": "~58.0.4",
     "expo-image-manipulator": "~58.0.16",
     "expo-network": "58.0.4",
+    "expo-notifications": "~58.1.11",
+    "expo-sharing": "~58.0.24",
     "expo-video": "~58.0.14",
-    "react-native-purchases": "^11.0.5",
     "react-native-webview": "14.0.1"
   },
   "packageManager": "pnpm@10.26.1"
