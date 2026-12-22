@@ -1,14 +1,15 @@
 import { createHash } from 'node:crypto';
 import { pool } from '@workspace/db';
 import { getReaderParagraphs } from '@workspace/reader-core';
-import type { ReaderChapter, ReaderParagraph } from '@workspace/api-zod';
+import type { ReaderBookRating, ReaderChapter, ReaderParagraph } from '@workspace/api-zod';
 import { fail, type Transaction } from './community';
 import { writerRow } from './writer-service';
 import { legacyDocument } from './writer-document';
 import { commentTree } from './book-comment-query';
+import { socialNotify } from './social';
 
 type Db = Transaction | typeof pool;
-export type ReaderContext = { bookId: string; chapterId: string; html: string; chapters: string[]; authorId: string };
+export type ReaderContext = { bookId: string; chapterId: string; chapterTitle: string; html: string; chapters: string[]; authorId: string };
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
 export async function readerContext(bookId: string, chapterId: string, db: Db = pool, lock = false): Promise<ReaderContext> {
@@ -17,7 +18,7 @@ export async function readerContext(bookId: string, chapterId: string, db: Db = 
   const doc = book.published_data ?? legacyDocument(book);
   const chapter = doc.chapters.find(item => item.id === chapterId);
   if (!chapter) return fail(404, 'Bu bölüm henüz yayında değil.');
-  return { bookId, chapterId, html: chapter.html, chapters: doc.chapters.map(item => item.id), authorId: book.author_id };
+  return { bookId, chapterId, chapterTitle: chapter.title, html: chapter.html, chapters: doc.chapters.map(item => item.id), authorId: book.author_id };
 }
 
 /** Unique unchanged text survives insertions elsewhere. Duplicate text is tied to
@@ -66,23 +67,32 @@ export async function readerChapter(context: ReaderContext, actor: string | null
   const likes = (await db.query<{ paragraph_id: string | null; count: number; liked: boolean }>(`SELECT paragraph_id,
     count(*)::int AS count,coalesce(bool_or(user_id=$3),false) AS liked FROM reader_likes
     WHERE book_id=$1 AND chapter_id=$2 GROUP BY paragraph_id`, [context.bookId, context.chapterId, actor])).rows;
+  const applause = (await db.query<{ count: number; applauded: boolean }>(`SELECT count(*)::int AS count,
+    coalesce(bool_or(user_id=$3),false) AS applauded FROM reader_chapter_applause
+    WHERE book_id=$1 AND chapter_id=$2`, [context.bookId, context.chapterId, actor])).rows[0];
+  const highlights = actor ? (await db.query<{ paragraph_id: string }>(`SELECT h.paragraph_id FROM reader_paragraph_highlights h
+    JOIN reader_paragraphs p ON p.id=h.paragraph_id
+    WHERE p.book_id=$1 AND p.chapter_id=$2 AND h.user_id=$3`, [context.bookId, context.chapterId, actor])).rows : [];
   const reads = await db.query<{ count: number }>(
     'SELECT count(*)::int AS count FROM reader_chapter_reads WHERE book_id=$1 AND chapter_id=$2',
     [context.bookId, context.chapterId]);
   const countMap = new Map(counts.map(row => [row.paragraph_id, row.count]));
   const likeMap = new Map(likes.map(row => [row.paragraph_id, row]));
+  const highlighted = new Set(highlights.map(row => row.paragraph_id));
   const item = (row: { id: string; quote: string; path?: string }, archived: boolean): ReaderParagraph => ({
     id: row.id, path: row.path ?? '', quote: row.quote, archived,
     commentCount: countMap.get(row.id) ?? 0, likeCount: likeMap.get(row.id)?.count ?? 0, liked: likeMap.get(row.id)?.liked ?? false,
+    highlighted: highlighted.has(row.id),
   });
   const currentIds = new Set(registry.current.map(row => row.id));
   return {
     bookId: context.bookId, chapterId: context.chapterId, contentHash: registry.contentHash,
     likeCount: likeMap.get(null)?.count ?? 0, liked: likeMap.get(null)?.liked ?? false,
+    applauseCount: applause?.count ?? 0, applauded: applause?.applauded ?? false,
     readCount: reads.rows[0]?.count ?? 0,
     commentCount: counts.reduce((sum, row) => sum + row.count, 0), chapterCommentCount: countMap.get(null) ?? 0,
     paragraphs: registry.current.map(row => item(row, false)),
-    archived: registry.rows.filter(row => !currentIds.has(row.id) && ((countMap.get(row.id) ?? 0) > 0 || (likeMap.get(row.id)?.count ?? 0) > 0))
+    archived: registry.rows.filter(row => !currentIds.has(row.id) && ((countMap.get(row.id) ?? 0) > 0 || (likeMap.get(row.id)?.count ?? 0) > 0 || highlighted.has(row.id)))
       .map(row => item(row, true)),
   };
 }
@@ -97,9 +107,52 @@ export async function recordChapterRead(db: Transaction, context: ReaderContext,
 export async function readerLike(db: Transaction, book: string, chapter: string, actor: string, liked: boolean, paragraph: string | null) {
   const context = await readerContext(book, chapter, db, true);
   if (paragraph) await assertReaderParagraph(db, context, paragraph, !liked);
-  if (liked) await db.query(`INSERT INTO reader_likes(book_id,chapter_id,paragraph_id,user_id)
-    VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [book, chapter, paragraph, actor]);
+  if (liked) {
+    const inserted = await db.query(`INSERT INTO reader_likes(book_id,chapter_id,paragraph_id,user_id)
+      VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING user_id`, [book, chapter, paragraph, actor]);
+    if (!paragraph && inserted.rowCount) {
+      await socialNotify(db, context.authorId, actor, 'book_like', `chapter_like:${book}:${chapter}:${actor}`, null, book, null, chapter);
+    }
+  }
   else await db.query(`DELETE FROM reader_likes WHERE book_id=$1 AND chapter_id=$2
     AND paragraph_id IS NOT DISTINCT FROM $3::uuid AND user_id=$4`, [book, chapter, paragraph, actor]);
   return readerChapter(context, actor, db);
+}
+
+export async function readerChapterApplause(db: Transaction, book: string, chapter: string, actor: string, applauded: boolean) {
+  const context = await readerContext(book, chapter, db, true);
+  if (applauded) await db.query(`INSERT INTO reader_chapter_applause(book_id,chapter_id,user_id)
+    VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, [book, chapter, actor]);
+  else await db.query('DELETE FROM reader_chapter_applause WHERE book_id=$1 AND chapter_id=$2 AND user_id=$3', [book, chapter, actor]);
+  return readerChapter(context, actor, db);
+}
+
+export async function readerParagraphHighlight(db: Transaction, book: string, chapter: string, paragraph: string, actor: string, highlighted: boolean) {
+  const context = await readerContext(book, chapter, db, true);
+  await assertReaderParagraph(db, context, paragraph, !highlighted);
+  if (highlighted) await db.query(`INSERT INTO reader_paragraph_highlights(paragraph_id,user_id)
+    VALUES($1,$2) ON CONFLICT DO NOTHING`, [paragraph, actor]);
+  else await db.query('DELETE FROM reader_paragraph_highlights WHERE paragraph_id=$1 AND user_id=$2', [paragraph, actor]);
+  return readerChapter(context, actor, db);
+}
+
+export async function readerBookRating(book: string, actor: string | null, db: Db = pool): Promise<ReaderBookRating> {
+  const row = await writerRow(book, db);
+  if (!row.public_visible) return fail(404, 'Yayınlanmış kitap bulunamadı.');
+  const result = await db.query<{ average_rating: number; rating_count: number; rating: number | null }>(`SELECT
+    coalesce(round(avg(rating)::numeric,1),0)::float8 AS average_rating,
+    count(*)::int AS rating_count,
+    max(rating) FILTER (WHERE user_id=$2) AS rating
+    FROM reader_book_ratings WHERE book_id=$1`, [book, actor]);
+  const summary = result.rows[0];
+  return { bookId: book, averageRating: summary?.average_rating ?? 0, ratingCount: summary?.rating_count ?? 0, rating: summary?.rating ?? null };
+}
+
+export async function setReaderBookRating(db: Transaction, book: string, actor: string, rating: number): Promise<ReaderBookRating> {
+  const row = await writerRow(book, db, true);
+  if (!row.public_visible) return fail(404, 'Yayınlanmış kitap bulunamadı.');
+  if (row.author_id === actor) return fail(403, 'Yazar kendi kitabına puan veremez.');
+  await db.query(`INSERT INTO reader_book_ratings(book_id,user_id,rating)
+    VALUES($1,$2,$3) ON CONFLICT(book_id,user_id) DO UPDATE SET rating=excluded.rating,updated_at=now()`, [book, actor, rating]);
+  return readerBookRating(book, actor, db);
 }

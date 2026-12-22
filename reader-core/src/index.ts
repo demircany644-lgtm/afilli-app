@@ -111,3 +111,100 @@ export function getReaderParagraphs(html: string): ReaderParagraphText[] {
 export function normalizeParagraphText(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
+
+export const SUPPORTED_LANGUAGES = [
+  'tr', 'en', 'de', 'fr', 'es', 'it', 'pt', 'ru', 'ar', 'ja', 'zh', 'ko',
+  'nl', 'hi', 'bn', 'ur', 'fa', 'pl', 'uk', 'sv', 'no', 'da', 'fi', 'el',
+  'he', 'id', 'ms', 'th', 'vi', 'sw',
+] as const;
+
+export type SupportedLanguage = typeof SUPPORTED_LANGUAGES[number];
+
+export { createQuoteCardArtwork } from './quote-card-image';
+export type { QuoteCardArtwork, QuoteCardArtworkInput } from './quote-card-image';
+
+// Country codes remain stable; labels are localized for each user.
+export const SUPPORTED_COUNTRIES = `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW`.split(' ');
+
+const languageSet = new Set<string>(SUPPORTED_LANGUAGES);
+const countrySet = new Set(SUPPORTED_COUNTRIES);
+const countryLanguage: Partial<Record<string, SupportedLanguage>> = {
+  TR: 'tr', GB: 'en', US: 'en', CA: 'en', AU: 'en', NZ: 'en', IE: 'en',
+  DE: 'de', AT: 'de', CH: 'de', LI: 'de', FR: 'fr', BE: 'fr', MC: 'fr',
+  ES: 'es', MX: 'es', AR: 'es', CL: 'es', CO: 'es', PE: 'es', IT: 'it',
+  PT: 'pt', BR: 'pt', RU: 'ru', BY: 'ru', KZ: 'ru', JP: 'ja', CN: 'zh',
+  TW: 'zh', HK: 'zh', KR: 'ko', SA: 'ar', AE: 'ar', EG: 'ar', IQ: 'ar',
+  JO: 'ar', KW: 'ar', LB: 'ar', MA: 'ar', QA: 'ar', TN: 'ar', YE: 'ar',
+  NL: 'nl', IN: 'hi', BD: 'bn', PK: 'ur', IR: 'fa', PL: 'pl', UA: 'uk',
+  SE: 'sv', NO: 'no', DK: 'da', FI: 'fi', GR: 'el', IL: 'he', ID: 'id',
+  MY: 'ms', TH: 'th', VN: 'vi', KE: 'sw', TZ: 'sw',
+};
+
+export function isSupportedCountry(value: unknown): value is string {
+  return typeof value === 'string' && countrySet.has(value.toUpperCase());
+}
+
+export function isSupportedLanguage(value: unknown): value is SupportedLanguage {
+  return typeof value === 'string' && languageSet.has(value.toLowerCase().split('-')[0]);
+}
+
+export function deviceLanguage(locale?: string | null): SupportedLanguage {
+  const current = locale ?? Intl.DateTimeFormat().resolvedOptions().locale ?? 'tr';
+  const language = current.replaceAll('_', '-').split('-')[0].toLowerCase();
+  return isSupportedLanguage(language) ? language : 'tr';
+}
+
+export function countryFromDeviceLocale(locale?: string | null): string {
+  const current = locale ?? Intl.DateTimeFormat().resolvedOptions().locale ?? '';
+  const region = current.replaceAll('_', '-').split('-').find(part => /^[A-Za-z]{2}$/.test(part));
+  return region && isSupportedCountry(region) ? region.toUpperCase() : '';
+}
+
+export function defaultLanguageForCountry(countryCode: string): SupportedLanguage {
+  return countryLanguage[countryCode.toUpperCase()] ?? 'en';
+}
+
+export function isRightToLeftLanguage(language: string): boolean {
+  return ['ar', 'fa', 'he', 'ur'].includes(language.toLowerCase().split('-')[0]);
+}
+
+export function localeLanguageName(language: string, displayLanguage: string): string {
+  try {
+    return new Intl.DisplayNames([displayLanguage], { type: 'language' }).of(language) ?? language;
+  } catch {
+    return language;
+  }
+}
+
+export function localeRegionName(countryCode: string, displayLanguage: string): string {
+  try {
+    return new Intl.DisplayNames([displayLanguage], { type: 'region' }).of(countryCode) ?? countryCode;
+  } catch {
+    return countryCode;
+  }
+}
+
+export function splitTranslationText(text: string, maxLength = 3600): string[] {
+  if (!Number.isInteger(maxLength) || maxLength < 1) throw new Error('maxLength must be a positive integer.');
+  if (text.length <= maxLength) return [text];
+  const parts: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + maxLength, text.length);
+    if (end < text.length) {
+      const paragraphBreak = text.lastIndexOf('\n\n', end);
+      const wordBreak = text.lastIndexOf(' ', end);
+      const breakAt = paragraphBreak > start + maxLength * 0.45 && paragraphBreak + 2 <= start + maxLength
+        ? paragraphBreak + 2
+        : wordBreak > start + maxLength * 0.45 ? wordBreak + 1 : end;
+      end = breakAt;
+      const previous = text.charCodeAt(end - 1), next = text.charCodeAt(end);
+      if (previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+        end = end - 1 > start ? end - 1 : Math.min(start + 2, text.length);
+      }
+    }
+    parts.push(text.slice(start, end));
+    start = end;
+  }
+  return parts;
+}

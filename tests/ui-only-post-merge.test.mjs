@@ -33,11 +33,11 @@ test('UI-only removal skips every database setup command after installing depend
 
 test('backend changes retain the existing setup sequence without touching a real database in this test', async () => {
   const result = await simulate('artifacts/afilli/app/premium.tsx\nlib/db/src/schema/wallet.ts');
-  assert.equal(result.commands.length, 11);
+  assert.equal(result.commands.length, 12);
   assert.match(result.commands.at(-2), /--filter @workspace\/db run push/);
 });
 
 test('missing baseline or empty change list cannot accidentally bypass existing backend setup', async () => {
-  assert.equal((await simulate('', true)).commands.length, 10);
-  assert.equal((await simulate('artifacts/afilli/app/wallet.tsx', false)).commands.length, 11);
+  assert.equal((await simulate('', true)).commands.length, 11);
+  assert.equal((await simulate('artifacts/afilli/app/wallet.tsx', false)).commands.length, 12);
 });

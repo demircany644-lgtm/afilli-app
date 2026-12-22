@@ -124,6 +124,21 @@ try {
   'route derives the notification actor from authenticated identity');
   ok(/pg_advisory_xact_lock[\s\S]*WHERE author_id=\$1 AND client_id=\$2[\s\S]*if \(previous\.rows\[0\]\) return[\s\S]*INSERT INTO bulletins/.test(route),
     'existing bulletin retries are locked and resolved before creation');
+  const paragraphShareStart = route.indexOf("router.post('/bulletins/share-paragraph'");
+  const paragraphShareEnd = route.indexOf("router.get('/bulletins/:id/paragraph-card.svg'", paragraphShareStart);
+  const paragraphShareRoute = route.slice(paragraphShareStart, paragraphShareEnd);
+  const paragraphLock = paragraphShareRoute.indexOf('pg_advisory_xact_lock');
+  const paragraphLookup = paragraphShareRoute.indexOf('SELECT id FROM bulletins WHERE');
+  const paragraphDuplicateReturn = paragraphShareRoute.indexOf('if (previous.rows[0]) return { id: previous.rows[0].id, alreadyShared: true };');
+  const paragraphInsert = paragraphShareRoute.indexOf('INSERT INTO bulletins');
+  ok(paragraphShareStart >= 0 && paragraphShareEnd > paragraphShareStart
+    && paragraphLock >= 0 && paragraphLock < paragraphLookup
+    && paragraphLookup < paragraphDuplicateReturn && paragraphDuplicateReturn < paragraphInsert,
+  'paragraph-share retries stay idempotent through the transaction lock and pre-insert lookup');
+  const communitySchema = await readFile(new URL('../../db/src/schema/community.ts', import.meta.url), 'utf8');
+  ok(/index\('bulletins_paragraph_share_lookup'\)/.test(communitySchema)
+    && !/uniqueIndex\('bulletins_paragraph_share_unique'\)/.test(communitySchema),
+  'paragraph-share lookups do not add a publish-time unique-index validation');
   const writerRoute = await readFile(new URL('../src/routes/writer.ts', import.meta.url), 'utf8');
   ok(/const owner = await requirePerson\(req\)[\s\S]*publishWriter\(db, id, owner\.id, input\)/.test(writerRoute),
     'book route uses authenticated ownership, not a client-supplied publisher');

@@ -2,10 +2,10 @@ import { pool } from '@workspace/db';
 import type { DirectMessage, SharedVideo } from '@workspace/api-zod';
 import { staffIdentitySql } from './staff-styling';
 
-export async function attachSharedVideos(messages: DirectMessage[]): Promise<DirectMessage[]> {
+export async function attachSharedVideos(messages: DirectMessage[], viewerId: string): Promise<DirectMessage[]> {
   if (!messages.length) return [];
-  const videoAuthorIdentity = staffIdentitySql('u.id');
-  const replyVideoAuthorIdentity = staffIdentitySql('qu.id');
+  const videoAuthorIdentity = staffIdentitySql('u.id', '$2');
+  const replyVideoAuthorIdentity = staffIdentitySql('qu.id', '$2');
   const rows = (await pool.query<{
     id: string;
     sharedVideo: SharedVideo | null;
@@ -29,7 +29,7 @@ export async function attachSharedVideos(messages: DirectMessage[]): Promise<Dir
     LEFT JOIN direct_messages q ON q.id=m.reply_to_id AND q.thread_id=m.thread_id
     LEFT JOIN videos qv ON qv.id=q.shared_video_id
     LEFT JOIN community_users qu ON qu.id=qv.author_id
-    WHERE m.id=ANY($1::uuid[])`, [messages.map(message => message.id)])).rows;
+     WHERE m.id=ANY($1::uuid[])`, [messages.map(message => message.id), viewerId])).rows;
   const byId = new Map(rows.map(row => [row.id, row]));
   return messages.map(message => {
     const related = byId.get(message.id);

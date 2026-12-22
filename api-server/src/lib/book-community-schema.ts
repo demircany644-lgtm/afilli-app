@@ -8,6 +8,9 @@ export async function assertBookCommunitySchema(db: Pick<typeof pool, 'query'> =
     AND to_regclass('reader_paragraphs') IS NOT NULL AND to_regclass('reader_comment_targets') IS NOT NULL
     AND to_regclass('reader_likes') IS NOT NULL AND to_regclass('reader_chapter_reads') IS NOT NULL AND to_regclass('writer_book_copies') IS NOT NULL AND to_regclass('reader_reports') IS NOT NULL
     AND to_regclass('reader_comment_events') IS NOT NULL
+    AND to_regclass('reader_paragraph_highlights') IS NOT NULL
+    AND to_regclass('reader_chapter_applause') IS NOT NULL
+    AND to_regclass('reader_book_ratings') IS NOT NULL
     AND to_regclass('book_subscriptions') IS NOT NULL AND to_regclass('notified_book_chapters') IS NOT NULL
     AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='writer_comments' AND column_name='parent_id')
     AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='social_notifications' AND column_name='comment_id')

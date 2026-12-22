@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { getChatRoomHistory, getGetChatRoomHistoryQueryKey } from '@workspace/api-client-react';
 import type { GetChatRoomHistoryParams } from '@workspace/api-client-react';

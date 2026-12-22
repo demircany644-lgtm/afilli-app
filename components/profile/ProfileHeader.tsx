@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { LinearGradient } from 'expo-linear-gradient';
-import type { ReaderProfile } from '@workspace/api-client-react';
+import type { CommunityChatMembershipResponse, ReaderProfile } from '@workspace/api-client-react';
 import { router } from 'expo-router';
 import { F } from '@/components/ui';
 import { mediaUrl } from '@/components/bulletins/common';
@@ -12,6 +13,7 @@ import { OfficialInstagramIcon } from './SocialRow';
 import { ConnectionsSheet } from './ConnectionsSheet';
 import { compactCount } from './hooks';
 import { StyledNickname } from './StyledNickname';
+import { useImageViewer } from '@/components/ui/FullScreenImageViewer';
 
 const WRITER_BADGE_NAMES = {
   successful: 'Afilli Başarılı Yazar',
@@ -34,8 +36,17 @@ const PREMIUM_BACKGROUND_COLORS: Record<string, [string, string, ...string[]]> =
 };
 
 /** Every profile displays the same centrally configured official icon, if set. */
-export function ProfileHeader({ profile, actions, onBooks }: { profile: ReaderProfile; actions: React.ReactNode; onBooks: () => void; viewerIsAdmin?: boolean }) {
+export function ProfileHeader({ profile, actions, onBooks, purchaseInfo, purchaseInfoLoading, purchaseInfoError }: {
+  profile: ReaderProfile;
+  actions: React.ReactNode;
+  onBooks: () => void;
+  purchaseInfo?: CommunityChatMembershipResponse | null;
+  purchaseInfoLoading?: boolean;
+  purchaseInfoError?: boolean;
+  viewerIsAdmin?: boolean;
+}) {
   const { magazine: P } = useTheme();
+  const { openImage } = useImageViewer();
   const st = useStStyles();
   const [list, setList] = useState<null | 'followers' | 'following'>(null);
   const crown = profile.premium ? 'premium' : profile.popular ? 'popular' : null;
@@ -48,7 +59,14 @@ export function ProfileHeader({ profile, actions, onBooks }: { profile: ReaderPr
   const purchasedBadgeNames = (profile.purchasedWriterBadges ?? []).map((badge) => PURCHASED_WRITER_BADGE_NAMES[badge]);
   return (
     <View testID="profile-header">
-      <View style={[st.coverWrap, preferences && preferences.profileFrame !== 'classic' && { borderColor: frameColor, borderWidth: 2 }]}>
+      <Pressable
+        disabled={!profile.cover}
+        accessibilityRole={profile.cover ? 'button' : undefined}
+        accessibilityLabel={profile.cover ? `${profile.nickname} profil kapak fotoğrafını tam ekran aç` : undefined}
+        testID={profile.cover ? 'profile-cover-fullscreen' : undefined}
+        onPress={() => profile.cover && openImage(mediaUrl(profile.cover), `${profile.nickname} profil kapak fotoğrafı`)}
+        style={[st.coverWrap, preferences && preferences.profileFrame !== 'classic' && { borderColor: frameColor, borderWidth: 2 }]}
+      >
         {profile.cover ? <Image source={{ uri: mediaUrl(profile.cover) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Kapak fotoğrafı" />
           : <LinearGradient colors={background} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
         {profile.cover && preferences && preferences.profileBackground !== 'classic' ? <LinearGradient
@@ -57,14 +75,23 @@ export function ProfileHeader({ profile, actions, onBooks }: { profile: ReaderPr
               : ['rgba(243,230,212,0.20)', 'rgba(216,198,167,0.20)']}
           style={StyleSheet.absoluteFill} /> : null}
         <LinearGradient colors={['transparent', P.background]} style={[StyleSheet.absoluteFill, { top: '45%' }]} />
-      </View>
+      </Pressable>
       <View style={st.profileCard}>
         <View style={st.avatarFloat}>
-          {preferences?.profileFrame && preferences.profileFrame !== 'classic' ? (
-            <View style={[st.avatarFrame, { borderColor: frameColor }]}>
-              <GoldAvatar nickname={profile.nickname} avatar={profile.avatar} size={112} crown={crown} presence={presence} />
-            </View>
-          ) : <GoldAvatar nickname={profile.nickname} avatar={profile.avatar} size={118} crown={crown} presence={presence} />}
+          <Pressable
+            disabled={!profile.avatar}
+            accessibilityRole={profile.avatar ? 'button' : undefined}
+            accessibilityLabel={profile.avatar ? `${profile.nickname} profil fotoğrafını tam ekran aç` : undefined}
+            testID={profile.avatar ? 'profile-avatar-fullscreen' : undefined}
+            onPress={() => profile.avatar && openImage(mediaUrl(profile.avatar), `${profile.nickname} profil fotoğrafı`)}
+            style={{ alignSelf: 'flex-start' }}
+          >
+            {preferences?.profileFrame && preferences.profileFrame !== 'classic' ? (
+              <View style={[st.avatarFrame, { borderColor: frameColor }]}>
+                <GoldAvatar nickname={profile.nickname} avatar={profile.avatar} size={112} crown={crown} presence={presence} />
+              </View>
+            ) : <GoldAvatar nickname={profile.nickname} avatar={profile.avatar} size={118} crown={crown} presence={presence} />}
+          </Pressable>
         </View>
         <View style={st.identity}>
           <StyledNickname style={st.name} accessibilityRole="header" testID="profile-name"
@@ -96,16 +123,19 @@ export function ProfileHeader({ profile, actions, onBooks }: { profile: ReaderPr
             <View style={st.about}>
               {bioLines.length ? <Text style={st.bio}>{bioLines.join('\n')}</Text> : null}
               {profile.quote ? <Text style={st.quote}>"{profile.quote}"</Text> : null}
+          {profile.isMe ? <View style={st.quickLinks}>
+            <Pressable testID="profile-premium-link" accessibilityRole="link" onPress={() => router.push('/premium')} style={st.premiumLink}>
+              <Feather name="sliders" size={13} color={P.gold} />
+              <Text style={st.premiumLinkText} numberOfLines={1}>Görünüm tercihlerini düzenle</Text>
+              <Feather name="chevron-right" size={13} color={P.gold} />
+            </Pressable>
+          </View> : null}
             </View>
           ) : null}
-          <View style={st.quickLinks}>
-            <Pressable testID="profile-premium-link" accessibilityRole="link" onPress={() => router.push('/premium')} style={st.premiumLink}>
-              <Feather name="award" size={15} color={P.gold} />
-              <Text style={st.premiumLinkText} numberOfLines={2}>{profile.isMe && profile.premium ? 'Özel görünüm tercihlerini düzenle' : 'Özel görünüm ve yazar rozetleri'}</Text>
-              <Feather name="chevron-right" size={15} color={P.gold} />
-            </Pressable>
-          </View>
         </View>
+        <View style={st.actions}>{actions}</View>
+        {profile.isMe ? <ProfilePurchaseOptions profile={profile} purchaseInfo={purchaseInfo ?? null}
+          loading={purchaseInfoLoading ?? false} failed={purchaseInfoError ?? false} /> : null}
         <View style={st.stats}>
           <ProfileMetric testID="profile-stat-books" icon="book-open-page-variant" value={compactCount(profile.bookCount)} label="Kitap" onPress={onBooks} />
           <View style={st.metricDivider} />
@@ -113,12 +143,131 @@ export function ProfileHeader({ profile, actions, onBooks }: { profile: ReaderPr
           <View style={st.metricDivider} />
           <ProfileMetric testID="profile-stat-following" icon="account-heart" value={compactCount(profile.followingCount)} label="Takip" onPress={() => setList('following')} />
         </View>
-        <View style={st.actions}>{actions}</View>
       </View>
       <ConnectionsSheet profileId={profile.id} kind={list} onClose={() => setList(null)} />
     </View>
   );
 }
+
+function ProfilePurchaseOptions({ profile, purchaseInfo, loading, failed }: {
+  profile: ReaderProfile;
+  purchaseInfo: CommunityChatMembershipResponse | null;
+  loading: boolean;
+  failed: boolean;
+}) {
+  const { magazine: P } = useTheme();
+  const vipPlan = purchaseInfo?.plans.find((plan) => plan.enabled && plan.tier === 'vip');
+  const vipMembership = purchaseInfo?.membership ?? null;
+  const price = (amount: number | undefined) => amount && amount > 0
+    ? new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 }).format(amount)
+    : 'Fiyat bekleniyor';
+  const items = [
+    {
+      key: 'afilli-premium',
+      title: 'Afilli Premium Üyelik',
+      icon: 'award' as const,
+      owned: profile.premium,
+      manage: true,
+      status: profile.premium ? 'Hesabında etkin' : '30 günlük üyelik',
+      price: purchaseInfo?.profilePrices.afilliPremiumTry,
+    },
+    {
+      key: 'vip-membership',
+      title: 'VIP Üyelik',
+      icon: 'shield' as const,
+      owned: !!vipMembership,
+      manage: true,
+      status: vipMembership ? `Sohbet ${vipMembership.tier.toUpperCase()} etkin`
+        : vipPlan ? `${vipPlan.durationDays} günlük sohbet üyeliği` : 'Paket bekleniyor',
+      price: vipPlan?.priceTry,
+    },
+    {
+      key: 'writer-badge',
+      title: 'Yazar Rozeti',
+      icon: 'edit-3' as const,
+      owned: (profile.purchasedWriterBadges ?? []).includes('writer'),
+      manage: false,
+      status: (profile.purchasedWriterBadges ?? []).includes('writer') ? 'Hesabında var' : 'Kalıcı profil rozeti',
+      price: purchaseInfo?.profilePrices.writerBadgeTry,
+    },
+    {
+      key: 'master-writer-badge',
+      title: 'Usta Yazar Rozeti',
+      icon: 'star' as const,
+      owned: (profile.purchasedWriterBadges ?? []).includes('master'),
+      manage: false,
+      status: (profile.purchasedWriterBadges ?? []).includes('master') ? 'Hesabında var' : 'Kalıcı profil rozeti',
+      price: purchaseInfo?.profilePrices.masterWriterBadgeTry,
+    },
+  ];
+  const priceInfo = failed ? 'Fiyat bilgisi alınamadı' : loading ? 'Fiyat bilgisi yükleniyor' : undefined;
+  return (
+    <View style={purchaseStyles.section} testID="profile-purchase-options">
+      <View style={[purchaseStyles.frame, { backgroundColor: P.background, borderColor: P.gold }]}>
+        <Text accessibilityRole="header" style={[purchaseStyles.heading, { color: P.gold }]}>Üyelikler ve yazar rozetleri</Text>
+        <View style={purchaseStyles.row}>
+        {items.map((item) => (
+          <Pressable
+            key={item.key}
+            accessible
+            accessibilityRole="button"
+            accessibilityLanguage="tr-TR"
+            accessibilityLabel={item.owned
+              ? `${item.title}. ${item.status}. ${item.manage ? 'Yönet.' : 'Etkin.'}`
+              : `${item.title}. ${item.status}. ${priceInfo ?? `Fiyat: ${price(item.price)}`}. IBAN ve dekontla Web ödeme sayfasından satın al.`}
+            testID={`profile-purchase-${item.key}`}
+            onPress={() => {
+              if (item.owned) {
+                if (item.manage) router.push('/premium');
+                else Alert.alert(item.title, 'Bu hak hesabında etkin.');
+                return;
+              }
+              const product = item.key === 'afilli-premium' ? 'afilli_premium'
+                : item.key === 'vip-membership' ? 'vip_membership'
+                  : item.key === 'writer-badge' ? 'writer_badge_writer'
+                    : 'writer_badge_master';
+              router.push({ pathname: '/web-purchase', params: { kind: 'profile_product', product } });
+            }}
+            style={({ pressed }) => [
+              purchaseStyles.card,
+              { borderColor: P.gold, opacity: pressed ? 0.78 : 1 },
+            ]}
+          >
+            <LinearGradient colors={[P.card, P.background]} style={purchaseStyles.cardFill}>
+              <View style={[purchaseStyles.icon, { borderColor: P.gold }]}>
+                <Feather name={item.icon} size={18} color={P.gold} />
+              </View>
+              <Text style={[purchaseStyles.title, { color: P.text }]} numberOfLines={2}>{item.title}</Text>
+              <Text style={[purchaseStyles.status, { color: item.owned ? P.gold : P.muted }]} numberOfLines={1}>
+                {item.owned ? 'Hesabında etkin' : 'IBAN · Dekont'}
+              </Text>
+              <View style={[purchaseStyles.buy, { backgroundColor: item.owned ? P.input : P.gold }]}>
+                <Text style={[purchaseStyles.buyText, { color: item.owned ? P.text : P.background }]}>
+                  {item.owned ? (item.manage ? 'Yönet' : 'Etkin') : 'Satın Al'}
+                </Text>
+              </View>
+            </LinearGradient>
+          </Pressable>
+        ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const purchaseStyles = StyleSheet.create({
+  section: { width: '100%', marginTop: 15 },
+  frame: { borderWidth: 1, borderRadius: 20, padding: 7, gap: 7 },
+  heading: { fontFamily: F.semi, fontSize: 9, letterSpacing: 1.1, textTransform: 'uppercase', textAlign: 'center' },
+  row: { flexDirection: 'row', gap: 5 },
+  card: { flex: 1, minWidth: 0, minHeight: 136, overflow: 'hidden', borderWidth: 1, borderRadius: 15 },
+  cardFill: { flex: 1, minHeight: 134, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4, paddingVertical: 8 },
+  icon: { width: 31, height: 31, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.18)' },
+  title: { minHeight: 30, fontFamily: F.serifBold, fontSize: 10, lineHeight: 13, textAlign: 'center', marginTop: 4 },
+  status: { fontFamily: F.med, fontSize: 8, lineHeight: 10, textAlign: 'center' },
+  buy: { minHeight: 22, alignSelf: 'stretch', justifyContent: 'center', borderRadius: 12, paddingHorizontal: 3 },
+  buyText: { fontFamily: F.semi, fontSize: 8, textAlign: 'center' },
+});
 
 function ProfileMetric({ icon, value, label, onPress, testID }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; value: string; label: string; onPress: () => void; testID: string }) {
   const { magazine: P } = useTheme();
@@ -137,7 +286,7 @@ const useStStyles = makeStyles((t) => {
   const { magazine: P, social: S } = t;
   return StyleSheet.create({
   // +76 dp from 120 dp is approximately 2 cm on the common Android 160 dpi baseline.
-  coverWrap: { height: 196, marginHorizontal: 18, borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: P.border },
+  coverWrap: { height: 196, marginHorizontal: 0, borderRadius: 0, overflow: 'hidden', borderWidth: 0, borderBottomWidth: 1, borderColor: P.gold },
   profileCard: { position: 'relative', marginHorizontal: 18, paddingTop: 70, paddingHorizontal: 14, paddingBottom: 14, borderRadius: 22, borderWidth: 1, borderColor: P.border, backgroundColor: P.card },
   avatarFloat: { position: 'absolute', top: -62, left: 0, right: 0, alignItems: 'center', zIndex: 2 },
   avatarFrame: { padding: 2, borderWidth: 2, borderRadius: 66, backgroundColor: P.card },
@@ -160,8 +309,8 @@ const useStStyles = makeStyles((t) => {
   bio: { fontFamily: F.med, fontSize: 13, color: P.text, textAlign: 'center', lineHeight: 19 },
   quote: { fontFamily: 'PlayfairDisplay_400Regular_Italic', fontSize: 14, color: P.muted, textAlign: 'center', lineHeight: 20 },
   quickLinks: { width: '100%', flexDirection: 'row', alignItems: 'stretch', justifyContent: 'center', gap: 8, marginTop: 2 },
-  premiumLink: { minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 9, borderRadius: 14, borderWidth: 1, borderColor: P.border, backgroundColor: P.input },
-  premiumLinkText: { flexShrink: 1, fontFamily: F.semi, fontSize: 11, lineHeight: 15, color: P.text, textAlign: 'center' },
+  premiumLink: { minHeight: 32, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 9, borderRadius: 14, borderWidth: 1, borderColor: P.border, backgroundColor: P.input },
+  premiumLinkText: { flexShrink: 1, fontFamily: F.semi, fontSize: 10, lineHeight: 13, color: P.text, textAlign: 'center' },
   stats: { flexDirection: 'row', alignItems: 'stretch', marginTop: 14, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: P.border },
   metric: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 56 },
   metricValue: { fontFamily: F.serifBold, fontSize: 18, color: P.text },

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';

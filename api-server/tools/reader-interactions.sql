@@ -25,6 +25,29 @@ CREATE TABLE IF NOT EXISTS reader_likes (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS reader_chapter_like_once ON reader_likes(book_id, chapter_id, user_id) WHERE paragraph_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS reader_paragraph_like_once ON reader_likes(paragraph_id, user_id) WHERE paragraph_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS reader_paragraph_highlights (
+  paragraph_id uuid NOT NULL REFERENCES reader_paragraphs(id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT reader_paragraph_highlights_pkey PRIMARY KEY(paragraph_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS reader_chapter_applause (
+  book_id uuid NOT NULL REFERENCES authored_books(id) ON DELETE CASCADE,
+  chapter_id uuid NOT NULL,
+  user_id text NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT reader_chapter_applause_pkey PRIMARY KEY(book_id, chapter_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS reader_chapter_applause_count ON reader_chapter_applause(book_id, chapter_id);
+CREATE TABLE IF NOT EXISTS reader_book_ratings (
+  book_id uuid NOT NULL REFERENCES authored_books(id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,
+  rating integer NOT NULL CONSTRAINT reader_book_rating_range CHECK ((rating >= 1) AND (rating <= 5)),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT reader_book_ratings_pkey PRIMARY KEY(book_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS reader_book_ratings_summary ON reader_book_ratings(book_id, rating);
 CREATE TABLE IF NOT EXISTS reader_chapter_reads (
   book_id uuid NOT NULL,
   chapter_id uuid NOT NULL,

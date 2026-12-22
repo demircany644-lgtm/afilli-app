@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { isWriterChatGuestRouteAllowed } from '../src/lib/writer-chat-guest-auth.ts';
 
 const thread = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -40,4 +41,12 @@ const denied = [
 for (const [method, path] of denied) {
   assert.equal(isWriterChatGuestRouteAllowed({ method, path }), false, `${method} ${path} must remain account-only`);
 }
-console.log('PASS guest-token access stays limited to writer-room and direct-message routes');
+const communityRoutes = readFileSync(new URL('../src/routes/community-chat.ts', import.meta.url), 'utf8');
+const roomAccess = readFileSync(new URL('../src/lib/chat-room-access.ts', import.meta.url), 'utf8');
+const events = readFileSync(new URL('../src/lib/community-chat-events.ts', import.meta.url), 'utf8');
+assert.match(communityRoutes, /roomId !== COMMUNITY_CHAT_SHARED_ROOM_ID && roomId !== COMMUNITY_CHAT_WRITER_ROOM_ID/);
+assert.match(communityRoutes, /rooms\.filter\(room => room\.id === COMMUNITY_CHAT_SHARED_ROOM_ID\)/);
+assert.match(communityRoutes, /isGuestRequest\(req\) && \(input\.bookId \|\| input\.replyToId\)/);
+assert.match(roomAccess, /roomId !== COMMUNITY_CHAT_SHARED_ROOM_ID && roomId !== COMMUNITY_CHAT_WRITER_ROOM_ID/);
+assert.match(events, /: COMMUNITY_CHAT_SHARED_ROOM_ID/);
+console.log('PASS guest sessions can join the shared main room while protected guest limits remain enforced');

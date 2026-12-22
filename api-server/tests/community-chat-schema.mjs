@@ -57,6 +57,10 @@ test('community chat rooms retain one shared-room identity and scoped operator m
   assert.ok(requests.checks.some(check => check.name === 'community_chat_room_request_receipt_ready'));
   const paymentSettings = getTableConfig(communityChatRoomPaymentSettings);
   assert.equal(paymentSettings.columns.find(column => column.name === 'id')?.primary, true);
+  const updatedByFk = paymentSettings.foreignKeys.find(foreignKey =>
+    foreignKey.reference().columns[0]?.name === 'updated_by');
+  assert.equal(updatedByFk?.getName(), 'community_chat_room_payment_settings_updated_by_community_users');
+  assert.equal(updatedByFk?.onDelete, 'set null');
   assert.ok(paymentSettings.checks.some(check => check.name === 'community_chat_room_payment_settings_fee'));
   assert.ok(paymentSettings.checks.some(check => check.name === 'community_chat_room_payment_settings_duration'));
   const roomNotices = getTableConfig(communityChatRoomNotices);
@@ -65,6 +69,10 @@ test('community chat rooms retain one shared-room identity and scoped operator m
   const mutes = getTableConfig(communityChatRoomMutes);
   assert.deepEqual(mutes.primaryKeys[0].columns.map(column => column.name), ['room_id', 'user_id']);
   const notices = getTableConfig(communityChatRoomNotices);
+  const roomNoticeRoomFk = notices.foreignKeys.find(foreignKey =>
+    foreignKey.reference().columns[0]?.name === 'room_id');
+  assert.equal(roomNoticeRoomFk?.getName(), 'community_chat_room_notices_room_id_community_chat_rooms_id_fk');
+  assert.equal(roomNoticeRoomFk?.onDelete, 'cascade');
   assert.ok(notices.indexes.some(index => index.config.name === 'community_chat_room_notices_event' && index.config.unique));
   assert.ok(notices.columns.find(column => column.name === 'read_at'));
   assert.ok(notices.foreignKeys.some(foreignKey => foreignKey.onDelete === 'cascade'

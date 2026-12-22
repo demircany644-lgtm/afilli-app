@@ -1,5 +1,6 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { F } from '@/components/ui';
 import { MarbleBackground, TopBar } from '@/components/profile/kit';

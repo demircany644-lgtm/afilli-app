@@ -9,4 +9,5 @@
 export interface CommunityChatMessageEditInput {
   /** @maxLength 4000 */
   body: string;
+  clientId?: string;
 }

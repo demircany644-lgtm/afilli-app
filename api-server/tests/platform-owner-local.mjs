@@ -9,7 +9,9 @@ const queried = [];
 const db = {
   async query(sql, values) {
     queried.push({ sql, values });
-    return { rows: [{ user_id: 'verified-owner' }] };
+    return sql.includes('identifier_hash=$1')
+      ? { rows: [{ user_id: 'verified-owner' }], rowCount: 1 }
+      : { rows: [], rowCount: 0 };
   },
 };
 
@@ -27,7 +29,7 @@ await assert.rejects(
     'verified-owner', 'ban', 'Synthetic owner protection test'),
   /Sahip hesabındaki kısıtlama yönetilemez/,
 );
-assert.equal(queried.length, 6);
-assert.ok(queried.every(({ sql, values }) =>
-  sql.includes('identifier_hash=$1') && values[0] === PLATFORM_OWNER_IDENTIFIER_HASH));
+const ownerLookups = queried.filter(({ sql }) => sql.includes('identifier_hash=$1'));
+assert.ok(ownerLookups.length >= 6);
+assert.ok(ownerLookups.every(({ values }) => values[0] === PLATFORM_OWNER_IDENTIFIER_HASH));
 console.log('PASS immutable platform-owner mapping lookup');

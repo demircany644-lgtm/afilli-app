@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import {

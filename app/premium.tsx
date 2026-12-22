@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { useCommunity } from '@/context/CommunityContext';
 import { F, tap } from '@/components/ui';
 import { apiError } from '@/components/bulletins/common';
@@ -9,16 +11,15 @@ import { MarbleBackground, Notice, SectionLabel, TopBar, useKitStyles, FoilButto
 import { actorRequest, scoped, goBack, withIdentity } from '@/components/profile/hooks';
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import {
-  useGetPremiumConfig, getGetPremiumConfigQueryKey, useGetMyPremium, getGetMyPremiumQueryKey,
+  useGetMyPremium, getGetMyPremiumQueryKey,
   useGetMyProfile, getGetMyProfileQueryKey,
   useGetMyWriterPopularityHistory, getGetMyWriterPopularityHistoryQueryKey,
-  useCreatePremiumApplication, useVerifyPremiumPurchase, useRestorePremiumPurchase, useUpdatePremiumPreferences,
+  useCreatePremiumApplication, useUpdatePremiumPreferences,
   useGetPremiumFeatures, getGetPremiumFeaturesQueryKey, useGetMyPremiumFeatureRequests,
-  getGetMyPremiumFeatureRequestsQueryKey, useCreatePremiumFeatureRequest, useUpdatePremiumFeatureEntitlement,
+  getGetMyPremiumFeatureRequestsQueryKey,
   type PremiumPreferencesInput, type PremiumFeatureId,
 } from '@workspace/api-client-react';
 import { useTheme } from '@/hooks/useTheme';
-import { purchasesSdk, type StorePackage } from '@/lib/revenuecat';
 
 const BADGES = [
   { key: 'successful', name: 'Afilli Başarılı Yazar', rule: 'En az 1 yayımlanmış kitap ve toplam 10.000 okuma.', icon: 'book-open' as const },
@@ -39,8 +40,6 @@ const OPTIONS: { key: keyof PremiumPreferencesInput; featureId: PremiumFeatureId
   { key: 'usernameEffect', featureId: 'username_effect', title: 'Kullanıcı adı efekti', choices: ['none', 'gold', 'rose', 'violet'] },
 ];
 const LABELS: Record<string, string> = { classic: 'Klasik', default: 'Varsayılan', gold: 'Altın', rose: 'Gül', midnight: 'Gece', linen: 'Keten', wine: 'Bordo', starlight: 'Yıldızlı', none: 'Kapalı', violet: 'Menekşe', night: 'Gece' };
-const packageKey = (item: { packageIdentifier: string; productIdentifier: string; platform: string }) =>
-  `${item.platform}:${item.packageIdentifier}:${item.productIdentifier}`;
 const snapshotDateLabel = (value: string) => {
   const [year, month, day] = value.split('-').map(Number);
   return new Date(year, month - 1, day).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
@@ -84,10 +83,6 @@ function PremiumScreen() {
   const k = useKitStyles();
   const { ready, userId } = useCommunity();
   const qc = useQueryClient();
-  const config = useGetPremiumConfig({ query: {
-    enabled: ready && !!userId,
-    queryKey: scoped(getGetPremiumConfigQueryKey(), userId),
-  }, request: actorRequest(userId) });
   const account = useGetMyPremium({ query: { enabled: ready && !!userId, queryKey: scoped(getGetMyPremiumQueryKey(), userId), staleTime: 0, refetchOnMount: 'always', refetchInterval: 20_000 }, request: actorRequest(userId) });
   const myProfile = useGetMyProfile({ query: {
     enabled: ready && !!userId,
@@ -108,26 +103,13 @@ function PremiumScreen() {
     staleTime: 0, refetchOnMount: 'always', refetchInterval: 20_000,
   }, request: actorRequest(userId) });
   const create = useCreatePremiumApplication({ request: actorRequest(userId) });
-  const createFeatureRequest = useCreatePremiumFeatureRequest({ request: actorRequest(userId) });
-  const updateFeatureEntitlement = useUpdatePremiumFeatureEntitlement({ request: actorRequest(userId) });
-  const verify = useVerifyPremiumPurchase({ request: actorRequest(userId) });
-  const restore = useRestorePremiumPurchase({ request: actorRequest(userId) });
   const update = useUpdatePremiumPreferences({ request: actorRequest(userId) });
-  const [selected, setSelected] = useState('');
-  const [selectedFeatureIds, setSelectedFeatureIds] = useState<PremiumFeatureId[]>([]);
   const [previewValues, setPreviewValues] = useState<Partial<Record<PremiumFeatureId, string>>>({});
-  const [products, setProducts] = useState<StorePackage[]>([]);
-  const [sdkMessage, setSdkMessage] = useState('');
-  const [busyPurchase, setBusyPurchase] = useState(false);
-  const [busyRestore, setBusyRestore] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const currentApp = account.data?.application;
-  const isAndroidFreeApp = Platform.OS === 'android';
-  const billingActive = !isAndroidFreeApp && config.data?.billingEnabled === true;
-  const freeAccess = isAndroidFreeApp || config.data?.billingEnabled === false;
+  const freeAccess = true;
   const premiumActive = !!account.data?.active;
-  const activePaidPremium = premiumActive && ['paid', 'coin'].includes(account.data?.source ?? '');
   const entitlements = featureAccount.data?.entitlements ?? [];
   const entitlementById = new Map(entitlements.map((item) => [item.featureId, item]));
   const hasFeature = (id: PremiumFeatureId) => {
@@ -136,8 +118,6 @@ function PremiumScreen() {
     return owned ? owned.enabled && (owned.source === 'free' || premiumActive) : premiumActive;
   };
   const purchasedWriterBadges = ownProfile?.purchasedWriterBadges ?? [];
-  const openFeatureRequest = featureAccount.data?.requests.find((request) => ['pending', 'payment_pending'].includes(request.status));
-  const packages = config.data?.packages ?? [];
   const previewColor = (token: string) => token === 'gold' ? P.gold
     : token === 'wine' ? S.foilDeep
       : token === 'rose' ? S.igPink
@@ -145,53 +125,12 @@ function PremiumScreen() {
           : token === 'linen' ? P.card
             : ['starlight', 'night', 'midnight'].includes(token) ? P.border
               : token === 'none' ? P.muted : P.input;
-  const platform = Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : null;
-  const publicKey = platform === 'ios' ? config.data?.iosPublicKey : platform === 'android' ? config.data?.androidPublicKey : null;
-
-  useEffect(() => {
-    if (!ready || !userId) return;
-    if (isAndroidFreeApp || !config.data?.billingEnabled) {
-      setProducts([]);
-      setSdkMessage(isAndroidFreeApp ? '' : 'Ödemeler geçici olarak kapalı.');
-      return;
-    }
-    if (!platform) { setSdkMessage('Satın alma yalnızca iOS ve Android uygulamalarında kullanılabilir.'); return; }
-    if (!config.data?.configured || !publicKey) { setSdkMessage(config.data?.message || 'Satın alma kurulumu henüz tamamlanmamış.'); return; }
-    let live = true;
-    void (async () => {
-      try {
-        const sdk = await purchasesSdk(publicKey, userId);
-        const offerings = await sdk.getOfferings();
-        if (!live) return;
-        setProducts(offerings.current?.availablePackages ?? []);
-        setSdkMessage(offerings.current ? '' : 'Şu anda satın alınabilir bir plan bulunmuyor.');
-      } catch {
-        if (live) setSdkMessage('Mağaza bağlantısı kurulamadı. Uygulama içi satın alma bu cihazda kullanılamıyor.');
-      }
-    })();
-    return () => { live = false; };
-  }, [ready, userId, platform, config.data?.billingEnabled, config.data?.configured, config.data?.message, publicKey]);
-
-  const packageRows = useMemo(() => packages.map((item) => {
-    const match = products.find((p) => p.identifier === item.packageIdentifier && p.product.identifier === item.productIdentifier);
-    return { item, match };
-  }), [packages, products]);
-  const selectedRow = packageRows.find((p) => packageKey(p.item) === selected);
-  const canApply = billingActive && !!selectedRow && !!platform && selectedRow.item.platform === platform;
-  const canFreeApply = freeAccess && !!userId && !premiumActive
+  const canFreeApply = !!userId && !premiumActive
     && (!currentApp || !['pending', 'paid_approved'].includes(currentApp.status));
-  const canRequestFeatures = selectedFeatureIds.length > 0 && !openFeatureRequest
-    && billingActive
-    && (activePaidPremium || canApply && (!currentApp || currentApp.status === 'rejected' || currentApp.status === 'expired'
-      || currentApp.status === 'active' && account.data?.source === 'free'));
-  const matchingPaidPackage = currentApp?.status === 'paid_approved'
-    ? packageRows.find((p) => p.item.packageIdentifier === currentApp.packageIdentifier
-      && p.item.productIdentifier === currentApp.productIdentifier && p.item.platform === platform)?.match
-    : undefined;
   const preferences = account.data?.preferences;
 
   const apply = async () => {
-    if (freeAccess && canFreeApply) {
+    if (canFreeApply) {
       setError(''); setMessage('');
       try {
         const result = await create.mutateAsync({ data: {} });
@@ -202,45 +141,7 @@ function PremiumScreen() {
       } catch (e) { setError(apiError(e, 'Başvuru gönderilemedi. Yeniden deneyebilirsin.')); }
       return;
     }
-    if (!canApply || !selectedRow || !platform) return;
-    setError(''); setMessage('');
-    try {
-      const result = await create.mutateAsync({ data: {
-        packageIdentifier: selectedRow.item.packageIdentifier,
-        productIdentifier: selectedRow.item.productIdentifier,
-        platform,
-      } });
-      await qc.invalidateQueries({ queryKey: scoped(getGetMyPremiumQueryKey(), userId) });
-      setMessage(result.status === 'paid_approved' ? 'Başvurun onaylandı. Satın alma adımına geçebilirsin.' : 'Başvurun alındı. Yönetici değerlendirmesini bekliyor.');
-    } catch (e) { setError(apiError(e, 'Başvuru gönderilemedi. Yeniden deneyebilirsin.')); }
   };
-
-  const purchase = async () => {
-    if (!currentApp || currentApp.status !== 'paid_approved' || !matchingPaidPackage || !publicKey || !userId) return;
-    setBusyPurchase(true); setError(''); setMessage('');
-    try {
-      const sdk = await purchasesSdk(publicKey, userId);
-      await sdk.purchasePackage(matchingPaidPackage);
-      const result = await verify.mutateAsync({ id: currentApp.id });
-      qc.setQueryData(scoped(getGetMyPremiumQueryKey(), userId), result);
-      setMessage(result.active ? 'Premium hesabın etkinleştirildi.' : 'Satın alma alındı; sunucu doğrulaması henüz Premium erişimini etkinleştirmedi.');
-    } catch (e) { setError(apiError(e, 'Satın alma tamamlanamadı. Daha sonra yeniden deneyebilirsin.')); }
-    finally { setBusyPurchase(false); }
-  };
-
-  const restorePurchase = async () => {
-    if (!publicKey || !userId) return;
-    setBusyRestore(true); setError(''); setMessage('');
-    try {
-      const sdk = await purchasesSdk(publicKey, userId);
-      await sdk.restorePurchases();
-      const result = await restore.mutateAsync();
-      qc.setQueryData(scoped(getGetMyPremiumQueryKey(), userId), result);
-      setMessage(result.active ? 'Etkin Premium satın alımın geri yüklendi.' : 'Mağazada etkin bir Premium satın alımı bulunamadı.');
-    } catch (e) { setError(apiError(e, 'Satın alımlar geri yüklenemedi. Daha sonra yeniden deneyebilirsin.')); }
-    finally { setBusyRestore(false); }
-  };
-
   const savePreference = async (key: keyof PremiumPreferencesInput, value: string) => {
     const option = OPTIONS.find((item) => item.key === key);
     if (!preferences || !option) return;
@@ -250,34 +151,6 @@ function PremiumScreen() {
       const saved = await update.mutateAsync({ data: next });
       qc.setQueryData(scoped(getGetMyPremiumQueryKey(), userId), (old: typeof account.data | undefined) => old ? { ...old, preferences: saved } : old);
     } catch (e) { setError(apiError(e, 'Görünüm tercihi kaydedilemedi.')); }
-  };
-
-  const submitFeatureRequest = async () => {
-    if (!canRequestFeatures || selectedFeatureIds.length === 0) return;
-    setError(''); setMessage('');
-    try {
-      await createFeatureRequest.mutateAsync({ data: {
-        featureIds: selectedFeatureIds,
-        ...(activePaidPremium || !selectedRow || !platform ? {} : {
-          packageIdentifier: selectedRow.item.packageIdentifier,
-          productIdentifier: selectedRow.item.productIdentifier,
-          platform,
-        }),
-      } });
-      setSelectedFeatureIds([]);
-      await qc.invalidateQueries({ queryKey: scoped(getGetMyPremiumFeatureRequestsQueryKey(), userId) });
-      setMessage('Özellik talebin yönetici incelemesine gönderildi.');
-    } catch (e) { setError(apiError(e, 'Özellik talebi gönderilemedi. Yeniden deneyebilirsin.')); }
-  };
-
-  const toggleEntitlement = async (featureId: PremiumFeatureId, enabled: boolean) => {
-    setError(''); setMessage('');
-    try {
-      await updateFeatureEntitlement.mutateAsync({ featureId, data: { enabled } });
-      await qc.invalidateQueries({ queryKey: scoped(getGetMyPremiumFeatureRequestsQueryKey(), userId) });
-      await qc.invalidateQueries({ queryKey: scoped(getGetMyPremiumQueryKey(), userId) });
-      setMessage(enabled ? 'Özellik etkinleştirildi.' : 'Özellik kapatıldı. Sahipliğin hesabında korunuyor.');
-    } catch (e) { setError(apiError(e, 'Özellik durumu kaydedilemedi.')); }
   };
 
   const statusTitle = premiumActive ? 'Premium hesabın etkin'
@@ -305,71 +178,38 @@ function PremiumScreen() {
             <View style={s.statusHead}><Feather name={premiumActive ? 'check-circle' : 'clock'} size={20} color={P.gold} /><Text style={[s.statusTitle, { color: P.text }]}>{statusTitle}</Text></View>
             {currentApp ? <Text style={[s.meta, { color: P.muted }]}>{currentApp.planName} · {new Date(currentApp.createdAt).toLocaleDateString('tr-TR')}</Text> : <Text style={[s.meta, { color: P.muted }]}>Henüz Premium başvurusu yok.</Text>}
             {currentApp?.status === 'pending' ? <Text style={[s.note, { color: P.muted }]}>Başvurun değerlendiriliyor. Onaylandığında burada yeni bir durum göreceksin.</Text> : null}
-            {currentApp?.status === 'paid_approved' ? <Text style={[s.note, { color: P.muted }]}>{freeAccess
-              ? 'Bu eski bir ödeme başvurusu. Yeni ödeme alınmaz; yönetici incelemesi tamamlanınca durum güncellenir.'
-              : 'Ödeme adımı yönetici onayından sonra açıldı. Premium yalnızca sunucu doğrulamasıyla etkinleşir.'}</Text> : null}
+            {currentApp?.status === 'paid_approved' ? <Text style={[s.note, { color: P.muted }]}>Bu eski mağaza ödeme kaydıdır; uygulama içinden ödeme yapılmaz. Yeni satın almalar Web IBAN ve dekont sistemiyle yapılır.</Text> : null}
             {currentApp?.status === 'rejected' ? <Text style={[s.note, { color: P.muted }]}>Başvurun onaylanmadı. Yeni başvuru için mevcut durumunu yöneticiyle görüşebilirsin.</Text> : null}
             {premiumActive && account.data?.expiresAt ? <>
               <Text style={[s.meta, { color: P.muted }]}>Bitiş: {new Date(account.data.expiresAt).toLocaleDateString('tr-TR')}</Text>
               <Text testID="premium-expiry-reminder-note" style={[s.note, { color: P.muted }]}>Süren dolmadan 3 gün önce Bildirimler bölümüne hatırlatma gönderilir.</Text>
             </> : null}
-            {currentApp?.status === 'paid_approved' && billingActive ? (
-              matchingPaidPackage ? <FoilButton label={busyPurchase ? 'Satın alma doğrulanıyor…' : 'Satın al'} icon="credit-card" testID="premium-purchase" busy={busyPurchase} onPress={() => void purchase()} style={{ flex: 0, marginTop: 12 }} />
-                : <Notice text={sdkMessage || 'Bu başvuruya ait eşleşen güncel mağaza teklifi bulunamadı; satın alma kullanılamıyor.'} />
-            ) : null}
-            {billingActive && currentApp && ['paid_approved', 'active', 'expired'].includes(currentApp.status) && publicKey ? (
-              <FoilButton label={busyRestore ? 'Satın alımlar aranıyor…' : 'Satın alımları geri yükle'} icon="rotate-ccw" testID="premium-restore" busy={busyRestore} onPress={() => void restorePurchase()} style={{ flex: 0, marginTop: 8 }} />
-            ) : null}
           </View>}
         {error ? <Notice tone="error" text={error} /> : null}
         {message ? <Notice text={message} /> : null}
-        <Notice text="Afilli Android uygulaması tamamen ücretsizdir. Kredi kartı, ödeme veya abonelik gerekmeden tüm profil, okuma, yazma ve sohbet özelliklerini kullanabilirsin." />
-        {freeAccess && !isAndroidFreeApp ? <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
-          <Notice text="Premium mağaza ödemeleri geçici olarak kapalı. Görünüm seçenekleri herkes için ücretsizdir." />
-        </View> : null}
-        {billingActive ? <>
-        <SectionLabel>Planlar</SectionLabel>
-        {config.isLoading ? <View style={s.loading}>{[0, 1].map(i => <View key={i} style={[s.skeleton, { backgroundColor: P.input }]} />)}</View>
-          : config.isError ? <Notice tone="error" text={apiError(config.error, 'Plan bilgileri yüklenemedi.')} action={{ label: 'Tekrar dene', onPress: () => void config.refetch() }} />
-          : packages.length === 0 ? <Notice text={config.data?.message || 'Şu anda başvuruya açık bir plan bulunmuyor.'} />
-          : <View style={s.planList}>{packageRows.map(({ item, match }) => {
-            const key = packageKey(item);
-            const selectedPlan = selected === key;
-            const available = !!platform && item.platform === platform && !!match;
-            const canChangePackage = !currentApp || ['rejected', 'expired'].includes(currentApp.status)
-              || currentApp.status === 'active' && account.data?.source === 'free';
-            return (
-              <Pressable key={key} testID={'premium-plan-' + key} accessibilityRole="radio" accessibilityState={{ selected: selectedPlan, disabled: !available || !canChangePackage }} disabled={!available || !canChangePackage}
-                onPress={() => { tap(); setSelected(key); }} style={[s.plan, { backgroundColor: P.card, borderColor: selectedPlan ? P.gold : P.border, opacity: available ? 1 : 0.62 }]}>
-                <View style={[s.radio, { borderColor: selectedPlan ? P.gold : P.border }]}>{selectedPlan ? <View style={[s.radioDot, { backgroundColor: P.gold }]} /> : null}</View>
-                <View style={{ flex: 1, gap: 4 }}><Text style={[s.planName, { color: P.text }]}>{item.productName}</Text><Text style={[s.meta, { color: P.muted }]}>{item.platform === 'ios' ? 'iOS' : 'Android'} · {match?.product.priceString ?? (platform !== item.platform ? 'Bu cihazla uyumlu değil' : 'Güncel mağaza teklifi bulunamadı')}</Text></View>
-                {selectedPlan ? <Feather name="check" size={18} color={P.gold} /> : null}
-              </Pressable>
-            );
-          })}</View>}
-        {config.data?.configured && !platform ? <Notice text="Planlar ve başvurular görüntülenebilir; satın alma iOS veya Android uygulamasında yapılabilir." /> : null}
-        {config.data && !config.data.configured ? <Notice text={config.data.message || 'Satın alma kurulumu tamamlanmamış.'} /> : null}
-        </> : null}
+        <View style={{ paddingHorizontal: 20, marginBottom: 8, gap: 8 }}>
+          <Notice text="Uygulamadaki satın almalar Web sayfasında IBAN, dekont ve yönetici onayıyla tamamlanır. Uygulama mağazası ödemesi ve geri yükleme kullanılmaz." />
+          <Notice text="Daha önce başlatılmış Google Play veya App Store aboneliğin varsa otomatik yenilemeyi mağaza hesabından iptal et. Uygulama bunu senin adına iptal edemez; bu işlem iade sağlamaz." />
+          {userId ? <FoilButton label="Web IBAN seçeneklerini aç" icon="external-link" testID="premium-web-purchase"
+            onPress={() => router.push({ pathname: '/web-purchase', params: { kind: 'profile_product', product: 'afilli_premium' } })}
+            style={{ flex: 0 }} /> : null}
+          {userId ? <FoilButton label="Sohbet VIP / Premium paketleri" icon="message-circle" testID="premium-web-chat-plans"
+            onPress={() => router.push({ pathname: '/web-purchase', params: { kind: 'premium' } })}
+            style={{ flex: 0 }} /> : null}
+        </View>
         <SectionLabel>Abonelik özellikleri</SectionLabel>
-        {billingActive ? <Notice text={activePaidPremium ? 'Etkin Premium üyeliğinle özellik talebin onaylandığında ek ödeme gerekmez.' : 'Bir veya daha fazla özelliği seç. Ücretli taleplerde yönetici onayından sonra mevcut RevenueCat planı kullanılır.'} /> : null}
         {features.isLoading ? <View style={s.loading}>{[0, 1, 2].map(i => <View key={i} style={[s.skeleton, { backgroundColor: P.input }]} />)}</View>
           : features.isError ? <Notice tone="error" text={apiError(features.error, 'Özellikler yüklenemedi.')} action={{ label: 'Tekrar dene', onPress: () => void features.refetch() }} />
           : <View style={s.featureList}>{(features.data?.items ?? []).map((feature) => {
-            const selectedFeature = selectedFeatureIds.includes(feature.id);
             const entitlement = entitlementById.get(feature.id);
             const active = hasFeature(feature.id);
-            const canToggle = !!entitlement && (entitlement.source === 'free' || premiumActive) || premiumActive;
             const previewOption = feature.options.find((option) => option.value === previewValues[feature.id]) ?? feature.options[0];
             const sampleColor = previewColor(previewOption?.previewToken ?? 'default');
             return (
-              <View key={feature.id} testID={'premium-feature-' + feature.id} style={[s.featureCard, { backgroundColor: P.card, borderColor: selectedFeature ? P.gold : P.border }]}>
-                <Pressable accessibilityRole={billingActive ? 'checkbox' : undefined} accessibilityState={{ checked: selectedFeature, disabled: !billingActive || !!entitlement || premiumActive }}
-                  disabled={!billingActive || !!entitlement || premiumActive} testID={'premium-feature-select-' + feature.id}
-                  onPress={() => setSelectedFeatureIds((current) => current.includes(feature.id)
-                    ? current.filter((id) => id !== feature.id) : [...current, feature.id])}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View style={[s.featureMark, { borderColor: selectedFeature || active ? P.gold : P.border, backgroundColor: selectedFeature || active ? P.gold : P.card }]}>
-                    <Feather name={selectedFeature || active ? 'check' : 'plus'} size={15} color={selectedFeature || active ? P.onAccent : P.muted} />
+              <View key={feature.id} testID={'premium-feature-' + feature.id} style={[s.featureCard, { backgroundColor: P.card, borderColor: P.border }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={[s.featureMark, { borderColor: active ? P.gold : P.border, backgroundColor: active ? P.gold : P.card }]}>
+                    <Feather name={active ? 'check' : 'plus'} size={15} color={active ? P.onAccent : P.muted} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[s.planName, { color: P.text }]}>{feature.title}</Text>
@@ -378,7 +218,7 @@ function PremiumScreen() {
                   {freeAccess ? <Text style={[s.featureStatus, { color: P.gold }]}>Ücretsiz</Text> : entitlement ? <Text style={[s.featureStatus, { color: active ? P.gold : P.muted }]}>
                     {active ? 'Etkin' : entitlement.source === 'paid' && !premiumActive ? 'Premium gerekli' : 'Kapalı'}
                   </Text> : null}
-                </Pressable>
+                </View>
                 <View style={[s.featureSample, { borderColor: P.border, backgroundColor: P.background }]}>
                   {feature.id === 'profile_frame' ? <>
                     <View style={[s.sampleAvatar, { borderColor: sampleColor }]}><Feather name="user" size={17} color={P.muted} /></View>
@@ -408,23 +248,9 @@ function PremiumScreen() {
                     </Pressable>;
                   })}
                 </View>
-                {canToggle && billingActive ? <Pressable testID={'premium-feature-toggle-' + feature.id} accessibilityRole="switch"
-                  accessibilityState={{ checked: entitlement?.enabled ?? true, disabled: updateFeatureEntitlement.isPending }}
-                  disabled={updateFeatureEntitlement.isPending}
-                  onPress={() => void toggleEntitlement(feature.id, !(entitlement?.enabled ?? true))}
-                  style={[s.featureToggle, { borderColor: (entitlement?.enabled ?? true) ? P.gold : P.border }]}>
-                  <Feather name={(entitlement?.enabled ?? true) ? 'eye' : 'eye-off'} size={15} color={(entitlement?.enabled ?? true) ? P.gold : P.muted} />
-                  <Text style={[s.featureToggleText, { color: (entitlement?.enabled ?? true) ? P.gold : P.muted }]}>{(entitlement?.enabled ?? true) ? 'Özelliği kapat' : 'Özelliği etkinleştir'}</Text>
-                </Pressable> : null}
               </View>
             );
           })}</View>}
-        {billingActive && selectedFeatureIds.length > 0 ? <View style={{ paddingHorizontal: 20, marginTop: 8 }}>
-          <FoilButton label={createFeatureRequest.isPending ? 'Talep gönderiliyor…' : `Talep gönder · ${selectedFeatureIds.length} özellik`}
-            icon="send" testID="premium-feature-request-submit" busy={createFeatureRequest.isPending}
-            disabled={!canRequestFeatures} onPress={() => void submitFeatureRequest()} style={{ flex: 0 }} />
-          {!canRequestFeatures && !openFeatureRequest ? <Text style={[s.note, { color: P.muted, marginTop: 7 }]}>Ücretli talep için mevcut mağaza planlarından birini seç.</Text> : null}
-        </View> : null}
         {featureAccount.data?.requests.length ? <>
           <SectionLabel>Özellik taleplerim</SectionLabel>
           <View style={s.requestList}>
@@ -440,7 +266,7 @@ function PremiumScreen() {
                   <Text style={[s.meta, { color: P.muted }]}>{new Date(request.createdAt).toLocaleDateString('tr-TR')}</Text>
                 </View>
                 <Text style={[s.meta, { color: P.muted }]}>{names.join(' · ')}{request.planName ? ` · ${request.planName}` : ''}</Text>
-                {request.status === 'payment_pending' ? <Text style={[s.note, { color: P.gold }]}>Ödeme, yönetici onayından sonra mevcut Premium planıyla tamamlanır.</Text> : null}
+                {request.status === 'payment_pending' ? <Text style={[s.note, { color: P.gold }]}>Bu eski mağaza ödeme kaydıdır. Yeni uygulama içi ödeme başlatılmaz.</Text> : null}
               </View>;
             })}
           </View>
@@ -448,9 +274,6 @@ function PremiumScreen() {
         {freeAccess && canFreeApply ? <View style={{ paddingHorizontal: 20, marginTop: 12, gap: 8 }}>
           <Notice text="Premium başvurusu ücretsizdir. Erişim yalnızca yönetici onayından sonra açılır; görünüm seçenekleri herkese ücretsizdir." />
           <FoilButton label={create.isPending ? 'Başvuru gönderiliyor…' : 'Ücretsiz başvuru gönder'} icon="send" testID="premium-free-apply" busy={create.isPending} disabled={!canFreeApply} onPress={() => void apply()} style={{ flex: 0 }} />
-        </View> : null}
-        {billingActive && (!currentApp || ['rejected', 'expired'].includes(currentApp.status)) ? <View style={{ paddingHorizontal: 20, marginTop: 12 }}>
-          <FoilButton label={create.isPending ? 'Başvuru gönderiliyor…' : 'Premium için başvur'} icon="arrow-right" testID="premium-apply" busy={create.isPending} disabled={!userId || !canApply} onPress={() => void apply()} style={{ flex: 0 }} />
         </View> : null}
         <SectionLabel>Görünüm tercihleri</SectionLabel>
         {preferences ? OPTIONS.map((option) => (

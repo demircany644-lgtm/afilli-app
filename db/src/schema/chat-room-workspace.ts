@@ -10,6 +10,7 @@ export const chatRoomPresence = pgTable('chat_room_presence', {
   connectionId: uuid('connection_id').notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   typingUntil: timestamp('typing_until', { withTimezone: true }),
+  typingStartedAt: timestamp('typing_started_at', { withTimezone: true }),
 }, t => [primaryKey({ columns: [t.roomId, t.userId, t.connectionId] }), index('chat_room_presence_active').on(t.roomId, t.expiresAt)]);
 
 export const chatRoomBans = pgTable('chat_room_bans', {

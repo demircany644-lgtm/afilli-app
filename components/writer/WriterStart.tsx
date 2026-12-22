@@ -1,5 +1,6 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
 import { makeStyles } from '@/hooks/useTheme';
 import { F, tap } from '@/components/ui';
@@ -7,10 +8,10 @@ import { Btn } from '@/components/bulletins/common';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { Banner, FadeIn, useWriterPalette, writerPalette } from '@/components/writer/parts';
 
-export type WriterStartProps = { onLibrary: () => void; onCreate: () => void; busy: boolean; error: string | null };
+export type WriterStartProps = { onLibrary: () => void; onCreate: () => void; onVisualStory: () => void; busy: boolean; error: string | null };
 
 /** Stage-3 entry for Kitap Yaz: two choices. Presentational only; parent owns routing, creation, busy and error. */
-export function WriterStart({ onLibrary, onCreate, busy, error }: WriterStartProps) {
+export function WriterStart({ onLibrary, onCreate, onVisualStory, busy, error }: WriterStartProps) {
   const W = useWriterPalette();
   const s = useStyles();
   return (
@@ -42,6 +43,20 @@ export function WriterStart({ onLibrary, onCreate, busy, error }: WriterStartPro
               <Text style={s.heroSub}>{busy ? 'Kitap hazırlanıyor...' : 'Yalnızca bu seçeneğe dokunduğunda yeni kitap oluşturulur.'}</Text>
             </View>
             {busy ? <ActivityIndicator size="small" color={W.paper} /> : <Feather name="arrow-right" size={22} color={W.paper} />}
+          </Pressable>
+        </FadeIn>
+
+        <FadeIn delay={120}>
+          <Pressable testID="writer-start-visual-story" accessibilityRole="button" accessibilityLabel="Görsel Hikâye Yaz"
+            accessibilityHint="Görseller ve sahnelerle ayrı bir hikâye oluşturma alanını açar"
+            accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => { tap(); onVisualStory(); }}
+            style={({ pressed }) => [s.card, { opacity: busy ? 0.5 : pressed ? 0.85 : 1 }]}>
+            <View style={s.iconLight}><Feather name="image" size={24} color={W.ink} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.cardTitle}>Görsel Hikâye Yaz</Text>
+              <Text style={s.cardSub}>Sekiz sahneli resimli bölümler oluştur.</Text>
+            </View>
+            <Feather name="chevron-right" size={22} color={W.muted} />
           </Pressable>
         </FadeIn>
 

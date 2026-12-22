@@ -5,7 +5,7 @@ import { parseBuffer } from 'music-metadata';
 import { pool } from '@workspace/db';
 import { RequestDirectPhotoUploadBody, RequestDirectVoiceUploadBody } from '@workspace/api-zod';
 import { route, requirePerson, parse, fail, uuid, transaction } from '../lib/community';
-import { assertDirectContactOpen, member } from '../lib/direct-messages';
+import { assertDirectContactOpen, assertDirectMessageMediaSender, member } from '../lib/direct-messages';
 import { directPhotoObject, directPhotoUploadUrl } from '../lib/bulletin-storage';
 import { expireDirectMedia, purgeDirectPhotoQueue } from '../lib/direct-media';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
@@ -19,6 +19,7 @@ router.post('/conversations/:id/photo-uploads', route(async (req, res) => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['direct-photo-upload:' + actor.id]);
     const pair = await member(thread, actor.id, client, true);
     await assertDirectContactOpen(client, actor.id, pair.user_low === actor.id ? pair.user_high : pair.user_low);
+    await assertDirectMessageMediaSender(client, actor.id);
     const previous = (await client.query<{ id: string; ready: boolean; size: number; delete_requested_at: Date | null }>(
       'SELECT * FROM direct_message_uploads WHERE thread_id=$1 AND owner_id=$2 AND client_id=$3 FOR UPDATE', [thread, actor.id, input.clientId])).rows[0];
     if (previous) {
@@ -109,6 +110,7 @@ router.post('/direct-photo-uploads/:id/complete', route(async (req, res) => {
     if (!row || row.owner_id !== actor.id || !row.thread_id) return fail(404, 'Fotoğraf bulunamadı.');
     await member(row.thread_id, actor.id, client);
     if (row.delete_requested_at) return fail(410, 'Fotoğraf silinmiş.');
+    await assertDirectMessageMediaSender(client, actor.id);
     if (row.ready) return { id, width: row.width, height: row.height };
     const source = directPhotoObject(`${id}/source`);
     const [meta] = await source.getMetadata();

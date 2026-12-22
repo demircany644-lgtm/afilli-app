@@ -9,6 +9,8 @@ const directMessages = readFileSync(new URL('../context/DirectMessagesContext.ts
 const community = readFileSync(new URL('../context/CommunityContext.tsx', import.meta.url), 'utf8');
 const auth = readFileSync(new URL('../context/AuthContext.tsx', import.meta.url), 'utf8');
 const profileHooks = readFileSync(new URL('../components/profile/hooks.ts', import.meta.url), 'utf8');
+const profileSettings = readFileSync(new URL('../app/profile-settings.tsx', import.meta.url), 'utf8');
+const webAccountSettings = readFileSync(new URL('../../afilli-web/src/pages/account-settings.tsx', import.meta.url), 'utf8');
 
 test('the inbox shows real conversations without sample conversation cards', () => {
   assert.doesNotMatch(messages, /SampleConversations|messages-sample|Örnek sohbetler/);
@@ -63,4 +65,20 @@ test('blocked conversations hide the composer and provide a clear status', () =>
   assert.match(chat, /testID="chat-unblock-peer"/);
   assert.match(chat, /\{conversationBlocked \? <View testID="chat-blocked-composer"[\s\S]*: <ChatComposer/);
   assert.match(thread, /setConversationBlock\(id, \{ blocked \}/);
+});
+
+test('mobile and web account settings list only the current account’s blocks and remove one direction', () => {
+  for (const settings of [profileSettings, webAccountSettings]) {
+    assert.match(settings, /useGetDirectMessageBlocks/);
+    assert.match(settings, /getGetDirectMessageBlocksQueryKey/);
+    assert.match(settings, /useSetDirectMessagePeerBlock/);
+    assert.match(settings, /data: \{ blocked: false \}/);
+    assert.match(settings, /Sohbet geçmişi/);
+    assert.match(settings, /invalidateQueries\(\{ queryKey: blocksKey \}\)/);
+    assert.match(settings, /invalidateQueries\(\{ queryKey: conversationsKey \}\)/);
+  }
+  assert.match(profileSettings, /scoped\(getGetDirectMessageBlocksQueryKey\(\), userId\)/);
+  assert.match(webAccountSettings, /\{ as: userId \}/);
+  assert.match(profileSettings, /settings-direct-message-blocks-search/);
+  assert.match(webAccountSettings, /input-direct-message-blocks-search/);
 });

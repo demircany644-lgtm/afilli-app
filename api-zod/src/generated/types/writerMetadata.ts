@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { WriterEntity } from './writerEntity';
 import type { WriterMetadataAgeRating } from './writerMetadataAgeRating';
 import type { WriterMetadataCompletion } from './writerMetadataCompletion';
 import type { WriterMetadataGenresItem } from './writerMetadataGenresItem';
@@ -25,4 +26,8 @@ export interface WriterMetadata {
   completion: WriterMetadataCompletion;
   /** @nullable */
   cover: string | null;
+  /** @maxItems 200 */
+  characters?: WriterEntity[];
+  /** @maxItems 200 */
+  locations?: WriterEntity[];
 }

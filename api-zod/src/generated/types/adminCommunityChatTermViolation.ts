@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminCommunityChatTermViolationSource } from './adminCommunityChatTermViolationSource';
 import type { AdminCommunityChatTermViolationViolationNumber } from './adminCommunityChatTermViolationViolationNumber';
 
 export interface AdminCommunityChatTermViolation {
@@ -13,10 +14,23 @@ export interface AdminCommunityChatTermViolation {
   nickname: string;
   /** @nullable */
   term: string | null;
-  roomId: string;
-  roomTitle: string;
+  source: AdminCommunityChatTermViolationSource;
+  /** @nullable */
+  targetId: string | null;
+  /** @nullable */
+  roomId: string | null;
+  /** @nullable */
+  roomTitle: string | null;
   violationNumber: AdminCommunityChatTermViolationViolationNumber;
   createdAt: Date;
   /** @nullable */
+  warning: string | null;
+  /** @nullable */
   mutedUntil: Date | null;
+  /** @nullable */
+  liftedAt: Date | null;
+  /** @nullable */
+  liftedBy: string | null;
+  /** @nullable */
+  liftedByNickname: string | null;
 }

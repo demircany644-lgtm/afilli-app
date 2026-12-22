@@ -25,8 +25,10 @@ async function api(who, path, method = 'GET', body, expected = 200, headers = {}
 }
 const chapter = (html = '<p>İlk bölüm, gerçek bir yazı.</p>') => ({ id: randomUUID(), title: 'Birinci bölüm', html, status: 'draft' });
 const doc = () => ({ title: 'Kalıcı Kitap', description: 'Deneme açıklaması', genres: ['Roman'], ageRating: 'all', language: 'Türkçe', completion: 'ongoing', cover: null, chapters: [chapter()] });
-const save = (who, id, document, expectedRevision, saveId = randomUUID(), expected = 200) =>
-  api(who, `/writer-books/${id}`, 'PUT', { document, expectedRevision, saveId, localId: 'check-' + id }, expected);
+const save = (who, id, document, expectedRevision, saveId = randomUUID(), expected = 200, sourcePlatform) =>
+  api(who, `/writer-books/${id}`, 'PUT', {
+    document, expectedRevision, saveId, localId: 'check-' + id, ...(sourcePlatform ? { sourcePlatform } : {}),
+  }, expected);
 const publish = (who, book, action = 'publish', chapterId, expected = 200) =>
   api(who, `/writer-books/${book.id}/publication`, 'POST', { expectedRevision: book.revision, action, ...(chapterId ? { chapterId } : {}) }, expected);
 async function upload(who, bytes) {
@@ -44,12 +46,46 @@ try {
   await api(null, '/writer-books', 'GET', undefined, 401);
   const id = randomUUID(), document = doc();
   await api(b, `/writer-books/${id}`, 'PUT', { document, expectedRevision: 0, saveId: randomUUID() }, 401, { 'X-Afilli-Actor': a.id });
-  let book = await save(a, id, document, 0);
+    const expectedOrigin = process.argv.includes('--soft-delete-only') ? 'web' : 'app';
+    let book = await save(a, id, document, 0, randomUUID(), 200, expectedOrigin);
   assert.equal(book.revision, 1); assert.equal(book.publication, 'draft');
+    assert.equal(book.sourcePlatform, expectedOrigin);
   assert.equal((await api(a, '/writer-books')).find(row => row.id === id).chapterCount, 1);
+    assert.equal((await api(a, '/writer-books')).find(row => row.id === id).sourcePlatform, expectedOrigin);
+   const webSourceId = randomUUID();
+   const webSourceBook = await save(a, webSourceId, doc(), 0, randomUUID(), 200, 'web');
+   assert.equal(webSourceBook.sourcePlatform, 'web', 'new web client records source platform explicitly');
+   const updatedWebSource = await save(a, webSourceId, { ...webSourceBook.document, description: 'platform cannot be guessed later' },
+     webSourceBook.revision, randomUUID(), 200, 'app');
+   assert.equal(updatedWebSource.sourcePlatform, 'web', 'editing an existing book does not overwrite its original source');
   await api(null, `/authored-books/${id}`, 'GET', undefined, 404);
   await api(b, `/writer-books/${id}`, 'GET', undefined, 404);
   await api(b, `/writer-books/${id}`, 'DELETE', { expectedRevision: 1 }, 404);
+  if (process.argv.includes('--stale-delete-only')) {
+    const before = await api(a, `/writer-books/${id}`);
+    await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: before.revision - 1 }, 409);
+    const after = await api(a, `/writer-books/${id}`);
+    assert.equal(after.revision, before.revision);
+    assert.deepEqual(after.document, before.document);
+    const persisted = await pool.query(
+      'SELECT writer_revision,writer_data FROM authored_books WHERE id=$1 AND author_id=$2',
+      [id, a.id],
+    );
+    assert.equal(persisted.rowCount, 1, 'a stale delete must leave the authored book in the database');
+    assert.equal(persisted.rows[0].writer_revision, before.revision);
+    assert.deepEqual(persisted.rows[0].writer_data, before.document);
+    const tombstone = await pool.query('SELECT 1 FROM writer_book_deletions WHERE book_id=$1', [id]);
+    assert.equal(tombstone.rowCount, 0, 'a rejected stale delete must not create a deletion tombstone');
+    await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: before.revision }, 204);
+    await save(a, id, document, 0, randomUUID(), 410);
+     const archived = await api(a, '/writer-books/deleted');
+     assert.ok(archived.some(item => item.id === id));
+     const restored = await api(a, `/writer-books/${id}/restore`, 'POST');
+     assert.deepEqual(restored.document, before.document);
+     assert.equal((await api(a, `/writer-books/${id}`)).revision, before.revision + 2);
+     console.log('PASS stale delete preserves content; delete tombstone recovers the original book');
+    return;
+  }
   await publish(a, book, 'publish', undefined, 400);
   await api(a, '/bulletins', 'POST', { clientId: randomUUID(), body: '', photoIds: [], bookId: id }, 400);
   await save(a, id, { ...document, chapters: [chapter('<p>' + 'x'.repeat(50_001) + '</p>')] }, 1, randomUUID(), 400);
@@ -180,6 +216,36 @@ try {
   let read = await api(b, `/authored-books/${id}`);
   assert.equal(read.readCount, 1); assert.equal(read.likeCount, 1); assert.equal(read.commentCount, 1); assert.equal(read.liked, true);
   const post = await api(a, '/bulletins', 'POST', { clientId: randomUUID(), body: '', photoIds: [], bookId: id }, 201);
+   if (process.argv.includes('--soft-delete-only')) {
+     const beforeDelete = await pool.query('SELECT book_id,body,photo_ids FROM bulletins WHERE id=$1', [post.id]);
+      const firstChapter = { ...book.document.chapters[0], title: 'Bölüm 1' };
+      const secondChapter = { ...chapter('<p>İkinci bölüm, aynı kitaplığın diğer cihazında da korunmalı.</p>'), title: 'Bölüm 2', image: null };
+      book = await save(a, id, { ...book.document, chapters: [firstChapter, secondChapter] }, book.revision);
+      const webLibrary = await api(a, '/writer-books');
+      assert.equal(webLibrary.find(item => item.id === id)?.chapterCount, 2, 'the web-created test book should expose both saved chapters');
+      const androidLibraryBook = await api(a, `/writer-books/${id}`);
+      assert.deepEqual(androidLibraryBook.document.chapters, [firstChapter, secondChapter],
+        'the Android client API must receive the same ordered chapter contents');
+     await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: book.revision }, 204);
+      assert.equal((await api(a, '/writer-books')).some(item => item.id === id), false,
+        'a soft-deleted book must disappear from the active library');
+      const trashBook = (await api(a, '/writer-books/deleted')).find(item => item.id === id);
+      assert.equal(trashBook?.chapterCount, 2, 'the deleted book remains recoverable with both chapters');
+     const archivedState = await pool.query('SELECT book_id,body,photo_ids FROM bulletins WHERE id=$1', [post.id]);
+     assert.deepEqual(archivedState.rows[0], beforeDelete.rows[0], 'deleting a book must not mutate its bulletin');
+     assert.equal((await pool.query('SELECT count(*)::int AS count FROM authored_books WHERE id=$1', [id])).rows[0].count, 1);
+     await api(null, `/authored-books/${id}`, 'GET', undefined, 404);
+      await api(a, `/writer-books/${id}/restore`, 'POST');
+      const restored = await api(a, `/writer-books/${id}`);
+      assert.deepEqual(restored.document, book.document, 'restoration must return both original chapters');
+      assert.equal(restored.sourcePlatform, expectedOrigin, 'restoration must preserve the original client origin');
+      assert.equal((await api(a, '/writer-books')).find(item => item.id === id)?.chapterCount, 2,
+        'the restored manuscript returns to the active library with both chapters');
+     assert.equal((await pool.query('SELECT book_id FROM bulletins WHERE id=$1', [post.id])).rows[0].book_id, id);
+     assert.equal((await api(null, `/authored-books/${id}`)).id, id);
+     console.log('PASS soft deletion keeps bulletin content and book links intact, and restore returns the original manuscript');
+     return;
+   }
   await api(b, `/bulletins/${post.id}/like`, 'PUT', { liked: true });
   await api(b, `/bulletins/${post.id}/comments`, 'POST', { body: 'Bülten yorumu korunmalı' }, 201);
   assert.equal((await api(b, '/social-notifications')).filter(row => row.bookId === id).length, 1);
@@ -202,20 +268,51 @@ try {
   book = await publish(a, book);
   read = await api(b, `/authored-books/${id}`);
   assert.equal(read.likeCount, 1); assert.equal(read.commentCount, 1);
+  const beforeStaleDelete = await api(a, `/writer-books/${id}`);
   await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: book.revision - 1 }, 409);
+  const afterStaleDelete = await api(a, `/writer-books/${id}`);
+  assert.equal(afterStaleDelete.revision, beforeStaleDelete.revision);
+  assert.deepEqual(afterStaleDelete.document, beforeStaleDelete.document);
+  const persistedAfterStaleDelete = await pool.query(
+    'SELECT writer_revision,writer_data FROM authored_books WHERE id=$1 AND author_id=$2',
+    [id, a.id],
+  );
+  assert.equal(persistedAfterStaleDelete.rowCount, 1, 'a stale delete must leave the authored book in the database');
+  assert.equal(persistedAfterStaleDelete.rows[0].writer_revision, beforeStaleDelete.revision);
+  assert.deepEqual(persistedAfterStaleDelete.rows[0].writer_data, beforeStaleDelete.document);
+  const staleDeleteTombstone = await pool.query('SELECT 1 FROM writer_book_deletions WHERE book_id=$1', [id]);
+  assert.equal(staleDeleteTombstone.rowCount, 0, 'a rejected stale delete must not create a deletion tombstone');
   await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: book.revision }, 204);
   await save(a, id, document, 0, randomUUID(), 410);
   const deletedPost = (await api(null, '/bulletins')).items.find(row => row.id === post.id);
   assert.equal(deletedPost.book, null); assert.equal(deletedPost.likeCount, 1); assert.equal(deletedPost.commentCount, 1);
+   const archivedBook = await pool.query('SELECT writer_data,deleted_at,writer_revision,source_platform FROM authored_books WHERE id=$1 AND author_id=$2', [id, a.id]);
+   assert.equal(archivedBook.rowCount, 1, 'deleting a book must retain its row and manuscript');
+   assert.equal(archivedBook.rows[0].source_platform, 'app');
+   assert.ok(archivedBook.rows[0].deleted_at);
+   assert.deepEqual(archivedBook.rows[0].writer_data, book.document);
+   assert.equal((await pool.query('SELECT book_id,body,photo_ids FROM bulletins WHERE id=$1', [post.id])).rows[0].book_id, id,
+     'the bulletin keeps its original book relationship while the book is archived');
+   assert.equal((await api(a, '/writer-books')).some(row => row.id === id), false);
+   assert.equal((await api(a, '/writer-books/deleted')).find(row => row.id === id)?.title, book.document.title);
+   await api(null, `/authored-books/${id}`, 'GET', undefined, 404);
+   await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: book.revision }, 204); // lost-response retry is idempotent
+   const restored = await api(a, `/writer-books/${id}/restore`, 'POST');
+   assert.deepEqual(restored.document, book.document);
+   assert.equal(restored.sourcePlatform, 'app');
+   assert.ok((await api(a, '/writer-books')).some(row => row.id === id));
+   assert.equal((await api(null, '/bulletins')).items.find(row => row.id === post.id).book?.id, id);
+   await api(a, `/writer-books/${id}/restore`, 'POST', undefined, 404);
   const neverCreated = randomUUID();
   await api(a, `/writer-books/${neverCreated}`, 'DELETE', { expectedRevision: 0 }, 204);
   await save(a, neverCreated, document, 0, randomUUID(), 410);
-  console.log('PASS real reads/likes/comments/notifications, chapter ordering/privacy, unpublish/release and deletion without resurrection');
+   console.log('PASS cross-platform source metadata, preserved manuscript and bulletin links, private soft delete, restore, and idempotent delete');
 
   const legacyId = randomUUID(), legacyBody = 'a'.repeat(49_999) + '😀' + '\n<& son satır';
   await pool.query('INSERT INTO authored_books(id,author_id,local_id,title,body) VALUES($1,$2,$3,$4,$5)', [legacyId, a.id, 'legacy-' + legacyId, 'Eski kitap', legacyBody]);
   const legacy = await api(a, `/writer-books/${legacyId}`);
   assert.equal(legacy.updatedAt, null);
+   assert.equal(legacy.sourcePlatform, null, 'legacy book origins remain unknown instead of being inferred');
   assert.equal(legacy.document.chapters.map(ch => plain(ch.html)).join(''), legacyBody);
   assert.ok(legacy.document.chapters.every(ch => plain(ch.html).length <= 50_000));
   assert.equal((await api(a, `/writer-books/${legacyId}`)).document.chapters[0].id, legacy.document.chapters[0].id);

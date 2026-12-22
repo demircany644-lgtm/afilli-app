@@ -15,7 +15,7 @@ export const objectStorageClient = new Storage({
   },
   projectId: '',
 });
-type ImageFolder = 'bulletins' | 'profiles' | 'writer' | 'direct-messages' | 'moderation' | 'collections' | 'community-chat' | 'community-room-proofs';
+type ImageFolder = 'bulletins' | 'profiles' | 'writer' | 'direct-messages' | 'moderation' | 'collections' | 'community-chat' | 'community-room-proofs' | 'visual-stories';
 type ObjectFolder = ImageFolder | 'videos';
 function storageObject(id: string, folder: ObjectFolder) {
   const directory = process.env.PRIVATE_OBJECT_DIR;
@@ -36,12 +36,16 @@ export const moderationObject = (id: string) => imageObject(id, 'moderation');
 export const collectionObject = (id: string) => imageObject(id, 'collections');
 export const communityChatObject = (id: string) => imageObject(id, 'community-chat');
 export const communityChatRoomProofObject = (id: string) => imageObject(id, 'community-room-proofs');
+export const visualStorySourceObject = (id: string) => imageObject(`${id}/source`, 'visual-stories');
+export const visualStoryCanonicalObject = (id: string) => imageObject(`${id}/image`, 'visual-stories');
 export const videoSourceObject = (id: string) => storageObject(`${id}/source`, 'videos');
 export const videoCanonicalObject = (id: string) => storageObject(`${id}/video`, 'videos');
 export const collectionUploadUrl = (id: string) => imageUploadUrl(`${id}/source`, 'collections');
 export const directPhotoUploadUrl = (id: string, expiresAt: number) => signedImageUrl(`${id}/source`, 'direct-messages', 'PUT', 900_000, expiresAt);
 export const communityChatUploadUrl = (id: string, expiresAt: number) => signedImageUrl(`${id}/source`, 'community-chat', 'PUT', 900_000, expiresAt);
 export const communityChatRoomProofUploadUrl = (id: string, expiresAt: number) => signedImageUrl(id, 'community-room-proofs', 'PUT', 900_000, expiresAt);
+export const visualStoryUploadUrl = (id: string, expiresAt?: number) => signedImageUrl(`${id}/source`, 'visual-stories', 'PUT', 900_000, expiresAt);
+export const visualStoryMediaAccessUrl = (id: string) => signedImageUrl(`${id}/image`, 'visual-stories', 'GET', 300_000);
 export const videoUploadUrl = (id: string, expiresAt: number) => signedImageUrl(`${id}/source`, 'videos', 'PUT', 900_000, expiresAt);
 export const videoAccessUrl = (id: string, expiresAt: number) => signedImageUrl(`${id}/video`, 'videos', 'GET', 300_000, expiresAt);
 export const moderationUploadUrl = (id: string) => imageUploadUrl(`sources/${id}`, 'moderation');

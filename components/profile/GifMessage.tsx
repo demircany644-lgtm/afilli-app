@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
 import type { MessageGif } from '@workspace/api-client-react';

@@ -1,5 +1,6 @@
 import React from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import type { Conversation } from '@workspace/api-client-react';
@@ -101,7 +102,7 @@ function Archive() {
   );
 }
 
-function Messages() {
+function PrivateInbox() {
   const { magazine: P } = useTheme();
   const st = useStStyles();
   const { ready, userId } = useCommunity();
@@ -131,20 +132,6 @@ function Messages() {
     <FlatList data={items} keyExtractor={(c) => c.id} renderItem={({ item }) => <Row c={item} onHide={hideFromInbox} />}
       contentContainerStyle={{ paddingBottom: 30, paddingTop: 4 }}
       refreshing={q.isRefetching} onRefresh={() => q.refetch()}
-      ListHeaderComponent={userId ? <Pressable testID="messages-afilli-bot" accessibilityRole="link"
-        accessibilityLabel="Afilli Bot ile özel sohbet" onPress={() => { tap(); go('/ai-chat'); }}
-        style={({ pressed }) => [st.row, { opacity: pressed ? 0.76 : 1 }]}>
-        <View style={[st.rowMain, { backgroundColor: P.card }]}>
-          <View style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: P.gold, backgroundColor: P.background, alignItems: 'center', justifyContent: 'center' }}>
-            <Feather name="book-open" size={21} color={P.gold} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <StyledNickname style={st.name}>Afilli Bot</StyledNickname>
-            <Text style={st.last} numberOfLines={1}>Kitap ve hikâye fikirlerini konuş</Text>
-          </View>
-          <Feather name="chevron-right" size={18} color={P.muted} />
-        </View>
-      </Pressable> : undefined}
       ListEmptyComponent={<StateCard testID="messages-empty" icon="feather" title="Henüz bir sohbetin yok" text="Okuduğun bir yazarın profilinden Mesaj'a dokunarak ilk mektubunu yaz."
         action={{ label: 'Okurları keşfet', icon: 'users', testID: 'messages-find-people', onPress: () => go('/search?tab=people') }} />}
       ListFooterComponent={<Archive />} />
@@ -153,15 +140,9 @@ function Messages() {
   return (
     <View style={{ flex: 1, backgroundColor: P.background }}>
       <MarbleBackground />
-      <TopBar back title="Mesajlar" right={<>
+      <TopBar back title="Mesajlarım" right={<>
         {userId ? <RoundIcon icon="edit" label="Yeni sohbet" testID="messages-new" onPress={() => go('/search?tab=people')} /> : null}
       </>} />
-      <Pressable testID="messages-writer-chat-info" accessibilityRole="link"
-        accessibilityLabel="Yazar sohbeti gizlilik bilgisi" onPress={() => go('/writer-chat-info')}
-        style={({ pressed }) => ({ paddingHorizontal: 18, paddingVertical: 10, opacity: pressed ? 0.7 : 1 })}>
-        <Text style={st.last}>{WRITER_CHAT_PRIVACY_SUMMARY}</Text>
-        <Text style={st.writerChatLabel}>Gizlilik bilgisini oku</Text>
-      </Pressable>
       {body}
     </View>
   );
@@ -170,7 +151,21 @@ function Messages() {
 const useStStyles = makeStyles((t) => {
   const { magazine: P } = t;
   return StyleSheet.create({
-  writerChatLabel: { fontFamily: F.semi, fontSize: 12, color: P.text },
+  centerIntro: { paddingHorizontal: 22, paddingTop: 22, paddingBottom: 20 },
+  centerEyebrow: { color: P.muted, fontFamily: F.semi, fontSize: 10, letterSpacing: 2 },
+  centerTitle: { color: P.text, fontFamily: F.serifBold, fontSize: 31, marginTop: 10 },
+  centerDescription: { color: P.muted, fontFamily: F.body, fontSize: 14, lineHeight: 21, marginTop: 7, maxWidth: 320 },
+  centerChoices: { paddingHorizontal: 18, gap: 12 },
+  choice: { minHeight: 98, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 15, paddingVertical: 16, borderRadius: 20, borderWidth: 1, borderColor: P.border, backgroundColor: P.card },
+  writerChoice: { borderColor: P.gold },
+  choiceIcon: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: P.background },
+  writerIcon: { borderWidth: 1, borderColor: P.gold },
+  choiceTitle: { color: P.text, fontFamily: F.semi, fontSize: 16 },
+  choiceCopy: { color: P.muted, fontFamily: F.body, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  unreadPill: { minWidth: 25, height: 25, borderRadius: 13, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: P.danger },
+  unreadText: { color: P.card, fontFamily: F.semi, fontSize: 11 },
+  privacyNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginHorizontal: 20, marginTop: 20, padding: 13, borderRadius: 14, backgroundColor: P.card },
+  privacyCopy: { flex: 1, color: P.muted, fontFamily: F.body, fontSize: 11, lineHeight: 16 },
   row: { marginHorizontal: 18, marginBottom: 8, borderRadius: 18, borderWidth: 1, borderColor: P.border, backgroundColor: P.card, overflow: 'hidden' },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 74, paddingHorizontal: 14, paddingVertical: 10 },
   rowActionBar: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, flexWrap: 'wrap' },
@@ -187,5 +182,54 @@ const useStStyles = makeStyles((t) => {
   badge: { width: 9, height: 9, borderRadius: 5, backgroundColor: P.danger },
   });
 });
+
+export const MessagesInboxScreen = withIdentity(PrivateInbox);
+
+function Messages() {
+  const { magazine: P } = useTheme();
+  const { conversations } = useDirectMessages();
+  const unreadMessages = conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0);
+  const st = useStStyles();
+  return (
+    <View style={{ flex: 1, backgroundColor: P.background }} testID="messages-center">
+      <MarbleBackground />
+      <TopBar title="Mesajlar" />
+      <View style={st.centerIntro}>
+        <Text style={st.centerEyebrow}>AFILLI · YAZIŞMALAR</Text>
+        <Text accessibilityRole="header" style={st.centerTitle}>Sözün iki yolu</Text>
+        <Text style={st.centerDescription}>Özel mektupların ya da yazarlarla aynı odada buluş.</Text>
+      </View>
+      <View style={st.centerChoices}>
+        <Pressable testID="messages-choice-private" accessibilityRole="button"
+          accessibilityLabel={unreadMessages ? `Mesajlarım, ${unreadMessages} okunmamış mesaj` : 'Mesajlarım'}
+          accessibilityHint="Özel mesaj kutunu açar" onPress={() => go('/messages-inbox')}
+          style={({ pressed }) => [st.choice, { opacity: pressed ? 0.78 : 1 }]}>
+          <View style={st.choiceIcon}><Feather name="mail" size={21} color={P.text} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={st.choiceTitle}>Mesajlarım</Text>
+            <Text style={st.choiceCopy}>Yalnızca sana ve yazıştığın kişiye ait mektuplar.</Text>
+          </View>
+          {unreadMessages > 0 ? <View testID="messages-choice-private-unread" accessibilityLabel={`${unreadMessages} okunmamış mesaj`}
+            style={st.unreadPill}><Text style={st.unreadText}>{unreadMessages > 99 ? '99+' : unreadMessages}</Text></View> : null}
+          <Feather name="chevron-right" size={20} color={P.muted} />
+        </Pressable>
+        <Pressable testID="messages-choice-writer-chat" accessibilityRole="button" accessibilityLabel="Yazar Sohbeti"
+          accessibilityHint="Afilli ortak yazar sohbetini açar" onPress={() => go('/android-web-chat?from=messages')}
+          style={({ pressed }) => [st.choice, st.writerChoice, { opacity: pressed ? 0.78 : 1 }]}>
+          <View style={[st.choiceIcon, st.writerIcon]}><Feather name="users" size={21} color={P.text} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={st.choiceTitle}>Yazar Sohbeti</Text>
+            <Text style={st.choiceCopy}>Afilli ana salonunda yazarlarla buluş.</Text>
+          </View>
+          <Feather name="chevron-right" size={20} color={P.muted} />
+        </Pressable>
+      </View>
+      <View style={st.privacyNote}>
+        <Feather name="shield" size={15} color={P.muted} />
+        <Text style={st.privacyCopy}>{WRITER_CHAT_PRIVACY_SUMMARY}</Text>
+      </View>
+    </View>
+  );
+}
 
 export default withIdentity(Messages);

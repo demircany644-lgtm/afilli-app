@@ -20,4 +20,6 @@ export const CommunityChatRoomNoticeKind = {
   membership_rejected: 'membership_rejected',
   membership_revoked: 'membership_revoked',
   room_payment_rejected: 'room_payment_rejected',
+  book_promotion_approved: 'book_promotion_approved',
+  book_promotion_rejected: 'book_promotion_rejected',
 } as const;

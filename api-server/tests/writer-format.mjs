@@ -95,6 +95,7 @@ let platform = 'android';
 const native = { Text: 'Text', View: 'View', Platform: { get OS() { return platform; } }, StyleSheet: { create: value => value } };
 const dependencies = {
   react, 'react-native': native, '@expo/vector-icons': {},
+  '@/components/locale/LocalizedText': { LocalizedText: 'Text' },
   '@/hooks/useTheme': { makeStyles: fn => () => fn({}) },
   '@workspace/api-client-react': {}, '@/components/ui': { F },
   '@/components/profile/hooks': {}, '@/context/CommunityContext': {},

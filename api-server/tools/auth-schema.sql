@@ -4,11 +4,14 @@ CREATE TABLE IF NOT EXISTS afilli_auth_accounts (
   email text NOT NULL UNIQUE CHECK (email=lower(trim(email))),
   password_hash text,
   email_verified boolean NOT NULL DEFAULT false,
+  email_verification_skipped boolean NOT NULL DEFAULT false,
   role text NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
   disabled boolean NOT NULL DEFAULT false,
   migrated boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE afilli_auth_accounts
+  ADD COLUMN IF NOT EXISTS email_verification_skipped boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS afilli_auth_sessions (
   token_hash text PRIMARY KEY,
   user_id text NOT NULL REFERENCES afilli_auth_accounts(user_id),

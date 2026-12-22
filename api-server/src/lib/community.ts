@@ -75,8 +75,7 @@ export async function notify(_client: Transaction, _recipient: string, _actor: s
   // Compatibility for bulletin actions: the inbox now contains only book
   // chapter/comment/reply events, never general bulletin activity.
 }
-const personIdentity = staffIdentitySql('u.id');
-const bookAuthorIdentity = staffIdentitySql('bu.id');
+const personIdentity = staffIdentitySql('u.id', '$2');
 const PERSON_SQL = `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
   'staff',${personIdentity.staff},'usernameColor',${personIdentity.usernameColor},
   'isGuest',${personIdentity.isGuest},'staffStyle',${personIdentity.staffStyle},
@@ -84,7 +83,10 @@ const PERSON_SQL = `json_build_object('id',u.id,'nickname',u.nickname,'avatar',u
     AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
   'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
     AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1))`;
-const BOOK_SQL = `json_build_object('id',b.id,'title',b.title,'body','','coverUrl',b.cover,'cover',b.published_data->>'cover',
+const BOOK_SQL = (viewerIdSql: string) => {
+  const bookAuthorIdentity = staffIdentitySql('bu.id', viewerIdSql);
+  return `json_build_object('id',b.id,'title',b.title,'body','','coverUrl',b.cover,'cover',b.published_data->>'cover',
+  'characters',coalesce(b.published_data->'characters','[]'::jsonb),'locations',coalesce(b.published_data->'locations','[]'::jsonb),
   'published',${publicBook()},'author',json_build_object('id',bu.id,'nickname',bu.nickname,'avatar',bu.avatar,
     'staff',${bookAuthorIdentity.staff},'usernameColor',${bookAuthorIdentity.usernameColor},
     'isGuest',${bookAuthorIdentity.isGuest},'staffStyle',${bookAuthorIdentity.staffStyle},
@@ -93,10 +95,11 @@ const BOOK_SQL = `json_build_object('id',b.id,'title',b.title,'body','','coverUr
     'premiumNameColor',(SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=bu.id
       AND ${premiumNameAvailabilitySql('bu.id', 'username_color')} LIMIT 1),
     'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=bu.id
-      AND ${premiumNameAvailabilitySql('bu.id', 'username_effect')} LIMIT 1)))`;
-export async function bookData(id: string): Promise<AuthoredBook> {
+     AND ${premiumNameAvailabilitySql('bu.id', 'username_effect')} LIMIT 1)))`;
+};
+export async function bookData(id: string, viewerId: string | null = null): Promise<AuthoredBook> {
   const result = await pool.query<{ value: AuthoredBook }>(
-    `SELECT ${BOOK_SQL} AS value FROM authored_books b JOIN community_users bu ON bu.id=b.author_id WHERE b.id=$1`, [id],
+    `SELECT ${BOOK_SQL('$2')} AS value FROM authored_books b JOIN community_users bu ON bu.id=b.author_id WHERE b.id=$1`, [id, viewerId],
   );
   return result.rows[0]?.value ?? fail(404, 'Kitap bulunamadı.');
 }
@@ -110,10 +113,14 @@ export async function reactions(type: string, id: string, userId: string | null)
 export async function postData(ids: string[], userId: string | null): Promise<Bulletin[]> {
   if (!ids.length) return [];
   const result = await pool.query<Bulletin & { createdAt: Date; updatedAt: Date }>(
-    `SELECT p.id,${PERSON_SQL} AS author,p.body,
+    `SELECT p.id,${PERSON_SQL} AS author,p.body,p.book_id AS "bookId",p.book_title AS "bookTitle",
+       p.chapter_id AS "chapterId",p.chapter_title AS "chapterTitle",p.paragraph_index AS "paragraphIndex",
+       p.paragraph_text AS "paragraphText",p.paragraph_image_url AS "paragraphImageUrl",
+       p.deep_link AS "deepLink",p.share_type AS "shareType",p.source_platform AS "sourcePlatform",
+       CASE WHEN b.id IS NULL THEN NULL ELSE p.quote_card END AS "quoteCard",
       coalesce((SELECT json_agg(json_build_object('id',x.id,'url','/api/bulletin-media/'||x.id) ORDER BY x.ord)
        FROM unnest(p.photo_ids) WITH ORDINALITY x(id,ord)),'[]') AS photos,
-      CASE WHEN b.id IS NULL THEN NULL ELSE ${BOOK_SQL} END AS book,
+      CASE WHEN b.id IS NULL THEN NULL ELSE ${BOOK_SQL('$2')} END AS book,
       p.created_at AS "createdAt",p.updated_at AS "updatedAt",
       (SELECT count(*)::int FROM bulletin_likes l WHERE l.post_id=p.id) AS "likeCount",
       EXISTS(SELECT 1 FROM bulletin_likes l WHERE l.post_id=p.id AND l.user_id=$2) AS liked,

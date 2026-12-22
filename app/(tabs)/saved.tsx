@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getBookNotifications, getGetBookNotificationsQueryKey, useGetBookNotifications, readAllBookNotifications, readBookNotification,
@@ -10,12 +11,14 @@ import {
 import { useColors } from '@/hooks/useColors';
 import { TabTitle } from '@/components/TabTitle';
 import { Empty, GoldButton } from '@/components/ui';
-import { Btn, apiError, goSignIn } from '@/components/bulletins/common';
+import { Avatar, Btn, apiError, goSignIn } from '@/components/bulletins/common';
 import { useCommunity } from '@/context/CommunityContext';
 import { useAuth } from '@/context/AuthContext';
 import { useDirectMessages } from '@/context/DirectMessagesContext';
 import { scoped, actorRequest, useOwnerGuard } from '@/components/profile/hooks';
 import { openPublicationNotification } from '@/lib/publication-notification-navigation';
+import { PushNotificationsControl } from '@/components/PushNotificationsControl';
+import { safeNativePushPath } from '@/lib/push-notifications';
 
 const KIND: Record<SocialNotification['kind'], { icon: keyof typeof Feather.glyphMap; label: string }> = {
   chapter: { icon: 'book-open', label: 'Yeni bölüm' },
@@ -24,11 +27,19 @@ const KIND: Record<SocialNotification['kind'], { icon: keyof typeof Feather.glyp
   video_like: { icon: 'heart', label: 'Videonu beğendi' },
   video_comment: { icon: 'message-circle', label: 'Videona yorum' },
   comment_reply: { icon: 'corner-down-right', label: 'Yorumuna yanıt' },
+  follow: { icon: 'user-plus', label: 'Seni takip etmeye başladı' },
   premium_status: { icon: 'award', label: 'Premium durumu' },
+  profile_product: { icon: 'shopping-bag', label: 'Profil ürünü satın alımı' },
   store_order: { icon: 'shopping-bag', label: 'Mağaza siparişi' },
   account_appeal: { icon: 'shield', label: 'Engel kaldırma başvurusu' },
   writer_badge: { icon: 'award', label: 'Popüler Yazar rozeti' },
+  book_promotion: { icon: 'award', label: 'Kitap tanıtımı kararı' },
   admin_publication: { icon: 'bell', label: 'Yeni yönetici paylaşımı' },
+  visual_story_like: { icon: 'heart', label: 'Görsel hikâyene beğeni' },
+  visual_story_comment: { icon: 'message-circle', label: 'Görsel hikâyene yorum' },
+  visual_story_reply: { icon: 'corner-down-right', label: 'Görsel hikâye yorumuna yanıt' },
+  visual_story_payment: { icon: 'credit-card', label: 'Görsel hikâye ödeme kararı' },
+  visual_story_request: { icon: 'book-open', label: 'Görsel hikâye bölüm talebi' },
 };
 
 export default function Notifications() {
@@ -41,6 +52,8 @@ export default function Notifications() {
   const alive = useOwnerGuard(userId);
   const [openErr, setOpenErr] = useState<string | null>(null);
   const [markingAllRead, setMarkingAllRead] = useState(false);
+  const pushParams = useLocalSearchParams<{ pushNotificationId?: string; pushTarget?: string }>();
+  const handledPush = useRef<string | null>(null);
   const q = useInfiniteQuery({
     queryKey: scoped([...getGetBookNotificationsQueryKey(), 'pages'] as const, userId),
     queryFn: ({ pageParam, signal }) => getBookNotifications(pageParam ? { cursor: pageParam } : undefined, { signal, ...actorRequest(userId) }),
@@ -77,7 +90,24 @@ export default function Notifications() {
   };
   const open = async (n: SocialNotification) => {
     setOpenErr(null);
-    if (['chapter', 'book_like', 'book_comment', 'comment_reply'].includes(n.kind)
+    if (n.kind.startsWith('visual_story_')) {
+      if (!n.read && userId) {
+        try { await readBookNotification(n.id, actorRequest(userId)); if (alive()) refresh(); }
+        catch (e) { if (alive()) setOpenErr(apiError(e, 'Görsel hikâye bildirimi okundu olarak işaretlenemedi.')); }
+      }
+      if (!alive()) return;
+      if (n.kind === 'visual_story_payment' || n.kind === 'visual_story_request') {
+        if (n.visualStoryBookId) router.push(`/visual-story-editor/${n.visualStoryBookId}` as never);
+        else router.push('/visual-story-library');
+      } else if (n.visualStoryBookId) {
+        const chapter = n.visualStoryChapterId ? `?bolum=${n.visualStoryChapterId}` : '';
+        router.push(`/visual-story/${n.visualStoryBookId}${chapter}` as never);
+      } else {
+        router.push('/visual-stories');
+      }
+      return;
+    }
+    if (n.kind === 'follow' || ['chapter', 'book_like', 'book_comment', 'comment_reply'].includes(n.kind)
       || (n.kind === 'admin_publication' && (n.bookId || n.bulletinId || !n.videoId))) {
       if (!userId || !alive()) return;
       try {
@@ -103,6 +133,30 @@ export default function Notifications() {
         catch (e) { if (alive()) setOpenErr(apiError(e, 'Bildirim okundu olarak işaretlenemedi.')); }
       }
       if (alive()) router.push('/premium');
+      return;
+    }
+    if (n.kind === 'profile_product') {
+      if (!n.read && userId) {
+        try { await readBookNotification(n.id, actorRequest(userId)); if (alive()) refresh(); }
+        catch (e) { if (alive()) setOpenErr(apiError(e, 'Bildirim okundu olarak işaretlenemedi.')); }
+      }
+      if (alive()) router.push('/profile');
+      return;
+    }
+    if (n.kind === 'book_promotion') {
+      if (!userId || !alive()) return;
+      try {
+        await readBookNotification(n.id, actorRequest(userId));
+        if (!alive()) return;
+        refresh();
+        if (n.bookId) {
+          router.push({ pathname: '/web-purchase', params: { kind: 'book_promotion', bookId: n.bookId } });
+        } else {
+          router.push('/(tabs)/write');
+        }
+      } catch (e) {
+        if (alive()) setOpenErr(apiError(e, 'Kitap tanıtım bildirimi doğrulanamadı.'));
+      }
       return;
     }
     if (n.kind === 'store_order') {
@@ -148,6 +202,32 @@ export default function Notifications() {
       return;
     }
   };
+  useEffect(() => {
+    const notificationId = pushParams.pushNotificationId;
+    if (!notificationId || !userId || q.isLoading) return;
+    const key = `${userId}:${notificationId}`;
+    if (handledPush.current === key) return;
+    handledPush.current = key;
+    const found = items.find((item) => item.id === notificationId);
+    if (found) {
+      void open(found);
+      return;
+    }
+    const target = safeNativePushPath(pushParams.pushTarget);
+    void (async () => {
+      try {
+        await readBookNotification(notificationId, actorRequest(userId));
+        if (!alive()) return;
+        refresh();
+        if (target && target !== '/(tabs)/saved') router.push(target as never);
+      } catch (error) {
+        if (alive()) {
+          refresh();
+          setOpenErr(apiError(error, 'Bildirim artık erişilebilir değil.'));
+        }
+      }
+    })();
+  }, [alive, items, open, pushParams.pushNotificationId, pushParams.pushTarget, q.isLoading, refresh, userId]);
   const when = (iso: string) => new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   return (
@@ -164,9 +244,10 @@ export default function Notifications() {
             </Text>
           </Pressable>
         ) : null}
+        {userId ? <PushNotificationsControl /> : null}
         {openErr ? <Text style={[styles.err, { color: c.destructive }]}>{openErr}</Text> : null}
         {!ready ? null : !userId ? (
-          <Empty icon="bell" title="Bildirimler hesabına bağlı" text="Kitaplarına veya videolarına gelen beğeni ve yorumlar, yorumlarına gelen yanıtlar, yazar rozetin, kaydettiğin kitapların yeni bölümleri ve en üst yöneticinin yeni yayınları burada görünür.">
+          <Empty icon="bell" title="Bildirimler hesabına bağlı" text="Kitap ve bölüm beğenileri, yorumlar, yorum yanıtları, yeni takipçiler, kaydettiğin kitapların yeni bölümleri ve yönetici yayınları burada görünür.">
             <GoldButton label="Giriş yap" testID="notifications-signin" onPress={goSignIn} style={{ marginTop: 8 }} />
           </Empty>
         ) : q.isLoading ? (
@@ -176,20 +257,21 @@ export default function Notifications() {
             <GoldButton label="Tekrar dene" testID="notifications-retry" onPress={() => void q.refetch()} style={{ marginTop: 8 }} />
           </Empty>
         ) : items.length === 0 ? (
-          <Empty icon="bell" title="Henüz bildirimin yok" text={appealOnly ? 'Başvuru kararın ve hesabının durumu burada gösterilir.' : 'Kitaplarına veya videolarına beğeni ya da yorum geldiğinde, yorumuna yanıt yazıldığında, yazar rozetin değiştiğinde, kaydettiğin kitaba yeni bölüm eklendiğinde veya en üst yönetici yeni bir bülten, video ya da kitap yayımladığında haber vereceğiz.'}>
+          <Empty icon="bell" title="Henüz bildirimin yok" text={appealOnly ? 'Başvuru kararın ve hesabının durumu burada gösterilir.' : 'Kitap veya bölümün beğenildiğinde, yorum ya da yanıt aldığında, yeni takipçin olduğunda, kaydettiğin kitaba yeni bölüm eklendiğinde veya yönetici yayın yaptığında haber vereceğiz.'}>
             <GoldButton label={appealOnly ? 'Başvuru durumuna dön' : 'Ana sayfaya dön'} testID="notifications-home" onPress={() => router.navigate(appealOnly ? '/account-appeal' : '/')} style={{ marginTop: 8 }} />
           </Empty>
         ) : <>
           {items.map((n) => {
             const k = KIND[n.kind];
+            const kindLabel = n.kind === 'book_like' && n.chapterId ? 'Bölümünü beğendi' : k.label;
             return (
               <Pressable key={n.id} testID={'book-notification-' + n.id} accessibilityRole="button"
-                accessibilityLabel={k.label + ', ' + n.body + (n.read ? ', okundu' : ', okunmadı')} onPress={() => void open(n)}
+                accessibilityLabel={kindLabel + ', ' + n.body + (n.read ? ', okundu' : ', okunmadı')} onPress={() => void open(n)}
                 style={({ pressed }) => [styles.notification, { backgroundColor: n.read ? c.paper : c.secondary, borderColor: c.border, opacity: pressed ? 0.8 : 1 }]}>
-                <Feather name={k.icon} size={20} color={c.brown} />
+                <Avatar person={n.actor} size={40} />
                 <View style={{ flex: 1, gap: 5 }}>
                   <Text style={{ color: c.brown, fontFamily: n.read ? 'Inter_500Medium' : 'Inter_700Bold', fontSize: 15 }}>{n.body}</Text>
-                  <Text style={{ color: c.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 13 }}>{k.label} · {when(n.createdAt)}</Text>
+                  <Text style={{ color: c.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 13 }}>{kindLabel} · {when(n.createdAt)}</Text>
                 </View>
                 {!n.read && <View style={[styles.dot, { backgroundColor: c.destructive }]} />}
               </Pressable>
@@ -206,6 +288,8 @@ export default function Notifications() {
 const styles = StyleSheet.create({
   markAll: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 20, marginTop: -8, marginBottom: 12, paddingVertical: 5 },
   markAllText: { fontFamily: 'Inter_500Medium', fontSize: 12 },
+  pushNotice: { marginHorizontal: 20, marginBottom: 12, padding: 12, borderRadius: 12, borderWidth: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
+  pushNoticeText: { flex: 1, fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 17 },
   notification: { marginHorizontal: 20, marginBottom: 12, padding: 16, borderRadius: 16, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   dot: { width: 7, height: 7, borderRadius: 4 },
   skel: { height: 72, borderRadius: 16, opacity: 0.6 },

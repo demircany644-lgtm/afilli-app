@@ -9,15 +9,17 @@ import { ErrorFallback, type ErrorFallbackProps } from '@/components/ErrorFallba
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
 import { GreatVibes_400Regular } from '@expo-google-fonts/great-vibes';
 import { PlayfairDisplay_600SemiBold, PlayfairDisplay_700Bold, PlayfairDisplay_400Regular_Italic } from '@expo-google-fonts/playfair-display';
-import { Redirect, Stack, usePathname } from 'expo-router';
+import { Redirect, Stack, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
 import { AppProvider } from '@/context/AppContext';
 import colors from '@/constants/colors';
-import { View } from 'react-native';
+import { Platform, View, useWindowDimensions } from 'react-native';
 import { BottomNavigation } from '@/components/BottomNavigation';
 import { MagazineProvider } from '@/context/MagazineContext';
 import { AuthProvider } from '@/context/AuthContext';
+import { LocalizationProvider } from '@/context/LocalizationContext';
 import { setBaseUrl } from '@workspace/api-client-react';
 import { CommunityProvider } from '@/context/CommunityContext';
 import { DirectMessagesProvider } from '@/context/DirectMessagesContext';
@@ -27,6 +29,19 @@ import { isFullscreenChatPath } from '@/lib/fullscreen-chat';
 import { useAuth } from '@/context/AuthContext';
 import { getHomePalette } from '@/lib/homeLuxuryPalette';
 import { StartupSplash } from '@/components/StartupSplash';
+import { ImageViewerProvider } from '@/components/ui/FullScreenImageViewer';
+import { getResponsiveContentFrame } from '@/lib/responsive-layout';
+import { registerNativePush, safeNativePushPath } from '@/lib/push-notifications';
+import { useLocalization } from '@/context/LocalizationContext';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
 
 const apiDomain = process.env.EXPO_PUBLIC_DOMAIN;
 if (apiDomain) setBaseUrl(`https://${apiDomain}`);
@@ -40,22 +55,48 @@ function StartupErrorFallback(props: ErrorFallbackProps) {
 
 function RootLayoutNav() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { width } = useWindowDimensions();
   const fullscreenChat = isFullscreenChatPath(pathname);
   const immersiveVideo = pathname === '/ozel' || /^\/video\/[^/?#]+$/.test(pathname);
+  const contentFrame = getResponsiveContentFrame(width, fullscreenChat || immersiveVideo);
   const homeLanding = pathname === '/';
-  const { accessMode } = useAuth();
+  const { accessMode, userId, countryCode, isLoaded } = useAuth();
+  const { isRightToLeft } = useLocalization();
   const { isLava } = useAppearance();
   const t = useTheme();
+  useEffect(() => {
+    if (!userId || Platform.OS === 'web') return;
+    let active = true;
+    void registerNativePush(userId, false).catch(() => {});
+    const handleResponse = (response: Notifications.NotificationResponse) => {
+      const path = safeNativePushPath(response.notification.request.content.data?.mobilePath);
+      if (path) router.push(path as never);
+    };
+    const listener = Notifications.addNotificationResponseReceivedListener(handleResponse);
+    const tokenListener = Notifications.addPushTokenListener(() => {
+      if (active) void registerNativePush(userId, false).catch(() => {});
+    });
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (response) handleResponse(response);
+    }).catch(() => {});
+    return () => {
+      active = false;
+      listener.remove();
+      tokenListener.remove();
+    };
+  }, [router, userId]);
   const bg = homeLanding ? getHomePalette(t).background : isLava ? colors.lava.bg : t.light.background;
   const appealPaths = ['/account-restricted', '/account-appeal', '/afilli-rules', '/saved', '/(tabs)/saved'];
   const contactPaths = ['/account-restricted', '/prohibited-image-contact'];
   if (accessMode === 'normal' && pathname === '/account-restricted') return <Redirect href="/" />;
   if (accessMode === 'appeal' && !appealPaths.includes(pathname)) return <Redirect href="/account-restricted" />;
   if (accessMode === 'contact' && !contactPaths.includes(pathname)) return <Redirect href="/account-restricted" />;
+  if (isLoaded && accessMode === 'normal' && userId && !countryCode && pathname !== '/country-language') return <Redirect href="/country-language" />;
   return (
-    <View style={{ flex: 1, backgroundColor: bg }}>
+    <View style={{ flex: 1, backgroundColor: bg, direction: isRightToLeft ? 'rtl' : 'ltr' }}>
       <StatusBar style={homeLanding || immersiveVideo || t.isDark || (isLava && pathname === '/') ? 'light' : 'dark'} />
-      <View style={{ flex: 1, minHeight: 0 }}>
+      <View style={{ flex: 1, minHeight: 0, width: contentFrame.width, maxWidth: contentFrame.maxWidth, alignSelf: contentFrame.centered ? 'center' : undefined }}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: bg }, animation: 'slide_from_right' }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="search" options={{ animation: 'fade' }} />
@@ -63,6 +104,7 @@ function RootLayoutNav() {
           <Stack.Screen name="account-appeal" />
           <Stack.Screen name="afilli-rules" />
           <Stack.Screen name="prohibited-image-contact" />
+          <Stack.Screen name="country-language" options={{ animation: 'slide_from_bottom' }} />
         </Stack>
       </View>
       {/* Full-screen chats (writer chat and private /chat/[id]) hide the five tabs; other screens keep them. */}
@@ -84,6 +126,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
+          <LocalizationProvider>
           <AppearanceProvider>
           <AppProvider>
             <CommunityProvider>
@@ -91,7 +134,9 @@ export default function RootLayout() {
             <MagazineProvider>
               <GestureHandlerRootView style={{ flex: 1 }}>
                 <KeyboardProvider>
-                  <RootLayoutNav />
+                  <ImageViewerProvider>
+                    <RootLayoutNav />
+                  </ImageViewerProvider>
                 </KeyboardProvider>
               </GestureHandlerRootView>
             </MagazineProvider>
@@ -99,6 +144,7 @@ export default function RootLayout() {
             </CommunityProvider>
           </AppProvider>
           </AppearanceProvider>
+          </LocalizationProvider>
           </AuthProvider>
         </QueryClientProvider>
     </SafeAreaProvider>

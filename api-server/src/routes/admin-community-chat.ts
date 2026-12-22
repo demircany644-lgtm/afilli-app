@@ -26,6 +26,9 @@ import {
   CancelAdminCommunityChatRoomRequestResponse,
   UpdateCommunityChatSettingsBody,
   UpdateCommunityChatSettingsResponse,
+  GetAdminCommunityChatStaffRolesResponse,
+  UpdateAdminCommunityChatStaffRolesBody,
+  UpdateAdminCommunityChatStaffRolesResponse,
   ClearCommunityChatResponse,
   UpdateCommunityChatRoomPaymentSettingsBody,
   UpdateCommunityChatRoomPaymentSettingsResponse,
@@ -41,9 +44,12 @@ import { COMMUNITY_CHAT_RADIO_URL, getCommunityChatSettings, getLatestCommunityC
 import { notifyCommunityChat } from '../lib/community-chat-events';
 import { isPlatformOwner } from '../lib/platform-owner';
 import { canManageRole } from '../lib/role-policy';
+import { STAFF_ROLE_APPEARANCE, isAccessibleStaffRoleAppearance, type StaffRole } from '../lib/staff-styling';
+import { getStaffRoleAppearances } from '../lib/staff-role-schema';
 import { changeChatRoomLifecycle } from '../lib/chat-room-lifecycle';
 import {
-  communityChatAutomaticMuteReason, normalizeCommunityChatTerm, resetCommunityChatTermState,
+  COMMUNITY_CHAT_TERM_WARNING, communityChatAutomaticMuteReason, normalizeCommunityChatTerm,
+  recordCommunityChatTermMuteLift, resetCommunityChatTermState,
 } from '../lib/community-chat-term-moderation';
 
 type AdminCommunityChatDependencies = {
@@ -90,6 +96,47 @@ router.put('/admin/community-chat/settings', route(async (req, res) => {
     return result;
   });
   res.json(UpdateCommunityChatSettingsResponse.parse(await getCommunityChatSettings()));
+}));
+
+router.get('/admin/community-chat/staff-roles', route(async (req, res) => {
+  await adminActor(req);
+  res.json(GetAdminCommunityChatStaffRolesResponse.parse({ items: await getStaffRoleAppearances() }));
+}));
+
+router.put('/admin/community-chat/staff-roles', route(async (req, res) => {
+  const input = parse(UpdateAdminCommunityChatStaffRolesBody, req.body);
+  const expectedRoles = Object.keys(STAFF_ROLE_APPEARANCE).sort();
+  const receivedRoles = input.items.map((item) => item.role).sort();
+  if (receivedRoles.length !== expectedRoles.length
+    || receivedRoles.some((role, index) => role !== expectedRoles[index])) {
+    return fail(400, 'Her yönetici kademesi için yalnızca bir renk gönder.');
+  }
+  if (input.items.some((item) => !isAccessibleStaffRoleAppearance(item.color, item.badgeTextColor))) {
+    return fail(400, 'Rozet yazısı ile kademe rengi arasında en az 4,5:1 kontrast olmalı.');
+  }
+
+  const saved = await writeAdmin(req, false, async (db, actor) => {
+    const before = await getStaffRoleAppearances(db);
+    const beforeColors = before.map(({ role, color, badgeTextColor }) => ({ role, color, badgeTextColor }));
+    const afterColors = [...input.items].sort((a, b) => a.role.localeCompare(b.role));
+    const changed = JSON.stringify([...beforeColors].sort((a, b) => a.role.localeCompare(b.role))) !== JSON.stringify(afterColors);
+    if (!changed) return before;
+
+    for (const item of input.items) {
+      await db.query(`INSERT INTO community_chat_staff_role_appearances(role,color,badge_text_color,updated_by,updated_at)
+        VALUES($1,$2,$3,$4,now()) ON CONFLICT(role) DO UPDATE SET
+          color=excluded.color,badge_text_color=excluded.badge_text_color,
+          updated_by=excluded.updated_by,updated_at=now()`,
+      [item.role as StaffRole, item.color, item.badgeTextColor, actor.id]);
+    }
+    const updated = await getStaffRoleAppearances(db);
+    await audit(db, actor.id, 'community_chat.staff_role_appearance_update', 'community_chat',
+      'staff_role_appearance', 'Yönetici kademelerinin görünüm renkleri güncellendi.',
+      { before: beforeColors, after: updated.map(({ role, color, badgeTextColor }) => ({ role, color, badgeTextColor })) });
+    await notifyCommunityChat(db, 'appearance');
+    return updated;
+  });
+  res.json(UpdateAdminCommunityChatStaffRolesResponse.parse({ items: saved }));
 }));
 
 router.delete('/admin/community-chat/messages', route(async (req, res) => {
@@ -517,12 +564,16 @@ router.get('/admin/community-chat/moderation', route(async (req, res) => {
   const [termRows, violationRows, muteRows] = await Promise.all([
     pool.query<CommunityChatBannedTerm>(`SELECT id,term,created_at AS "createdAt",updated_at AS "updatedAt"
       FROM community_chat_banned_terms ORDER BY term,id`),
-    pool.query(`SELECT v.id,v.user_id AS "userId",u.nickname,v.matched_term AS term,v.room_id AS "roomId",
-        r.title AS "roomTitle",v.violation_number AS "violationNumber",v.created_at AS "createdAt",
-        CASE WHEN v.violation_number=2 THEN m.muted_until ELSE NULL END AS "mutedUntil"
+    pool.query(`SELECT v.id,v.user_id AS "userId",u.nickname,v.matched_term AS term,
+        v.source,v.target_id AS "targetId",v.room_id AS "roomId",r.title AS "roomTitle",
+        v.violation_number AS "violationNumber",v.created_at AS "createdAt",
+        coalesce(v.muted_until,CASE WHEN v.violation_number=2 THEN m.muted_until ELSE NULL END) AS "mutedUntil",
+        v.lifted_at AS "liftedAt",
+        v.lifted_by AS "liftedBy",l.nickname AS "liftedByNickname"
       FROM community_chat_term_violations v
       JOIN community_users u ON u.id=v.user_id
-      JOIN community_chat_rooms r ON r.id=v.room_id
+      LEFT JOIN community_chat_rooms r ON r.id=v.room_id
+      LEFT JOIN community_users l ON l.id=v.lifted_by
       LEFT JOIN community_chat_mutes m ON m.user_id=v.user_id AND m.reason=$1
       ORDER BY v.created_at DESC,v.id DESC LIMIT 200`, [communityChatAutomaticMuteReason]),
     pool.query(`SELECT m.user_id AS "userId",u.nickname,m.muted_until AS "mutedUntil",
@@ -538,6 +589,7 @@ router.get('/admin/community-chat/moderation', route(async (req, res) => {
     violations: violationRows.rows.map(row => ({
       ...row, createdAt: new Date(row.createdAt),
       mutedUntil: row.mutedUntil ? new Date(row.mutedUntil) : null,
+      warning: row.violationNumber === 1 ? COMMUNITY_CHAT_TERM_WARNING : null,
     })),
     mutes: muteRows.rows.map(row => ({
       ...row, mutedUntil: new Date(row.mutedUntil), createdAt: new Date(row.createdAt),
@@ -614,9 +666,12 @@ router.delete('/admin/community-chat/moderation/mutes/:userId', route(async (req
   if (!userId || userId.length > 160) return fail(400, 'Kullanıcı kimliği geçersiz.');
   await writeAdmin(req, true, async (db, actor) => {
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`community-chat-term-user:${userId}`]);
-    const removed = await db.query(`DELETE FROM community_chat_mutes
-      WHERE user_id=$1 AND reason=$2 RETURNING user_id`, [userId, communityChatAutomaticMuteReason]);
-    if (!removed.rowCount) return;
+    const lifted = await db.query(`UPDATE community_chat_mutes
+      SET muted_until=clock_timestamp(),muted_by=$3
+      WHERE user_id=$1 AND reason=$2 AND muted_until>clock_timestamp()
+      RETURNING user_id`, [userId, communityChatAutomaticMuteReason, actor.id]);
+    if (!lifted.rowCount) return;
+    await recordCommunityChatTermMuteLift(db, userId, actor.id);
     await resetCommunityChatTermState(db, userId);
     await audit(db, actor.id, 'community_chat.term_mute_remove', 'community_chat_user', userId,
       'En üst yönetici yasaklı ifade susturmasını kaldırdı.', {});

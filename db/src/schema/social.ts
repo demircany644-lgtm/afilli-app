@@ -1,9 +1,10 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, pgSequence, text, uuid, timestamp, date, integer, bigint, jsonb, boolean, primaryKey, uniqueIndex, index, check, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { pgTable, pgSequence, text, uuid, timestamp, date, integer, bigint, jsonb, boolean, foreignKey, primaryKey, uniqueIndex, index, check, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { communityUsers, authoredBooks, bulletins } from './community';
 import { writerCommentNodes } from './writer';
 import { premiumApplications } from './premium';
 import { videos } from './videos';
+import { visualStoryBooks, visualStoryChapters } from './visual-story';
 
 export const socialSettings = pgTable('social_settings', {
   id: boolean('id').primaryKey().default(true),
@@ -142,6 +143,8 @@ export const socialNotifications = pgTable('social_notifications', {
   kind: text('kind').notNull(), eventKey: text('event_key').notNull(),
   threadId: uuid('thread_id').references(() => conversations.id, { onDelete: 'cascade' }),
   bookId: uuid('book_id').references(() => authoredBooks.id, { onDelete: 'cascade' }),
+  visualStoryBookId: uuid('visual_story_book_id'),
+  visualStoryChapterId: uuid('visual_story_chapter_id'),
   videoId: uuid('video_id').references(() => videos.id, { onDelete: 'cascade' }),
   bulletinId: uuid('bulletin_id').references(() => bulletins.id, { onDelete: 'cascade' }),
   commentId: uuid('comment_id').references(() => writerCommentNodes.id, { onDelete: 'cascade' }),
@@ -150,4 +153,16 @@ export const socialNotifications = pgTable('social_notifications', {
   notificationBody: text('notification_body'),
   read: boolean('read').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex('social_notification_event').on(t.recipientId, t.eventKey)]);
+}, (t) => [
+  uniqueIndex('social_notification_event').on(t.recipientId, t.eventKey),
+  foreignKey({
+    name: 'social_notifications_visual_story_book_id_visual_story_books_id',
+    columns: [t.visualStoryBookId],
+    foreignColumns: [visualStoryBooks.id],
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'social_notifications_visual_story_chapter_id_visual_story_chapt',
+    columns: [t.visualStoryChapterId],
+    foreignColumns: [visualStoryChapters.id],
+  }).onDelete('cascade'),
+]);

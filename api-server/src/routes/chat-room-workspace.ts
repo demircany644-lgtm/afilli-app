@@ -18,6 +18,11 @@ import { requireRoomAccess } from '../lib/chat-room-access';
 import { assertCanCommunicate } from '../lib/account-restrictions';
 import { notifyCommunityChat } from '../lib/community-chat-events';
 import { getRoomHistory } from '../lib/chat-room-history';
+import { AFILLI_BOT_ID } from '../lib/afilli-bot-identity';
+import {
+  checkAndRecordUserTextViolation, communityChatModerationFailure,
+  getCommunityChatTermViolationReplay, isCommunityChatModerationResult, moderationPayloadHash,
+} from '../lib/community-chat-term-moderation';
 const router = Router();
 const columns = `m.id,m.sequence::text,m.room_id AS "roomId",m.sender_id AS "senderId",m.recipient_id AS "recipientId",
   m.body,m.reply_to_id AS "replyToId",
@@ -57,9 +62,9 @@ router.get('/community-chat/rooms/:roomId/private-unread', route(async (req, res
   const rows = (await pool.query(`SELECT m.sender_id AS "peerId",u.nickname,u.avatar,
       count(*)::int AS "unreadCount",max(m.sequence)::text AS "throughSequence"
     FROM chat_room_private_messages m JOIN community_users u ON u.id=m.sender_id
-    WHERE m.room_id=$1 AND m.recipient_id=$2 AND m.read_at IS NULL
+    WHERE m.room_id=$1 AND m.recipient_id=$2 AND m.sender_id<>$3 AND m.read_at IS NULL
     GROUP BY m.sender_id,u.nickname,u.avatar
-    ORDER BY max(m.sequence) DESC,m.sender_id`, [roomId, actor.id])).rows;
+    ORDER BY max(m.sequence) DESC,m.sender_id`, [roomId, actor.id, AFILLI_BOT_ID])).rows;
   const items = rows.map(row => ({ ...row, unreadCount: Number(row.unreadCount) }));
   const totalUnreadCount = items.reduce((total, item) => total + item.unreadCount, 0);
   res.json(GetChatRoomPrivateUnreadResponse.parse({ totalUnreadCount, items }));
@@ -87,7 +92,6 @@ router.post('/community-chat/rooms/:roomId/private-messages', route(async (req, 
     await assertRoomPrivateConversationAccess(db, roomId, actor.id, input.peerId, {
       allowNew: true, guest: isWriterChatGuestRequest(req),
     });
-    await assertCanCommunicate(db, actor.id, input.peerId);
     await assertRoomPrivateSend(db, roomId, actor.id, input.peerId);
     const body = input.body.trim();
     if (!body) return fail(400, 'Mesaj boş olamaz.');
@@ -106,9 +110,19 @@ router.post('/community-chat/rooms/:roomId/private-messages', route(async (req, 
         return fail(409, 'Mesaj kimliği farklı içerikle tekrar kullanılamaz.');
       return previous;
     }
+    const moderationPayload = moderationPayloadHash('room_private_message', `${roomId}:${input.peerId}`, body);
+    const moderationReplay = await getCommunityChatTermViolationReplay(db, actor.id, input.clientId, moderationPayload);
+    if (moderationReplay) return moderationReplay;
+    await assertCanCommunicate(db, actor.id, input.peerId);
     if ((await db.query(`SELECT count(*)::int AS n FROM chat_room_private_messages WHERE room_id=$1
       AND sender_id=$2 AND created_at>clock_timestamp()-interval '1 minute'`, [roomId, actor.id])).rows[0].n >= 60)
       return fail(429, 'Biraz bekleyip tekrar yaz.');
+    const moderation = await checkAndRecordUserTextViolation(db, actor.id, input, {
+      source: 'room_private_message',
+      targetId: `${roomId}:${input.peerId}`,
+      payloadHash: moderationPayload,
+    });
+    if (moderation) return moderation;
     const inserted = (await db.query(`INSERT INTO chat_room_private_messages(room_id,sender_id,recipient_id,client_id,body,reply_to_id,read_at)
       VALUES($1,$2,$3,$4,$5,$6,NULL) RETURNING id`,
     [roomId, actor.id, input.peerId, input.clientId, body, replyToId])).rows[0];
@@ -116,6 +130,7 @@ router.post('/community-chat/rooms/:roomId/private-messages', route(async (req, 
     await notifyCommunityChat(db, 'private', roomId);
     return row;
   });
+  if (isCommunityChatModerationResult(result)) return communityChatModerationFailure(result);
   res.status(201).json(SendChatRoomPrivateMessageResponse.parse(roomJson(result)));
 }));
 router.post('/community-chat/rooms/:roomId/private-messages/read', route(async (req, res) => {

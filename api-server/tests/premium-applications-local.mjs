@@ -97,7 +97,7 @@ try {
     await api(`/admin/premium-applications/${freeApplication.id}/decision`, freeUser.token,
       { decision: 'free', reason: 'Kullanıcı yetkisi yok' }, 403);
     await api(`/admin/premium-applications/${freeApplication.id}/decision`, admin.token,
-      { decision: 'paid', reason: 'Ödeme kapalı' }, 503);
+      { decision: 'paid', reason: 'Ödeme kaldırıldı' }, 410);
     const pendingQueue = await api('/admin/premium-applications', admin.token);
     assert.ok(pendingQueue.items.some((item) => item.id === freeApplication.id
       && item.packageIdentifier === null && item.productIdentifier === null));
@@ -145,11 +145,13 @@ try {
     const legacyFreeInbox = await api('/book-notifications', featureUser.token);
     assert.ok(legacyFreeInbox.items.some((item) => item.applicationId === legacyFreeId
       && item.kind === 'premium_status' && item.body.includes('ücretsiz')));
-    await api('/premium/restore', freeUser.token, {}, 503);
+    await api('/premium/restore', freeUser.token, {}, 410);
     await api('/premium/feature-requests', freeUser.token, {
       featureIds: ['username_color'], packageIdentifier: 'unused',
       productIdentifier: 'unused', platform: 'android',
-    }, 503);
+    }, 410);
+    await api('/premium/feature-entitlements/username_color', freeUser.token, { enabled: false }, 410, 'PUT');
+    await api('/premium/revenuecat/webhook', null, {}, 410);
     await api('/premium/preferences', freeUser.token,
       { profileFrame: 'classic', profileBackground: 'classic', chatEffect: 'none', storeDesign: 'classic',
         usernameColor: 'default', usernameEffect: 'none' }, 200, 'PUT');
@@ -484,18 +486,18 @@ try {
   await api(`/admin/premium-applications/${paidId}/decision`, admin.token,
     { decision: 'free', reason: ' ' }, 400);
 
-  const paidApproval = await api(`/admin/premium-applications/${paidId}/decision`, admin.token,
-    { decision: 'paid', reason: 'Ücretli başvuru uygun görüldü' });
-  assert.equal(paidApproval.status, 'paid_approved');
+  await api(`/admin/premium-applications/${paidId}/decision`, admin.token,
+    { decision: 'paid', reason: 'Eski mağaza ödemesi kaldırıldı' }, 410);
   await api(`/admin/premium-applications/${paidId}/decision`, admin.token,
     { decision: 'free', reason: 'Yinelenen karar' }, 409);
-  await api(`/premium/applications/${paidId}/verify`, paidUser.token, {}, 409);
-  await api('/premium/restore', paidUser.token, {}, 409);
+  await api(`/premium/applications/${paidId}/verify`, paidUser.token, {}, 410);
+  await api('/premium/restore', paidUser.token, {}, 410);
   assert.equal((await api('/premium/me', paidUser.token)).active, false);
 
   const paidInbox = await api('/book-notifications', paidUser.token);
-  assert.ok(paidInbox.items.some((item) => item.applicationId === paidId && item.kind === 'premium_status'
-    && item.body.includes('ödeme')));
+  assert.ok(!paidInbox.items.some((item) => item.applicationId === paidId && item.kind === 'premium_status'));
+  assert.equal((await api('/admin/premium-applications', admin.token)).items.find((item) => item.id === paidId)?.status,
+    'pending', 'blocked store payment must not change the application state');
   const freeApproval = await api(`/admin/premium-applications/${freeId}/decision`, admin.token,
     { decision: 'free', reason: 'Ücretsiz Premium desteği' });
   assert.equal(freeApproval.status, 'active');

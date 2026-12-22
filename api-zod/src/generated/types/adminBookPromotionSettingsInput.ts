@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AdminBookPromotionSettingsInputAllowedDurationsItem } from './adminBookPromotionSettingsInputAllowedDurationsItem';
+import type { BookPromotionPaidPrice } from './bookPromotionPaidPrice';
 
 export interface AdminBookPromotionSettingsInput {
   enabled: boolean;
@@ -14,4 +15,9 @@ export interface AdminBookPromotionSettingsInput {
      * @maxItems 4
      */
   allowedDurations: AdminBookPromotionSettingsInputAllowedDurationsItem[];
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  paidPrices?: BookPromotionPaidPrice[];
 }

@@ -8,7 +8,12 @@ export const STAFF_ROLE_APPEARANCE = {
 } as const;
 
 export type StaffRole = keyof typeof STAFF_ROLE_APPEARANCE;
-export type StaffIdentity = { role: StaffRole } & (typeof STAFF_ROLE_APPEARANCE)[StaffRole];
+export type StaffIdentity = {
+  role?: StaffRole;
+  label?: string;
+  color: string;
+  badgeTextColor?: string;
+};
 
 export const STAFF_MESSAGE_BUBBLE_COLORS = {
   gold: '#FFC94A',
@@ -30,7 +35,7 @@ export const STAFF_MESSAGE_TEXT_COLORS = {
 
 export type StaffMessageBubbleColor = keyof typeof STAFF_MESSAGE_BUBBLE_COLORS;
 export type StaffMessageTextColor = keyof typeof STAFF_MESSAGE_TEXT_COLORS;
-export type StaffMessageStyle = { textColor: string | null; bubbleColor: string | null };
+export type StaffMessageStyle = { textColor: string | null; bubbleColor: string | null; nameColor: string | null };
 
 export function isStaffRole(role: unknown): role is StaffRole {
   return typeof role === 'string' && Object.hasOwn(STAFF_ROLE_APPEARANCE, role);
@@ -57,12 +62,26 @@ export function staffMessageContrastRatio(textColor: string, bubbleColor: string
   return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
 }
 
-export function isAccessibleStaffMessageStyle(textColor: unknown, bubbleColor: unknown) {
-  if (textColor === null && bubbleColor === null) return true;
+export function staffRoleColorContrastRatio(textColor: string, backgroundColor: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(textColor) || !/^#[0-9a-f]{6}$/i.test(backgroundColor)) return 0;
+  const foreground = luminance(textColor);
+  const background = luminance(backgroundColor);
+  return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+}
+
+export function isAccessibleStaffRoleAppearance(color: unknown, badgeTextColor: unknown) {
+  return typeof color === 'string' && typeof badgeTextColor === 'string'
+    && staffRoleColorContrastRatio(badgeTextColor, color) >= 4.5;
+}
+
+export function isAccessibleStaffMessageStyle(textColor: unknown, bubbleColor: unknown, nameColor: unknown = textColor) {
+  if (textColor === null && bubbleColor === null && nameColor === null) return true;
   if (typeof textColor !== 'string' || typeof bubbleColor !== 'string'
     || !Object.hasOwn(STAFF_MESSAGE_TEXT_COLORS, textColor)
-    || !Object.hasOwn(STAFF_MESSAGE_BUBBLE_COLORS, bubbleColor)) return false;
-  return staffMessageContrastRatio(textColor, bubbleColor) >= 4.5;
+    || !Object.hasOwn(STAFF_MESSAGE_BUBBLE_COLORS, bubbleColor)
+    || (nameColor !== null && (typeof nameColor !== 'string' || !Object.hasOwn(STAFF_MESSAGE_TEXT_COLORS, nameColor)))) return false;
+  return staffMessageContrastRatio(textColor, bubbleColor) >= 4.5
+    && staffMessageContrastRatio(typeof nameColor === 'string' ? nameColor : textColor, bubbleColor) >= 4.5;
 }
 
 function colorCase(column: string, colors: Record<string, string>) {
@@ -74,38 +93,48 @@ function colorCase(column: string, colors: Record<string, string>) {
  * SQL expressions for public, non-sensitive display metadata. Only active server
  * roles receive staff styling; guest gray is based on an unexpired server session.
  */
-export function staffIdentitySql(userIdSql: string) {
+export function staffIdentitySql(userIdSql: string, viewerIdSql = 'NULL::text') {
   const activeStaff = `a.user_id=${userIdSql} AND NOT a.disabled AND a.role IN
     ('superadmin','management','admin','operator','master','vip')`;
-  const staff = `(SELECT json_build_object(
+  const canViewStaffDetails = `EXISTS(SELECT 1 FROM afilli_auth_accounts viewer
+    WHERE viewer.user_id=${viewerIdSql} AND NOT viewer.disabled
+      AND viewer.role IN ('admin','management','superadmin'))`;
+  const fallbackColor = `CASE a.role
+    WHEN 'superadmin' THEN '${STAFF_ROLE_APPEARANCE.superadmin.color}'
+    WHEN 'management' THEN '${STAFF_ROLE_APPEARANCE.management.color}'
+    WHEN 'admin' THEN '${STAFF_ROLE_APPEARANCE.admin.color}'
+    WHEN 'operator' THEN '${STAFF_ROLE_APPEARANCE.operator.color}'
+    WHEN 'master' THEN '${STAFF_ROLE_APPEARANCE.master.color}'
+    WHEN 'vip' THEN '${STAFF_ROLE_APPEARANCE.vip.color}' END`;
+  const fallbackBadgeTextColor = `CASE a.role
+    WHEN 'superadmin' THEN '${STAFF_ROLE_APPEARANCE.superadmin.badgeTextColor}'
+    WHEN 'management' THEN '${STAFF_ROLE_APPEARANCE.management.badgeTextColor}'
+    WHEN 'admin' THEN '${STAFF_ROLE_APPEARANCE.admin.badgeTextColor}'
+    WHEN 'operator' THEN '${STAFF_ROLE_APPEARANCE.operator.badgeTextColor}'
+    WHEN 'master' THEN '${STAFF_ROLE_APPEARANCE.master.badgeTextColor}'
+    WHEN 'vip' THEN '${STAFF_ROLE_APPEARANCE.vip.badgeTextColor}' END`;
+  const staff = `(SELECT jsonb_build_object(
+      'color',COALESCE((SELECT appearance.color FROM community_chat_staff_role_appearances appearance
+        WHERE appearance.role=a.role),${fallbackColor})
+    ) || CASE WHEN ${canViewStaffDetails} THEN jsonb_build_object(
       'role',a.role,
       'label',CASE a.role
         WHEN 'superadmin' THEN 'Super Admin' WHEN 'management' THEN 'Yönetim'
         WHEN 'admin' THEN 'Admin' WHEN 'operator' THEN 'Operatör'
         WHEN 'master' THEN 'Master' WHEN 'vip' THEN 'VIP' END,
-      'color',CASE a.role
-        WHEN 'superadmin' THEN '${STAFF_ROLE_APPEARANCE.superadmin.color}'
-        WHEN 'management' THEN '${STAFF_ROLE_APPEARANCE.management.color}'
-        WHEN 'admin' THEN '${STAFF_ROLE_APPEARANCE.admin.color}'
-        WHEN 'operator' THEN '${STAFF_ROLE_APPEARANCE.operator.color}'
-        WHEN 'master' THEN '${STAFF_ROLE_APPEARANCE.master.color}'
-        WHEN 'vip' THEN '${STAFF_ROLE_APPEARANCE.vip.color}' END,
-      'badgeTextColor',CASE a.role
-        WHEN 'superadmin' THEN '${STAFF_ROLE_APPEARANCE.superadmin.badgeTextColor}'
-        WHEN 'management' THEN '${STAFF_ROLE_APPEARANCE.management.badgeTextColor}'
-        WHEN 'admin' THEN '${STAFF_ROLE_APPEARANCE.admin.badgeTextColor}'
-        WHEN 'operator' THEN '${STAFF_ROLE_APPEARANCE.operator.badgeTextColor}'
-        WHEN 'master' THEN '${STAFF_ROLE_APPEARANCE.master.badgeTextColor}'
-        WHEN 'vip' THEN '${STAFF_ROLE_APPEARANCE.vip.badgeTextColor}' END
-    ) FROM afilli_auth_accounts a WHERE ${activeStaff} LIMIT 1)`;
+      'badgeTextColor',COALESCE((SELECT appearance.badge_text_color FROM community_chat_staff_role_appearances appearance
+        WHERE appearance.role=a.role),${fallbackBadgeTextColor})
+    ) ELSE '{}'::jsonb END
+    FROM afilli_auth_accounts a WHERE ${activeStaff} LIMIT 1)`;
   const guest = `EXISTS(SELECT 1 FROM community_chat_guest_sessions g
     WHERE g.user_id=${userIdSql} AND g.expires_at>now())`;
   const staffStyle = `(SELECT json_build_object(
       'textColor',${colorCase('p.staff_text_color', STAFF_MESSAGE_TEXT_COLORS)},
-      'bubbleColor',${colorCase('p.staff_bubble_color', STAFF_MESSAGE_BUBBLE_COLORS)}
+      'bubbleColor',${colorCase('p.staff_bubble_color', STAFF_MESSAGE_BUBBLE_COLORS)},
+      'nameColor',${colorCase('p.staff_name_color', STAFF_MESSAGE_TEXT_COLORS)}
     ) FROM afilli_auth_accounts a
-    LEFT JOIN community_chat_user_preferences p ON p.user_id=a.user_id
-    WHERE ${activeStaff} LIMIT 1)`;
+    JOIN community_chat_user_preferences p ON p.user_id=a.user_id
+    WHERE a.user_id=${userIdSql} AND NOT a.disabled AND p.staff_style_permission LIMIT 1)`;
   return {
     staff,
     usernameColor: `CASE WHEN ${guest} THEN '#A1A1AA' ELSE NULL END`,

@@ -16,4 +16,6 @@ export type {
   GetVideoFeedParams,
   GetSavedVideosParams,
   GetVideoCommentsParams,
+  GetVisualStorySceneCommentsParams,
+  GetVisualStorySharePreviewParams,
 } from './generated/types';

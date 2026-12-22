@@ -5,7 +5,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useGetReaderProfile, getGetReaderProfileQueryKey, useGetMyProfile, getGetMyProfileQueryKey,
-  useSetProfileFollow, useStartConversation,
+  useSetProfileFollow, useStartConversation, useGetCommunityChatMembership, getGetCommunityChatMembershipQueryKey,
 } from '@workspace/api-client-react';
 import { useCommunity } from '@/context/CommunityContext';
 import { apiError, goSignIn } from '@/components/bulletins/common';
@@ -32,10 +32,13 @@ function PublicProfile({ id }: { id: string }) {
   const tabsY = useRef(0);
   const q = useGetReaderProfile(id, { query: { enabled: ready && !!id, queryKey: scoped(getGetReaderProfileQueryKey(id), userId), refetchInterval: 15000 } });
   const me = useGetMyProfile({ query: { enabled: ready && !!userId, queryKey: scoped(getGetMyProfileQueryKey(), userId) } });
+  const p = q.data;
+  const chatMembership = useGetCommunityChatMembership({
+    query: { enabled: ready && !!userId && !!p?.isMe, queryKey: scoped(getGetCommunityChatMembershipQueryKey(), userId), retry: false },
+  });
   const meData = me.data && me.data.id === userId ? me.data : undefined;
   const follow = useSetProfileFollow({ request: actorRequest(userId) });
   const start = useStartConversation({ request: actorRequest(userId) });
-  const p = q.data;
 
   const toggleFollow = () => {
     if (!userId) return goSignIn();
@@ -71,13 +74,14 @@ function PublicProfile({ id }: { id: string }) {
     body = (
       <>
         {err ? <Notice tone="error" text={err} testID="public-profile-action-error" /> : null}
-        <ProfileHeader profile={p} viewerIsAdmin={!!meData?.isAdmin}
+        <ProfileHeader profile={p} viewerIsAdmin={!!meData?.isAdmin} purchaseInfo={chatMembership.data}
+          purchaseInfoLoading={chatMembership.isLoading} purchaseInfoError={chatMembership.isError}
           onBooks={() => { setTab('books'); scroll.current?.scrollTo({ y: tabsY.current, animated: true }); }}
           actions={p.isMe ? (
             <FoilButton variant="outline" label="Profili Düzenle" icon="edit-2" testID="public-profile-edit" onPress={() => go('/profile-edit')} />
           ) : p.isBot ? (
-            <FoilButton variant="foil" label="Afilli Bot’a sor" icon="message-circle" testID="public-profile-bot-chat"
-              onPress={() => userId ? go('/ai-chat') : goSignIn()} />
+            <FoilButton variant="foil" label="Sohbet odasına git" icon="message-circle" testID="public-profile-bot-chat"
+              onPress={() => go('/community-chat')} />
           ) : (<>
             <FoilButton variant={p.following ? 'outline' : 'foil'} label={p.following ? 'Takibi Bırak' : 'Takip Et'} icon={p.following ? 'user-check' : 'user-plus'}
               testID="public-profile-follow" busy={follow.isPending} onPress={toggleFollow} />

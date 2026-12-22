@@ -1,3 +1,9 @@
+# 1.2.14 (Android version code 21)
+
+- Alt menüdeki okunmamış özel mesaj sayısı yeni mesajlarla birlikte güncel kalır.
+- Android sürümü, Expo'daki mevcut proje kimliği ve `com.afilli.app` paket adı korunarak hazırlandı.
+- Bu kaynak güncellemesi Google Play'e otomatik gönderim yapmaz.
+
 # 1.2.9 (Android version code 16)
 
 Ücretsiz Premium başvuruları artık yönetici onayı bekler; onay gelmeden

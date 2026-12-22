@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { communityUsers } from './community';
 
 export const aiBotSettings = pgTable('ai_bot_settings', {
@@ -24,6 +24,8 @@ export const aiBotRequests = pgTable('ai_bot_requests', {
   attempts: integer('attempts').notNull().default(1),
   sourceMessageId: uuid('source_message_id'),
   responseMessageId: uuid('response_message_id'),
+  quotaDate: date('quota_date', { mode: 'string' }),
+  reservedWords: integer('reserved_words').notNull().default(0),
   errorCode: text('error_code'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -35,6 +37,19 @@ export const aiBotRequests = pgTable('ai_bot_requests', {
   check('ai_bot_request_status', sql`${t.status} IN ('pending','completed','failed')`),
   check('ai_bot_request_attempts', sql`${t.attempts} BETWEEN 1 AND 5`),
   check('ai_bot_request_hash', sql`length(${t.payloadHash}) = 64`),
+  check('ai_bot_request_reserved_words', sql`${t.reservedWords} BETWEEN 0 AND 500`),
+]);
+
+export const aiBotDailyWordUsage = pgTable('ai_bot_daily_word_usage', {
+  ownerId: text('owner_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  usageDate: date('usage_date', { mode: 'string' }).notNull(),
+  usedWords: integer('used_words').notNull().default(0),
+  quotaNoticeSent: boolean('quota_notice_sent').notNull().default(false),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.ownerId, t.usageDate] }),
+  index('ai_bot_daily_word_usage_date').on(t.usageDate),
+  check('ai_bot_daily_word_usage_count', sql`${t.usedWords} BETWEEN 0 AND 500`),
 ]);
 
 export const aiBotPrivateMessages = pgTable('ai_bot_private_messages', {

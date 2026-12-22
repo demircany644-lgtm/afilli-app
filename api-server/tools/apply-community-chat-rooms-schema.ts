@@ -10,6 +10,7 @@ try {
   const before = await client.query(`SELECT
     (SELECT count(*)::int FROM community_chat_rooms) AS rooms,
     (SELECT count(*)::int FROM community_chat_room_requests) AS requests,
+    (SELECT count(*)::int FROM community_chat_room_notices) AS notices,
     (SELECT count(*)::int FROM community_chat_messages) AS messages`);
 
   await client.query('BEGIN');
@@ -38,7 +39,7 @@ try {
       (SELECT count(*) FROM pg_constraint
         WHERE conname IN ('community_chat_room_notices_room_id_community_chat_rooms_id_fk',
           'community_chat_room_notices_recipient_id_community_users_id_fk',
-          'community_chat_room_payment_settings_updated_by_community_users_id_fk')) AS foreign_keys,
+          'community_chat_room_payment_settings_updated_by_community_users')) AS foreign_keys,
       (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname=current_schema() AND c.relkind IN ('i','I')
           AND c.relname IN ('community_chat_rooms_expiry','community_chat_room_notices_event',
@@ -55,12 +56,13 @@ try {
     const after = await client.query(`SELECT
       (SELECT count(*)::int FROM community_chat_rooms) AS rooms,
       (SELECT count(*)::int FROM community_chat_room_requests) AS requests,
+      (SELECT count(*)::int FROM community_chat_room_notices) AS notices,
       (SELECT count(*)::int FROM community_chat_messages) AS messages`);
     if (JSON.stringify(before.rows[0]) !== JSON.stringify(after.rows[0])) {
       throw new Error(`Paid community-room migration changed existing record counts: before=${JSON.stringify(before.rows[0])}, after=${JSON.stringify(after.rows[0])}`);
     }
     await client.query('COMMIT');
-    console.log(`Development CHT schema applied and verified. Existing counts unchanged: ${before.rows[0].rooms} rooms, ${before.rows[0].requests} requests, ${before.rows[0].messages} messages. No rows were deleted.`);
+    console.log(`Development CHT schema applied and verified. Existing counts unchanged: ${before.rows[0].rooms} rooms, ${before.rows[0].requests} requests, ${before.rows[0].notices} notices, ${before.rows[0].messages} messages. No rows were deleted.`);
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

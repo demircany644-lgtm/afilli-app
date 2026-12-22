@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -15,6 +16,10 @@ import { Avatar, BookCover, Sheet, SheetRow, ConfirmDelete, apiError, mediaUrl, 
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import { ReactionPicker, ReactionBuckets, ReactionPeopleSheet, LikesSheet } from '@/components/bulletins/Reactions';
 import { Composer } from '@/components/bulletins/Composer';
+import { BulletinQuoteCard } from '@/components/bulletins/QuoteCard';
+import { ParagraphPhotoCard } from '@/components/bulletins/ParagraphPhotoCard';
+import { BOOK_SHARE_ORIGIN } from '@/lib/book-share';
+import { WriterCover, useCoverUri } from '@/components/writer/parts';
 
 const MAX_BULLETIN_PHOTO_HEIGHT = 320;
 
@@ -91,6 +96,7 @@ export function BulletinCard({ post, onChange, onRemoved, detail }: { post: Bull
   const { magazine: b } = useTheme();
   const st = useStStyles();
   const qc = useQueryClient();
+  const bookCoverUri = useCoverUri(post.book?.coverUrl ?? post.book?.cover, null, 'published');
   const { userId } = useCommunity();
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -150,7 +156,11 @@ export function BulletinCard({ post, onChange, onRemoved, detail }: { post: Bull
         <View style={{ flex: 1, minWidth: 0 }}>
           <StyledNickname style={st.name} numberOfLines={1} color={post.author.premiumNameColor} effect={post.author.premiumNameEffect}
             staff={post.author.staff} usernameColor={post.author.usernameColor}>{post.author.nickname}</StyledNickname>
-          <Text style={st.muted}>{timeAgo(post.createdAt)}{post.updatedAt !== post.createdAt ? ' · düzenlendi' : ''}</Text>
+          <Text style={st.muted}>
+            {timeAgo(post.createdAt)}
+            {post.sourcePlatform ? ` · ${post.sourcePlatform === 'web' ? 'Web' : 'Uygulama'}` : ''}
+            {post.updatedAt !== post.createdAt ? ' · düzenlendi' : ''}
+          </Text>
         </View>
         </Pressable>
         {post.canEdit ? (
@@ -160,13 +170,29 @@ export function BulletinCard({ post, onChange, onRemoved, detail }: { post: Bull
           </Pressable>
         ) : null}
       </View>
-      {post.body ? <Text style={st.body} selectable>{post.body}</Text> : null}
-      {post.photos.length ? <View style={{ marginTop: 10 }}><BulletinPhotos photos={post.photos} /></View> : null}
-      {post.book ? (
+      {post.shareType === 'paragraph_photo' && post.paragraphText && post.bookTitle && post.chapterTitle && post.deepLink ? (
+        <ParagraphPhotoCard
+          book={post.book}
+          bookTitle={post.bookTitle}
+          chapterTitle={post.chapterTitle}
+          paragraphText={post.paragraphText}
+          deepLink={post.deepLink}
+          authorName={post.author.nickname}
+          testID={`bulletin-paragraph-photo-${post.id}`}
+        />
+      ) : (
+        <>
+          {post.body ? <Text style={st.body} selectable>{post.body}</Text> : null}
+          {post.photos.length ? <View style={{ marginTop: 10 }}><BulletinPhotos photos={post.photos} /></View> : null}
+        </>
+      )}
+      {post.shareType !== 'paragraph_photo' && post.book && post.quoteCard ? (
+        <BulletinQuoteCard book={post.book} quoteCard={post.quoteCard} testID={`bulletin-quote-card-${post.id}`} />
+      ) : post.shareType !== 'paragraph_photo' && post.book ? (
         <Pressable testID={'bulletin-book-' + post.book.id} accessibilityRole="link" accessibilityLabel={post.book.title + ', ' + post.book.author.nickname + ', kitabı aç'}
           onPress={() => { tap(); router.push({ pathname: '/authored-book/[id]', params: { id: post.book!.id } }); }}
           style={({ pressed }) => [st.book, { opacity: pressed ? 0.75 : 1 }]}>
-          <BookCover title={post.book.title} author={post.book.author.nickname} w={62} />
+          <WriterCover uri={bookCoverUri} title={post.book.title} author={post.book.author.nickname} w={62} />
           <View style={{ flex: 1, gap: 3 }}>
             <Text style={st.kicker}>KENDİ KİTABI</Text>
             <Text style={st.bookTitle} numberOfLines={2}>{post.book.title}</Text>
@@ -197,6 +223,18 @@ export function BulletinCard({ post, onChange, onRemoved, detail }: { post: Bull
           <MaterialCommunityIcons name="comment-outline" size={20} color={b.text} />
           <Text style={st.count}>{post.commentCount}</Text>
         </Pressable>
+        {post.shareType === 'paragraph_photo' && post.deepLink ? (
+          <Pressable testID={'share-paragraph-bulletin-' + post.id} accessibilityRole="button" accessibilityLabel="Paragraf bağlantısını paylaş"
+            onPress={() => {
+              tap();
+              if (!post.deepLink) return;
+              const url = `${BOOK_SHARE_ORIGIN}${post.deepLink}`;
+              void Share.share({ message: url, title: post.bookTitle ?? 'Afilli paragrafı' });
+            }} style={st.action} hitSlop={6}>
+            <Feather name="share-2" size={19} color={b.text} />
+            <Text style={st.count}>Paylaş</Text>
+          </Pressable>
+        ) : null}
         <Pressable testID={'react-' + post.id} accessibilityRole="button" accessibilityLabel={mine ? 'Tepkin ' + mine + ', değiştir' : 'Tepki ver'}
           aria-expanded={picker} onPress={openReact} style={st.action} hitSlop={6}>
           {mine ? <Text style={{ fontSize: 18 }}>{mine}</Text> : <MaterialCommunityIcons name="emoticon-happy-outline" size={20} color={b.text} />}

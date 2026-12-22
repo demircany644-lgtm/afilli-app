@@ -13,7 +13,8 @@ import { useNewWriterBook } from '@/components/writer/useNewWriterBook';
 function WriterEntry({ owner }: { owner: string }) {
   const creation = useNewWriterBook(owner, id => router.push({ pathname: '/write', params: { book: id } }));
   return <WriterStart onLibrary={() => router.push({ pathname: '/write', params: { shelf: '1' } })}
-    onCreate={() => void creation.create()} busy={creation.busy} error={creation.error} />;
+    onCreate={() => void creation.create()} onVisualStory={() => router.push('/visual-story-library')}
+    busy={creation.busy} error={creation.error} />;
 }
 
 function Write() {

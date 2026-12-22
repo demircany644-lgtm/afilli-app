@@ -42,7 +42,7 @@ try {
   await db.query('BEGIN');
   // Shadow only this connection. ROLLBACK removes all synthetic rows and tables.
   await db.query('SET LOCAL search_path=pg_temp,public');
-  await db.query(`CREATE TEMP TABLE authored_books(id uuid,removal_scheduled_at timestamptz,
+  await db.query(`CREATE TEMP TABLE authored_books(id uuid,deleted_at timestamptz DEFAULT NULL,removal_scheduled_at timestamptz,
     admin_removed_at timestamptz,moderation_hidden boolean DEFAULT false,
     publication text DEFAULT 'published',writer_data jsonb DEFAULT '{}'::jsonb)`);
   await db.query('CREATE TEMP TABLE bulletins(book_id uuid,moderation_hidden boolean)');

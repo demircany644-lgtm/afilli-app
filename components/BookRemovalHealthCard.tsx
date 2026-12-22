@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { getGetAdminBookRemovalHealthQueryKey, useGetAdminBookRemovalHealth } from '@workspace/api-client-react';
 import { actorRequest, scoped } from '@/components/profile/hooks';
 import { useTheme } from '@/hooks/useTheme';

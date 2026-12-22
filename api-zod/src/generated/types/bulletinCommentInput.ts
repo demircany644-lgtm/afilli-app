@@ -7,6 +7,7 @@
  */
 
 export interface BulletinCommentInput {
+  clientId?: string;
   /**
      * @minLength 1
      * @maxLength 1000

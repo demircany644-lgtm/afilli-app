@@ -6,6 +6,7 @@ import { audit } from './admin';
 import { isPlatformOwner } from './platform-owner';
 import { canManageRole } from './role-policy';
 import { AFILLI_BOT_ID } from './afilli-bot-identity';
+import { COMMUNITY_CHAT_TERM_MUTE_MESSAGE } from './community-chat-term-messages';
 
 type Db = PoolClient | typeof pool;
 type RestrictionType = 'mute' | 'ban';
@@ -25,12 +26,8 @@ const ACTIVE_SQL = `SELECT id,restriction_type AS type,reason,created_at AS "cre
 const AUTOMATIC_TERM_MUTE_REASON = 'Yasaklı ifade tekrarı';
 
 export async function isAutomaticTermMuteExempt(db: Db, userId: string) {
-  if (userId === AFILLI_BOT_ID) return true;
-  const role = (await db.query<{ role: string }>(
-    'SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled',
-    [userId],
-  )).rows[0]?.role;
-  return role === 'admin' || role === 'management' || role === 'superadmin';
+  void db;
+  return userId === AFILLI_BOT_ID;
 }
 
 async function accountDetails(db: Db, userId: string) {
@@ -73,25 +70,34 @@ function dateText(date: Date) {
 }
 
 export async function assertCanCommunicate(db: PoolClient, userId: string, recipientId?: string) {
-  if (await isPlatformOwner(db, userId)) return;
+  const platformOwner = await isPlatformOwner(db, userId);
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`afilli-communication:${userId}`]);
   let row = (await db.query<RestrictionRow>(ACTIVE_SQL, [userId, 'mute'])).rows[0];
   let automaticTermMute = false;
-  if (recipientId) {
+  let automaticMuteUntil: Date | null = null;
+  {
     const chatMute = (await db.query<{ reason: string; createdAt: Date; expiresAt: Date }>(
       `SELECT reason,created_at AS "createdAt",muted_until AS "expiresAt"
-       FROM community_chat_mutes WHERE user_id=$1 AND muted_until>clock_timestamp()`,
-      [userId],
+       FROM community_chat_mutes WHERE user_id=$1 AND muted_until>clock_timestamp()
+         AND ($2::boolean OR reason=$3)`,
+      [userId, !!recipientId, AUTOMATIC_TERM_MUTE_REASON],
     )).rows[0];
     if (chatMute?.reason === AUTOMATIC_TERM_MUTE_REASON) {
-      automaticTermMute = true;
       if (await isAutomaticTermMuteExempt(db, userId)) {
         if (!row) return;
-        automaticTermMute = false;
+      } else {
+        automaticTermMute = true;
+        automaticMuteUntil = chatMute.expiresAt;
       }
     }
     if (!row && chatMute) row = { id: userId, type: 'mute', ...chatMute };
   }
+  if (automaticTermMute && automaticMuteUntil) {
+    return fail(403, COMMUNITY_CHAT_TERM_MUTE_MESSAGE, 'COMMUNITY_CHAT_AUTO_MUTED', {
+      mutedUntil: new Date(automaticMuteUntil).toISOString(),
+    });
+  }
+  if (platformOwner && !automaticTermMute) return;
   if (!row) return;
   if (recipientId && !automaticTermMute) {
     const recipient = (await db.query<{ role: string }>(

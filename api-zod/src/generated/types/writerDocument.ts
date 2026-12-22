@@ -9,6 +9,7 @@ import type { WriterChapter } from './writerChapter';
 import type { WriterDocumentAgeRating } from './writerDocumentAgeRating';
 import type { WriterDocumentCompletion } from './writerDocumentCompletion';
 import type { WriterDocumentGenresItem } from './writerDocumentGenresItem';
+import type { WriterEntity } from './writerEntity';
 
 export interface WriterDocument {
   /** @maxLength 100 */
@@ -27,4 +28,8 @@ export interface WriterDocument {
   /** @nullable */
   cover: string | null;
   chapters: WriterChapter[];
+  /** @maxItems 200 */
+  characters?: WriterEntity[];
+  /** @maxItems 200 */
+  locations?: WriterEntity[];
 }

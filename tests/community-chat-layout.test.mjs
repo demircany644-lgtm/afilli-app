@@ -21,8 +21,9 @@ test('community messages use chronological order and a normal non-inverted list'
   assert.match(source, /onScroll=\{\(\{ nativeEvent \}\) => \{[\s\S]*messagesAtBottom\.current = contentSize\.height - layoutMeasurement\.height - contentOffset\.y <= 48/);
 });
 
-test('the home CHT button opens the community chat', () => {
-  assert.match(homeSource, /\{ key: 'cht', label: 'CHT', href: '\/community-chat' \}/);
+test('the home quick-action row omits the Messages shortcut', () => {
+  assert.doesNotMatch(homeSource, /\{ key: 'cht', label: 'Mesajlar', href: '\/messages' \}/);
+  assert.doesNotMatch(homeSource, /router\.navigate\('\/messages'\)|p\.key === 'cht'/);
   assert.match(homeSource, /const PILLS = \[/);
   assert.match(source, /const COMMUNITY_CHAT_CONTENT_VISIBLE = true;/);
   assert.match(homeSource, /testID=\{'pill-' \+ p\.key\}/);
@@ -30,7 +31,7 @@ test('the home CHT button opens the community chat', () => {
 });
 
 test('community controls sit beside Afilli as icon-only buttons', () => {
-  assert.match(source, /writerOnly \? 'Yazar Sohbeti' : selectedRoomId === SHARED_ROOM_ID && selectedRoomAvailable \? 'Afilli – Ana Sohbet 1'/);
+  assert.match(source, /writerOnly \|\| selectedRoomId === SHARED_ROOM_ID && selectedRoomAvailable \? 'Afilli – Ana Sohbet 1'/);
   assert.match(source, /testID="community-online-open"[\s\S]*<Feather name="users"/);
   assert.match(source, /testID="community-radio"[\s\S]*<Feather name=\{radioStatus\.playing \? 'volume-2' : 'radio'\}/);
   assert.match(source, /testID="community-admin"[\s\S]*<Feather name="settings"/);
@@ -82,6 +83,21 @@ test('personal CHT colors persist across room changes and reset to that room bac
   assert.match(source, /<SharedBackground id=\{selectedRoomColorOption \? null : roomBackgroundUpload\} owner=\{owner\} refreshKey=\{settings\.dataUpdatedAt\} \/>/);
   assert.match(source, /updatePreferences\.mutateAsync\(\{ data: \{ roomColor: null \} \}\)/);
   assert.match(source, /testID="community-personal-color-reset"/);
+});
+
+test('native chat settings expose server-saved membership personalization and a safe close target', () => {
+  for (const preference of ['bubbleTheme', 'textColor', 'font', 'effect', 'avatarFrame']) {
+    assert.match(source, new RegExp(`key: '${preference}'`));
+  }
+  assert.match(source, /useUpdateCommunityChatMembershipPreferences\(\{ request: actorRequest\(owner\) \}\)/);
+  assert.match(source, /selectedRoomId === SHARED_ROOM_ID \? <>[\s\S]*?CHAT_MEMBERSHIP_APPEARANCE_OPTIONS/);
+  assert.match(source, /canUseChatMembershipFeature\(option\.featureKey\)/);
+  assert.match(source, /requiresPremiumPalette && !canUseMembershipPalette/);
+  assert.match(source, /updateChatMembershipAppearance\.isPending/);
+  assert.match(source, /queryClient\.setQueryData\(membershipKey,[\s\S]*?preferences: saved/);
+  assert.match(source, /queryClient\.invalidateQueries\(\{ queryKey: membershipKey \}\)/);
+  assert.match(source, /testID="community-settings-close" accessibilityRole="button" accessibilityLabel="Sohbet ayarlarını kapat" hitSlop/);
+  assert.match(source, /paddingBottom: Math\.max\([\s\S]*?insets\.bottom/);
 });
 
 test('native chat reloads shared photos after reconnect and hides a previous upload ID', () => {

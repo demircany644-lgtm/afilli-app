@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles } from '@/hooks/useTheme';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useMagazine } from '@/context/MagazineContext';

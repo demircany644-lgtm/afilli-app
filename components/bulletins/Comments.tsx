@@ -1,5 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { randomUUID } from 'expo-crypto';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -32,6 +35,7 @@ export function CommentInput({ postId, parentId, placeholder, initial, onDone, a
   const update = useUpdateBulletinComment();
   const [text, setText] = useState(initial?.body ?? '');
   const [err, setErr] = useState<string | null>(null);
+  const requestRef = useRef<{ key: string; id: string } | null>(null);
   const pending = create.isPending || update.isPending;
   const send = () => {
     if (!userId) return goSignIn();
@@ -39,9 +43,12 @@ export function CommentInput({ postId, parentId, placeholder, initial, onDone, a
     if (!body) return setErr('Boş yorum gönderilemez.');
     if (pending) return;
     setErr(null);
-    const opts = { onSuccess: () => { setText(''); refresh(); onDone?.(); }, onError: (e: unknown) => setErr(apiError(e, OFFLINE)) };
-    if (initial) update.mutate({ id: initial.id, data: { body } }, opts);
-    else create.mutate({ id: postId, data: { body, parentId: parentId ?? null } }, opts);
+    const key = `${initial ? `edit:${initial.id}` : `new:${postId}:${parentId ?? ''}`}:${body}`;
+    const clientId = requestRef.current?.key === key ? requestRef.current.id : randomUUID();
+    requestRef.current = { key, id: clientId };
+    const opts = { onSuccess: () => { requestRef.current = null; setText(''); refresh(); onDone?.(); }, onError: (e: unknown) => setErr(apiError(e, OFFLINE)) };
+    if (initial) update.mutate({ id: initial.id, data: { clientId, body } }, opts);
+    else create.mutate({ id: postId, data: { clientId, body, parentId: parentId ?? null } }, opts);
   };
   return (
     <View style={{ marginTop: 8 }}>

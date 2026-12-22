@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WriterBookPublication } from './writerBookPublication';
+import type { WriterBookSourcePlatform } from './writerBookSourcePlatform';
 import type { WriterDocument } from './writerDocument';
 
 export interface WriterBook {
@@ -18,4 +19,6 @@ export interface WriterBook {
   publishedAt: string | null;
   /** @nullable */
   updatedAt: string | null;
+  /** @nullable */
+  sourcePlatform: WriterBookSourcePlatform;
 }

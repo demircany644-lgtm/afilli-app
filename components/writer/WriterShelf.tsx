@@ -1,10 +1,15 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
 import { makeStyles } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
-import { copyWriterBook, useGetWriterLibrary, getGetWriterLibraryQueryKey, type WriterSummary } from '@workspace/api-client-react';
+import {
+  copyWriterBook, useGetWriterLibrary, getGetWriterLibraryQueryKey, useGetDeletedWriterLibrary,
+  getGetDeletedWriterLibraryQueryKey, useRestoreWriterBook, type WriterSummary, type DeletedWriterSummary,
+} from '@workspace/api-client-react';
 import { F, tap } from '@/components/ui';
 import { Btn, apiError, goSignIn } from '@/components/bulletins/common';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
@@ -16,6 +21,7 @@ import { copyWriterDocument } from '@/lib/writer-copy';
 import { adoptRemote } from '@/lib/writer-sync';
 import { useWriterPalette, writerPalette, WriterCover, useCoverUri, Banner, Confirm, Skeleton, FadeIn, Toast, type ToastMsg } from '@/components/writer/parts';
 import { useNewWriterBook } from '@/components/writer/useNewWriterBook';
+import { BookPromotionPaymentButton } from '@/components/writer/BookPromotionPayment';
 
 const open = (id: string) => router.push({ pathname: '/write', params: { book: id } });
 
@@ -26,6 +32,8 @@ export function WriterShelf({ owner, offline }: { owner: string; offline: boolea
   const signed = owner !== 'guest';
   const { drafts, deleteDraft, legacyAvailable, importLocalData } = useApp();
   const lib = useGetWriterLibrary({ query: { enabled: signed, queryKey: scoped(getGetWriterLibraryQueryKey(), owner) }, request: actorRequest(signed ? owner : null) });
+  const deleted = useGetDeletedWriterLibrary({ query: { enabled: signed, queryKey: scoped(getGetDeletedWriterLibraryQueryKey(), owner) }, request: actorRequest(signed ? owner : null) });
+  const restoreMutation = useRestoreWriterBook({ request: actorRequest(signed ? owner : null) });
   const [local, setLocal] = useState<WriterRecord[] | null>(null);
   const [broken, setBroken] = useState<string[]>([]);
   const [guest, setGuest] = useState<WriterRecord[]>([]);
@@ -33,6 +41,10 @@ export function WriterShelf({ owner, offline }: { owner: string; offline: boolea
   const [busy, setBusy] = useState<string | null>(null);
   const [delDraft, setDelDraft] = useState<Draft | null>(null);
   const [toastMsg, setToast] = useState<ToastMsg>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [deletedOpen, setDeletedOpen] = useState(false);
+  const [sort, setSort] = useState<'updated' | 'oldest' | 'title'>('updated');
   const creation = useNewWriterBook(owner, open);
 
   const load = useCallback(async () => {
@@ -44,13 +56,33 @@ export function WriterShelf({ owner, offline }: { owner: string; offline: boolea
     } catch (e) { setErr((e as Error)?.message || 'Cihazdaki kitaplar okunamadı.'); }
   }, [owner, signed]);
   useFocusEffect(useCallback(() => { void load(); if (signed) void lib.refetch(); // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load, signed]));
+    if (signed) void deleted.refetch();
+  }, [load, signed, deleted.refetch]));
 
   const remote = lib.data ?? [];
   const byId = new Map<string, { rec?: WriterRecord; sum?: WriterSummary }>();
   (local ?? []).forEach((r) => byId.set(r.id, { rec: r }));
   remote.forEach((s) => byId.set(s.id, { ...(byId.get(s.id) ?? {}), sum: s }));
   const rows = [...byId.entries()];
+  const query = search.trim().toLocaleLowerCase('tr-TR');
+  const visibleRows = rows
+    .filter(([, x]) => {
+      const publication = x.rec?.publication ?? x.sum?.publication;
+      return (!query || (x.rec?.doc.title ?? x.sum?.title ?? '').toLocaleLowerCase('tr-TR').includes(query))
+        && (statusFilter === 'all' || publication === statusFilter);
+    })
+    .sort((a, b) => {
+      if (sort === 'title') return (a[1].rec?.doc.title ?? a[1].sum?.title ?? '').localeCompare(b[1].rec?.doc.title ?? b[1].sum?.title ?? '', 'tr');
+      const at = a[1].rec?.localSavedAt ?? (a[1].sum?.updatedAt ? new Date(a[1].sum.updatedAt).getTime() : 0);
+      const bt = b[1].rec?.localSavedAt ?? (b[1].sum?.updatedAt ? new Date(b[1].sum.updatedAt).getTime() : 0);
+      return sort === 'oldest' ? at - bt : bt - at;
+    });
+  const libraryStats = rows.reduce((acc, [, x]) => ({
+    books: acc.books + 1,
+    chapters: acc.chapters + (x.rec?.doc.chapters.length ?? x.sum?.chapterCount ?? 0),
+    reads: acc.reads + (x.sum?.readCount ?? 0),
+    likes: acc.likes + (x.sum?.likeCount ?? 0),
+  }), { books: 0, chapters: 0, reads: 0, likes: 0 });
 
   const matchLegacy = (d: Draft) => (local ?? []).find((r) => r.localId === d.id || (r.source?.kind === 'legacy-draft' && r.source.draftId === d.id))?.id
     ?? remote.find((s) => s.localId === d.id)?.id;
@@ -71,6 +103,15 @@ export function WriterShelf({ owner, offline }: { owner: string; offline: boolea
     setBusy(r.id);
     try { await claimGuestRecord(owner, r.id); await load(); setToast({ text: '"' + (r.doc.title || 'Adsız kitap') + '" hesabına aktarıldı.', tone: 'ok', at: Date.now() }); }
     catch (e) { setToast({ text: (e as Error)?.message || 'Aktarılamadı.', tone: 'err', at: Date.now() }); } finally { setBusy(null); }
+  };
+  const restoreDeleted = async (book: DeletedWriterSummary) => {
+    setBusy('restore:' + book.id);
+    try {
+      await restoreMutation.mutateAsync({ id: book.id });
+      await Promise.all([lib.refetch(), deleted.refetch()]);
+      setToast({ text: '"' + book.title + '" kitabı geri yüklendi.', tone: 'ok', at: Date.now() });
+    } catch (e) { setToast({ text: apiError(e, 'Kitap geri yüklenemedi; silinen kayıt korunuyor.'), tone: 'err', at: Date.now() }); }
+    finally { setBusy(null); }
   };
 
   return (
@@ -94,6 +135,31 @@ export function WriterShelf({ owner, offline }: { owner: string; offline: boolea
         {signed && lib.isError ? <Banner icon="cloud-off" tone="warn" title="Bulut kitapların alınamadı" text={offline ? 'Bağlantı yok. Cihazdaki kitapların aşağıda.' : apiError(lib.error, 'Sunucuya ulaşılamadı.')}><Btn label="Tekrar dene" ghost onPress={() => void lib.refetch()} /></Banner> : null}
 
         <Text style={sh.h}>Kitaplarım</Text>
+        {rows.length ? <>
+          <View style={sh.stats} accessibilityLabel="Kitaplık özeti">
+            <ShelfStat label="Kitap" value={libraryStats.books} />
+            <ShelfStat label="Bölüm" value={libraryStats.chapters} />
+            <ShelfStat label="Okuma" value={libraryStats.reads} />
+            <ShelfStat label="Beğeni" value={libraryStats.likes} />
+          </View>
+          <TextInput testID="writer-shelf-search" value={search} onChangeText={setSearch} placeholder="Kitap ara" placeholderTextColor={W.muted}
+            accessibilityLabel="Kitap ara" returnKeyType="search" style={sh.search} />
+          <View style={sh.filters} accessibilityLabel="Kitap filtresi">
+            {([{ value: 'all', label: 'Tümü' }, { value: 'published', label: 'Yayında' }, { value: 'draft', label: 'Taslak' }] as const).map((option) =>
+              <Pressable key={option.value} testID={'writer-shelf-filter-' + option.value} accessibilityRole="button"
+                accessibilityState={{ selected: statusFilter === option.value }} onPress={() => setStatusFilter(option.value)}
+                style={[sh.filter, statusFilter === option.value && sh.filterOn]}>
+                <Text style={[sh.filterText, statusFilter === option.value && sh.filterTextOn]}>{option.label}</Text>
+              </Pressable>)}
+            <View style={{ flex: 1 }} />
+            <Pressable testID="writer-shelf-sort" accessibilityRole="button" accessibilityLabel="Sıralama"
+              onPress={() => setSort(current => current === 'updated' ? 'oldest' : current === 'oldest' ? 'title' : 'updated')}
+              style={sh.sort}>
+              <Feather name="filter" size={14} color={W.ink} />
+              <Text style={sh.filterText}>{sort === 'updated' ? 'En yeni' : sort === 'oldest' ? 'En eski' : 'Başlık'}</Text>
+            </Pressable>
+          </View>
+        </> : null}
         {local === null || (signed && lib.isLoading) ? <View style={{ gap: 10, paddingHorizontal: 16 }}><Skeleton h={96} /><Skeleton h={96} /></View>
           : rows.length === 0 ? (
             <View style={sh.empty}>
@@ -101,10 +167,31 @@ export function WriterShelf({ owner, offline }: { owner: string; offline: boolea
               <Text style={sh.emptyTitle}>Henüz bir kitabın yok</Text>
               <Text style={sh.emptyText}>İlk cümle her zaman en zorudur. Yukarıdan yeni bir kitap başlat.</Text>
             </View>
-          ) : rows.map(([id, x], i) => <FadeIn key={id} delay={Math.min(i, 6) * 40}>
+          ) : visibleRows.length === 0 ? <View style={sh.empty}><Text style={sh.emptyText}>Bu aramayla eşleşen kitap yok.</Text></View>
+          : visibleRows.map(([id, x], i) => <FadeIn key={id} delay={Math.min(i, 6) * 40}>
             <ShelfRow id={id} rec={x.rec} sum={x.sum} owner={owner}
               onCopied={copyId => { void load(); if (signed) void lib.refetch(); open(copyId); }} />
           </FadeIn>)}
+
+        {signed ? <>
+          <Pressable testID="writer-deleted-toggle" accessibilityRole="button" accessibilityState={{ expanded: deletedOpen }}
+            onPress={() => { tap(); setDeletedOpen(value => !value); }} style={sh.deletedToggle}>
+            <Feather name="trash-2" size={16} color={W.muted} />
+            <Text style={sh.filterText}>{deletedOpen ? 'Silinen kitapları gizle' : 'Silinen kitaplar'}{deleted.data?.length ? ` (${deleted.data.length})` : ''}</Text>
+            <Feather name={deletedOpen ? 'chevron-up' : 'chevron-down'} size={16} color={W.muted} />
+          </Pressable>
+          {deletedOpen ? deleted.isLoading ? <Skeleton h={80} /> : deleted.isError
+            ? <Banner icon="cloud-off" tone="warn" title="Silinen kitaplar yüklenemedi" text={apiError(deleted.error, 'Sunucuya ulaşılamadı.')}><Btn label="Tekrar dene" ghost onPress={() => void deleted.refetch()} /></Banner>
+            : deleted.data?.length ? deleted.data.map(book => <View key={book.id} style={sh.deletedRow} testID={'writer-deleted-book-' + book.id}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={sh.title} numberOfLines={2}>{book.title || 'Adsız kitap'}</Text>
+                <Text style={sh.meta}>{book.chapterCount} bölüm · Silinme: {new Date(book.deletedAt).toLocaleDateString('tr-TR')}</Text>
+              </View>
+              <Btn label="Geri yükle" icon="refresh-cw" busy={busy === 'restore:' + book.id} onPress={() => void restoreDeleted(book)}
+                testID={'writer-restore-book-' + book.id} />
+            </View>)
+            : <View style={sh.empty}><Text style={sh.emptyText}>Geri yüklenebilecek silinmiş kitap yok.</Text></View> : null}
+        </> : null}
 
         {guest.length ? (
           <>
@@ -186,9 +273,18 @@ export function ShelfRow({ id, rec, sum, onPress, owner, onCopied }: {
         </View>
         <Feather name="chevron-right" size={20} color={W.muted} />
       </Pressable>
-      {owner && onCopied ? <WriterCopyAction id={id} title={title} owner={owner} rec={rec} onCopied={onCopied} /> : null}
+      {owner && onCopied ? <View style={{ alignItems: 'center', gap: 4 }}>
+        <WriterCopyAction id={id} title={title} owner={owner} rec={rec} onCopied={onCopied} />
+        {sum?.publication === 'published' && owner !== 'guest' ? <BookPromotionPaymentButton
+          bookId={id} bookTitle={title} userId={owner} published /> : null}
+      </View> : null}
     </View>
   );
+}
+
+function ShelfStat({ label, value }: { label: string; value: number }) {
+  const sh = useShStyles();
+  return <View style={sh.stat}><Text style={sh.statValue}>{value.toLocaleString('tr-TR')}</Text><Text style={sh.statLabel}>{label}</Text></View>;
 }
 
 function WriterCopyAction({ id, title, owner, rec, onCopied }: {
@@ -215,7 +311,7 @@ function WriterCopyAction({ id, title, owner, rec, onCopied }: {
         });
       } else {
         if (owner === 'guest') throw new Error('Bu kitap için yerel taslak bulunamadı.');
-        const copied = await copyWriterBook(id, { clientRequestId: requestId.current ?? (requestId.current = randomUUID()) },
+        const copied = await copyWriterBook(id, { clientRequestId: requestId.current ?? (requestId.current = randomUUID()), sourcePlatform: 'app' },
           { headers: { 'X-Afilli-Actor': owner } });
         const adopted = await adoptRemote(owner, copied);
         if (!adopted) throw new Error('Kopya cihazdaki kitap rafına kaydedilemedi; kaynak kitap değişmedi.');
@@ -251,6 +347,19 @@ const useShStyles = makeStyles((t) => {
   heroTitle: { fontFamily: F.serifBold, fontSize: 20, color: W.paper },
   heroSub: { fontFamily: F.body, fontSize: 12.5, lineHeight: 18, color: '#E6D6BC', marginTop: 3 },
   h: { fontFamily: F.serifBold, fontSize: 20, color: W.ink, marginHorizontal: 18, marginTop: 22, marginBottom: 10 },
+  stats: { flexDirection: 'row', gap: 7, marginHorizontal: 16, marginBottom: 12 },
+  stat: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 9, borderRadius: 12, backgroundColor: W.paper, borderWidth: 1, borderColor: W.line },
+  statValue: { fontFamily: F.serifBold, fontSize: 16, color: W.ink },
+  statLabel: { fontFamily: F.body, fontSize: 10, color: W.muted },
+  search: { minHeight: 44, marginHorizontal: 16, marginBottom: 8, borderRadius: 12, borderWidth: 1, borderColor: W.line, backgroundColor: W.paper, paddingHorizontal: 12, color: W.ink, fontFamily: F.body, fontSize: 14 },
+  filters: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginHorizontal: 16, marginBottom: 12 },
+  filter: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 17, borderWidth: 1, borderColor: W.line, backgroundColor: W.paper },
+  filterOn: { backgroundColor: W.ink, borderColor: W.ink },
+  filterText: { fontFamily: F.semi, fontSize: 11, color: W.ink },
+  filterTextOn: { color: W.paper },
+  sort: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, borderRadius: 17, borderWidth: 1, borderColor: W.line, backgroundColor: W.paper },
+  deletedToggle: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 9, marginHorizontal: 16, marginTop: 18, paddingHorizontal: 12, borderWidth: 1, borderColor: W.line, borderRadius: 12, backgroundColor: W.paper },
+  deletedRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginBottom: 8, padding: 12, borderRadius: 14, backgroundColor: W.paper, borderWidth: 1, borderColor: W.line },
   note: { fontFamily: F.body, fontSize: 12.5, lineHeight: 18, color: W.muted, marginHorizontal: 18, marginTop: -4, marginBottom: 10 },
   book: { flexDirection: 'row', alignItems: 'center', gap: 4, marginHorizontal: 16, marginBottom: 10, padding: 8, borderRadius: 18, backgroundColor: W.paper, borderWidth: 1, borderColor: W.line },
   bookMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0, padding: 4 },

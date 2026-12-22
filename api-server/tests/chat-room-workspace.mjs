@@ -100,7 +100,7 @@ try {
   const a1 = await stream(tokens.a,one), b1 = await stream(tokens.b,one);
   const a2 = await stream(tokens.a,two), b2 = await stream(tokens.b,two), c2 = await stream(tokens.c,two);
   const online = await api(`/community-chat/online?roomId=${one}`,tokens.a);
-  eq(online.items.map(u => u.id).sort(), [ids.a,ids.b].sort(), 'Room online list is not global');
+  eq(online.items.map(u => u.id).filter(id => id !== 'afilli_system_bot').sort(), [ids.a,ids.b].sort(), 'Room online list is not global');
   const global = await api('/conversations',tokens.a,'POST',{ peerId:ids.b });
   globalConversations.push(global.id);
   const payload = { peerId:ids.b,clientId:randomUUID(),body:'Only room one' };

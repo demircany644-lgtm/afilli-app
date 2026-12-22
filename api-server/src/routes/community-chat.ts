@@ -32,6 +32,9 @@ import {
   SendCommunityChatMessageResponse,
   SetCommunityChatPreferencesBody,
   SetCommunityChatPreferencesResponse,
+  SetCommunityChatMessageStylePermissionBody,
+  SetCommunityChatMessageStylePermissionParams,
+  SetCommunityChatMessageStylePermissionResponse,
   DeleteCommunityChatMessageResponse,
   EditCommunityChatMessageBody,
   EditCommunityChatMessageResponse,
@@ -61,6 +64,7 @@ import { identityEvent } from '../lib/direct-events';
 import { audit, reasonText } from '../lib/admin';
 import { isPlatformOwner } from '../lib/platform-owner';
 import { canKickCommunityChatUser } from '../lib/community-chat-moderation';
+import { canManageRole } from '../lib/role-policy';
 import { communityChatObject, communityChatUploadUrl, communityChatRoomProofObject, communityChatRoomProofUploadUrl } from '../lib/bulletin-storage';
 import {
   communityChatUploadLimit, completeCommunityChatUpload, isCommunityChatContentType,
@@ -74,35 +78,38 @@ import { isAccessibleStaffMessageStyle, isStaffRole } from '../lib/staff-styling
 import { requireRoomAccess, requireRoomWrite } from '../lib/chat-room-access';
 import { CommunityError } from '../lib/community';
 import {
-  checkAndRecordCommunityChatTermViolation, getCommunityChatTermViolationReplay,
+  COMMUNITY_CHAT_TERM_MUTE_MESSAGE, checkAndRecordCommunityChatTermViolation, checkAndRecordUserTextViolation,
+  communityChatModerationFailure, getCommunityChatTermViolationReplay,
+  isCommunityChatModerationResult, moderationClientId, moderationPayloadHash,
 } from '../lib/community-chat-term-moderation';
+import { processAfilliBotMention } from '../lib/ai-bot-public-chat';
 import { resolveChatMessageStyle, getChatMembershipFeatureLimit, isChatMembershipFeatureEnabled } from '../lib/community-chat-membership-service';
 
 const router: IRouter = Router();
 const GUEST_TOKEN_HEADER = 'X-Afilli-Chat-Guest';
 const isGuestRequest = isWriterChatGuestRequest;
 
-function assertGuestWriterRoom(req: import('express').Request, roomId: string) {
-  if (isGuestRequest(req) && roomId !== COMMUNITY_CHAT_WRITER_ROOM_ID) {
-    return fail(403, 'Misafir sohbeti yalnızca Yazar Sohbeti odasında kullanılabilir.');
+function assertGuestRoom(req: import('express').Request, roomId: string) {
+  if (isGuestRequest(req) && roomId !== COMMUNITY_CHAT_SHARED_ROOM_ID && roomId !== COMMUNITY_CHAT_WRITER_ROOM_ID) {
+    return fail(403, 'Misafir sohbeti bu odada kullanılamaz.');
   }
 }
 
 const requireChatPerson = requireWriterChatPerson;
-const STAFF_ROLE_SQL = "('superadmin','management','admin','operator','master','vip')";
 
 async function communityChatPreferences(userId: string) {
   const result = await pool.query<{
-    roomColor: string | null; staffTextColor: string | null; staffBubbleColor: string | null;
+    roomColor: string | null; staffTextColor: string | null; staffBubbleColor: string | null; staffNameColor: string | null;
     canCustomizeStaffStyle: boolean;
   }>(`SELECT p.room_color AS "roomColor",
-      CASE WHEN NOT coalesce(a.disabled,true) AND a.role IN ${STAFF_ROLE_SQL} THEN p.staff_text_color ELSE NULL END AS "staffTextColor",
-      CASE WHEN NOT coalesce(a.disabled,true) AND a.role IN ${STAFF_ROLE_SQL} THEN p.staff_bubble_color ELSE NULL END AS "staffBubbleColor",
-      coalesce(NOT a.disabled AND a.role IN ${STAFF_ROLE_SQL},false) AS "canCustomizeStaffStyle"
+      CASE WHEN NOT coalesce(a.disabled,true) AND p.staff_style_permission THEN p.staff_text_color ELSE NULL END AS "staffTextColor",
+      CASE WHEN NOT coalesce(a.disabled,true) AND p.staff_style_permission THEN p.staff_bubble_color ELSE NULL END AS "staffBubbleColor",
+      CASE WHEN NOT coalesce(a.disabled,true) AND p.staff_style_permission THEN p.staff_name_color ELSE NULL END AS "staffNameColor",
+      coalesce(NOT a.disabled AND p.staff_style_permission,false) AS "canCustomizeStaffStyle"
     FROM (SELECT $1::text AS user_id) identity
     LEFT JOIN afilli_auth_accounts a ON a.user_id=identity.user_id
     LEFT JOIN community_chat_user_preferences p ON p.user_id=identity.user_id`, [userId]);
-  return result.rows[0] ?? { roomColor: null, staffTextColor: null, staffBubbleColor: null, canCustomizeStaffStyle: false };
+  return result.rows[0] ?? { roomColor: null, staffTextColor: null, staffBubbleColor: null, staffNameColor: null, canCustomizeStaffStyle: false };
 }
 
 async function adminRole(userId: string, db: typeof pool | PoolClient = pool) {
@@ -121,7 +128,7 @@ async function superAdminRole(userId: string, db: typeof pool | PoolClient = poo
 
 async function assertNotMuted(userId: string, db: typeof pool | PoolClient, roomId?: string) {
   if (roomId) await requireRoomWrite(db, roomId, userId);
-  if (await isPlatformOwner(db, userId)) return;
+  const platformOwner = await isPlatformOwner(db, userId);
   const row = (await db.query<{ muted_until: Date; scope: string; reason: string }>(
     `SELECT muted_until,scope,reason FROM (
        SELECT muted_until,reason,'global'::text AS scope,0 AS priority FROM community_chat_mutes
@@ -133,6 +140,12 @@ async function assertNotMuted(userId: string, db: typeof pool | PoolClient, room
   )).rows[0];
   if (row?.scope === 'global' && row.reason === 'Yasaklı ifade tekrarı'
     && await isAutomaticTermMuteExempt(db, userId)) return;
+  if (row?.scope === 'global' && row.reason === 'Yasaklı ifade tekrarı') {
+    return fail(403, COMMUNITY_CHAT_TERM_MUTE_MESSAGE, 'COMMUNITY_CHAT_AUTO_MUTED', {
+      mutedUntil: new Date(row.muted_until).toISOString(),
+    });
+  }
+  if (platformOwner && !(row?.scope === 'global' && row.reason === 'Yasaklı ifade tekrarı')) return;
   if (row) return fail(403, row.scope === 'global'
     ? `Sohbet iznin ${new Date(row.muted_until).toLocaleString('tr-TR')} tarihine kadar kapalı.`
     : `Bu odada ${new Date(row.muted_until).toLocaleString('tr-TR')} tarihine kadar sessizsin.`);
@@ -186,7 +199,7 @@ router.get('/community-chat/state', route(async (req, res) => {
   const actor = await requireChatPerson(req);
   const params = parse(GetCommunityChatStateQueryParams, req.query);
   const roomId = params.roomId ? uuid(params.roomId) : COMMUNITY_CHAT_SHARED_ROOM_ID;
-  assertGuestWriterRoom(req, roomId);
+  assertGuestRoom(req, roomId);
   await assertPublicRoom(pool, roomId, actor.id);
   res.json(GetCommunityChatStateResponse.parse(await getCommunityChatState(actor.id, roomId)));
 }));
@@ -195,7 +208,7 @@ router.get('/community-chat/rooms', route(async (req, res) => {
   const actor = await requireChatPerson(req);
   const rooms = await getCommunityChatRooms(actor.id);
   res.json(GetCommunityChatRoomsResponse.parse(isGuestRequest(req)
-    ? { ...rooms, rooms: rooms.rooms.filter(room => room.id === COMMUNITY_CHAT_WRITER_ROOM_ID), roomNotices: [] }
+    ? { ...rooms, rooms: rooms.rooms.filter(room => room.id === COMMUNITY_CHAT_SHARED_ROOM_ID), roomNotices: [] }
     : rooms));
 }));
 
@@ -361,8 +374,8 @@ router.delete('/community-chat/rooms/:roomId/mutes/:userId', route(async (req, r
 
 router.get('/community-chat/settings', route(async (req, res) => {
   const actor = await requireChatPerson(req);
-  const roomId = req.query.roomId ? uuid(req.query.roomId) : isGuestRequest(req) ? COMMUNITY_CHAT_WRITER_ROOM_ID : COMMUNITY_CHAT_SHARED_ROOM_ID;
-  assertGuestWriterRoom(req, roomId);
+  const roomId = req.query.roomId ? uuid(req.query.roomId) : COMMUNITY_CHAT_SHARED_ROOM_ID;
+  assertGuestRoom(req, roomId);
   await assertPublicRoom(pool, roomId, actor.id);
   res.json(GetCommunityChatSettingsResponse.parse(await getCommunityChatSettings()));
 }));
@@ -380,29 +393,32 @@ router.put('/community-chat/preferences', route(async (req, res) => {
     && !['blue', 'purple', 'ice_blue', 'orange', 'burgundy'].includes(input.roomColor)) {
     return fail(400, 'Kişisel sohbet arka planı için sunulan beş renkten birini seç.');
   }
-  const styleIncluded = input.staffTextColor !== undefined || input.staffBubbleColor !== undefined;
+  const styleIncluded = input.staffTextColor !== undefined || input.staffBubbleColor !== undefined || input.staffNameColor !== undefined;
   if (!roomColorIncluded && !styleIncluded) return fail(400, 'Güncellenecek bir sohbet tercihi seç.');
   if (styleIncluded && (input.staffTextColor === undefined || input.staffBubbleColor === undefined)) {
     return fail(400, 'Mesaj metni ve balon rengi birlikte gönderilmeli.');
   }
-  if (styleIncluded && !isAccessibleStaffMessageStyle(input.staffTextColor, input.staffBubbleColor)) {
-    return fail(400, 'Bu metin ve balon renkleri arasında yeterli kontrast yok.');
+  const staffNameColor = input.staffNameColor === undefined ? input.staffTextColor : input.staffNameColor;
+  if (styleIncluded && !isAccessibleStaffMessageStyle(input.staffTextColor, input.staffBubbleColor, staffNameColor)) {
+    return fail(400, 'İsim, metin ve balon renkleri arasında yeterli kontrast yok.');
   }
   await transaction(async db => {
     if (styleIncluded) {
-      const role = (await db.query<{ role: string }>(
-        'SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled', [actor.id],
-      )).rows[0]?.role;
-      if (!isStaffRole(role)) return fail(403, 'Mesaj görünümünü yalnızca etkin staff hesapları değiştirebilir.');
+      const granted = await db.query(`SELECT 1 FROM afilli_auth_accounts a
+        JOIN community_chat_user_preferences p ON p.user_id=a.user_id
+        WHERE a.user_id=$1 AND NOT a.disabled AND p.staff_style_permission`, [actor.id]);
+      if (!granted.rowCount) return fail(403, 'Mesaj görünümü için yönetici izni gerekir.');
     }
-    await db.query(`INSERT INTO community_chat_user_preferences(user_id,room_color,staff_text_color,staff_bubble_color,updated_at)
-        VALUES($1,$2,$3,$4,now())
+    await db.query(`INSERT INTO community_chat_user_preferences(user_id,room_color,staff_text_color,staff_bubble_color,staff_name_color,updated_at)
+        VALUES($1,$2,$3,$4,$5,now())
         ON CONFLICT(user_id) DO UPDATE SET
-          room_color=CASE WHEN $6 THEN excluded.room_color ELSE community_chat_user_preferences.room_color END,
-          staff_text_color=CASE WHEN $5 THEN excluded.staff_text_color ELSE community_chat_user_preferences.staff_text_color END,
-          staff_bubble_color=CASE WHEN $5 THEN excluded.staff_bubble_color ELSE community_chat_user_preferences.staff_bubble_color END,
+          room_color=CASE WHEN $7 THEN excluded.room_color ELSE community_chat_user_preferences.room_color END,
+          staff_text_color=CASE WHEN $6 THEN excluded.staff_text_color ELSE community_chat_user_preferences.staff_text_color END,
+          staff_bubble_color=CASE WHEN $6 THEN excluded.staff_bubble_color ELSE community_chat_user_preferences.staff_bubble_color END,
+          staff_name_color=CASE WHEN $6 THEN excluded.staff_name_color ELSE community_chat_user_preferences.staff_name_color END,
           updated_at=now()`,
-    [actor.id, input.roomColor ?? null, input.staffTextColor ?? null, input.staffBubbleColor ?? null, styleIncluded, roomColorIncluded]);
+    [actor.id, input.roomColor ?? null, input.staffTextColor ?? null, input.staffBubbleColor ?? null,
+      staffNameColor ?? null, styleIncluded, roomColorIncluded]);
     if (styleIncluded) {
       await notifyCommunityChat(db, 'appearance');
       await identityEvent(db, actor.id);
@@ -411,20 +427,60 @@ router.put('/community-chat/preferences', route(async (req, res) => {
   res.json(SetCommunityChatPreferencesResponse.parse(await communityChatPreferences(actor.id)));
 }));
 
+router.put('/community-chat/users/:userId/message-style-permission', route(async (req, res) => {
+  const actor = await requirePerson(req);
+  const { userId } = parse(SetCommunityChatMessageStylePermissionParams, req.params);
+  const input = parse(SetCommunityChatMessageStylePermissionBody, req.body);
+  if (userId === actor.id) return fail(403, 'Kendi iznini buradan değiştiremezsin.');
+  const result = await transaction(async db => {
+    const actorRole = (await db.query<{ role: AdminRole }>(
+      'SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled FOR SHARE', [actor.id],
+    )).rows[0]?.role;
+    if (!actorRole || !['admin', 'management', 'superadmin'].includes(actorRole)) {
+      return fail(403, 'Mesaj görünümü iznini yalnızca yöneticiler değiştirebilir.');
+    }
+    const target = (await db.query<{ role: AdminRole }>(
+      'SELECT role FROM afilli_auth_accounts WHERE user_id=$1 AND NOT disabled FOR UPDATE', [userId],
+    )).rows[0];
+    if (!target) return fail(404, 'Etkin kullanıcı hesabı bulunamadı.');
+    if (!canManageRole(actorRole, target.role)) return fail(403, 'Eşit veya üst yetkili bir kullanıcı yönetilemez.');
+    const previous = !!(await db.query(
+      'SELECT 1 FROM community_chat_user_preferences WHERE user_id=$1 AND staff_style_permission', [userId],
+    )).rowCount;
+    if (input.enabled) {
+      await db.query(`INSERT INTO community_chat_user_preferences(user_id,staff_style_permission,updated_at)
+        VALUES($1,true,now()) ON CONFLICT(user_id) DO UPDATE
+        SET staff_style_permission=true,updated_at=now()`, [userId]);
+    } else {
+      await db.query(`UPDATE community_chat_user_preferences SET staff_style_permission=false,
+        staff_text_color=NULL,staff_bubble_color=NULL,staff_name_color=NULL,updated_at=now() WHERE user_id=$1`, [userId]);
+    }
+    if (previous !== input.enabled) {
+      await audit(db, actor.id, 'community_chat.message_style_permission', 'account', userId,
+        input.enabled ? 'Kişisel sohbet mesaj görünümü izni verildi.' : 'Kişisel sohbet mesaj görünümü izni kaldırıldı.',
+        { enabled: input.enabled, previous });
+      await notifyCommunityChat(db, 'appearance');
+      await identityEvent(db, userId);
+    }
+    return { userId, enabled: input.enabled };
+  });
+  res.json(SetCommunityChatMessageStylePermissionResponse.parse(result));
+}));
+
 router.get('/community-chat/online', route(async (req, res) => {
   const actor = await requireChatPerson(req);
   const params = parse(GetCommunityChatOnlineQueryParams, req.query);
   const roomId = params.roomId ? uuid(params.roomId) : COMMUNITY_CHAT_SHARED_ROOM_ID;
-  assertGuestWriterRoom(req, roomId);
+  assertGuestRoom(req, roomId);
   await assertPublicRoom(pool, roomId, actor.id);
-  res.json(GetCommunityChatOnlineResponse.parse(await getCommunityChatOnline(roomId)));
+  res.json(GetCommunityChatOnlineResponse.parse(await getCommunityChatOnline(roomId, actor.id)));
 }));
 
 router.get('/community-chat/messages', route(async (req, res) => {
   const actor = await requireChatPerson(req);
   const params = parse(GetCommunityChatMessagesQueryParams, req.query);
   const roomId = params.roomId ? uuid(params.roomId) : COMMUNITY_CHAT_SHARED_ROOM_ID;
-  assertGuestWriterRoom(req, roomId);
+  assertGuestRoom(req, roomId);
   await assertPublicRoom(pool, roomId, actor.id);
   if (params.cursor && (!/^(0|[1-9][0-9]{0,18})$/.test(params.cursor) || BigInt(params.cursor) > 9223372036854775807n)) {
     return fail(400, 'Mesaj sırası geçersiz.');
@@ -436,7 +492,7 @@ router.get('/community-chat/changes', route(async (req, res) => {
   const actor = await requireChatPerson(req);
   const params = parse(GetCommunityChatChangesQueryParams, req.query);
   const roomId = params.roomId ? uuid(params.roomId) : COMMUNITY_CHAT_SHARED_ROOM_ID;
-  assertGuestWriterRoom(req, roomId);
+  assertGuestRoom(req, roomId);
   await assertPublicRoom(pool, roomId, actor.id);
   if (!/^(0|[1-9][0-9]{0,18})$/.test(params.after) || BigInt(params.after) > 9223372036854775807n) {
     return fail(400, 'Sohbet güncelleme sırası geçersiz.');
@@ -548,27 +604,24 @@ router.post('/community-chat/messages', route(async (req, res) => {
   const actor = await requireChatPerson(req);
   const input = parse(SendCommunityChatMessageBody, req.body);
   const roomId = input.roomId ?? COMMUNITY_CHAT_SHARED_ROOM_ID;
-  assertGuestWriterRoom(req, roomId);
+  assertGuestRoom(req, roomId);
+  if (isGuestRequest(req) && (input.bookId || input.replyToId)) {
+    return fail(403, 'Misafirler ana salonda kitap paylaşamaz veya mesaja yanıt veremez.');
+  }
   if (roomId === COMMUNITY_CHAT_WRITER_ROOM_ID && (input.bookId || input.replyToId)) {
     return fail(403, 'Yazar Sohbeti odasında kitap paylaşımı ve yanıtlama kapalıdır.');
   }
   const outcome = await transaction((db) => persistCommunityChatMessage(db, actor.id, input));
   if (typeof outcome !== 'string') {
-    if (outcome.kind === 'already-muted') {
-      return fail(403, 'Sohbet erişimin bir saatliğine kapatıldı.',
-        'COMMUNITY_CHAT_AUTO_MUTED', { mutedUntil: outcome.mutedUntil });
-    }
-    const message = outcome.violationNumber === 2
-      ? 'Yasaklı ifadeyi tekrar kullandığın için sohbet erişimin bir saatliğine kapatıldı.'
-      : 'Mesajın yasaklı bir ifade içerdiği için gönderilmedi. Tekrarında bir saatliğine susturulacaksın.';
-    return fail(outcome.violationNumber === 2 ? 403 : 422, message,
-      outcome.violationNumber === 2 ? 'COMMUNITY_CHAT_AUTO_MUTED' : 'COMMUNITY_CHAT_BANNED_TERM',
-      outcome.mutedUntil ? { mutedUntil: outcome.mutedUntil } : undefined);
+    return communityChatModerationFailure(outcome);
   }
   const id = outcome;
   const result = await getCommunityChatMessageById(id, actor.id);
   if (!result) return fail(500, 'Mesaj kaydedildi ancak okunamadı. Sohbeti yenile.');
   res.status(201).json(SendCommunityChatMessageResponse.parse(result));
+  void processAfilliBotMention(actor.id, id, roomId).catch((error: unknown) => {
+    req.log.warn({ errorType: error instanceof Error ? error.name : 'Unknown' }, 'Afilli Bot oda yanıtı tamamlanamadı');
+  });
 }));
 
 router.put('/community-chat/messages/:id/like', route(async (req, res) => {
@@ -637,6 +690,7 @@ router.put('/community-chat/typing', route(async (req, res) => {
   const actor = await requireChatPerson(req);
   const input = parse(SetCommunityChatTypingBody, req.body);
   const roomId = input.roomId ? uuid(input.roomId) : COMMUNITY_CHAT_SHARED_ROOM_ID;
+  const connectionId = input.connectionId ? uuid(input.connectionId) : null;
   if (roomId !== COMMUNITY_CHAT_SHARED_ROOM_ID) {
     return fail(403, 'VIP yazıyor göstergesi yalnızca ana toplu sohbette kullanılabilir.');
   }
@@ -650,9 +704,14 @@ router.put('/community-chat/typing', route(async (req, res) => {
       }
     }
     const updated = await db.query(`UPDATE chat_room_presence
-      SET typing_until=CASE WHEN $3 THEN clock_timestamp()+interval '4 seconds' ELSE clock_timestamp() END
-      WHERE room_id=$1 AND user_id=$2 AND expires_at>clock_timestamp()`,
-    [roomId, actor.id, input.typing]);
+      SET typing_started_at=CASE WHEN $3
+            THEN CASE WHEN typing_until>clock_timestamp() AND typing_started_at IS NOT NULL
+              THEN typing_started_at ELSE clock_timestamp() END
+            ELSE NULL END,
+          typing_until=CASE WHEN $3 THEN clock_timestamp()+interval '4 seconds' ELSE NULL END
+      WHERE room_id=$1 AND user_id=$2 AND expires_at>clock_timestamp()
+        AND ($4::uuid IS NULL OR connection_id=$4)`,
+    [roomId, actor.id, input.typing, connectionId]);
     if (!updated.rowCount && input.typing) return fail(409, 'Sohbet bağlantısı yenileniyor. Tekrar dene.');
     if (updated.rowCount) await notifyCommunityChat(db, 'presence', roomId);
   });
@@ -694,8 +753,10 @@ router.put('/community-chat/messages/:id/highlight', route(async (req, res) => {
 router.patch('/community-chat/messages/:id', route(async (req, res) => {
   const actor = await requireChatPerson(req), id = uuid(req.params.id);
   const input = parse(EditCommunityChatMessageBody, req.body);
+  const clientId = moderationClientId(input.clientId, actor.id, 'public_chat', id, input.body);
+  const payloadHash = moderationPayloadHash('public_chat', id, input.body);
   const body = input.body.trim();
-  await transaction(async db => {
+  const editOutcome = await transaction(async db => {
     const initial = (await db.query<{ room_id: string }>(
       'SELECT room_id FROM community_chat_messages WHERE id=$1', [id],
     )).rows[0];
@@ -711,9 +772,15 @@ router.patch('/community-chat/messages/:id', route(async (req, res) => {
     if (!body && row.type === 'text') return fail(400, 'Metin mesajı boş olamaz.');
     const clearEvent = await getLatestCommunityChatClearEvent(row.room_id, db);
     if (clearEvent && BigInt(row.sequence) <= BigInt(clearEvent.sequence)) return fail(404, 'Mesaj bulunamadı veya silindi.');
+    const moderationReplay = await getCommunityChatTermViolationReplay(db, actor.id, clientId, payloadHash);
+    if (moderationReplay) return moderationReplay;
     await assertPublicRoom(db, row.room_id, actor.id);
     await assertNotMuted(actor.id, db, row.room_id);
     await assertCanCommunicate(db, actor.id);
+    const moderation = await checkAndRecordUserTextViolation(db, actor.id, { body, clientId }, {
+      source: 'public_chat', targetId: id, roomId: row.room_id, payloadHash,
+    });
+    if (moderation) return moderation;
     if (row.body === body) return row.room_id;
     await db.query(`UPDATE community_chat_messages
       SET body=$2,change_sequence=nextval('community_chat_messages_change_sequence_seq')
@@ -725,6 +792,7 @@ router.patch('/community-chat/messages/:id', route(async (req, res) => {
     await notifyCommunityChat(db, 'sync', row.room_id);
     return row.room_id;
   });
+  if (isCommunityChatModerationResult(editOutcome)) return communityChatModerationFailure(editOutcome);
   const message = await getCommunityChatMessageById(id, actor.id);
   if (!message) return fail(404, 'Mesaj bulunamadı.');
   res.json(EditCommunityChatMessageResponse.parse(message));

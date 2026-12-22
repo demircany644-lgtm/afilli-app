@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetAdminCommunityChatModerationQueryKey,
@@ -16,6 +18,13 @@ import { F } from '@/components/ui';
 export function AdminChatWordModeration({ owner, live, canManage }: {
   owner: string; live: boolean; canManage: boolean;
 }) {
+  const sourceLabel: Record<string, string> = {
+    public_chat: 'Oda sohbeti',
+    direct_message: 'Özel mesaj',
+    room_private_message: 'Oda özel mesajı',
+    book_comment: 'Kitap/bölüm yorumu',
+    bulletin_comment: 'Bülten yorumu',
+  };
   const P = useTheme().magazine;
   const cache = useQueryClient();
   const [termDraft, setTermDraft] = useState('');
@@ -91,7 +100,7 @@ export function AdminChatWordModeration({ owner, live, canManage }: {
       Yasaklı ifadeler ve susturmalar
     </Text>
     <Text style={{ ...textStyle, color: P.muted }}>
-      Liste tüm sohbet odalarında geçerlidir. İlk ihlalde Afilli Bot özel uyarı gönderir; ikinci ihlalde hesap bir saat susturulur.
+      Filtre oda sohbetlerinde, özel mesajlarda, kitap/bölüm ve bülten yorumlarında sunucuda uygulanır. Uygunsuz metin hiçbir kanala kaydedilmez. İlk ihlalde kullanıcıya uyarı gösterilir; ikinci ihlalde bir saat boyunca yazması engellenir.
     </Text>
     {!moderation.data && moderation.isLoading ? <ActivityIndicator color={P.gold} /> : null}
     {moderation.error ? <Text accessibilityRole="alert" style={{ ...textStyle, color: P.danger }}>
@@ -148,11 +157,16 @@ export function AdminChatWordModeration({ owner, live, canManage }: {
         {violation.nickname} · {violation.violationNumber === 1 ? 'İlk ihlal' : 'İkinci ihlal'}
       </Text>
       <Text style={{ ...textStyle, color: P.muted }}>
-        “{violation.term ?? 'Kaldırılmış ifade'}” · {violation.roomTitle} · {new Date(violation.createdAt).toLocaleString('tr-TR')}
+        “{violation.term ?? 'Kaldırılmış ifade'}” · {sourceLabel[violation.source] ?? violation.source}
+        {violation.roomTitle ? ` · ${violation.roomTitle}` : ''} · Başlangıç: {new Date(violation.createdAt).toLocaleString('tr-TR')}
       </Text>
       {violation.mutedUntil ? <Text style={{ ...textStyle, color: P.muted }}>
         Susturma bitişi: {new Date(violation.mutedUntil).toLocaleString('tr-TR')}
       </Text> : null}
+      {violation.liftedAt ? <Text style={{ ...textStyle, color: P.muted }}>
+        {violation.liftedByNickname ?? 'Yönetici'} kaldırdı: {new Date(violation.liftedAt).toLocaleString('tr-TR')}
+      </Text> : null}
+      {violation.warning ? <Text style={{ ...textStyle, color: P.muted }}>{violation.warning}</Text> : null}
     </View>) : <Text style={{ ...textStyle, color: P.muted }}>Henüz ihlal kaydı yok.</Text>}
     {error ? <Text accessibilityRole="alert" style={{ ...textStyle, color: P.danger }}>{error}</Text> : null}
   </View>;

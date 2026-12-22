@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from '@/components/locale/LocalizedText';
+import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useQueryClient } from '@tanstack/react-query';
 import { Feather } from '@expo/vector-icons';
 import {
-  getGetAdminAfilliBotDiagnosticsQueryKey, getGetAdminAfilliBotSettingsQueryKey,
-  useGetAdminAfilliBotDiagnostics, useGetAdminAfilliBotSettings, useUpdateAdminAfilliBotSettings,
+  getGetAdminAfilliBotSettingsQueryKey, useGetAdminAfilliBotSettings, useUpdateAdminAfilliBotSettings,
   type AfilliBotSettingsInput,
 } from '@workspace/api-client-react';
 import { useAuth } from '@/context/AuthContext';
@@ -33,75 +34,15 @@ function AdminField({ label, value, onChangeText, testID, multiline = false, max
   </View>;
 }
 
-function Metric({ label, value, icon, highlight = false }: { label: string; value: number | string; icon: keyof typeof Feather.glyphMap; highlight?: boolean }) {
-  const { magazine: P } = useTheme();
+function Diagnostics() {
   const st = useAdminStyles();
-  return <View style={st.metric} accessibilityLabel={`${label}: ${value}`}>
-    <View style={[st.metricIcon, { backgroundColor: P.input }]}><Feather name={icon} size={15} color={highlight ? P.danger : P.gold} /></View>
-    <Text style={st.metricValue}>{typeof value === 'number' ? value.toLocaleString('tr-TR') : value}</Text>
-    <Text style={st.metricLabel}>{label}</Text>
-  </View>;
-}
-
-function Diagnostics({ userId, allowed }: { userId: string | null; allowed: boolean }) {
-  const { magazine: P } = useTheme();
-  const st = useAdminStyles();
-  const paramsKey = useMemo(() => scoped(getGetAdminAfilliBotDiagnosticsQueryKey(), userId), [userId]);
-  const query = useGetAdminAfilliBotDiagnostics({
-    query: { queryKey: paramsKey, enabled: !!userId && allowed, refetchInterval: 45_000 },
-    request: actorRequest(userId),
-  });
-  const d = query.data;
   return <View style={st.sectionContent}>
     <View style={st.sectionHeading}>
       <View style={{ flex: 1 }}>
-        <Text style={st.sectionTitle}>Kullanım ve tanılama</Text>
-        <Text style={st.sectionSub}>İsteklerin teknik özeti. Mesaj içeriği ve hesap bilgisi gösterilmez.</Text>
-      </View>
-      <View style={[st.statusPill, { borderColor: d?.configured ? P.gold : P.border }]}>
-        <View style={[st.statusDot, { backgroundColor: d?.configured ? P.gold : P.muted }]} />
-        <Text style={[st.statusText, { color: P.text }]}>{d?.configured ? 'Hazır' : 'Kurulum gerekli'}</Text>
+        <Text style={st.sectionTitle}>Bot çalışma biçimi</Text>
+        <Text style={st.sectionSub}>Özel sohbet ve yapay zekâ yanıtı kapalıdır. Bot yalnızca odaya girenleri karşılar; yasaklı kelimeleri sunucu anında denetler.</Text>
       </View>
     </View>
-    {query.isLoading && !d ? <View style={st.skeletonGrid}>{[0, 1, 2, 3].map(i => <Skeleton key={i} w="47%" h={82} r={16} />)}</View> : null}
-    {query.isError && !d ? <StateCard testID="ai-bot-admin-diagnostics-error" icon="wifi-off" title="Tanılama yüklenemedi"
-      text={apiError(query.error, 'Sunucu tanılama bilgilerini vermedi.')}
-      action={{ label: 'Tekrar dene', icon: 'refresh-cw', testID: 'ai-bot-admin-diagnostics-retry', onPress: () => query.refetch() }} /> : null}
-    {d ? <>
-      <View style={st.metricsGrid}>
-        <Metric label="İstek" value={d.requests} icon="activity" />
-        <Metric label="Başarılı" value={d.successes} icon="check-circle" />
-        <Metric label="Hata" value={d.errors} icon="alert-circle" highlight={d.errors > 0} />
-        <Metric label="Model" value={d.model || '—'} icon="cpu" />
-        <Metric label="İstem tokenı" value={d.promptTokens} icon="arrow-up-right" />
-        <Metric label="Yanıt tokenı" value={d.completionTokens} icon="arrow-down-left" />
-      </View>
-      <View style={[st.totalRow, { borderColor: P.border, backgroundColor: P.card }]}>
-        <View><Text style={st.totalLabel}>Toplam token</Text><Text style={st.totalHint}>İstem + yanıt tokenları</Text></View>
-        <Text style={st.totalValue}>{d.totalTokens.toLocaleString('tr-TR')}</Text>
-      </View>
-      <View style={st.eventHeader}>
-        <Text style={st.eventTitle}>Son teknik olaylar</Text>
-        <Text style={st.eventCount}>{d.events.length}</Text>
-      </View>
-      {d.events.length ? <View style={[st.eventList, { borderColor: P.border, backgroundColor: P.card }]}>
-        {d.events.map((event, index) => (
-          <View key={event.id} testID={`ai-bot-admin-event-${event.id}`} style={[st.eventRow, index > 0 && { borderTopColor: P.border, borderTopWidth: StyleSheet.hairlineWidth }]}>
-            <View style={[st.eventStatus, { backgroundColor: event.outcome === 'success' ? P.input : P.danger }]}>
-              <Feather name={event.outcome === 'success' ? 'check' : 'x'} size={13} color={event.outcome === 'success' ? P.gold : P.onAccent} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={st.eventTopLine}>
-                <Text style={st.eventOutcome}>{event.outcome === 'success' ? 'Başarılı' : 'Hata'}</Text>
-                <Text style={st.eventDate}>{new Date(event.createdAt).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
-              </View>
-              <Text style={st.eventMeta} numberOfLines={1}>{event.scope === 'private' ? 'Özel sohbet' : 'Grup sohbeti'} · {event.model || d.model || 'Model belirtilmedi'}</Text>
-              <Text style={st.eventMeta}>{event.latencyMs.toLocaleString('tr-TR')} ms · {event.promptTokens.toLocaleString('tr-TR')} + {event.completionTokens.toLocaleString('tr-TR')} token{event.errorCode ? ` · ${event.errorCode}` : ''}</Text>
-            </View>
-          </View>
-        ))}
-      </View> : <View style={[st.noEvents, { borderColor: P.border, backgroundColor: P.card }]}><Text style={st.noEventsText}>Henüz tanılama olayı yok.</Text></View>}
-    </> : null}
   </View>;
 }
 
@@ -139,7 +80,7 @@ function AdminScreen() {
     setFormError(null);
     setSaved(false);
   };
-  const invalid = !form.nickname.trim() || !form.greeting.trim() || !form.personality.trim();
+  const invalid = !form.nickname.trim();
   const save = async () => {
     if (!userId || invalid || uploadBusy || update.isPending) return;
     const data: AfilliBotSettingsInput = {
@@ -171,18 +112,17 @@ function AdminScreen() {
     action={{ label: 'Tekrar dene', icon: 'refresh-cw', testID: 'ai-bot-admin-settings-retry', onPress: () => settingsQuery.refetch() }} />;
   else if (settings) formBody = <>
     <View style={[st.configPanel, { backgroundColor: P.card, borderColor: P.border }]}>
-      <View style={[st.configIcon, { backgroundColor: P.input }]}><Feather name={settings.configured ? 'check-circle' : 'alert-circle'} size={19} color={settings.configured ? P.gold : P.danger} /></View>
+      <View style={[st.configIcon, { backgroundColor: P.input }]}><Feather name="check-circle" size={19} color={P.gold} /></View>
       <View style={{ flex: 1 }}>
-        <Text style={st.configTitle}>{settings.configured ? 'Bağlantı hazır' : 'Yapılandırma gerekli'}</Text>
-        <Text style={st.configCopy}>Model · {settings.model || 'Henüz seçilmedi'}</Text>
+        <Text style={st.configTitle}>Oda karşılama ve filtre</Text>
+        <Text style={st.configCopy}>Özel sohbet ve serbest yanıt üretimi kapalı</Text>
       </View>
-      <View style={[st.configDot, { backgroundColor: settings.configured ? P.gold : P.danger }]} />
+      <View style={[st.configDot, { backgroundColor: P.gold }]} />
     </View>
     <View style={st.formFields}>
       <MediaField purpose="avatar" current={settings.avatar} value={avatar} onChange={value => { setAvatar(value); setSaved(false); }} onBusy={setUploadBusy} />
       <AdminField label="Bot adı" value={form.nickname} onChangeText={setField('nickname')} testID="ai-bot-admin-nickname" maxLength={40} />
-      <AdminField label="Karşılama" value={form.greeting} onChangeText={setField('greeting')} testID="ai-bot-admin-greeting" maxLength={500} multiline />
-      <AdminField label="Kişilik ve yanıt ilkeleri" value={form.personality} onChangeText={setField('personality')} testID="ai-bot-admin-personality" maxLength={2000} multiline />
+      <Text style={st.configCopy}>Odaya ilk girişte “Hoş geldin” mesajı gönderilir. Yasaklı kelimeler, Topluluk Sohbeti yönetimindeki listeye göre anında denetlenir.</Text>
       <Text style={st.updatedAt}>Son güncelleme · {new Date(settings.updatedAt).toLocaleString('tr-TR')}</Text>
       {formError ? <Notice tone="error" text={formError} testID="ai-bot-admin-save-error" /> : null}
       {saved ? <Notice text="Bot profili kaydedildi." testID="ai-bot-admin-saved" /> : null}
@@ -197,7 +137,7 @@ function AdminScreen() {
     <KeyboardAwareScrollViewCompat contentContainerStyle={{ paddingBottom: 44 }} keyboardShouldPersistTaps="handled" bottomOffset={60}>
       <SectionLabel>Bot profili</SectionLabel>
       <View style={st.pageContent}>{formBody}</View>
-      {allowed && userId ? <Diagnostics userId={userId} allowed={allowed} /> : null}
+      {allowed && userId ? <Diagnostics /> : null}
     </KeyboardAwareScrollViewCompat>
   </View>;
 }

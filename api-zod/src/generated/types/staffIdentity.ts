@@ -8,10 +8,14 @@
 import type { StaffRole } from './staffRole';
 
 export interface StaffIdentity {
-  role: StaffRole;
-  label: string;
+  role?: StaffRole | null;
+  /** @nullable */
+  label?: string | null;
   /** @pattern ^#[0-9a-fA-F]{6}$ */
   color: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  badgeTextColor: string;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  badgeTextColor?: string | null;
 }

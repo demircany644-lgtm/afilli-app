@@ -10,12 +10,10 @@ import {
 } from '@workspace/api-zod';
 import { route, requirePerson, parse, fail, transaction, uuid } from '../lib/community';
 import {
-  parseRevenueCatWebhookEvent, revenueCatConfig, revenueCatWebhookAuthorizationMatches,
-  verifyActiveRevenueCatEntitlement,
+  revenueCatConfig, verifyActiveRevenueCatEntitlement,
 } from '../lib/revenuecat-premium';
 import {
   premiumAccount, refreshPremiumEntitlement, notifyPremiumStatus, applicationRecord,
-  processRevenueCatPremiumEvent,
 } from '../lib/premium';
 import { PREMIUM_FEATURES, isPremiumFeatureId,
   grantPremiumFeatures, notifyPremiumFeatureRequest } from '../lib/premium-features';
@@ -25,15 +23,7 @@ import { coinPremiumActiveSql } from '../lib/coin-premium-shared';
 const router: IRouter = Router();
 
 router.post('/premium/revenuecat/webhook', route(async (req, res) => {
-  const expectedAuthorization = process.env.REVENUECAT_WEBHOOK_AUTHORIZATION;
-  if (!expectedAuthorization?.trim()) return fail(503, 'RevenueCat bildirim anahtarı sunucuda yapılandırılmadı.');
-  if (!revenueCatWebhookAuthorizationMatches(req.header('Authorization'), expectedAuthorization)) {
-    return fail(401, 'RevenueCat bildirimi doğrulanamadı.');
-  }
-  const event = parseRevenueCatWebhookEvent(req.body);
-  if (!event) return fail(400, 'RevenueCat bildirimi geçerli değil.');
-  const result = await processRevenueCatPremiumEvent(event);
-  res.json({ received: true, ...result });
+  return fail(410, 'Uygulama mağazası satın alma bağlantıları kaldırıldı.');
 }));
 
 async function grantPaidFeatureRequestForApplication(db: PoolClient, applicationId: string, userId: string) {
@@ -149,7 +139,7 @@ router.get('/premium/feature-requests/me', route(async (req, res) => {
 
 router.post('/premium/feature-requests', route(async (req, res) => {
   const actor = await requirePerson(req);
-  if (!billingEnabled()) return fail(503, 'Premium talepleri ve satın alma geçici olarak kapalı; özellikleri ücretsiz kullanabilirsin.');
+  if (!billingEnabled()) return fail(410, 'Uygulama mağazası üzerinden Premium özellik satın alımı kaldırıldı. Web IBAN seçeneklerini kullan.');
   await refreshPremiumEntitlement(actor.id);
   const input = parse(CreatePremiumFeatureRequestBody, req.body);
   const featureIds = input.featureIds;
@@ -209,7 +199,7 @@ router.post('/premium/feature-requests', route(async (req, res) => {
 
 router.put('/premium/feature-entitlements/:featureId', route(async (req, res) => {
   const actor = await requirePerson(req);
-  if (!billingEnabled()) return fail(503, 'Özellik satın alma ve yönetici tahsisleri geçici olarak kapalı.');
+  if (!billingEnabled()) return fail(410, 'Uygulama mağazası üzerinden Premium özellik işlemleri kaldırıldı.');
   const featureId = req.params.featureId;
   if (!isPremiumFeatureId(featureId)) return fail(404, 'Bu özellik bulunamadı.');
   const input = parse(UpdatePremiumFeatureEntitlementBody, req.body);
@@ -296,7 +286,7 @@ router.post('/premium/applications', route(async (req, res) => {
 }));
 
 router.post('/premium/applications/:id/verify', route(async (req, res) => {
-  if (!billingEnabled()) return fail(503, 'Premium ödeme doğrulaması geçici olarak kapalı.');
+  if (!billingEnabled()) return fail(410, 'Uygulama mağazası Premium ödemesi kaldırıldı. Web IBAN sistemini kullan.');
   const actor = await requirePerson(req), id = uuid(req.params.id);
   const application = (await pool.query<{
     id: string; userId: string; productId: string; productIdentifier: string; status: string; decidedBy: string | null;
@@ -348,7 +338,7 @@ router.post('/premium/applications/:id/verify', route(async (req, res) => {
 }));
 
 router.post('/premium/restore', route(async (req, res) => {
-  if (!billingEnabled()) return fail(503, 'Satın alımları geri yükleme geçici olarak kapalı.');
+  if (!billingEnabled()) return fail(410, 'Uygulama mağazası satın alımı ve geri yüklemesi kaldırıldı.');
   const actor = await requirePerson(req);
   const candidate = (await pool.query<{
     id: string;

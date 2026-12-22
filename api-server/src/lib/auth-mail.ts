@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ReplitConnectors } from '@replit/connectors-sdk';
 import { pool } from '@workspace/db';
 
@@ -106,14 +107,25 @@ export function createAuthMailer(proxy: MailProxy, reserve: () => Promise<void>)
     if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)
       || !/^\d{6}$/.test(code)) throw new Error('Invalid authentication email input');
     let response: MailResponse;
+    const senderDomain = config.from.split('@')[1] || 'afilli.site';
+    const messageId = `<${randomUUID()}@${senderDomain}>`;
+    const replyTo = (env.AFILLI_AUTH_EMAIL_REPLY_TO ?? '').trim().toLowerCase();
+    const validReplyTo = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(replyTo) ? replyTo : null;
     if (config.provider === 'gmail') {
       await verifySender(config);
       await reserve();
       const boundary = `afilli_alt_${Date.now().toString(36)}`;
       const encodeB64 = (value: string) => Buffer.from(value, 'utf8').toString('base64').match(/.{1,76}/g)!.join('\r\n');
       const raw = [
-        `From: Afilli <${config.from}>`, `To: ${email}`,
+        `From: Afilli <${config.from}>`,
+        `To: ${email}`,
+        ...(validReplyTo ? [`Reply-To: ${validReplyTo}`] : []),
         `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`,
+        `Date: ${new Date().toUTCString()}`,
+        `Message-ID: ${messageId}`,
+        'Auto-Submitted: auto-generated',
+        'X-Auto-Response-Suppress: OOF, AutoReply',
+        'Content-Language: tr',
         'MIME-Version: 1.0',
         `Content-Type: multipart/alternative; boundary="${boundary}"`,
         '',
@@ -134,7 +146,22 @@ export function createAuthMailer(proxy: MailProxy, reserve: () => Promise<void>)
       });
     } else {
       response = await proxy('resend', '/emails', {
-        method: 'POST', body: { from: `Afilli <${config.from}>`, to: [email], subject, text, html },
+        method: 'POST',
+        body: {
+          from: `Afilli <${config.from}>`,
+          to: [email],
+          ...(validReplyTo ? { reply_to: validReplyTo } : {}),
+          subject,
+          text,
+          html,
+          headers: {
+            'Auto-Submitted': 'auto-generated',
+            'X-Auto-Response-Suppress': 'OOF, AutoReply',
+            'Content-Language': 'tr',
+            'X-Entity-Ref-ID': randomUUID(),
+          },
+          tags: [{ name: 'category', value: 'account_verification' }],
+        },
       });
     }
     if (!response.ok) throw new Error('Authentication email delivery failed');
@@ -165,13 +192,27 @@ export function createAuthMailer(proxy: MailProxy, reserve: () => Promise<void>)
       sendCode(
         email,
         code,
-        'Afilli e-posta doğrulama kodun',
-        `Afilli e-posta doğrulama kodun: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu isteği sen başlatmadıysan kodu kimseyle paylaşma ve bu e-postayı dikkate alma.`,
+        'Afilli Hesap Doğrulama Kodu',
+        `Afilli hesap doğrulama kodun: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Hesabını doğrulamak için kodu Afilli uygulamasındaki veya web sitesindeki doğrulama alanına gir.\n\nBu isteği sen başlatmadıysan kodu kimseyle paylaşma ve bu e-postayı dikkate alma.`,
         buildAuthEmailHtml(
-          'Afilli’ye hoş geldin',
-          'Hesabını etkinleştirmek ve e-posta adresini doğrulamak için aşağıdaki 6 haneli kodu web sitesindeki doğrulama alanına gir.',
+          'Afilli Hesap Doğrulama Kodu',
+          'Hesabını etkinleştirmek ve e-posta adresini doğrulamak için aşağıdaki 6 haneli kodu Afilli uygulamasındaki veya web sitesindeki doğrulama alanına gir.',
           code,
           'E-posta adresin doğrulanana kadar hesabın aktif hale gelmez. Bu isteği sen başlatmadıysan bu e-postayı dikkate alma.',
+        ),
+        env,
+      ),
+    sendEmailChangeCode: (email: string, code: string, env: MailEnvironment = process.env) =>
+      sendCode(
+        email,
+        code,
+        'Afilli e-posta değişikliği kodu',
+        `Afilli hesabındaki e-posta adresini değiştirmek için doğrulama kodun: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu değişikliği sen başlatmadıysan kodu kimseyle paylaşma ve e-postayı dikkate alma. Eski e-posta adresin doğrulama tamamlanana kadar hesabında kalır.`,
+        buildAuthEmailHtml(
+          'E-posta adresi değişikliği',
+          'Afilli hesabındaki e-posta adresini değiştirmek için aşağıdaki 6 haneli kodu doğrulama ekranına gir.',
+          code,
+          'Bu değişikliği sen başlatmadıysan kodu kimseyle paylaşma. Eski e-posta adresin doğrulama tamamlanana kadar hesabında kalır.',
         ),
         env,
       ),
@@ -185,3 +226,4 @@ const mailer = createAuthMailer(
 export const verifyAuthMailSender = () => mailer.verify();
 export const sendPasswordCode = (email: string, code: string) => mailer.send(email, code);
 export const sendEmailVerificationCode = (email: string, code: string) => mailer.sendEmailVerificationCode(email, code);
+export const sendEmailChangeCode = (email: string, code: string) => mailer.sendEmailChangeCode(email, code);

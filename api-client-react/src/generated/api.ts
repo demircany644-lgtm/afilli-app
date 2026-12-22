@@ -33,8 +33,10 @@ import type {
   AccountDeletionReceipt,
   AccountDeletionReceiptInput,
   AccountLogin,
+  AccountPreferencesInput,
   AccountRegistration,
   AccountSession,
+  AccountUser,
   AccountWebHandoff,
   AccountWebHandoffInput,
   AdminAccount,
@@ -78,6 +80,7 @@ import type {
   AdminPremiumFeatureRequestPage,
   AdminProhibitedImageAttemptPage,
   AdminProhibitedImageCollection,
+  AdminRetiredStoreAccessPage,
   AdminStoreOrderDecisionInput,
   AdminStoreOrderDecisionResult,
   AdminStoreOrderPage,
@@ -102,8 +105,8 @@ import type {
   AdminWalletAdjustmentInput,
   AdminWalletCoinCreditRejectionInput,
   AdminWalletTransferCorrectionInput,
+  AfilliBotDailyQuota,
   AfilliBotDiagnostics,
-  AfilliBotHistoryPage,
   AfilliBotMessageInput,
   AfilliBotSettings,
   AfilliBotSettingsInput,
@@ -187,6 +190,8 @@ import type {
   CommunityChatSettings,
   CommunityChatSettingsInput,
   CommunityChatState,
+  CommunityChatStylePermission,
+  CommunityChatStylePermissionInput,
   CommunityChatTypingInput,
   CommunityChatUpload,
   CommunityChatUploadComplete,
@@ -195,7 +200,10 @@ import type {
   CommunityProfileInput,
   Conversation,
   CopyWriterBookInput,
+  DeletedWriterSummary,
   DirectMessage,
+  DirectMessageBlockItem,
+  DirectMessagePeerBlock,
   DirectMessageReactionInput,
   DirectPhotoInput,
   DirectPhotoUpload,
@@ -203,6 +211,9 @@ import type {
   DirectVoiceUpload,
   DiscoveryBookCard,
   DiscoveryBookPage,
+  EmailChangeRequestInput,
+  EmailChangeResendInput,
+  EmailChangeVerifyInput,
   EmailVerificationChallenge,
   EmailVerificationInput,
   EmailVerificationResendInput,
@@ -221,11 +232,16 @@ import type {
   GetAdminPremiumApplicationsParams,
   GetAdminPremiumFeatureRequestsParams,
   GetAdminProhibitedImageAttemptsParams,
+  GetAdminRetiredStoreAccessParams,
   GetAdminStoreOrdersParams,
   GetAdminTasksParams,
   GetAdminTreasuryParams,
   GetAdminVideoPublishAccessRequestsParams,
   GetAdminVideoReportsParams,
+  GetAdminVisualStoriesParams,
+  GetAdminVisualStoryChapterRequestsParams,
+  GetAdminVisualStoryEventsParams,
+  GetAdminVisualStoryPaymentsParams,
   GetAdminWalletCoinCreditRequestsParams,
   GetAdminWalletLedgerParams,
   GetAdminWalletTransfersParams,
@@ -249,6 +265,7 @@ import type {
   GetConversationMessagesParams,
   GetDiscoveryBooksParams,
   GetGifLibraryParams,
+  GetMyCommunityChatPaymentRequestsParams,
   GetMyPremiumFeatureRequestsParams,
   GetMyWalletCoinCreditRequestsParams,
   GetPeopleParams,
@@ -258,6 +275,9 @@ import type {
   GetSavedVideosParams,
   GetVideoCommentsParams,
   GetVideoFeedParams,
+  GetVisualStoriesParams,
+  GetVisualStorySceneCommentsParams,
+  GetVisualStorySharePreviewParams,
   GetWalletMeParams,
   GetWalletTransferAllowanceParams,
   GetWriterCommentRepliesParams,
@@ -267,6 +287,7 @@ import type {
   KlipyClientDiagnosticInput,
   LibraryGifInput,
   LibraryGifUpload,
+  LogoutAccountInput,
   MediaCleanupResult,
   MessageGif,
   MessageInput,
@@ -306,7 +327,14 @@ import type {
   ProhibitedImageUpload,
   ProhibitedImageUploadInput,
   ProhibitedImageUploadStatus,
+  PushNotificationConfig,
+  PushSubscriptionInput,
+  PushSubscriptionRemovalInput,
+  ReaderApplauseInput,
+  ReaderBookRating,
+  ReaderBookRatingInput,
   ReaderChapter,
+  ReaderHighlightInput,
   ReaderLikeInput,
   ReaderProfile,
   ReaderReport,
@@ -323,8 +351,12 @@ import type {
   SearchAdminTaskAssigneesParams,
   SearchAdminTreasuryRecipientsParams,
   SetConversationBlockInput,
+  ShareParagraphBulletinInput,
+  ShareParagraphBulletinResult,
   SocialNotification,
   SocialSettings,
+  StaffRoleAppearances,
+  StaffRoleAppearancesInput,
   StartConversationInput,
   StoreCart,
   StoreCartAddInput,
@@ -335,6 +367,8 @@ import type {
   StoreProduct,
   StoreSettings,
   SyncConversationMessagesParams,
+  TranslateTextBatchInput,
+  TranslateTextBatchOutput,
   TypingInput,
   VideoCommentInput,
   VideoCommentPage,
@@ -362,6 +396,46 @@ import type {
   VisualCollectionAccount,
   VisualSelection,
   VisualSelectionInput,
+  VisualStoryAccess,
+  VisualStoryAdminBookPage,
+  VisualStoryAdminChapterRequestPage,
+  VisualStoryAdminEventPage,
+  VisualStoryAdminPaymentPage,
+  VisualStoryAdminSettings,
+  VisualStoryAdminSettingsInput,
+  VisualStoryBook,
+  VisualStoryBookInput,
+  VisualStoryChapter,
+  VisualStoryChapterAnalytics,
+  VisualStoryChapterInput,
+  VisualStoryChapterOfferInput,
+  VisualStoryChapterPublicationInput,
+  VisualStoryChapterRequest,
+  VisualStoryChapterRequestInput,
+  VisualStoryChapterSummary,
+  VisualStoryComment,
+  VisualStoryCommentEditInput,
+  VisualStoryCommentInput,
+  VisualStoryCommentModerationInput,
+  VisualStoryCommentPage,
+  VisualStoryCommentReactionInput,
+  VisualStoryLikeInput,
+  VisualStoryLikeResult,
+  VisualStoryMedia,
+  VisualStoryMediaAccess,
+  VisualStoryMediaUpload,
+  VisualStoryMediaUploadInput,
+  VisualStoryPage,
+  VisualStoryPayment,
+  VisualStoryPaymentCheckout,
+  VisualStoryPaymentDecisionInput,
+  VisualStoryPaymentStartInput,
+  VisualStoryPaymentTransferInput,
+  VisualStoryPublicationInput,
+  VisualStoryReceiptComplete,
+  VisualStoryReceiptCompleteInput,
+  VisualStoryReceiptUpload,
+  VisualStoryReceiptUploadInput,
   WalletCoinCreditRequestInput,
   WalletPurchaseInput,
   WalletTransferInput,
@@ -377,6 +451,7 @@ import type {
   WriterPopularityHistoryResponse,
   WriterPreset,
   WriterPublicationInput,
+  WriterPublicationResult,
   WriterRevisionInput,
   WriterSaveAck,
   WriterSaveInput,
@@ -10364,6 +10439,108 @@ export function useGetAdminPremiumApplications<TData = Awaited<ReturnType<typeof
 
 
 
+export const getGetAdminRetiredStoreAccessUrl = (params?: GetAdminRetiredStoreAccessParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/retired-store-access?${stringifiedParams}` : `/api/admin/retired-store-access`
+}
+
+export const getAdminRetiredStoreAccess = async (params?: GetAdminRetiredStoreAccessParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminRetiredStoreAccessPage> => {
+
+  return customFetch<AdminRetiredStoreAccessPage>(getGetAdminRetiredStoreAccessUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminRetiredStoreAccessQueryKey = (params?: GetAdminRetiredStoreAccessParams,) => {
+    return [
+    `/api/admin/retired-store-access`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminRetiredStoreAccessQueryOptions = <TData = Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError = ErrorType<unknown>>(params?: GetAdminRetiredStoreAccessParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminRetiredStoreAccessQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>> = ({ signal }) => getAdminRetiredStoreAccess(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminRetiredStoreAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>>
+export type GetAdminRetiredStoreAccessQueryError = ErrorType<unknown>
+
+
+export function useGetAdminRetiredStoreAccess<TData = Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetAdminRetiredStoreAccessParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminRetiredStoreAccess<TData = Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError = ErrorType<unknown>>(
+ params?: GetAdminRetiredStoreAccessParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminRetiredStoreAccess<TData = Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError = ErrorType<unknown>>(
+ params?: GetAdminRetiredStoreAccessParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminRetiredStoreAccess<TData = Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError = ErrorType<unknown>>(
+ params?: GetAdminRetiredStoreAccessParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminRetiredStoreAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminRetiredStoreAccessQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetAdminPremiumFeatureRequestsUrl = (params?: GetAdminPremiumFeatureRequestsParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -12417,6 +12594,266 @@ export function useGetAccountSession<TData = Awaited<ReturnType<typeof getAccoun
 
 
 
+export const getGetPushNotificationConfigUrl = () => {
+
+
+
+
+  return `/api/push/config`
+}
+
+export const getPushNotificationConfig = async ( options?: Parameters<typeof customFetch>[1]): Promise<PushNotificationConfig> => {
+
+  return customFetch<PushNotificationConfig>(getGetPushNotificationConfigUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPushNotificationConfigQueryKey = () => {
+    return [
+    `/api/push/config`
+    ] as const;
+    }
+
+
+export const getGetPushNotificationConfigQueryOptions = <TData = Awaited<ReturnType<typeof getPushNotificationConfig>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPushNotificationConfigQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPushNotificationConfig>>> = ({ signal }) => getPushNotificationConfig({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationConfig>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPushNotificationConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getPushNotificationConfig>>>
+export type GetPushNotificationConfigQueryError = ErrorType<unknown>
+
+
+export function useGetPushNotificationConfig<TData = Awaited<ReturnType<typeof getPushNotificationConfig>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationConfig>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPushNotificationConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getPushNotificationConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPushNotificationConfig<TData = Awaited<ReturnType<typeof getPushNotificationConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationConfig>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPushNotificationConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getPushNotificationConfig>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPushNotificationConfig<TData = Awaited<ReturnType<typeof getPushNotificationConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPushNotificationConfig<TData = Awaited<ReturnType<typeof getPushNotificationConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationConfig>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPushNotificationConfigQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRegisterPushSubscriptionUrl = () => {
+
+
+
+
+  return `/api/push/subscriptions`
+}
+
+export const registerPushSubscription = async (pushSubscriptionInput: PushSubscriptionInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getRegisterPushSubscriptionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(pushSubscriptionInput)
+  }
+);}
+
+
+
+
+
+export const getRegisterPushSubscriptionMutationKey = () => ['registerPushSubscription'] as const;
+
+export const getRegisterPushSubscriptionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerPushSubscription>>, TError,RegisterPushSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerPushSubscription>>, TError,RegisterPushSubscriptionMutationVariables, TContext> => {
+
+const mutationKey = getRegisterPushSubscriptionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerPushSubscription>>, RegisterPushSubscriptionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  registerPushSubscription(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterPushSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof registerPushSubscription>>>
+    export type RegisterPushSubscriptionMutationBody = BodyType<PushSubscriptionInput>
+    export type RegisterPushSubscriptionMutationError = ErrorType<void>
+    export type RegisterPushSubscriptionMutationVariables = {data: BodyType<PushSubscriptionInput>}
+
+    export const useRegisterPushSubscription = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerPushSubscription>>, TError,RegisterPushSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof registerPushSubscription>>,
+        TError,
+        RegisterPushSubscriptionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegisterPushSubscriptionMutationOptions(options), queryClient);
+    }
+
+export const getRemovePushSubscriptionUrl = (deviceId: string,) => {
+
+
+
+
+  return `/api/push/subscriptions/${deviceId}`
+}
+
+export const removePushSubscription = async (deviceId: string,
+    pushSubscriptionRemovalInput: PushSubscriptionRemovalInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getRemovePushSubscriptionUrl(deviceId),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(pushSubscriptionRemovalInput)
+  }
+);}
+
+
+
+
+
+export const getRemovePushSubscriptionMutationKey = () => ['removePushSubscription'] as const;
+
+export const getRemovePushSubscriptionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePushSubscription>>, TError,RemovePushSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removePushSubscription>>, TError,RemovePushSubscriptionMutationVariables, TContext> => {
+
+const mutationKey = getRemovePushSubscriptionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removePushSubscription>>, RemovePushSubscriptionMutationVariables> = (props) => {
+          const {deviceId,data} = props ?? {};
+
+          return  removePushSubscription(deviceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemovePushSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof removePushSubscription>>>
+    export type RemovePushSubscriptionMutationBody = BodyType<PushSubscriptionRemovalInput>
+    export type RemovePushSubscriptionMutationError = ErrorType<unknown>
+    export type RemovePushSubscriptionMutationVariables = {deviceId: string;data: BodyType<PushSubscriptionRemovalInput>}
+
+    export const useRemovePushSubscription = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePushSubscription>>, TError,RemovePushSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removePushSubscription>>,
+        TError,
+        RemovePushSubscriptionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemovePushSubscriptionMutationOptions(options), queryClient);
+    }
+
 export const getCreateAccountWebHandoffUrl = () => {
 
 
@@ -12758,6 +13195,170 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getDeleteMyAccountMutationOptions(options), queryClient);
     }
 
+export const getUpdateAccountPreferencesUrl = () => {
+
+
+
+
+  return `/api/auth/account/preferences`
+}
+
+export const updateAccountPreferences = async (accountPreferencesInput: AccountPreferencesInput, options?: Parameters<typeof customFetch>[1]): Promise<AccountUser> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AccountUser>(getUpdateAccountPreferencesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(accountPreferencesInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAccountPreferencesMutationKey = () => ['updateAccountPreferences'] as const;
+
+export const getUpdateAccountPreferencesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAccountPreferences>>, TError,UpdateAccountPreferencesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAccountPreferences>>, TError,UpdateAccountPreferencesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAccountPreferencesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAccountPreferences>>, UpdateAccountPreferencesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAccountPreferences(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAccountPreferencesMutationResult = NonNullable<Awaited<ReturnType<typeof updateAccountPreferences>>>
+    export type UpdateAccountPreferencesMutationBody = BodyType<AccountPreferencesInput>
+    export type UpdateAccountPreferencesMutationError = ErrorType<void>
+    export type UpdateAccountPreferencesMutationVariables = {data: BodyType<AccountPreferencesInput>}
+
+    export const useUpdateAccountPreferences = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAccountPreferences>>, TError,UpdateAccountPreferencesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAccountPreferences>>,
+        TError,
+        UpdateAccountPreferencesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAccountPreferencesMutationOptions(options), queryClient);
+    }
+
+export const getTranslateTextBatchUrl = () => {
+
+
+
+
+  return `/api/translations/batch`
+}
+
+export const translateTextBatch = async (translateTextBatchInput: TranslateTextBatchInput, options?: Parameters<typeof customFetch>[1]): Promise<TranslateTextBatchOutput> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TranslateTextBatchOutput>(getTranslateTextBatchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(translateTextBatchInput)
+  }
+);}
+
+
+
+
+
+export const getTranslateTextBatchMutationKey = () => ['translateTextBatch'] as const;
+
+export const getTranslateTextBatchMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof translateTextBatch>>, TError,TranslateTextBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof translateTextBatch>>, TError,TranslateTextBatchMutationVariables, TContext> => {
+
+const mutationKey = getTranslateTextBatchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof translateTextBatch>>, TranslateTextBatchMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  translateTextBatch(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TranslateTextBatchMutationResult = NonNullable<Awaited<ReturnType<typeof translateTextBatch>>>
+    export type TranslateTextBatchMutationBody = BodyType<TranslateTextBatchInput>
+    export type TranslateTextBatchMutationError = ErrorType<void>
+    export type TranslateTextBatchMutationVariables = {data: BodyType<TranslateTextBatchInput>}
+
+    export const useTranslateTextBatch = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof translateTextBatch>>, TError,TranslateTextBatchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof translateTextBatch>>,
+        TError,
+        TranslateTextBatchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTranslateTextBatchMutationOptions(options), queryClient);
+    }
+
 export const getGetAccountDeletionStatusUrl = () => {
 
 
@@ -12848,7 +13449,7 @@ export const getRegisterAccountUrl = () => {
   return `/api/auth/register`
 }
 
-export const registerAccount = async (accountRegistration: AccountRegistration, options?: Parameters<typeof customFetch>[1]): Promise<EmailVerificationChallenge> => {
+export const registerAccount = async (accountRegistration: AccountRegistration, options?: Parameters<typeof customFetch>[1]): Promise<AccountSession> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -12864,7 +13465,7 @@ export const registerAccount = async (accountRegistration: AccountRegistration, 
     }
     return headers;
   };
-return customFetch<EmailVerificationChallenge>(getRegisterAccountUrl(),
+return customFetch<AccountSession>(getRegisterAccountUrl(),
   {
     ...options,
     method: 'POST',
@@ -13086,6 +13687,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getVerifyAccountEmailMutationOptions(options), queryClient);
     }
 
+export const getRequestAccountEmailVerificationUrl = () => {
+
+
+
+
+  return `/api/auth/email-verification/request`
+}
+
+export const requestAccountEmailVerification = async ( options?: Parameters<typeof customFetch>[1]): Promise<EmailVerificationChallenge> => {
+
+  return customFetch<EmailVerificationChallenge>(getRequestAccountEmailVerificationUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRequestAccountEmailVerificationMutationKey = () => ['requestAccountEmailVerification'] as const;
+
+export const getRequestAccountEmailVerificationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestAccountEmailVerification>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestAccountEmailVerification>>, TError,void, TContext> => {
+
+const mutationKey = getRequestAccountEmailVerificationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestAccountEmailVerification>>, void> = () => {
+
+
+          return  requestAccountEmailVerification(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestAccountEmailVerificationMutationResult = NonNullable<Awaited<ReturnType<typeof requestAccountEmailVerification>>>
+
+    export type RequestAccountEmailVerificationMutationError = ErrorType<unknown>
+
+
+    export const useRequestAccountEmailVerification = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestAccountEmailVerification>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestAccountEmailVerification>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRequestAccountEmailVerificationMutationOptions(options), queryClient);
+    }
+
 export const getResendAccountEmailVerificationUrl = () => {
 
 
@@ -13168,6 +13837,252 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getResendAccountEmailVerificationMutationOptions(options), queryClient);
     }
 
+export const getRequestAccountEmailChangeUrl = () => {
+
+
+
+
+  return `/api/auth/email-change/request`
+}
+
+export const requestAccountEmailChange = async (emailChangeRequestInput: EmailChangeRequestInput, options?: Parameters<typeof customFetch>[1]): Promise<EmailVerificationChallenge> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmailVerificationChallenge>(getRequestAccountEmailChangeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailChangeRequestInput)
+  }
+);}
+
+
+
+
+
+export const getRequestAccountEmailChangeMutationKey = () => ['requestAccountEmailChange'] as const;
+
+export const getRequestAccountEmailChangeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestAccountEmailChange>>, TError,RequestAccountEmailChangeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestAccountEmailChange>>, TError,RequestAccountEmailChangeMutationVariables, TContext> => {
+
+const mutationKey = getRequestAccountEmailChangeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestAccountEmailChange>>, RequestAccountEmailChangeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestAccountEmailChange(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestAccountEmailChangeMutationResult = NonNullable<Awaited<ReturnType<typeof requestAccountEmailChange>>>
+    export type RequestAccountEmailChangeMutationBody = BodyType<EmailChangeRequestInput>
+    export type RequestAccountEmailChangeMutationError = ErrorType<unknown>
+    export type RequestAccountEmailChangeMutationVariables = {data: BodyType<EmailChangeRequestInput>}
+
+    export const useRequestAccountEmailChange = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestAccountEmailChange>>, TError,RequestAccountEmailChangeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestAccountEmailChange>>,
+        TError,
+        RequestAccountEmailChangeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestAccountEmailChangeMutationOptions(options), queryClient);
+    }
+
+export const getResendAccountEmailChangeUrl = () => {
+
+
+
+
+  return `/api/auth/email-change/resend`
+}
+
+export const resendAccountEmailChange = async (emailChangeResendInput: EmailChangeResendInput, options?: Parameters<typeof customFetch>[1]): Promise<EmailVerificationChallenge> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmailVerificationChallenge>(getResendAccountEmailChangeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailChangeResendInput)
+  }
+);}
+
+
+
+
+
+export const getResendAccountEmailChangeMutationKey = () => ['resendAccountEmailChange'] as const;
+
+export const getResendAccountEmailChangeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendAccountEmailChange>>, TError,ResendAccountEmailChangeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resendAccountEmailChange>>, TError,ResendAccountEmailChangeMutationVariables, TContext> => {
+
+const mutationKey = getResendAccountEmailChangeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resendAccountEmailChange>>, ResendAccountEmailChangeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  resendAccountEmailChange(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResendAccountEmailChangeMutationResult = NonNullable<Awaited<ReturnType<typeof resendAccountEmailChange>>>
+    export type ResendAccountEmailChangeMutationBody = BodyType<EmailChangeResendInput>
+    export type ResendAccountEmailChangeMutationError = ErrorType<unknown>
+    export type ResendAccountEmailChangeMutationVariables = {data: BodyType<EmailChangeResendInput>}
+
+    export const useResendAccountEmailChange = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendAccountEmailChange>>, TError,ResendAccountEmailChangeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resendAccountEmailChange>>,
+        TError,
+        ResendAccountEmailChangeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResendAccountEmailChangeMutationOptions(options), queryClient);
+    }
+
+export const getVerifyAccountEmailChangeUrl = () => {
+
+
+
+
+  return `/api/auth/email-change/verify`
+}
+
+export const verifyAccountEmailChange = async (emailChangeVerifyInput: EmailChangeVerifyInput, options?: Parameters<typeof customFetch>[1]): Promise<AccountSession> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AccountSession>(getVerifyAccountEmailChangeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailChangeVerifyInput)
+  }
+);}
+
+
+
+
+
+export const getVerifyAccountEmailChangeMutationKey = () => ['verifyAccountEmailChange'] as const;
+
+export const getVerifyAccountEmailChangeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyAccountEmailChange>>, TError,VerifyAccountEmailChangeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyAccountEmailChange>>, TError,VerifyAccountEmailChangeMutationVariables, TContext> => {
+
+const mutationKey = getVerifyAccountEmailChangeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyAccountEmailChange>>, VerifyAccountEmailChangeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyAccountEmailChange(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyAccountEmailChangeMutationResult = NonNullable<Awaited<ReturnType<typeof verifyAccountEmailChange>>>
+    export type VerifyAccountEmailChangeMutationBody = BodyType<EmailChangeVerifyInput>
+    export type VerifyAccountEmailChangeMutationError = ErrorType<unknown>
+    export type VerifyAccountEmailChangeMutationVariables = {data: BodyType<EmailChangeVerifyInput>}
+
+    export const useVerifyAccountEmailChange = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyAccountEmailChange>>, TError,VerifyAccountEmailChangeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof verifyAccountEmailChange>>,
+        TError,
+        VerifyAccountEmailChangeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getVerifyAccountEmailChangeMutationOptions(options), queryClient);
+    }
+
 export const getLogoutAccountUrl = () => {
 
 
@@ -13176,14 +14091,28 @@ export const getLogoutAccountUrl = () => {
   return `/api/auth/logout`
 }
 
-export const logoutAccount = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+export const logoutAccount = async (logoutAccountInput?: LogoutAccountInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
 
-  return customFetch<void>(getLogoutAccountUrl(),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getLogoutAccountUrl(),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(logoutAccountInput)
   }
 );}
 
@@ -13194,8 +14123,8 @@ export const logoutAccount = async ( options?: Parameters<typeof customFetch>[1]
 export const getLogoutAccountMutationKey = () => ['logoutAccount'] as const;
 
 export const getLogoutAccountMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logoutAccount>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof logoutAccount>>, TError,void, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logoutAccount>>, TError,LogoutAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof logoutAccount>>, TError,LogoutAccountMutationVariables, TContext> => {
 
 const mutationKey = getLogoutAccountMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -13207,10 +14136,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof logoutAccount>>, void> = () => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof logoutAccount>>, LogoutAccountMutationVariables> = (props) => {
+          const {data} = props ?? {};
 
-
-          return  logoutAccount(requestOptions)
+          return  logoutAccount(data,requestOptions)
         }
 
 
@@ -13221,16 +14150,16 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type LogoutAccountMutationResult = NonNullable<Awaited<ReturnType<typeof logoutAccount>>>
-
+    export type LogoutAccountMutationBody = BodyType<LogoutAccountInput> | undefined
     export type LogoutAccountMutationError = ErrorType<unknown>
-
+    export type LogoutAccountMutationVariables = {data?: BodyType<LogoutAccountInput>}
 
     export const useLogoutAccount = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logoutAccount>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logoutAccount>>, TError,LogoutAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof logoutAccount>>,
         TError,
-        void,
+        LogoutAccountMutationVariables,
         TContext
       > => {
       return useMutation(getLogoutAccountMutationOptions(options), queryClient);
@@ -15138,6 +16067,108 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUpdateCommunityChatMembershipPreferencesMutationOptions(options), queryClient);
     }
+
+export const getGetMyCommunityChatPaymentRequestsUrl = (params: GetMyCommunityChatPaymentRequestsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/community-chat/payment-requests?${stringifiedParams}` : `/api/community-chat/payment-requests`
+}
+
+export const getMyCommunityChatPaymentRequests = async (params: GetMyCommunityChatPaymentRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatPaymentRequest[]> => {
+
+  return customFetch<CommunityChatPaymentRequest[]>(getGetMyCommunityChatPaymentRequestsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyCommunityChatPaymentRequestsQueryKey = (params?: GetMyCommunityChatPaymentRequestsParams,) => {
+    return [
+    `/api/community-chat/payment-requests`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetMyCommunityChatPaymentRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError = ErrorType<unknown>>(params: GetMyCommunityChatPaymentRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyCommunityChatPaymentRequestsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>> = ({ signal }) => getMyCommunityChatPaymentRequests(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyCommunityChatPaymentRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>>
+export type GetMyCommunityChatPaymentRequestsQueryError = ErrorType<unknown>
+
+
+export function useGetMyCommunityChatPaymentRequests<TData = Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError = ErrorType<unknown>>(
+ params: GetMyCommunityChatPaymentRequestsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyCommunityChatPaymentRequests<TData = Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError = ErrorType<unknown>>(
+ params: GetMyCommunityChatPaymentRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyCommunityChatPaymentRequests<TData = Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError = ErrorType<unknown>>(
+ params: GetMyCommunityChatPaymentRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMyCommunityChatPaymentRequests<TData = Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError = ErrorType<unknown>>(
+ params: GetMyCommunityChatPaymentRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyCommunityChatPaymentRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyCommunityChatPaymentRequestsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getCreateCommunityChatPaymentRequestUrl = () => {
 
@@ -17119,6 +18150,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getSetCommunityChatPreferencesMutationOptions(options), queryClient);
     }
 
+export const getSetCommunityChatMessageStylePermissionUrl = (userId: string,) => {
+
+
+
+
+  return `/api/community-chat/users/${userId}/message-style-permission`
+}
+
+export const setCommunityChatMessageStylePermission = async (userId: string,
+    communityChatStylePermissionInput: CommunityChatStylePermissionInput, options?: Parameters<typeof customFetch>[1]): Promise<CommunityChatStylePermission> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CommunityChatStylePermission>(getSetCommunityChatMessageStylePermissionUrl(userId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(communityChatStylePermissionInput)
+  }
+);}
+
+
+
+
+
+export const getSetCommunityChatMessageStylePermissionMutationKey = () => ['setCommunityChatMessageStylePermission'] as const;
+
+export const getSetCommunityChatMessageStylePermissionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setCommunityChatMessageStylePermission>>, TError,SetCommunityChatMessageStylePermissionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setCommunityChatMessageStylePermission>>, TError,SetCommunityChatMessageStylePermissionMutationVariables, TContext> => {
+
+const mutationKey = getSetCommunityChatMessageStylePermissionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setCommunityChatMessageStylePermission>>, SetCommunityChatMessageStylePermissionMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  setCommunityChatMessageStylePermission(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetCommunityChatMessageStylePermissionMutationResult = NonNullable<Awaited<ReturnType<typeof setCommunityChatMessageStylePermission>>>
+    export type SetCommunityChatMessageStylePermissionMutationBody = BodyType<CommunityChatStylePermissionInput>
+    export type SetCommunityChatMessageStylePermissionMutationError = ErrorType<void>
+    export type SetCommunityChatMessageStylePermissionMutationVariables = {userId: string;data: BodyType<CommunityChatStylePermissionInput>}
+
+    export const useSetCommunityChatMessageStylePermission = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setCommunityChatMessageStylePermission>>, TError,SetCommunityChatMessageStylePermissionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setCommunityChatMessageStylePermission>>,
+        TError,
+        SetCommunityChatMessageStylePermissionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetCommunityChatMessageStylePermissionMutationOptions(options), queryClient);
+    }
+
 export const getGetCommunityChatOnlineUrl = (params?: GetCommunityChatOnlineParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -18419,6 +19533,183 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateCommunityChatSettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminCommunityChatStaffRolesUrl = () => {
+
+
+
+
+  return `/api/admin/community-chat/staff-roles`
+}
+
+export const getAdminCommunityChatStaffRoles = async ( options?: Parameters<typeof customFetch>[1]): Promise<StaffRoleAppearances> => {
+
+  return customFetch<StaffRoleAppearances>(getGetAdminCommunityChatStaffRolesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminCommunityChatStaffRolesQueryKey = () => {
+    return [
+    `/api/admin/community-chat/staff-roles`
+    ] as const;
+    }
+
+
+export const getGetAdminCommunityChatStaffRolesQueryOptions = <TData = Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminCommunityChatStaffRolesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>> = ({ signal }) => getAdminCommunityChatStaffRoles({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminCommunityChatStaffRolesQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>>
+export type GetAdminCommunityChatStaffRolesQueryError = ErrorType<unknown>
+
+
+export function useGetAdminCommunityChatStaffRoles<TData = Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminCommunityChatStaffRoles<TData = Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminCommunityChatStaffRoles<TData = Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminCommunityChatStaffRoles<TData = Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminCommunityChatStaffRoles>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminCommunityChatStaffRolesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminCommunityChatStaffRolesUrl = () => {
+
+
+
+
+  return `/api/admin/community-chat/staff-roles`
+}
+
+export const updateAdminCommunityChatStaffRoles = async (staffRoleAppearancesInput: StaffRoleAppearancesInput, options?: Parameters<typeof customFetch>[1]): Promise<StaffRoleAppearances> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<StaffRoleAppearances>(getUpdateAdminCommunityChatStaffRolesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(staffRoleAppearancesInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminCommunityChatStaffRolesMutationKey = () => ['updateAdminCommunityChatStaffRoles'] as const;
+
+export const getUpdateAdminCommunityChatStaffRolesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatStaffRoles>>, TError,UpdateAdminCommunityChatStaffRolesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatStaffRoles>>, TError,UpdateAdminCommunityChatStaffRolesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminCommunityChatStaffRolesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminCommunityChatStaffRoles>>, UpdateAdminCommunityChatStaffRolesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminCommunityChatStaffRoles(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminCommunityChatStaffRolesMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminCommunityChatStaffRoles>>>
+    export type UpdateAdminCommunityChatStaffRolesMutationBody = BodyType<StaffRoleAppearancesInput>
+    export type UpdateAdminCommunityChatStaffRolesMutationError = ErrorType<unknown>
+    export type UpdateAdminCommunityChatStaffRolesMutationVariables = {data: BodyType<StaffRoleAppearancesInput>}
+
+    export const useUpdateAdminCommunityChatStaffRoles = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminCommunityChatStaffRoles>>, TError,UpdateAdminCommunityChatStaffRolesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminCommunityChatStaffRoles>>,
+        TError,
+        UpdateAdminCommunityChatStaffRolesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminCommunityChatStaffRolesMutationOptions(options), queryClient);
     }
 
 export const getUpdateCommunityChatRoomPaymentSettingsUrl = () => {
@@ -20970,9 +22261,12 @@ export const getGetAfilliBotHistoryUrl = (params?: GetAfilliBotHistoryParams,) =
   return stringifiedParams.length > 0 ? `/api/ai-bot/messages?${stringifiedParams}` : `/api/ai-bot/messages`
 }
 
-export const getAfilliBotHistory = async (params?: GetAfilliBotHistoryParams, options?: Parameters<typeof customFetch>[1]): Promise<AfilliBotHistoryPage> => {
+/**
+ * @deprecated
+ */
+export const getAfilliBotHistory = async (params?: GetAfilliBotHistoryParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<AfilliBotHistoryPage>(getGetAfilliBotHistoryUrl(params),
+  return customFetch<unknown>(getGetAfilliBotHistoryUrl(params),
   {
     ...options,
     method: 'GET'
@@ -20992,7 +22286,7 @@ export const getGetAfilliBotHistoryQueryKey = (params?: GetAfilliBotHistoryParam
     }
 
 
-export const getGetAfilliBotHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<unknown>>(params?: GetAfilliBotHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetAfilliBotHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<void>>(params?: GetAfilliBotHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -21011,10 +22305,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetAfilliBotHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getAfilliBotHistory>>>
-export type GetAfilliBotHistoryQueryError = ErrorType<unknown>
+export type GetAfilliBotHistoryQueryError = ErrorType<void>
 
 
-export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<unknown>>(
+export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<void>>(
  params: undefined |  GetAfilliBotHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAfilliBotHistory>>,
@@ -21024,7 +22318,7 @@ export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfil
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<unknown>>(
+export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<void>>(
  params?: GetAfilliBotHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAfilliBotHistory>>,
@@ -21034,12 +22328,15 @@ export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfil
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<unknown>>(
+export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<void>>(
  params?: GetAfilliBotHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @deprecated
+ */
 
-export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<unknown>>(
+export function useGetAfilliBotHistory<TData = Awaited<ReturnType<typeof getAfilliBotHistory>>, TError = ErrorType<void>>(
  params?: GetAfilliBotHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotHistory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -21065,7 +22362,10 @@ export const getSendAfilliBotMessageUrl = () => {
   return `/api/ai-bot/messages`
 }
 
-export const sendAfilliBotMessage = async (afilliBotMessageInput: AfilliBotMessageInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+/**
+ * @deprecated
+ */
+export const sendAfilliBotMessage = async (afilliBotMessageInput: AfilliBotMessageInput, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -21081,7 +22381,7 @@ export const sendAfilliBotMessage = async (afilliBotMessageInput: AfilliBotMessa
     }
     return headers;
   };
-return customFetch<void>(getSendAfilliBotMessageUrl(),
+return customFetch<unknown>(getSendAfilliBotMessageUrl(),
   {
     ...options,
     method: 'POST',
@@ -21128,7 +22428,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SendAfilliBotMessageMutationError = ErrorType<void>
     export type SendAfilliBotMessageMutationVariables = {data: BodyType<AfilliBotMessageInput>}
 
-    export const useSendAfilliBotMessage = <TError = ErrorType<void>,
+    /**
+ * @deprecated
+ */
+export const useSendAfilliBotMessage = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendAfilliBotMessage>>, TError,SendAfilliBotMessageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof sendAfilliBotMessage>>,
@@ -21147,9 +22450,12 @@ export const getDeleteAfilliBotHistoryUrl = () => {
   return `/api/ai-bot/messages`
 }
 
-export const deleteAfilliBotHistory = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+/**
+ * @deprecated
+ */
+export const deleteAfilliBotHistory = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
 
-  return customFetch<void>(getDeleteAfilliBotHistoryUrl(),
+  return customFetch<unknown>(getDeleteAfilliBotHistoryUrl(),
   {
     ...options,
     method: 'DELETE'
@@ -21164,7 +22470,7 @@ export const deleteAfilliBotHistory = async ( options?: Parameters<typeof custom
 
 export const getDeleteAfilliBotHistoryMutationKey = () => ['deleteAfilliBotHistory'] as const;
 
-export const getDeleteAfilliBotHistoryMutationOptions = <TError = ErrorType<unknown>,
+export const getDeleteAfilliBotHistoryMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAfilliBotHistory>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deleteAfilliBotHistory>>, TError,void, TContext> => {
 
@@ -21193,10 +22499,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type DeleteAfilliBotHistoryMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAfilliBotHistory>>>
 
-    export type DeleteAfilliBotHistoryMutationError = ErrorType<unknown>
+    export type DeleteAfilliBotHistoryMutationError = ErrorType<void>
 
 
-    export const useDeleteAfilliBotHistory = <TError = ErrorType<unknown>,
+    /**
+ * @deprecated
+ */
+export const useDeleteAfilliBotHistory = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAfilliBotHistory>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof deleteAfilliBotHistory>>,
@@ -21206,6 +22515,101 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getDeleteAfilliBotHistoryMutationOptions(options), queryClient);
     }
+
+export const getGetAfilliBotDailyQuotaUrl = () => {
+
+
+
+
+  return `/api/ai-bot/quota`
+}
+
+export const getAfilliBotDailyQuota = async ( options?: Parameters<typeof customFetch>[1]): Promise<AfilliBotDailyQuota> => {
+
+  return customFetch<AfilliBotDailyQuota>(getGetAfilliBotDailyQuotaUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAfilliBotDailyQuotaQueryKey = () => {
+    return [
+    `/api/ai-bot/quota`
+    ] as const;
+    }
+
+
+export const getGetAfilliBotDailyQuotaQueryOptions = <TData = Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAfilliBotDailyQuotaQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAfilliBotDailyQuota>>> = ({ signal }) => getAfilliBotDailyQuota({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAfilliBotDailyQuotaQueryResult = NonNullable<Awaited<ReturnType<typeof getAfilliBotDailyQuota>>>
+export type GetAfilliBotDailyQuotaQueryError = ErrorType<void>
+
+
+export function useGetAfilliBotDailyQuota<TData = Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAfilliBotDailyQuota>>,
+          TError,
+          Awaited<ReturnType<typeof getAfilliBotDailyQuota>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAfilliBotDailyQuota<TData = Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAfilliBotDailyQuota>>,
+          TError,
+          Awaited<ReturnType<typeof getAfilliBotDailyQuota>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAfilliBotDailyQuota<TData = Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAfilliBotDailyQuota<TData = Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAfilliBotDailyQuota>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAfilliBotDailyQuotaQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAdminAfilliBotSettingsUrl = () => {
 
@@ -21654,6 +23058,184 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getStartConversationMutationOptions(options), queryClient);
+    }
+
+export const getGetDirectMessageBlocksUrl = () => {
+
+
+
+
+  return `/api/direct-message-blocks`
+}
+
+export const getDirectMessageBlocks = async ( options?: Parameters<typeof customFetch>[1]): Promise<DirectMessageBlockItem[]> => {
+
+  return customFetch<DirectMessageBlockItem[]>(getGetDirectMessageBlocksUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDirectMessageBlocksQueryKey = () => {
+    return [
+    `/api/direct-message-blocks`
+    ] as const;
+    }
+
+
+export const getGetDirectMessageBlocksQueryOptions = <TData = Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDirectMessageBlocksQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDirectMessageBlocks>>> = ({ signal }) => getDirectMessageBlocks({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDirectMessageBlocksQueryResult = NonNullable<Awaited<ReturnType<typeof getDirectMessageBlocks>>>
+export type GetDirectMessageBlocksQueryError = ErrorType<void>
+
+
+export function useGetDirectMessageBlocks<TData = Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDirectMessageBlocks>>,
+          TError,
+          Awaited<ReturnType<typeof getDirectMessageBlocks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDirectMessageBlocks<TData = Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDirectMessageBlocks>>,
+          TError,
+          Awaited<ReturnType<typeof getDirectMessageBlocks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDirectMessageBlocks<TData = Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetDirectMessageBlocks<TData = Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDirectMessageBlocks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDirectMessageBlocksQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetDirectMessagePeerBlockUrl = (peerId: string,) => {
+
+
+
+
+  return `/api/direct-message-blocks/${peerId}`
+}
+
+export const setDirectMessagePeerBlock = async (peerId: string,
+    setConversationBlockInput: SetConversationBlockInput, options?: Parameters<typeof customFetch>[1]): Promise<DirectMessagePeerBlock> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<DirectMessagePeerBlock>(getSetDirectMessagePeerBlockUrl(peerId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setConversationBlockInput)
+  }
+);}
+
+
+
+
+
+export const getSetDirectMessagePeerBlockMutationKey = () => ['setDirectMessagePeerBlock'] as const;
+
+export const getSetDirectMessagePeerBlockMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setDirectMessagePeerBlock>>, TError,SetDirectMessagePeerBlockMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setDirectMessagePeerBlock>>, TError,SetDirectMessagePeerBlockMutationVariables, TContext> => {
+
+const mutationKey = getSetDirectMessagePeerBlockMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setDirectMessagePeerBlock>>, SetDirectMessagePeerBlockMutationVariables> = (props) => {
+          const {peerId,data} = props ?? {};
+
+          return  setDirectMessagePeerBlock(peerId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetDirectMessagePeerBlockMutationResult = NonNullable<Awaited<ReturnType<typeof setDirectMessagePeerBlock>>>
+    export type SetDirectMessagePeerBlockMutationBody = BodyType<SetConversationBlockInput>
+    export type SetDirectMessagePeerBlockMutationError = ErrorType<void>
+    export type SetDirectMessagePeerBlockMutationVariables = {peerId: string;data: BodyType<SetConversationBlockInput>}
+
+    export const useSetDirectMessagePeerBlock = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setDirectMessagePeerBlock>>, TError,SetDirectMessagePeerBlockMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setDirectMessagePeerBlock>>,
+        TError,
+        SetDirectMessagePeerBlockMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetDirectMessagePeerBlockMutationOptions(options), queryClient);
     }
 
 export const getGetConversationUrl = (id: string,) => {
@@ -23628,6 +25210,88 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getCreateBulletinMutationOptions(options), queryClient);
     }
 
+export const getShareParagraphBulletinUrl = () => {
+
+
+
+
+  return `/api/bulletins/share-paragraph`
+}
+
+export const shareParagraphBulletin = async (shareParagraphBulletinInput: ShareParagraphBulletinInput, options?: Parameters<typeof customFetch>[1]): Promise<ShareParagraphBulletinResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ShareParagraphBulletinResult>(getShareParagraphBulletinUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(shareParagraphBulletinInput)
+  }
+);}
+
+
+
+
+
+export const getShareParagraphBulletinMutationKey = () => ['shareParagraphBulletin'] as const;
+
+export const getShareParagraphBulletinMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof shareParagraphBulletin>>, TError,ShareParagraphBulletinMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof shareParagraphBulletin>>, TError,ShareParagraphBulletinMutationVariables, TContext> => {
+
+const mutationKey = getShareParagraphBulletinMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof shareParagraphBulletin>>, ShareParagraphBulletinMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  shareParagraphBulletin(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ShareParagraphBulletinMutationResult = NonNullable<Awaited<ReturnType<typeof shareParagraphBulletin>>>
+    export type ShareParagraphBulletinMutationBody = BodyType<ShareParagraphBulletinInput>
+    export type ShareParagraphBulletinMutationError = ErrorType<unknown>
+    export type ShareParagraphBulletinMutationVariables = {data: BodyType<ShareParagraphBulletinInput>}
+
+    export const useShareParagraphBulletin = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof shareParagraphBulletin>>, TError,ShareParagraphBulletinMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof shareParagraphBulletin>>,
+        TError,
+        ShareParagraphBulletinMutationVariables,
+        TContext
+      > => {
+      return useMutation(getShareParagraphBulletinMutationOptions(options), queryClient);
+    }
+
 export const getGetBulletinUrl = (id: string,) => {
 
 
@@ -25450,6 +27114,101 @@ export function useGetWriterLibrary<TData = Awaited<ReturnType<typeof getWriterL
 
 
 
+export const getGetDeletedWriterLibraryUrl = () => {
+
+
+
+
+  return `/api/writer-books/deleted`
+}
+
+export const getDeletedWriterLibrary = async ( options?: Parameters<typeof customFetch>[1]): Promise<DeletedWriterSummary[]> => {
+
+  return customFetch<DeletedWriterSummary[]>(getGetDeletedWriterLibraryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDeletedWriterLibraryQueryKey = () => {
+    return [
+    `/api/writer-books/deleted`
+    ] as const;
+    }
+
+
+export const getGetDeletedWriterLibraryQueryOptions = <TData = Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDeletedWriterLibraryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDeletedWriterLibrary>>> = ({ signal }) => getDeletedWriterLibrary({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDeletedWriterLibraryQueryResult = NonNullable<Awaited<ReturnType<typeof getDeletedWriterLibrary>>>
+export type GetDeletedWriterLibraryQueryError = ErrorType<unknown>
+
+
+export function useGetDeletedWriterLibrary<TData = Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDeletedWriterLibrary>>,
+          TError,
+          Awaited<ReturnType<typeof getDeletedWriterLibrary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDeletedWriterLibrary<TData = Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDeletedWriterLibrary>>,
+          TError,
+          Awaited<ReturnType<typeof getDeletedWriterLibrary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDeletedWriterLibrary<TData = Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetDeletedWriterLibrary<TData = Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeletedWriterLibrary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDeletedWriterLibraryQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetMyWriterPopularityHistoryUrl = () => {
 
 
@@ -25895,6 +27654,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getPatchWriterBookMutationOptions(options), queryClient);
     }
 
+export const getRestoreWriterBookUrl = (id: string,) => {
+
+
+
+
+  return `/api/writer-books/${id}/restore`
+}
+
+export const restoreWriterBook = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<WriterBook> => {
+
+  return customFetch<WriterBook>(getRestoreWriterBookUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRestoreWriterBookMutationKey = () => ['restoreWriterBook'] as const;
+
+export const getRestoreWriterBookMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreWriterBook>>, TError,RestoreWriterBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreWriterBook>>, TError,RestoreWriterBookMutationVariables, TContext> => {
+
+const mutationKey = getRestoreWriterBookMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreWriterBook>>, RestoreWriterBookMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  restoreWriterBook(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreWriterBookMutationResult = NonNullable<Awaited<ReturnType<typeof restoreWriterBook>>>
+
+    export type RestoreWriterBookMutationError = ErrorType<void>
+    export type RestoreWriterBookMutationVariables = {id: string}
+
+    export const useRestoreWriterBook = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreWriterBook>>, TError,RestoreWriterBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof restoreWriterBook>>,
+        TError,
+        RestoreWriterBookMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRestoreWriterBookMutationOptions(options), queryClient);
+    }
+
 export const getCopyWriterBookUrl = (id: string,) => {
 
 
@@ -25990,7 +27817,7 @@ export const getChangeWriterPublicationUrl = (id: string,) => {
 }
 
 export const changeWriterPublication = async (id: string,
-    writerPublicationInput: WriterPublicationInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterBook> => {
+    writerPublicationInput: WriterPublicationInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterPublicationResult> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -26006,7 +27833,7 @@ export const changeWriterPublication = async (id: string,
     }
     return headers;
   };
-return customFetch<WriterBook>(getChangeWriterPublicationUrl(id),
+return customFetch<WriterPublicationResult>(getChangeWriterPublicationUrl(id),
   {
     ...options,
     method: 'POST',
@@ -26063,6 +27890,101 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getChangeWriterPublicationMutationOptions(options), queryClient);
     }
+
+export const getGetPublishedBookSharePreviewUrl = (id: string,) => {
+
+
+
+
+  return `/api/share/books/${id}`
+}
+
+export const getPublishedBookSharePreview = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<string> => {
+
+  return customFetch<string>(getGetPublishedBookSharePreviewUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublishedBookSharePreviewQueryKey = (id: string,) => {
+    return [
+    `/api/share/books/${id}`
+    ] as const;
+    }
+
+
+export const getGetPublishedBookSharePreviewQueryOptions = <TData = Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError = ErrorType<void>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublishedBookSharePreviewQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublishedBookSharePreview>>> = ({ signal }) => getPublishedBookSharePreview(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPublishedBookSharePreviewQueryResult = NonNullable<Awaited<ReturnType<typeof getPublishedBookSharePreview>>>
+export type GetPublishedBookSharePreviewQueryError = ErrorType<void>
+
+
+export function useGetPublishedBookSharePreview<TData = Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError = ErrorType<void>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPublishedBookSharePreview>>,
+          TError,
+          Awaited<ReturnType<typeof getPublishedBookSharePreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPublishedBookSharePreview<TData = Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPublishedBookSharePreview>>,
+          TError,
+          Awaited<ReturnType<typeof getPublishedBookSharePreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPublishedBookSharePreview<TData = Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPublishedBookSharePreview<TData = Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublishedBookSharePreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPublishedBookSharePreviewQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetPublishedBooksUrl = () => {
 
@@ -26147,6 +28069,3940 @@ export function useGetPublishedBooks<TData = Awaited<ReturnType<typeof getPublis
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetPublishedBooksQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetVisualStoriesUrl = (params?: GetVisualStoriesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/visual-stories?${stringifiedParams}` : `/api/visual-stories`
+}
+
+export const getVisualStories = async (params?: GetVisualStoriesParams, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryPage> => {
+
+  return customFetch<VisualStoryPage>(getGetVisualStoriesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVisualStoriesQueryKey = (params?: GetVisualStoriesParams,) => {
+    return [
+    `/api/visual-stories`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetVisualStoriesQueryOptions = <TData = Awaited<ReturnType<typeof getVisualStories>>, TError = ErrorType<unknown>>(params?: GetVisualStoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVisualStoriesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVisualStories>>> = ({ signal }) => getVisualStories(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVisualStories>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVisualStoriesQueryResult = NonNullable<Awaited<ReturnType<typeof getVisualStories>>>
+export type GetVisualStoriesQueryError = ErrorType<unknown>
+
+
+export function useGetVisualStories<TData = Awaited<ReturnType<typeof getVisualStories>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetVisualStoriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStories>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStories>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStories>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStories<TData = Awaited<ReturnType<typeof getVisualStories>>, TError = ErrorType<unknown>>(
+ params?: GetVisualStoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStories>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStories>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStories>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStories<TData = Awaited<ReturnType<typeof getVisualStories>>, TError = ErrorType<unknown>>(
+ params?: GetVisualStoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetVisualStories<TData = Awaited<ReturnType<typeof getVisualStories>>, TError = ErrorType<unknown>>(
+ params?: GetVisualStoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVisualStoriesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateVisualStoryUrl = () => {
+
+
+
+
+  return `/api/visual-stories`
+}
+
+export const createVisualStory = async (visualStoryBookInput: VisualStoryBookInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryBook> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryBook>(getCreateVisualStoryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryBookInput)
+  }
+);}
+
+
+
+
+
+export const getCreateVisualStoryMutationKey = () => ['createVisualStory'] as const;
+
+export const getCreateVisualStoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVisualStory>>, TError,CreateVisualStoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createVisualStory>>, TError,CreateVisualStoryMutationVariables, TContext> => {
+
+const mutationKey = getCreateVisualStoryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createVisualStory>>, CreateVisualStoryMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createVisualStory(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateVisualStoryMutationResult = NonNullable<Awaited<ReturnType<typeof createVisualStory>>>
+    export type CreateVisualStoryMutationBody = BodyType<VisualStoryBookInput>
+    export type CreateVisualStoryMutationError = ErrorType<unknown>
+    export type CreateVisualStoryMutationVariables = {data: BodyType<VisualStoryBookInput>}
+
+    export const useCreateVisualStory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVisualStory>>, TError,CreateVisualStoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createVisualStory>>,
+        TError,
+        CreateVisualStoryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateVisualStoryMutationOptions(options), queryClient);
+    }
+
+export const getGetMyVisualStoriesUrl = () => {
+
+
+
+
+  return `/api/visual-stories/mine`
+}
+
+export const getMyVisualStories = async ( options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryBook[]> => {
+
+  return customFetch<VisualStoryBook[]>(getGetMyVisualStoriesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyVisualStoriesQueryKey = () => {
+    return [
+    `/api/visual-stories/mine`
+    ] as const;
+    }
+
+
+export const getGetMyVisualStoriesQueryOptions = <TData = Awaited<ReturnType<typeof getMyVisualStories>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyVisualStoriesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyVisualStories>>> = ({ signal }) => getMyVisualStories({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStories>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyVisualStoriesQueryResult = NonNullable<Awaited<ReturnType<typeof getMyVisualStories>>>
+export type GetMyVisualStoriesQueryError = ErrorType<unknown>
+
+
+export function useGetMyVisualStories<TData = Awaited<ReturnType<typeof getMyVisualStories>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStories>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyVisualStories>>,
+          TError,
+          Awaited<ReturnType<typeof getMyVisualStories>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyVisualStories<TData = Awaited<ReturnType<typeof getMyVisualStories>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStories>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyVisualStories>>,
+          TError,
+          Awaited<ReturnType<typeof getMyVisualStories>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyVisualStories<TData = Awaited<ReturnType<typeof getMyVisualStories>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMyVisualStories<TData = Awaited<ReturnType<typeof getMyVisualStories>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyVisualStoriesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetVisualStoryAccessUrl = () => {
+
+
+
+
+  return `/api/visual-stories/access`
+}
+
+export const getVisualStoryAccess = async ( options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryAccess> => {
+
+  return customFetch<VisualStoryAccess>(getGetVisualStoryAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVisualStoryAccessQueryKey = () => {
+    return [
+    `/api/visual-stories/access`
+    ] as const;
+    }
+
+
+export const getGetVisualStoryAccessQueryOptions = <TData = Awaited<ReturnType<typeof getVisualStoryAccess>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVisualStoryAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVisualStoryAccess>>> = ({ signal }) => getVisualStoryAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryAccess>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVisualStoryAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getVisualStoryAccess>>>
+export type GetVisualStoryAccessQueryError = ErrorType<unknown>
+
+
+export function useGetVisualStoryAccess<TData = Awaited<ReturnType<typeof getVisualStoryAccess>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryAccess>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStoryAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStoryAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStoryAccess<TData = Awaited<ReturnType<typeof getVisualStoryAccess>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryAccess>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStoryAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStoryAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStoryAccess<TData = Awaited<ReturnType<typeof getVisualStoryAccess>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetVisualStoryAccess<TData = Awaited<ReturnType<typeof getVisualStoryAccess>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVisualStoryAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetVisualStoryUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-stories/${id}`
+}
+
+export const getVisualStory = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryBook> => {
+
+  return customFetch<VisualStoryBook>(getGetVisualStoryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVisualStoryQueryKey = (id: string,) => {
+    return [
+    `/api/visual-stories/${id}`
+    ] as const;
+    }
+
+
+export const getGetVisualStoryQueryOptions = <TData = Awaited<ReturnType<typeof getVisualStory>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVisualStoryQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVisualStory>>> = ({ signal }) => getVisualStory(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVisualStory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVisualStoryQueryResult = NonNullable<Awaited<ReturnType<typeof getVisualStory>>>
+export type GetVisualStoryQueryError = ErrorType<unknown>
+
+
+export function useGetVisualStory<TData = Awaited<ReturnType<typeof getVisualStory>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStory>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStory<TData = Awaited<ReturnType<typeof getVisualStory>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStory>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStory<TData = Awaited<ReturnType<typeof getVisualStory>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetVisualStory<TData = Awaited<ReturnType<typeof getVisualStory>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStory>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVisualStoryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateVisualStoryUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-stories/${id}`
+}
+
+export const updateVisualStory = async (id: string,
+    visualStoryBookInput: VisualStoryBookInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryBook> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryBook>(getUpdateVisualStoryUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryBookInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateVisualStoryMutationKey = () => ['updateVisualStory'] as const;
+
+export const getUpdateVisualStoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateVisualStory>>, TError,UpdateVisualStoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateVisualStory>>, TError,UpdateVisualStoryMutationVariables, TContext> => {
+
+const mutationKey = getUpdateVisualStoryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateVisualStory>>, UpdateVisualStoryMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateVisualStory(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateVisualStoryMutationResult = NonNullable<Awaited<ReturnType<typeof updateVisualStory>>>
+    export type UpdateVisualStoryMutationBody = BodyType<VisualStoryBookInput>
+    export type UpdateVisualStoryMutationError = ErrorType<unknown>
+    export type UpdateVisualStoryMutationVariables = {id: string;data: BodyType<VisualStoryBookInput>}
+
+    export const useUpdateVisualStory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateVisualStory>>, TError,UpdateVisualStoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateVisualStory>>,
+        TError,
+        UpdateVisualStoryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateVisualStoryMutationOptions(options), queryClient);
+    }
+
+export const getDeleteVisualStoryUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-stories/${id}`
+}
+
+export const deleteVisualStory = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteVisualStoryUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteVisualStoryMutationKey = () => ['deleteVisualStory'] as const;
+
+export const getDeleteVisualStoryMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVisualStory>>, TError,DeleteVisualStoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteVisualStory>>, TError,DeleteVisualStoryMutationVariables, TContext> => {
+
+const mutationKey = getDeleteVisualStoryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteVisualStory>>, DeleteVisualStoryMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteVisualStory(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteVisualStoryMutationResult = NonNullable<Awaited<ReturnType<typeof deleteVisualStory>>>
+
+    export type DeleteVisualStoryMutationError = ErrorType<unknown>
+    export type DeleteVisualStoryMutationVariables = {id: string}
+
+    export const useDeleteVisualStory = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVisualStory>>, TError,DeleteVisualStoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteVisualStory>>,
+        TError,
+        DeleteVisualStoryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteVisualStoryMutationOptions(options), queryClient);
+    }
+
+export const getSetVisualStoryPublicationUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-stories/${id}/publication`
+}
+
+export const setVisualStoryPublication = async (id: string,
+    visualStoryPublicationInput: VisualStoryPublicationInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryBook> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryBook>(getSetVisualStoryPublicationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryPublicationInput)
+  }
+);}
+
+
+
+
+
+export const getSetVisualStoryPublicationMutationKey = () => ['setVisualStoryPublication'] as const;
+
+export const getSetVisualStoryPublicationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisualStoryPublication>>, TError,SetVisualStoryPublicationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setVisualStoryPublication>>, TError,SetVisualStoryPublicationMutationVariables, TContext> => {
+
+const mutationKey = getSetVisualStoryPublicationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setVisualStoryPublication>>, SetVisualStoryPublicationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setVisualStoryPublication(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetVisualStoryPublicationMutationResult = NonNullable<Awaited<ReturnType<typeof setVisualStoryPublication>>>
+    export type SetVisualStoryPublicationMutationBody = BodyType<VisualStoryPublicationInput>
+    export type SetVisualStoryPublicationMutationError = ErrorType<unknown>
+    export type SetVisualStoryPublicationMutationVariables = {id: string;data: BodyType<VisualStoryPublicationInput>}
+
+    export const useSetVisualStoryPublication = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisualStoryPublication>>, TError,SetVisualStoryPublicationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setVisualStoryPublication>>,
+        TError,
+        SetVisualStoryPublicationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetVisualStoryPublicationMutationOptions(options), queryClient);
+    }
+
+export const getGetVisualStoryChaptersUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-stories/${id}/chapters`
+}
+
+export const getVisualStoryChapters = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryChapterSummary[]> => {
+
+  return customFetch<VisualStoryChapterSummary[]>(getGetVisualStoryChaptersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVisualStoryChaptersQueryKey = (id: string,) => {
+    return [
+    `/api/visual-stories/${id}/chapters`
+    ] as const;
+    }
+
+
+export const getGetVisualStoryChaptersQueryOptions = <TData = Awaited<ReturnType<typeof getVisualStoryChapters>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapters>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVisualStoryChaptersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVisualStoryChapters>>> = ({ signal }) => getVisualStoryChapters(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapters>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVisualStoryChaptersQueryResult = NonNullable<Awaited<ReturnType<typeof getVisualStoryChapters>>>
+export type GetVisualStoryChaptersQueryError = ErrorType<unknown>
+
+
+export function useGetVisualStoryChapters<TData = Awaited<ReturnType<typeof getVisualStoryChapters>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapters>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStoryChapters>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStoryChapters>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStoryChapters<TData = Awaited<ReturnType<typeof getVisualStoryChapters>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapters>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStoryChapters>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStoryChapters>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStoryChapters<TData = Awaited<ReturnType<typeof getVisualStoryChapters>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapters>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetVisualStoryChapters<TData = Awaited<ReturnType<typeof getVisualStoryChapters>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapters>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVisualStoryChaptersQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateVisualStoryChapterUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-stories/${id}/chapters`
+}
+
+export const createVisualStoryChapter = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryChapter> => {
+
+  return customFetch<VisualStoryChapter>(getCreateVisualStoryChapterUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateVisualStoryChapterMutationKey = () => ['createVisualStoryChapter'] as const;
+
+export const getCreateVisualStoryChapterMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVisualStoryChapter>>, TError,CreateVisualStoryChapterMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createVisualStoryChapter>>, TError,CreateVisualStoryChapterMutationVariables, TContext> => {
+
+const mutationKey = getCreateVisualStoryChapterMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createVisualStoryChapter>>, CreateVisualStoryChapterMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  createVisualStoryChapter(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateVisualStoryChapterMutationResult = NonNullable<Awaited<ReturnType<typeof createVisualStoryChapter>>>
+
+    export type CreateVisualStoryChapterMutationError = ErrorType<unknown>
+    export type CreateVisualStoryChapterMutationVariables = {id: string}
+
+    export const useCreateVisualStoryChapter = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVisualStoryChapter>>, TError,CreateVisualStoryChapterMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createVisualStoryChapter>>,
+        TError,
+        CreateVisualStoryChapterMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateVisualStoryChapterMutationOptions(options), queryClient);
+    }
+
+export const getGetVisualStoryChapterUrl = (id: string,
+    chapterId: string,) => {
+
+
+
+
+  return `/api/visual-stories/${id}/chapters/${chapterId}`
+}
+
+export const getVisualStoryChapter = async (id: string,
+    chapterId: string, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryChapter> => {
+
+  return customFetch<VisualStoryChapter>(getGetVisualStoryChapterUrl(id,chapterId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVisualStoryChapterQueryKey = (id: string,
+    chapterId: string,) => {
+    return [
+    `/api/visual-stories/${id}/chapters/${chapterId}`
+    ] as const;
+    }
+
+
+export const getGetVisualStoryChapterQueryOptions = <TData = Awaited<ReturnType<typeof getVisualStoryChapter>>, TError = ErrorType<unknown>>(id: string,
+    chapterId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapter>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVisualStoryChapterQueryKey(id,chapterId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVisualStoryChapter>>> = ({ signal }) => getVisualStoryChapter(id,chapterId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && chapterId !== null && chapterId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapter>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVisualStoryChapterQueryResult = NonNullable<Awaited<ReturnType<typeof getVisualStoryChapter>>>
+export type GetVisualStoryChapterQueryError = ErrorType<unknown>
+
+
+export function useGetVisualStoryChapter<TData = Awaited<ReturnType<typeof getVisualStoryChapter>>, TError = ErrorType<unknown>>(
+ id: string,
+    chapterId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapter>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStoryChapter>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStoryChapter>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStoryChapter<TData = Awaited<ReturnType<typeof getVisualStoryChapter>>, TError = ErrorType<unknown>>(
+ id: string,
+    chapterId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapter>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStoryChapter>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStoryChapter>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStoryChapter<TData = Awaited<ReturnType<typeof getVisualStoryChapter>>, TError = ErrorType<unknown>>(
+ id: string,
+    chapterId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapter>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetVisualStoryChapter<TData = Awaited<ReturnType<typeof getVisualStoryChapter>>, TError = ErrorType<unknown>>(
+ id: string,
+    chapterId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryChapter>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVisualStoryChapterQueryOptions(id,chapterId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveVisualStoryChapterUrl = (id: string,
+    chapterId: string,) => {
+
+
+
+
+  return `/api/visual-stories/${id}/chapters/${chapterId}`
+}
+
+export const saveVisualStoryChapter = async (id: string,
+    chapterId: string,
+    visualStoryChapterInput: VisualStoryChapterInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryChapter> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryChapter>(getSaveVisualStoryChapterUrl(id,chapterId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryChapterInput)
+  }
+);}
+
+
+
+
+
+export const getSaveVisualStoryChapterMutationKey = () => ['saveVisualStoryChapter'] as const;
+
+export const getSaveVisualStoryChapterMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveVisualStoryChapter>>, TError,SaveVisualStoryChapterMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveVisualStoryChapter>>, TError,SaveVisualStoryChapterMutationVariables, TContext> => {
+
+const mutationKey = getSaveVisualStoryChapterMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveVisualStoryChapter>>, SaveVisualStoryChapterMutationVariables> = (props) => {
+          const {id,chapterId,data} = props ?? {};
+
+          return  saveVisualStoryChapter(id,chapterId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveVisualStoryChapterMutationResult = NonNullable<Awaited<ReturnType<typeof saveVisualStoryChapter>>>
+    export type SaveVisualStoryChapterMutationBody = BodyType<VisualStoryChapterInput>
+    export type SaveVisualStoryChapterMutationError = ErrorType<void>
+    export type SaveVisualStoryChapterMutationVariables = {id: string;chapterId: string;data: BodyType<VisualStoryChapterInput>}
+
+    export const useSaveVisualStoryChapter = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveVisualStoryChapter>>, TError,SaveVisualStoryChapterMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveVisualStoryChapter>>,
+        TError,
+        SaveVisualStoryChapterMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveVisualStoryChapterMutationOptions(options), queryClient);
+    }
+
+export const getSetVisualStoryChapterPublicationUrl = (id: string,
+    chapterId: string,) => {
+
+
+
+
+  return `/api/visual-stories/${id}/chapters/${chapterId}/publication`
+}
+
+export const setVisualStoryChapterPublication = async (id: string,
+    chapterId: string,
+    visualStoryChapterPublicationInput: VisualStoryChapterPublicationInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryChapter> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryChapter>(getSetVisualStoryChapterPublicationUrl(id,chapterId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryChapterPublicationInput)
+  }
+);}
+
+
+
+
+
+export const getSetVisualStoryChapterPublicationMutationKey = () => ['setVisualStoryChapterPublication'] as const;
+
+export const getSetVisualStoryChapterPublicationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisualStoryChapterPublication>>, TError,SetVisualStoryChapterPublicationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setVisualStoryChapterPublication>>, TError,SetVisualStoryChapterPublicationMutationVariables, TContext> => {
+
+const mutationKey = getSetVisualStoryChapterPublicationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setVisualStoryChapterPublication>>, SetVisualStoryChapterPublicationMutationVariables> = (props) => {
+          const {id,chapterId,data} = props ?? {};
+
+          return  setVisualStoryChapterPublication(id,chapterId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetVisualStoryChapterPublicationMutationResult = NonNullable<Awaited<ReturnType<typeof setVisualStoryChapterPublication>>>
+    export type SetVisualStoryChapterPublicationMutationBody = BodyType<VisualStoryChapterPublicationInput>
+    export type SetVisualStoryChapterPublicationMutationError = ErrorType<unknown>
+    export type SetVisualStoryChapterPublicationMutationVariables = {id: string;chapterId: string;data: BodyType<VisualStoryChapterPublicationInput>}
+
+    export const useSetVisualStoryChapterPublication = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisualStoryChapterPublication>>, TError,SetVisualStoryChapterPublicationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setVisualStoryChapterPublication>>,
+        TError,
+        SetVisualStoryChapterPublicationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetVisualStoryChapterPublicationMutationOptions(options), queryClient);
+    }
+
+export const getCreateVisualStoryChapterRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-stories/${id}/chapter-requests`
+}
+
+export const createVisualStoryChapterRequest = async (id: string,
+    visualStoryChapterRequestInput: VisualStoryChapterRequestInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryChapterRequest> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryChapterRequest>(getCreateVisualStoryChapterRequestUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryChapterRequestInput)
+  }
+);}
+
+
+
+
+
+export const getCreateVisualStoryChapterRequestMutationKey = () => ['createVisualStoryChapterRequest'] as const;
+
+export const getCreateVisualStoryChapterRequestMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVisualStoryChapterRequest>>, TError,CreateVisualStoryChapterRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createVisualStoryChapterRequest>>, TError,CreateVisualStoryChapterRequestMutationVariables, TContext> => {
+
+const mutationKey = getCreateVisualStoryChapterRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createVisualStoryChapterRequest>>, CreateVisualStoryChapterRequestMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createVisualStoryChapterRequest(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateVisualStoryChapterRequestMutationResult = NonNullable<Awaited<ReturnType<typeof createVisualStoryChapterRequest>>>
+    export type CreateVisualStoryChapterRequestMutationBody = BodyType<VisualStoryChapterRequestInput>
+    export type CreateVisualStoryChapterRequestMutationError = ErrorType<unknown>
+    export type CreateVisualStoryChapterRequestMutationVariables = {id: string;data: BodyType<VisualStoryChapterRequestInput>}
+
+    export const useCreateVisualStoryChapterRequest = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createVisualStoryChapterRequest>>, TError,CreateVisualStoryChapterRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createVisualStoryChapterRequest>>,
+        TError,
+        CreateVisualStoryChapterRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateVisualStoryChapterRequestMutationOptions(options), queryClient);
+    }
+
+export const getGetMyVisualStoryChapterRequestsUrl = () => {
+
+
+
+
+  return `/api/visual-story-chapter-requests`
+}
+
+export const getMyVisualStoryChapterRequests = async ( options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryChapterRequest[]> => {
+
+  return customFetch<VisualStoryChapterRequest[]>(getGetMyVisualStoryChapterRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyVisualStoryChapterRequestsQueryKey = () => {
+    return [
+    `/api/visual-story-chapter-requests`
+    ] as const;
+    }
+
+
+export const getGetMyVisualStoryChapterRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyVisualStoryChapterRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>> = ({ signal }) => getMyVisualStoryChapterRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyVisualStoryChapterRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>>
+export type GetMyVisualStoryChapterRequestsQueryError = ErrorType<unknown>
+
+
+export function useGetMyVisualStoryChapterRequests<TData = Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyVisualStoryChapterRequests<TData = Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyVisualStoryChapterRequests<TData = Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMyVisualStoryChapterRequests<TData = Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryChapterRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyVisualStoryChapterRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartVisualStoryChapterPaymentUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-chapter-requests/${id}/payment`
+}
+
+export const startVisualStoryChapterPayment = async (id: string,
+    visualStoryPaymentStartInput: VisualStoryPaymentStartInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryPaymentCheckout> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryPaymentCheckout>(getStartVisualStoryChapterPaymentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryPaymentStartInput)
+  }
+);}
+
+
+
+
+
+export const getStartVisualStoryChapterPaymentMutationKey = () => ['startVisualStoryChapterPayment'] as const;
+
+export const getStartVisualStoryChapterPaymentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startVisualStoryChapterPayment>>, TError,StartVisualStoryChapterPaymentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startVisualStoryChapterPayment>>, TError,StartVisualStoryChapterPaymentMutationVariables, TContext> => {
+
+const mutationKey = getStartVisualStoryChapterPaymentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startVisualStoryChapterPayment>>, StartVisualStoryChapterPaymentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  startVisualStoryChapterPayment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartVisualStoryChapterPaymentMutationResult = NonNullable<Awaited<ReturnType<typeof startVisualStoryChapterPayment>>>
+    export type StartVisualStoryChapterPaymentMutationBody = BodyType<VisualStoryPaymentStartInput>
+    export type StartVisualStoryChapterPaymentMutationError = ErrorType<unknown>
+    export type StartVisualStoryChapterPaymentMutationVariables = {id: string;data: BodyType<VisualStoryPaymentStartInput>}
+
+    export const useStartVisualStoryChapterPayment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startVisualStoryChapterPayment>>, TError,StartVisualStoryChapterPaymentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startVisualStoryChapterPayment>>,
+        TError,
+        StartVisualStoryChapterPaymentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartVisualStoryChapterPaymentMutationOptions(options), queryClient);
+    }
+
+export const getGetMyVisualStoryPaymentsUrl = () => {
+
+
+
+
+  return `/api/visual-story-payments`
+}
+
+export const getMyVisualStoryPayments = async ( options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryPayment[]> => {
+
+  return customFetch<VisualStoryPayment[]>(getGetMyVisualStoryPaymentsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyVisualStoryPaymentsQueryKey = () => {
+    return [
+    `/api/visual-story-payments`
+    ] as const;
+    }
+
+
+export const getGetMyVisualStoryPaymentsQueryOptions = <TData = Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyVisualStoryPaymentsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyVisualStoryPayments>>> = ({ signal }) => getMyVisualStoryPayments({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyVisualStoryPaymentsQueryResult = NonNullable<Awaited<ReturnType<typeof getMyVisualStoryPayments>>>
+export type GetMyVisualStoryPaymentsQueryError = ErrorType<unknown>
+
+
+export function useGetMyVisualStoryPayments<TData = Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyVisualStoryPayments>>,
+          TError,
+          Awaited<ReturnType<typeof getMyVisualStoryPayments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyVisualStoryPayments<TData = Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyVisualStoryPayments>>,
+          TError,
+          Awaited<ReturnType<typeof getMyVisualStoryPayments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMyVisualStoryPayments<TData = Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMyVisualStoryPayments<TData = Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyVisualStoryPayments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyVisualStoryPaymentsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartVisualStoryAccessPaymentUrl = () => {
+
+
+
+
+  return `/api/visual-story-payments`
+}
+
+export const startVisualStoryAccessPayment = async (visualStoryPaymentStartInput: VisualStoryPaymentStartInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryPaymentCheckout> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryPaymentCheckout>(getStartVisualStoryAccessPaymentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryPaymentStartInput)
+  }
+);}
+
+
+
+
+
+export const getStartVisualStoryAccessPaymentMutationKey = () => ['startVisualStoryAccessPayment'] as const;
+
+export const getStartVisualStoryAccessPaymentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startVisualStoryAccessPayment>>, TError,StartVisualStoryAccessPaymentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startVisualStoryAccessPayment>>, TError,StartVisualStoryAccessPaymentMutationVariables, TContext> => {
+
+const mutationKey = getStartVisualStoryAccessPaymentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startVisualStoryAccessPayment>>, StartVisualStoryAccessPaymentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startVisualStoryAccessPayment(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartVisualStoryAccessPaymentMutationResult = NonNullable<Awaited<ReturnType<typeof startVisualStoryAccessPayment>>>
+    export type StartVisualStoryAccessPaymentMutationBody = BodyType<VisualStoryPaymentStartInput>
+    export type StartVisualStoryAccessPaymentMutationError = ErrorType<unknown>
+    export type StartVisualStoryAccessPaymentMutationVariables = {data: BodyType<VisualStoryPaymentStartInput>}
+
+    export const useStartVisualStoryAccessPayment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startVisualStoryAccessPayment>>, TError,StartVisualStoryAccessPaymentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startVisualStoryAccessPayment>>,
+        TError,
+        StartVisualStoryAccessPaymentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartVisualStoryAccessPaymentMutationOptions(options), queryClient);
+    }
+
+export const getUpdateVisualStoryPaymentTransferUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-payments/${id}/transfer`
+}
+
+export const updateVisualStoryPaymentTransfer = async (id: string,
+    visualStoryPaymentTransferInput: VisualStoryPaymentTransferInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryPayment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryPayment>(getUpdateVisualStoryPaymentTransferUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryPaymentTransferInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateVisualStoryPaymentTransferMutationKey = () => ['updateVisualStoryPaymentTransfer'] as const;
+
+export const getUpdateVisualStoryPaymentTransferMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateVisualStoryPaymentTransfer>>, TError,UpdateVisualStoryPaymentTransferMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateVisualStoryPaymentTransfer>>, TError,UpdateVisualStoryPaymentTransferMutationVariables, TContext> => {
+
+const mutationKey = getUpdateVisualStoryPaymentTransferMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateVisualStoryPaymentTransfer>>, UpdateVisualStoryPaymentTransferMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateVisualStoryPaymentTransfer(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateVisualStoryPaymentTransferMutationResult = NonNullable<Awaited<ReturnType<typeof updateVisualStoryPaymentTransfer>>>
+    export type UpdateVisualStoryPaymentTransferMutationBody = BodyType<VisualStoryPaymentTransferInput>
+    export type UpdateVisualStoryPaymentTransferMutationError = ErrorType<unknown>
+    export type UpdateVisualStoryPaymentTransferMutationVariables = {id: string;data: BodyType<VisualStoryPaymentTransferInput>}
+
+    export const useUpdateVisualStoryPaymentTransfer = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateVisualStoryPaymentTransfer>>, TError,UpdateVisualStoryPaymentTransferMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateVisualStoryPaymentTransfer>>,
+        TError,
+        UpdateVisualStoryPaymentTransferMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateVisualStoryPaymentTransferMutationOptions(options), queryClient);
+    }
+
+export const getRequestVisualStoryReceiptUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-payments/${id}/receipt`
+}
+
+export const requestVisualStoryReceiptUpload = async (id: string,
+    visualStoryReceiptUploadInput: VisualStoryReceiptUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryReceiptUpload> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryReceiptUpload>(getRequestVisualStoryReceiptUploadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryReceiptUploadInput)
+  }
+);}
+
+
+
+
+
+export const getRequestVisualStoryReceiptUploadMutationKey = () => ['requestVisualStoryReceiptUpload'] as const;
+
+export const getRequestVisualStoryReceiptUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestVisualStoryReceiptUpload>>, TError,RequestVisualStoryReceiptUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestVisualStoryReceiptUpload>>, TError,RequestVisualStoryReceiptUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestVisualStoryReceiptUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestVisualStoryReceiptUpload>>, RequestVisualStoryReceiptUploadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestVisualStoryReceiptUpload(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestVisualStoryReceiptUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestVisualStoryReceiptUpload>>>
+    export type RequestVisualStoryReceiptUploadMutationBody = BodyType<VisualStoryReceiptUploadInput>
+    export type RequestVisualStoryReceiptUploadMutationError = ErrorType<unknown>
+    export type RequestVisualStoryReceiptUploadMutationVariables = {id: string;data: BodyType<VisualStoryReceiptUploadInput>}
+
+    export const useRequestVisualStoryReceiptUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestVisualStoryReceiptUpload>>, TError,RequestVisualStoryReceiptUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestVisualStoryReceiptUpload>>,
+        TError,
+        RequestVisualStoryReceiptUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestVisualStoryReceiptUploadMutationOptions(options), queryClient);
+    }
+
+export const getCompleteVisualStoryReceiptUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-payments/${id}/receipt/complete`
+}
+
+export const completeVisualStoryReceiptUpload = async (id: string,
+    visualStoryReceiptCompleteInput: VisualStoryReceiptCompleteInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryReceiptComplete> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryReceiptComplete>(getCompleteVisualStoryReceiptUploadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryReceiptCompleteInput)
+  }
+);}
+
+
+
+
+
+export const getCompleteVisualStoryReceiptUploadMutationKey = () => ['completeVisualStoryReceiptUpload'] as const;
+
+export const getCompleteVisualStoryReceiptUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeVisualStoryReceiptUpload>>, TError,CompleteVisualStoryReceiptUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeVisualStoryReceiptUpload>>, TError,CompleteVisualStoryReceiptUploadMutationVariables, TContext> => {
+
+const mutationKey = getCompleteVisualStoryReceiptUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeVisualStoryReceiptUpload>>, CompleteVisualStoryReceiptUploadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  completeVisualStoryReceiptUpload(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteVisualStoryReceiptUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeVisualStoryReceiptUpload>>>
+    export type CompleteVisualStoryReceiptUploadMutationBody = BodyType<VisualStoryReceiptCompleteInput>
+    export type CompleteVisualStoryReceiptUploadMutationError = ErrorType<unknown>
+    export type CompleteVisualStoryReceiptUploadMutationVariables = {id: string;data: BodyType<VisualStoryReceiptCompleteInput>}
+
+    export const useCompleteVisualStoryReceiptUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeVisualStoryReceiptUpload>>, TError,CompleteVisualStoryReceiptUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeVisualStoryReceiptUpload>>,
+        TError,
+        CompleteVisualStoryReceiptUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteVisualStoryReceiptUploadMutationOptions(options), queryClient);
+    }
+
+export const getGetVisualStoryMediaUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-media/${id}`
+}
+
+export const getVisualStoryMedia = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetVisualStoryMediaUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVisualStoryMediaQueryKey = (id: string,) => {
+    return [
+    `/api/visual-story-media/${id}`
+    ] as const;
+    }
+
+
+export const getGetVisualStoryMediaQueryOptions = <TData = Awaited<ReturnType<typeof getVisualStoryMedia>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMedia>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVisualStoryMediaQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVisualStoryMedia>>> = ({ signal }) => getVisualStoryMedia(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMedia>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVisualStoryMediaQueryResult = NonNullable<Awaited<ReturnType<typeof getVisualStoryMedia>>>
+export type GetVisualStoryMediaQueryError = ErrorType<unknown>
+
+
+export function useGetVisualStoryMedia<TData = Awaited<ReturnType<typeof getVisualStoryMedia>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMedia>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStoryMedia>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStoryMedia>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStoryMedia<TData = Awaited<ReturnType<typeof getVisualStoryMedia>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMedia>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStoryMedia>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStoryMedia>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStoryMedia<TData = Awaited<ReturnType<typeof getVisualStoryMedia>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMedia>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetVisualStoryMedia<TData = Awaited<ReturnType<typeof getVisualStoryMedia>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMedia>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVisualStoryMediaQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteVisualStoryMediaUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-media/${id}`
+}
+
+export const deleteVisualStoryMedia = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteVisualStoryMediaUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteVisualStoryMediaMutationKey = () => ['deleteVisualStoryMedia'] as const;
+
+export const getDeleteVisualStoryMediaMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVisualStoryMedia>>, TError,DeleteVisualStoryMediaMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteVisualStoryMedia>>, TError,DeleteVisualStoryMediaMutationVariables, TContext> => {
+
+const mutationKey = getDeleteVisualStoryMediaMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteVisualStoryMedia>>, DeleteVisualStoryMediaMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteVisualStoryMedia(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteVisualStoryMediaMutationResult = NonNullable<Awaited<ReturnType<typeof deleteVisualStoryMedia>>>
+
+    export type DeleteVisualStoryMediaMutationError = ErrorType<unknown>
+    export type DeleteVisualStoryMediaMutationVariables = {id: string}
+
+    export const useDeleteVisualStoryMedia = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVisualStoryMedia>>, TError,DeleteVisualStoryMediaMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteVisualStoryMedia>>,
+        TError,
+        DeleteVisualStoryMediaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteVisualStoryMediaMutationOptions(options), queryClient);
+    }
+
+export const getRequestVisualStoryMediaUploadUrl = () => {
+
+
+
+
+  return `/api/visual-story-media`
+}
+
+export const requestVisualStoryMediaUpload = async (visualStoryMediaUploadInput: VisualStoryMediaUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryMediaUpload> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryMediaUpload>(getRequestVisualStoryMediaUploadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryMediaUploadInput)
+  }
+);}
+
+
+
+
+
+export const getRequestVisualStoryMediaUploadMutationKey = () => ['requestVisualStoryMediaUpload'] as const;
+
+export const getRequestVisualStoryMediaUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestVisualStoryMediaUpload>>, TError,RequestVisualStoryMediaUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestVisualStoryMediaUpload>>, TError,RequestVisualStoryMediaUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestVisualStoryMediaUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestVisualStoryMediaUpload>>, RequestVisualStoryMediaUploadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestVisualStoryMediaUpload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestVisualStoryMediaUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestVisualStoryMediaUpload>>>
+    export type RequestVisualStoryMediaUploadMutationBody = BodyType<VisualStoryMediaUploadInput>
+    export type RequestVisualStoryMediaUploadMutationError = ErrorType<unknown>
+    export type RequestVisualStoryMediaUploadMutationVariables = {data: BodyType<VisualStoryMediaUploadInput>}
+
+    export const useRequestVisualStoryMediaUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestVisualStoryMediaUpload>>, TError,RequestVisualStoryMediaUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestVisualStoryMediaUpload>>,
+        TError,
+        RequestVisualStoryMediaUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestVisualStoryMediaUploadMutationOptions(options), queryClient);
+    }
+
+export const getCompleteVisualStoryMediaUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-media/${id}/complete`
+}
+
+export const completeVisualStoryMediaUpload = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryMedia> => {
+
+  return customFetch<VisualStoryMedia>(getCompleteVisualStoryMediaUploadUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompleteVisualStoryMediaUploadMutationKey = () => ['completeVisualStoryMediaUpload'] as const;
+
+export const getCompleteVisualStoryMediaUploadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeVisualStoryMediaUpload>>, TError,CompleteVisualStoryMediaUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeVisualStoryMediaUpload>>, TError,CompleteVisualStoryMediaUploadMutationVariables, TContext> => {
+
+const mutationKey = getCompleteVisualStoryMediaUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeVisualStoryMediaUpload>>, CompleteVisualStoryMediaUploadMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  completeVisualStoryMediaUpload(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteVisualStoryMediaUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeVisualStoryMediaUpload>>>
+
+    export type CompleteVisualStoryMediaUploadMutationError = ErrorType<unknown>
+    export type CompleteVisualStoryMediaUploadMutationVariables = {id: string}
+
+    export const useCompleteVisualStoryMediaUpload = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeVisualStoryMediaUpload>>, TError,CompleteVisualStoryMediaUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeVisualStoryMediaUpload>>,
+        TError,
+        CompleteVisualStoryMediaUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteVisualStoryMediaUploadMutationOptions(options), queryClient);
+    }
+
+export const getGetVisualStoryMediaAccessUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-media/${id}/access`
+}
+
+export const getVisualStoryMediaAccess = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryMediaAccess> => {
+
+  return customFetch<VisualStoryMediaAccess>(getGetVisualStoryMediaAccessUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVisualStoryMediaAccessQueryKey = (id: string,) => {
+    return [
+    `/api/visual-story-media/${id}/access`
+    ] as const;
+    }
+
+
+export const getGetVisualStoryMediaAccessQueryOptions = <TData = Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVisualStoryMediaAccessQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVisualStoryMediaAccess>>> = ({ signal }) => getVisualStoryMediaAccess(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVisualStoryMediaAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getVisualStoryMediaAccess>>>
+export type GetVisualStoryMediaAccessQueryError = ErrorType<unknown>
+
+
+export function useGetVisualStoryMediaAccess<TData = Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStoryMediaAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStoryMediaAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStoryMediaAccess<TData = Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStoryMediaAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStoryMediaAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStoryMediaAccess<TData = Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetVisualStoryMediaAccess<TData = Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStoryMediaAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVisualStoryMediaAccessQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetVisualStorySceneLikeUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-scenes/${id}/like`
+}
+
+export const setVisualStorySceneLike = async (id: string,
+    visualStoryLikeInput: VisualStoryLikeInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryLikeResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryLikeResult>(getSetVisualStorySceneLikeUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryLikeInput)
+  }
+);}
+
+
+
+
+
+export const getSetVisualStorySceneLikeMutationKey = () => ['setVisualStorySceneLike'] as const;
+
+export const getSetVisualStorySceneLikeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisualStorySceneLike>>, TError,SetVisualStorySceneLikeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setVisualStorySceneLike>>, TError,SetVisualStorySceneLikeMutationVariables, TContext> => {
+
+const mutationKey = getSetVisualStorySceneLikeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setVisualStorySceneLike>>, SetVisualStorySceneLikeMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setVisualStorySceneLike(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetVisualStorySceneLikeMutationResult = NonNullable<Awaited<ReturnType<typeof setVisualStorySceneLike>>>
+    export type SetVisualStorySceneLikeMutationBody = BodyType<VisualStoryLikeInput>
+    export type SetVisualStorySceneLikeMutationError = ErrorType<unknown>
+    export type SetVisualStorySceneLikeMutationVariables = {id: string;data: BodyType<VisualStoryLikeInput>}
+
+    export const useSetVisualStorySceneLike = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisualStorySceneLike>>, TError,SetVisualStorySceneLikeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setVisualStorySceneLike>>,
+        TError,
+        SetVisualStorySceneLikeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetVisualStorySceneLikeMutationOptions(options), queryClient);
+    }
+
+export const getGetVisualStorySceneCommentsUrl = (id: string,
+    params?: GetVisualStorySceneCommentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/visual-story-scenes/${id}/comments?${stringifiedParams}` : `/api/visual-story-scenes/${id}/comments`
+}
+
+export const getVisualStorySceneComments = async (id: string,
+    params?: GetVisualStorySceneCommentsParams, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryCommentPage> => {
+
+  return customFetch<VisualStoryCommentPage>(getGetVisualStorySceneCommentsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVisualStorySceneCommentsQueryKey = (id: string,
+    params?: GetVisualStorySceneCommentsParams,) => {
+    return [
+    `/api/visual-story-scenes/${id}/comments`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetVisualStorySceneCommentsQueryOptions = <TData = Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError = ErrorType<unknown>>(id: string,
+    params?: GetVisualStorySceneCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVisualStorySceneCommentsQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVisualStorySceneComments>>> = ({ signal }) => getVisualStorySceneComments(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVisualStorySceneCommentsQueryResult = NonNullable<Awaited<ReturnType<typeof getVisualStorySceneComments>>>
+export type GetVisualStorySceneCommentsQueryError = ErrorType<unknown>
+
+
+export function useGetVisualStorySceneComments<TData = Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError = ErrorType<unknown>>(
+ id: string,
+    params: undefined |  GetVisualStorySceneCommentsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStorySceneComments>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStorySceneComments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStorySceneComments<TData = Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError = ErrorType<unknown>>(
+ id: string,
+    params?: GetVisualStorySceneCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStorySceneComments>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStorySceneComments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStorySceneComments<TData = Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError = ErrorType<unknown>>(
+ id: string,
+    params?: GetVisualStorySceneCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetVisualStorySceneComments<TData = Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError = ErrorType<unknown>>(
+ id: string,
+    params?: GetVisualStorySceneCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySceneComments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVisualStorySceneCommentsQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAddVisualStorySceneCommentUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-scenes/${id}/comments`
+}
+
+export const addVisualStorySceneComment = async (id: string,
+    visualStoryCommentInput: VisualStoryCommentInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryComment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryComment>(getAddVisualStorySceneCommentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryCommentInput)
+  }
+);}
+
+
+
+
+
+export const getAddVisualStorySceneCommentMutationKey = () => ['addVisualStorySceneComment'] as const;
+
+export const getAddVisualStorySceneCommentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addVisualStorySceneComment>>, TError,AddVisualStorySceneCommentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addVisualStorySceneComment>>, TError,AddVisualStorySceneCommentMutationVariables, TContext> => {
+
+const mutationKey = getAddVisualStorySceneCommentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addVisualStorySceneComment>>, AddVisualStorySceneCommentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addVisualStorySceneComment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddVisualStorySceneCommentMutationResult = NonNullable<Awaited<ReturnType<typeof addVisualStorySceneComment>>>
+    export type AddVisualStorySceneCommentMutationBody = BodyType<VisualStoryCommentInput>
+    export type AddVisualStorySceneCommentMutationError = ErrorType<unknown>
+    export type AddVisualStorySceneCommentMutationVariables = {id: string;data: BodyType<VisualStoryCommentInput>}
+
+    export const useAddVisualStorySceneComment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addVisualStorySceneComment>>, TError,AddVisualStorySceneCommentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addVisualStorySceneComment>>,
+        TError,
+        AddVisualStorySceneCommentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddVisualStorySceneCommentMutationOptions(options), queryClient);
+    }
+
+export const getEditVisualStoryCommentUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-comments/${id}`
+}
+
+export const editVisualStoryComment = async (id: string,
+    visualStoryCommentEditInput: VisualStoryCommentEditInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryComment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryComment>(getEditVisualStoryCommentUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryCommentEditInput)
+  }
+);}
+
+
+
+
+
+export const getEditVisualStoryCommentMutationKey = () => ['editVisualStoryComment'] as const;
+
+export const getEditVisualStoryCommentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editVisualStoryComment>>, TError,EditVisualStoryCommentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof editVisualStoryComment>>, TError,EditVisualStoryCommentMutationVariables, TContext> => {
+
+const mutationKey = getEditVisualStoryCommentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editVisualStoryComment>>, EditVisualStoryCommentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  editVisualStoryComment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EditVisualStoryCommentMutationResult = NonNullable<Awaited<ReturnType<typeof editVisualStoryComment>>>
+    export type EditVisualStoryCommentMutationBody = BodyType<VisualStoryCommentEditInput>
+    export type EditVisualStoryCommentMutationError = ErrorType<unknown>
+    export type EditVisualStoryCommentMutationVariables = {id: string;data: BodyType<VisualStoryCommentEditInput>}
+
+    export const useEditVisualStoryComment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editVisualStoryComment>>, TError,EditVisualStoryCommentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof editVisualStoryComment>>,
+        TError,
+        EditVisualStoryCommentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEditVisualStoryCommentMutationOptions(options), queryClient);
+    }
+
+export const getDeleteVisualStoryCommentUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-comments/${id}`
+}
+
+export const deleteVisualStoryComment = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryComment> => {
+
+  return customFetch<VisualStoryComment>(getDeleteVisualStoryCommentUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteVisualStoryCommentMutationKey = () => ['deleteVisualStoryComment'] as const;
+
+export const getDeleteVisualStoryCommentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVisualStoryComment>>, TError,DeleteVisualStoryCommentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteVisualStoryComment>>, TError,DeleteVisualStoryCommentMutationVariables, TContext> => {
+
+const mutationKey = getDeleteVisualStoryCommentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteVisualStoryComment>>, DeleteVisualStoryCommentMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteVisualStoryComment(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteVisualStoryCommentMutationResult = NonNullable<Awaited<ReturnType<typeof deleteVisualStoryComment>>>
+
+    export type DeleteVisualStoryCommentMutationError = ErrorType<unknown>
+    export type DeleteVisualStoryCommentMutationVariables = {id: string}
+
+    export const useDeleteVisualStoryComment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteVisualStoryComment>>, TError,DeleteVisualStoryCommentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteVisualStoryComment>>,
+        TError,
+        DeleteVisualStoryCommentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteVisualStoryCommentMutationOptions(options), queryClient);
+    }
+
+export const getSetVisualStoryCommentReactionUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-comments/${id}/reaction`
+}
+
+export const setVisualStoryCommentReaction = async (id: string,
+    visualStoryCommentReactionInput: VisualStoryCommentReactionInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryComment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryComment>(getSetVisualStoryCommentReactionUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryCommentReactionInput)
+  }
+);}
+
+
+
+
+
+export const getSetVisualStoryCommentReactionMutationKey = () => ['setVisualStoryCommentReaction'] as const;
+
+export const getSetVisualStoryCommentReactionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisualStoryCommentReaction>>, TError,SetVisualStoryCommentReactionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setVisualStoryCommentReaction>>, TError,SetVisualStoryCommentReactionMutationVariables, TContext> => {
+
+const mutationKey = getSetVisualStoryCommentReactionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setVisualStoryCommentReaction>>, SetVisualStoryCommentReactionMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setVisualStoryCommentReaction(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetVisualStoryCommentReactionMutationResult = NonNullable<Awaited<ReturnType<typeof setVisualStoryCommentReaction>>>
+    export type SetVisualStoryCommentReactionMutationBody = BodyType<VisualStoryCommentReactionInput>
+    export type SetVisualStoryCommentReactionMutationError = ErrorType<unknown>
+    export type SetVisualStoryCommentReactionMutationVariables = {id: string;data: BodyType<VisualStoryCommentReactionInput>}
+
+    export const useSetVisualStoryCommentReaction = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVisualStoryCommentReaction>>, TError,SetVisualStoryCommentReactionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setVisualStoryCommentReaction>>,
+        TError,
+        SetVisualStoryCommentReactionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetVisualStoryCommentReactionMutationOptions(options), queryClient);
+    }
+
+export const getRecordVisualStoryChapterReadUrl = (id: string,) => {
+
+
+
+
+  return `/api/visual-story-chapters/${id}/read`
+}
+
+export const recordVisualStoryChapterRead = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryChapterAnalytics> => {
+
+  return customFetch<VisualStoryChapterAnalytics>(getRecordVisualStoryChapterReadUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRecordVisualStoryChapterReadMutationKey = () => ['recordVisualStoryChapterRead'] as const;
+
+export const getRecordVisualStoryChapterReadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordVisualStoryChapterRead>>, TError,RecordVisualStoryChapterReadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordVisualStoryChapterRead>>, TError,RecordVisualStoryChapterReadMutationVariables, TContext> => {
+
+const mutationKey = getRecordVisualStoryChapterReadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordVisualStoryChapterRead>>, RecordVisualStoryChapterReadMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  recordVisualStoryChapterRead(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordVisualStoryChapterReadMutationResult = NonNullable<Awaited<ReturnType<typeof recordVisualStoryChapterRead>>>
+
+    export type RecordVisualStoryChapterReadMutationError = ErrorType<unknown>
+    export type RecordVisualStoryChapterReadMutationVariables = {id: string}
+
+    export const useRecordVisualStoryChapterRead = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordVisualStoryChapterRead>>, TError,RecordVisualStoryChapterReadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof recordVisualStoryChapterRead>>,
+        TError,
+        RecordVisualStoryChapterReadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordVisualStoryChapterReadMutationOptions(options), queryClient);
+    }
+
+export const getModerateVisualStoryCommentUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/visual-story-comments/${id}/moderation`
+}
+
+export const moderateVisualStoryComment = async (id: string,
+    visualStoryCommentModerationInput: VisualStoryCommentModerationInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryComment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryComment>(getModerateVisualStoryCommentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryCommentModerationInput)
+  }
+);}
+
+
+
+
+
+export const getModerateVisualStoryCommentMutationKey = () => ['moderateVisualStoryComment'] as const;
+
+export const getModerateVisualStoryCommentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moderateVisualStoryComment>>, TError,ModerateVisualStoryCommentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof moderateVisualStoryComment>>, TError,ModerateVisualStoryCommentMutationVariables, TContext> => {
+
+const mutationKey = getModerateVisualStoryCommentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof moderateVisualStoryComment>>, ModerateVisualStoryCommentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  moderateVisualStoryComment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ModerateVisualStoryCommentMutationResult = NonNullable<Awaited<ReturnType<typeof moderateVisualStoryComment>>>
+    export type ModerateVisualStoryCommentMutationBody = BodyType<VisualStoryCommentModerationInput>
+    export type ModerateVisualStoryCommentMutationError = ErrorType<unknown>
+    export type ModerateVisualStoryCommentMutationVariables = {id: string;data: BodyType<VisualStoryCommentModerationInput>}
+
+    export const useModerateVisualStoryComment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moderateVisualStoryComment>>, TError,ModerateVisualStoryCommentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof moderateVisualStoryComment>>,
+        TError,
+        ModerateVisualStoryCommentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getModerateVisualStoryCommentMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminVisualStoriesUrl = (params?: GetAdminVisualStoriesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/visual-stories?${stringifiedParams}` : `/api/admin/visual-stories`
+}
+
+export const getAdminVisualStories = async (params?: GetAdminVisualStoriesParams, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryAdminBookPage> => {
+
+  return customFetch<VisualStoryAdminBookPage>(getGetAdminVisualStoriesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminVisualStoriesQueryKey = (params?: GetAdminVisualStoriesParams,) => {
+    return [
+    `/api/admin/visual-stories`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminVisualStoriesQueryOptions = <TData = Awaited<ReturnType<typeof getAdminVisualStories>>, TError = ErrorType<unknown>>(params?: GetAdminVisualStoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminVisualStoriesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminVisualStories>>> = ({ signal }) => getAdminVisualStories(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStories>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminVisualStoriesQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminVisualStories>>>
+export type GetAdminVisualStoriesQueryError = ErrorType<unknown>
+
+
+export function useGetAdminVisualStories<TData = Awaited<ReturnType<typeof getAdminVisualStories>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetAdminVisualStoriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStories>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStories>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStories>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStories<TData = Awaited<ReturnType<typeof getAdminVisualStories>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStories>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStories>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStories>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStories<TData = Awaited<ReturnType<typeof getAdminVisualStories>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminVisualStories<TData = Awaited<ReturnType<typeof getAdminVisualStories>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStories>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminVisualStoriesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getModerateVisualStoryBookUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/visual-stories/${id}/moderation`
+}
+
+export const moderateVisualStoryBook = async (id: string,
+    visualStoryCommentModerationInput: VisualStoryCommentModerationInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryBook> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryBook>(getModerateVisualStoryBookUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryCommentModerationInput)
+  }
+);}
+
+
+
+
+
+export const getModerateVisualStoryBookMutationKey = () => ['moderateVisualStoryBook'] as const;
+
+export const getModerateVisualStoryBookMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moderateVisualStoryBook>>, TError,ModerateVisualStoryBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof moderateVisualStoryBook>>, TError,ModerateVisualStoryBookMutationVariables, TContext> => {
+
+const mutationKey = getModerateVisualStoryBookMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof moderateVisualStoryBook>>, ModerateVisualStoryBookMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  moderateVisualStoryBook(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ModerateVisualStoryBookMutationResult = NonNullable<Awaited<ReturnType<typeof moderateVisualStoryBook>>>
+    export type ModerateVisualStoryBookMutationBody = BodyType<VisualStoryCommentModerationInput>
+    export type ModerateVisualStoryBookMutationError = ErrorType<unknown>
+    export type ModerateVisualStoryBookMutationVariables = {id: string;data: BodyType<VisualStoryCommentModerationInput>}
+
+    export const useModerateVisualStoryBook = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moderateVisualStoryBook>>, TError,ModerateVisualStoryBookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof moderateVisualStoryBook>>,
+        TError,
+        ModerateVisualStoryBookMutationVariables,
+        TContext
+      > => {
+      return useMutation(getModerateVisualStoryBookMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminVisualStorySettingsUrl = () => {
+
+
+
+
+  return `/api/admin/visual-stories/settings`
+}
+
+export const getAdminVisualStorySettings = async ( options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryAdminSettings> => {
+
+  return customFetch<VisualStoryAdminSettings>(getGetAdminVisualStorySettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminVisualStorySettingsQueryKey = () => {
+    return [
+    `/api/admin/visual-stories/settings`
+    ] as const;
+    }
+
+
+export const getGetAdminVisualStorySettingsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminVisualStorySettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminVisualStorySettings>>> = ({ signal }) => getAdminVisualStorySettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminVisualStorySettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminVisualStorySettings>>>
+export type GetAdminVisualStorySettingsQueryError = ErrorType<unknown>
+
+
+export function useGetAdminVisualStorySettings<TData = Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStorySettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStorySettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStorySettings<TData = Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStorySettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStorySettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStorySettings<TData = Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminVisualStorySettings<TData = Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStorySettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminVisualStorySettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminVisualStorySettingsUrl = () => {
+
+
+
+
+  return `/api/admin/visual-stories/settings`
+}
+
+export const updateAdminVisualStorySettings = async (visualStoryAdminSettingsInput: VisualStoryAdminSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryAdminSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryAdminSettings>(getUpdateAdminVisualStorySettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryAdminSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminVisualStorySettingsMutationKey = () => ['updateAdminVisualStorySettings'] as const;
+
+export const getUpdateAdminVisualStorySettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminVisualStorySettings>>, TError,UpdateAdminVisualStorySettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminVisualStorySettings>>, TError,UpdateAdminVisualStorySettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminVisualStorySettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminVisualStorySettings>>, UpdateAdminVisualStorySettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminVisualStorySettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminVisualStorySettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminVisualStorySettings>>>
+    export type UpdateAdminVisualStorySettingsMutationBody = BodyType<VisualStoryAdminSettingsInput>
+    export type UpdateAdminVisualStorySettingsMutationError = ErrorType<unknown>
+    export type UpdateAdminVisualStorySettingsMutationVariables = {data: BodyType<VisualStoryAdminSettingsInput>}
+
+    export const useUpdateAdminVisualStorySettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminVisualStorySettings>>, TError,UpdateAdminVisualStorySettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminVisualStorySettings>>,
+        TError,
+        UpdateAdminVisualStorySettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminVisualStorySettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminVisualStoryPaymentsUrl = (params?: GetAdminVisualStoryPaymentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/visual-story-payments?${stringifiedParams}` : `/api/admin/visual-story-payments`
+}
+
+export const getAdminVisualStoryPayments = async (params?: GetAdminVisualStoryPaymentsParams, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryAdminPaymentPage> => {
+
+  return customFetch<VisualStoryAdminPaymentPage>(getGetAdminVisualStoryPaymentsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminVisualStoryPaymentsQueryKey = (params?: GetAdminVisualStoryPaymentsParams,) => {
+    return [
+    `/api/admin/visual-story-payments`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminVisualStoryPaymentsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError = ErrorType<unknown>>(params?: GetAdminVisualStoryPaymentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminVisualStoryPaymentsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminVisualStoryPayments>>> = ({ signal }) => getAdminVisualStoryPayments(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminVisualStoryPaymentsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminVisualStoryPayments>>>
+export type GetAdminVisualStoryPaymentsQueryError = ErrorType<unknown>
+
+
+export function useGetAdminVisualStoryPayments<TData = Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetAdminVisualStoryPaymentsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStoryPayments>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStoryPayments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStoryPayments<TData = Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoryPaymentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStoryPayments>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStoryPayments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStoryPayments<TData = Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoryPaymentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminVisualStoryPayments<TData = Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoryPaymentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPayments>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminVisualStoryPaymentsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminVisualStoryPaymentReceiptUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/visual-story-payments/${id}/receipt`
+}
+
+export const getAdminVisualStoryPaymentReceipt = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryMediaAccess> => {
+
+  return customFetch<VisualStoryMediaAccess>(getGetAdminVisualStoryPaymentReceiptUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminVisualStoryPaymentReceiptQueryKey = (id: string,) => {
+    return [
+    `/api/admin/visual-story-payments/${id}/receipt`
+    ] as const;
+    }
+
+
+export const getGetAdminVisualStoryPaymentReceiptQueryOptions = <TData = Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminVisualStoryPaymentReceiptQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>> = ({ signal }) => getAdminVisualStoryPaymentReceipt(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminVisualStoryPaymentReceiptQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>>
+export type GetAdminVisualStoryPaymentReceiptQueryError = ErrorType<unknown>
+
+
+export function useGetAdminVisualStoryPaymentReceipt<TData = Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStoryPaymentReceipt<TData = Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStoryPaymentReceipt<TData = Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminVisualStoryPaymentReceipt<TData = Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryPaymentReceipt>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminVisualStoryPaymentReceiptQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDecideAdminVisualStoryPaymentUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/visual-story-payments/${id}/decision`
+}
+
+export const decideAdminVisualStoryPayment = async (id: string,
+    visualStoryPaymentDecisionInput: VisualStoryPaymentDecisionInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryPayment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryPayment>(getDecideAdminVisualStoryPaymentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryPaymentDecisionInput)
+  }
+);}
+
+
+
+
+
+export const getDecideAdminVisualStoryPaymentMutationKey = () => ['decideAdminVisualStoryPayment'] as const;
+
+export const getDecideAdminVisualStoryPaymentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideAdminVisualStoryPayment>>, TError,DecideAdminVisualStoryPaymentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof decideAdminVisualStoryPayment>>, TError,DecideAdminVisualStoryPaymentMutationVariables, TContext> => {
+
+const mutationKey = getDecideAdminVisualStoryPaymentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decideAdminVisualStoryPayment>>, DecideAdminVisualStoryPaymentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decideAdminVisualStoryPayment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecideAdminVisualStoryPaymentMutationResult = NonNullable<Awaited<ReturnType<typeof decideAdminVisualStoryPayment>>>
+    export type DecideAdminVisualStoryPaymentMutationBody = BodyType<VisualStoryPaymentDecisionInput>
+    export type DecideAdminVisualStoryPaymentMutationError = ErrorType<unknown>
+    export type DecideAdminVisualStoryPaymentMutationVariables = {id: string;data: BodyType<VisualStoryPaymentDecisionInput>}
+
+    export const useDecideAdminVisualStoryPayment = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideAdminVisualStoryPayment>>, TError,DecideAdminVisualStoryPaymentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decideAdminVisualStoryPayment>>,
+        TError,
+        DecideAdminVisualStoryPaymentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecideAdminVisualStoryPaymentMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminVisualStoryChapterRequestsUrl = (params?: GetAdminVisualStoryChapterRequestsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/visual-story-chapter-requests?${stringifiedParams}` : `/api/admin/visual-story-chapter-requests`
+}
+
+export const getAdminVisualStoryChapterRequests = async (params?: GetAdminVisualStoryChapterRequestsParams, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryAdminChapterRequestPage> => {
+
+  return customFetch<VisualStoryAdminChapterRequestPage>(getGetAdminVisualStoryChapterRequestsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminVisualStoryChapterRequestsQueryKey = (params?: GetAdminVisualStoryChapterRequestsParams,) => {
+    return [
+    `/api/admin/visual-story-chapter-requests`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminVisualStoryChapterRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError = ErrorType<unknown>>(params?: GetAdminVisualStoryChapterRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminVisualStoryChapterRequestsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>> = ({ signal }) => getAdminVisualStoryChapterRequests(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminVisualStoryChapterRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>>
+export type GetAdminVisualStoryChapterRequestsQueryError = ErrorType<unknown>
+
+
+export function useGetAdminVisualStoryChapterRequests<TData = Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetAdminVisualStoryChapterRequestsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStoryChapterRequests<TData = Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoryChapterRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStoryChapterRequests<TData = Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoryChapterRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminVisualStoryChapterRequests<TData = Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoryChapterRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryChapterRequests>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminVisualStoryChapterRequestsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getOfferAdminVisualStoryChapterRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/visual-story-chapter-requests/${id}/offer`
+}
+
+export const offerAdminVisualStoryChapterRequest = async (id: string,
+    visualStoryChapterOfferInput: VisualStoryChapterOfferInput, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryChapterRequest> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<VisualStoryChapterRequest>(getOfferAdminVisualStoryChapterRequestUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(visualStoryChapterOfferInput)
+  }
+);}
+
+
+
+
+
+export const getOfferAdminVisualStoryChapterRequestMutationKey = () => ['offerAdminVisualStoryChapterRequest'] as const;
+
+export const getOfferAdminVisualStoryChapterRequestMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof offerAdminVisualStoryChapterRequest>>, TError,OfferAdminVisualStoryChapterRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof offerAdminVisualStoryChapterRequest>>, TError,OfferAdminVisualStoryChapterRequestMutationVariables, TContext> => {
+
+const mutationKey = getOfferAdminVisualStoryChapterRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof offerAdminVisualStoryChapterRequest>>, OfferAdminVisualStoryChapterRequestMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  offerAdminVisualStoryChapterRequest(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OfferAdminVisualStoryChapterRequestMutationResult = NonNullable<Awaited<ReturnType<typeof offerAdminVisualStoryChapterRequest>>>
+    export type OfferAdminVisualStoryChapterRequestMutationBody = BodyType<VisualStoryChapterOfferInput>
+    export type OfferAdminVisualStoryChapterRequestMutationError = ErrorType<unknown>
+    export type OfferAdminVisualStoryChapterRequestMutationVariables = {id: string;data: BodyType<VisualStoryChapterOfferInput>}
+
+    export const useOfferAdminVisualStoryChapterRequest = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof offerAdminVisualStoryChapterRequest>>, TError,OfferAdminVisualStoryChapterRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof offerAdminVisualStoryChapterRequest>>,
+        TError,
+        OfferAdminVisualStoryChapterRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOfferAdminVisualStoryChapterRequestMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminVisualStoryEventsUrl = (params?: GetAdminVisualStoryEventsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/visual-story-events?${stringifiedParams}` : `/api/admin/visual-story-events`
+}
+
+export const getAdminVisualStoryEvents = async (params?: GetAdminVisualStoryEventsParams, options?: Parameters<typeof customFetch>[1]): Promise<VisualStoryAdminEventPage> => {
+
+  return customFetch<VisualStoryAdminEventPage>(getGetAdminVisualStoryEventsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminVisualStoryEventsQueryKey = (params?: GetAdminVisualStoryEventsParams,) => {
+    return [
+    `/api/admin/visual-story-events`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminVisualStoryEventsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError = ErrorType<unknown>>(params?: GetAdminVisualStoryEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminVisualStoryEventsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminVisualStoryEvents>>> = ({ signal }) => getAdminVisualStoryEvents(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminVisualStoryEventsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminVisualStoryEvents>>>
+export type GetAdminVisualStoryEventsQueryError = ErrorType<unknown>
+
+
+export function useGetAdminVisualStoryEvents<TData = Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetAdminVisualStoryEventsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStoryEvents>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStoryEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStoryEvents<TData = Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoryEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminVisualStoryEvents>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminVisualStoryEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminVisualStoryEvents<TData = Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoryEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminVisualStoryEvents<TData = Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError = ErrorType<unknown>>(
+ params?: GetAdminVisualStoryEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminVisualStoryEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminVisualStoryEventsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetVisualStorySharePreviewUrl = (id: string,
+    params?: GetVisualStorySharePreviewParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/share/visual-stories/${id}?${stringifiedParams}` : `/api/share/visual-stories/${id}`
+}
+
+export const getVisualStorySharePreview = async (id: string,
+    params?: GetVisualStorySharePreviewParams, options?: Parameters<typeof customFetch>[1]): Promise<string> => {
+
+  return customFetch<string>(getGetVisualStorySharePreviewUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVisualStorySharePreviewQueryKey = (id: string,
+    params?: GetVisualStorySharePreviewParams,) => {
+    return [
+    `/api/share/visual-stories/${id}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetVisualStorySharePreviewQueryOptions = <TData = Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError = ErrorType<unknown>>(id: string,
+    params?: GetVisualStorySharePreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVisualStorySharePreviewQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVisualStorySharePreview>>> = ({ signal }) => getVisualStorySharePreview(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVisualStorySharePreviewQueryResult = NonNullable<Awaited<ReturnType<typeof getVisualStorySharePreview>>>
+export type GetVisualStorySharePreviewQueryError = ErrorType<unknown>
+
+
+export function useGetVisualStorySharePreview<TData = Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError = ErrorType<unknown>>(
+ id: string,
+    params: undefined |  GetVisualStorySharePreviewParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStorySharePreview>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStorySharePreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStorySharePreview<TData = Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError = ErrorType<unknown>>(
+ id: string,
+    params?: GetVisualStorySharePreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVisualStorySharePreview>>,
+          TError,
+          Awaited<ReturnType<typeof getVisualStorySharePreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVisualStorySharePreview<TData = Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError = ErrorType<unknown>>(
+ id: string,
+    params?: GetVisualStorySharePreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetVisualStorySharePreview<TData = Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError = ErrorType<unknown>>(
+ id: string,
+    params?: GetVisualStorySharePreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVisualStorySharePreview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVisualStorySharePreviewQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -28128,6 +33984,356 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSetReaderLikeMutationOptions(options), queryClient);
+    }
+
+export const getSetReaderChapterApplauseUrl = (id: string,
+    chapterId: string,) => {
+
+
+
+
+  return `/api/authored-books/${id}/chapters/${chapterId}/applause`
+}
+
+export const setReaderChapterApplause = async (id: string,
+    chapterId: string,
+    readerApplauseInput: ReaderApplauseInput, options?: Parameters<typeof customFetch>[1]): Promise<ReaderChapter> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ReaderChapter>(getSetReaderChapterApplauseUrl(id,chapterId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(readerApplauseInput)
+  }
+);}
+
+
+
+
+
+export const getSetReaderChapterApplauseMutationKey = () => ['setReaderChapterApplause'] as const;
+
+export const getSetReaderChapterApplauseMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setReaderChapterApplause>>, TError,SetReaderChapterApplauseMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setReaderChapterApplause>>, TError,SetReaderChapterApplauseMutationVariables, TContext> => {
+
+const mutationKey = getSetReaderChapterApplauseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setReaderChapterApplause>>, SetReaderChapterApplauseMutationVariables> = (props) => {
+          const {id,chapterId,data} = props ?? {};
+
+          return  setReaderChapterApplause(id,chapterId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetReaderChapterApplauseMutationResult = NonNullable<Awaited<ReturnType<typeof setReaderChapterApplause>>>
+    export type SetReaderChapterApplauseMutationBody = BodyType<ReaderApplauseInput>
+    export type SetReaderChapterApplauseMutationError = ErrorType<unknown>
+    export type SetReaderChapterApplauseMutationVariables = {id: string;chapterId: string;data: BodyType<ReaderApplauseInput>}
+
+    export const useSetReaderChapterApplause = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setReaderChapterApplause>>, TError,SetReaderChapterApplauseMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setReaderChapterApplause>>,
+        TError,
+        SetReaderChapterApplauseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetReaderChapterApplauseMutationOptions(options), queryClient);
+    }
+
+export const getSetReaderParagraphHighlightUrl = (id: string,
+    chapterId: string,
+    paragraphId: string,) => {
+
+
+
+
+  return `/api/authored-books/${id}/chapters/${chapterId}/paragraphs/${paragraphId}/highlight`
+}
+
+export const setReaderParagraphHighlight = async (id: string,
+    chapterId: string,
+    paragraphId: string,
+    readerHighlightInput: ReaderHighlightInput, options?: Parameters<typeof customFetch>[1]): Promise<ReaderChapter> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ReaderChapter>(getSetReaderParagraphHighlightUrl(id,chapterId,paragraphId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(readerHighlightInput)
+  }
+);}
+
+
+
+
+
+export const getSetReaderParagraphHighlightMutationKey = () => ['setReaderParagraphHighlight'] as const;
+
+export const getSetReaderParagraphHighlightMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setReaderParagraphHighlight>>, TError,SetReaderParagraphHighlightMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setReaderParagraphHighlight>>, TError,SetReaderParagraphHighlightMutationVariables, TContext> => {
+
+const mutationKey = getSetReaderParagraphHighlightMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setReaderParagraphHighlight>>, SetReaderParagraphHighlightMutationVariables> = (props) => {
+          const {id,chapterId,paragraphId,data} = props ?? {};
+
+          return  setReaderParagraphHighlight(id,chapterId,paragraphId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetReaderParagraphHighlightMutationResult = NonNullable<Awaited<ReturnType<typeof setReaderParagraphHighlight>>>
+    export type SetReaderParagraphHighlightMutationBody = BodyType<ReaderHighlightInput>
+    export type SetReaderParagraphHighlightMutationError = ErrorType<void>
+    export type SetReaderParagraphHighlightMutationVariables = {id: string;chapterId: string;paragraphId: string;data: BodyType<ReaderHighlightInput>}
+
+    export const useSetReaderParagraphHighlight = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setReaderParagraphHighlight>>, TError,SetReaderParagraphHighlightMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setReaderParagraphHighlight>>,
+        TError,
+        SetReaderParagraphHighlightMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetReaderParagraphHighlightMutationOptions(options), queryClient);
+    }
+
+export const getGetReaderBookRatingUrl = (id: string,) => {
+
+
+
+
+  return `/api/authored-books/${id}/rating`
+}
+
+export const getReaderBookRating = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<ReaderBookRating> => {
+
+  return customFetch<ReaderBookRating>(getGetReaderBookRatingUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReaderBookRatingQueryKey = (id: string,) => {
+    return [
+    `/api/authored-books/${id}/rating`
+    ] as const;
+    }
+
+
+export const getGetReaderBookRatingQueryOptions = <TData = Awaited<ReturnType<typeof getReaderBookRating>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReaderBookRating>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReaderBookRatingQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReaderBookRating>>> = ({ signal }) => getReaderBookRating(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReaderBookRating>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReaderBookRatingQueryResult = NonNullable<Awaited<ReturnType<typeof getReaderBookRating>>>
+export type GetReaderBookRatingQueryError = ErrorType<unknown>
+
+
+export function useGetReaderBookRating<TData = Awaited<ReturnType<typeof getReaderBookRating>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReaderBookRating>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReaderBookRating>>,
+          TError,
+          Awaited<ReturnType<typeof getReaderBookRating>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetReaderBookRating<TData = Awaited<ReturnType<typeof getReaderBookRating>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReaderBookRating>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReaderBookRating>>,
+          TError,
+          Awaited<ReturnType<typeof getReaderBookRating>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetReaderBookRating<TData = Awaited<ReturnType<typeof getReaderBookRating>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReaderBookRating>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetReaderBookRating<TData = Awaited<ReturnType<typeof getReaderBookRating>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReaderBookRating>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReaderBookRatingQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetReaderBookRatingUrl = (id: string,) => {
+
+
+
+
+  return `/api/authored-books/${id}/rating`
+}
+
+export const setReaderBookRating = async (id: string,
+    readerBookRatingInput: ReaderBookRatingInput, options?: Parameters<typeof customFetch>[1]): Promise<ReaderBookRating> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ReaderBookRating>(getSetReaderBookRatingUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(readerBookRatingInput)
+  }
+);}
+
+
+
+
+
+export const getSetReaderBookRatingMutationKey = () => ['setReaderBookRating'] as const;
+
+export const getSetReaderBookRatingMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setReaderBookRating>>, TError,SetReaderBookRatingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setReaderBookRating>>, TError,SetReaderBookRatingMutationVariables, TContext> => {
+
+const mutationKey = getSetReaderBookRatingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setReaderBookRating>>, SetReaderBookRatingMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setReaderBookRating(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetReaderBookRatingMutationResult = NonNullable<Awaited<ReturnType<typeof setReaderBookRating>>>
+    export type SetReaderBookRatingMutationBody = BodyType<ReaderBookRatingInput>
+    export type SetReaderBookRatingMutationError = ErrorType<void>
+    export type SetReaderBookRatingMutationVariables = {id: string;data: BodyType<ReaderBookRatingInput>}
+
+    export const useSetReaderBookRating = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setReaderBookRating>>, TError,SetReaderBookRatingMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setReaderBookRating>>,
+        TError,
+        SetReaderBookRatingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetReaderBookRatingMutationOptions(options), queryClient);
     }
 
 export const getRecordReaderChapterReadUrl = (id: string,

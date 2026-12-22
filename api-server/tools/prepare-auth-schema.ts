@@ -15,5 +15,8 @@ try {
   const verificationPurpose = await pool.query(`SELECT 1 FROM information_schema.columns
     WHERE table_schema=current_schema() AND table_name='afilli_auth_codes' AND column_name='purpose'`);
   if (verificationPurpose.rowCount !== 1) throw new Error('Authentication code purpose column verification failed');
-  console.log('Five additive authentication tables and email-verification code purpose verified; existing content was not deleted.');
+  const signupPolicy = await pool.query(`SELECT 1 FROM information_schema.columns
+    WHERE table_schema=current_schema() AND table_name='afilli_auth_accounts' AND column_name='email_verification_skipped'`);
+  if (signupPolicy.rowCount !== 1) throw new Error('Code-free signup policy column verification failed');
+  console.log('Additive authentication tables, email-verification codes, and code-free signup policy verified; existing content was not deleted.');
 } finally { await pool.end(); }

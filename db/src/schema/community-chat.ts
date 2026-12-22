@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { AnyPgColumn, bigserial, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { AnyPgColumn, bigserial, boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { createInsertSchema } from 'drizzle-zod';
 import { authoredBooks, communityUsers } from './community';
 
@@ -49,7 +49,8 @@ export const communityChatRoomNotices = pgTable('community_chat_room_notices', {
   index('community_chat_room_notices_recipient').on(t.recipientId, t.readAt, t.createdAt),
   check('community_chat_room_notices_kind', sql`${t.kind} IN (
     'room_closed','room_reopened','room_expired','room_expiring','room_request_approved','room_request_rejected',
-    'membership_approved','membership_rejected','membership_revoked','room_payment_rejected')`),
+    'membership_approved','membership_rejected','membership_revoked','room_payment_rejected',
+    'book_promotion_approved','book_promotion_rejected')`),
   check('community_chat_room_notices_message_length', sql`length(${t.message}) BETWEEN 1 AND 500`),
 ]);
 
@@ -90,9 +91,14 @@ export const communityChatRoomPaymentSettings = pgTable('community_chat_room_pay
   paymentIn: text('payment_in').notNull().default(''),
   payeeName: text('payee_name').notNull().default(''),
   paymentDescription: text('payment_description').notNull().default(''),
-  updatedBy: text('updated_by').references(() => communityUsers.id, { onDelete: 'set null' }),
+  updatedBy: text('updated_by'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
+  foreignKey({
+    name: 'community_chat_room_payment_settings_updated_by_community_users',
+    columns: [t.updatedBy],
+    foreignColumns: [communityUsers.id],
+  }).onDelete('set null'),
   check('community_chat_room_payment_settings_singleton', sql`${t.id} = true`),
   check('community_chat_room_payment_settings_fee', sql`${t.feeTry} BETWEEN 1 AND 1000000`),
   check('community_chat_room_payment_settings_duration', sql`${t.durationDays} BETWEEN 1 AND 365`),
@@ -224,18 +230,35 @@ export const communityChatTermViolations = pgTable('community_chat_term_violatio
   userId: text('user_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
   clientId: uuid('client_id').notNull(),
   payloadHash: text('payload_hash').notNull(),
-  roomId: uuid('room_id').notNull().references(() => communityChatRooms.id, { onDelete: 'cascade' }),
-  bannedTermId: uuid('banned_term_id').references(() => communityChatBannedTerms.id, { onDelete: 'set null' }),
+  roomId: uuid('room_id'),
+  source: text('source').notNull().default('public_chat'),
+  targetId: text('target_id'),
+  bannedTermId: uuid('banned_term_id'),
   matchedTerm: text('matched_term').notNull(),
   violationNumber: integer('violation_number').notNull(),
+  mutedUntil: timestamp('muted_until', { withTimezone: true }),
+  liftedAt: timestamp('lifted_at', { withTimezone: true }),
+  liftedBy: text('lifted_by').references(() => communityUsers.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
+  foreignKey({
+    name: 'community_chat_term_violations_room_id_community_chat_rooms_id_',
+    columns: [t.roomId],
+    foreignColumns: [communityChatRooms.id],
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'community_chat_term_violations_banned_term_id_community_chat_ba',
+    columns: [t.bannedTermId],
+    foreignColumns: [communityChatBannedTerms.id],
+  }).onDelete('set null'),
   uniqueIndex('community_chat_term_violations_user_client').on(t.userId, t.clientId),
   index('community_chat_term_violations_recent').on(t.createdAt, t.id),
   index('community_chat_term_violations_user_recent').on(t.userId, t.createdAt),
+  index('community_chat_term_violations_source_recent').on(t.source, t.createdAt),
   check('community_chat_term_violations_payload_hash', sql`length(${t.payloadHash}) = 64`),
   check('community_chat_term_violations_matched_term_length', sql`length(${t.matchedTerm}) BETWEEN 2 AND 80`),
   check('community_chat_term_violations_number', sql`${t.violationNumber} IN (1,2)`),
+  check('community_chat_term_violations_source', sql`${t.source} IN ('public_chat','direct_message','room_private_message','book_comment','bulletin_comment')`),
 ]);
 
 export const communityChatSettings = pgTable('community_chat_settings', {
@@ -249,11 +272,31 @@ export const communityChatSettings = pgTable('community_chat_settings', {
   check('community_chat_settings_color', sql`${t.backgroundColor} ~ '^#[0-9A-Fa-f]{6}$'`),
 ]);
 
+export const communityChatStaffRoleAppearances = pgTable('community_chat_staff_role_appearances', {
+  role: text('role').primaryKey().notNull(),
+  color: text('color').notNull(),
+  badgeTextColor: text('badge_text_color').notNull(),
+  updatedBy: text('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({
+    name: 'community_chat_staff_role_appearances_updated_by_fkey',
+    columns: [t.updatedBy],
+    foreignColumns: [communityUsers.id],
+  }).onDelete('set null'),
+  check('community_chat_staff_role_appearances_role_check',
+    sql`${t.role} IN ('superadmin','management','admin','operator','master','vip')`),
+  check('community_chat_staff_role_appearances_color_check', sql`${t.color} ~ '^#[0-9A-Fa-f]{6}$'`),
+  check('community_chat_staff_role_appearances_badge_text_color_check', sql`${t.badgeTextColor} ~ '^#[0-9A-Fa-f]{6}$'`),
+]);
+
 export const communityChatUserPreferences = pgTable('community_chat_user_preferences', {
   userId: text('user_id').primaryKey().references(() => communityUsers.id, { onDelete: 'cascade' }),
   roomColor: text('room_color'),
   staffTextColor: text('staff_text_color'),
   staffBubbleColor: text('staff_bubble_color'),
+  staffNameColor: text('staff_name_color'),
+  staffStylePermission: boolean('staff_style_permission').notNull().default(false),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   check('community_chat_user_preferences_room_color_v2',
@@ -262,6 +305,8 @@ export const communityChatUserPreferences = pgTable('community_chat_user_prefere
     sql`${t.staffTextColor} IS NULL OR ${t.staffTextColor} IN ('gold','purple','lilac','burgundy','pink','blue','aqua_blue','ice_blue','dark_purple','black','white')`),
   check('community_chat_user_preferences_staff_bubble_color',
     sql`${t.staffBubbleColor} IS NULL OR ${t.staffBubbleColor} IN ('gold','purple','lilac','burgundy','pink','blue','aqua_blue','ice_blue','dark_purple','black')`),
+  check('community_chat_user_preferences_staff_name_color',
+    sql`${t.staffNameColor} IS NULL OR ${t.staffNameColor} IN ('gold','purple','lilac','burgundy','pink','blue','aqua_blue','ice_blue','dark_purple','black','white')`),
 ]);
 
 export const insertCommunityChatUploadSchema = createInsertSchema(communityChatUploads);

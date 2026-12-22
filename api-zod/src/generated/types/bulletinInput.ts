@@ -5,6 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BulletinInputSourcePlatform } from './bulletinInputSourcePlatform';
+import type { BulletinQuoteCardInput } from './bulletinQuoteCardInput';
 
 export interface BulletinInput {
   clientId: string;
@@ -14,4 +16,7 @@ export interface BulletinInput {
   photoIds: string[];
   /** @nullable */
   bookId?: string | null;
+  /** @nullable */
+  sourcePlatform?: BulletinInputSourcePlatform;
+  quoteCard?: BulletinQuoteCardInput | null;
 }

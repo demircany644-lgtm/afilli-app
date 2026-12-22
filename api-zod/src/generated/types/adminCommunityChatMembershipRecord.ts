@@ -5,12 +5,15 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminCommunityChatMembershipRecordAccountRole } from './adminCommunityChatMembershipRecordAccountRole';
 import type { AdminCommunityChatMembershipRecordSource } from './adminCommunityChatMembershipRecordSource';
 import type { AdminCommunityChatMembershipRecordTier } from './adminCommunityChatMembershipRecordTier';
 
 export interface AdminCommunityChatMembershipRecord {
+  id: string;
   userId: string;
   nickname: string;
+  accountRole: AdminCommunityChatMembershipRecordAccountRole;
   tier: AdminCommunityChatMembershipRecordTier;
   planName: string;
   source: AdminCommunityChatMembershipRecordSource;
