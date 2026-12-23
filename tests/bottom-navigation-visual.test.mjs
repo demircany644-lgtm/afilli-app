@@ -2,19 +2,38 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
+  BOTTOM_NAV_COLORS,
+  BOTTOM_NAV_DIMENSIONS,
   getBottomNavigationLabel,
   getBottomNavigationLayout,
 } from '../lib/bottom-navigation.ts';
+
+function readFinalDockVariables(stylesheet) {
+  const variables = {};
+  const rules = stylesheet.matchAll(/([^{}]+)\{([^{}]*)\}/g);
+  for (const [, selectorText, declarations] of rules) {
+    const selectors = selectorText.split(',').map((selector) => selector.trim());
+    if (!selectors.includes('.writer-bottom-nav') && !selectors.includes('.app-bottom-nav')) continue;
+    for (const [, name, value] of declarations.matchAll(/(--bottom-dock-[\w-]+)\s*:\s*([^;]+);/g)) {
+      variables[name] = value.trim();
+    }
+  }
+  return variables;
+}
 
 test('the bottom bar fits the supported 320–390 px widths at normal and enlarged text scales', () => {
   for (const width of [320, 350, 360, 375, 390, 430, 600, 768, 1024, 1280]) {
     for (const fontScale of [1, 1.2, 1.5, 1.75, 2]) {
       const layout = getBottomNavigationLayout(width, fontScale, 24);
-      const labelHeight = 12 * fontScale * (layout.wrapLabels ? 2 : 1);
+      const labelHeight = 10.35 * fontScale * (layout.wrapLabels ? 2 : 1);
       const itemContentHeight = 19 + 2 + labelHeight + 4;
       const raisedButtonContentHeight = 40 + labelHeight - 7;
       assert.ok(layout.itemWidth > 0, `positive item width at ${width}px`);
-      assert.equal(layout.itemWidth, (width - 52) / 5);
+      assert.equal(layout.barWidth, Math.min(Math.max(0, width - 36), width >= 681 ? 980 : 344));
+      assert.equal(layout.itemWidth, Math.max(0, (layout.barWidth - 16) / 5));
+      assert.equal(layout.itemHeight, Math.max(46, itemContentHeight, raisedButtonContentHeight));
+      assert.equal(layout.barHeight, Math.ceil(Math.max(54, layout.itemHeight)));
+      assert.equal(layout.labelLineHeight, 10.35 * fontScale);
       assert.equal(layout.bottomPadding, 24, 'the Android safe-area inset is retained');
       assert.equal(layout.wrapLabels, fontScale >= 1.15 || width <= 360);
       assert.ok(layout.barHeight >= itemContentHeight, `label and icon fit at scale ${fontScale}`);
@@ -58,13 +77,84 @@ test('the visual layout keeps the raised center button and system safe-area spac
   const source = readFileSync(new URL('../components/BottomNavigation.tsx', import.meta.url), 'utf8');
   assert.match(source, /useWindowDimensions\(\)/);
   assert.match(source, /height: layout\.barHeight/);
-  assert.match(source, /paddingBottom: bottom \+ 12/);
+  assert.match(source, /paddingBottom: bottom \+ BOTTOM_NAV_DIMENSIONS\.bottomOffset/);
   assert.match(source, /paddingTop: 7/);
-  assert.match(source, /translateY: -7/);
+  assert.match(source, /BOTTOM_NAV_DIMENSIONS\.writeButtonOffsetY/);
+  assert.equal(BOTTOM_NAV_DIMENSIONS.writeButtonOffsetY, -7);
   assert.match(source, /numberOfLines=\{wrapLabels \? 2 : 1\}/);
   assert.match(source, /accessibilityLabel=\{item\.label/);
   assert.match(source, /allowFontScaling/);
-  assert.match(source, /width >= 680 \? 368 : 344/);
+  assert.match(source, /paddingHorizontal: BOTTOM_NAV_DIMENSIONS\.paddingHorizontal/);
+  assert.match(source, /const barWidth = layout\.barWidth/);
+  assert.match(source, /accessibilityRole="tablist"/);
+  assert.match(source, /lineHeight: layout\.labelLineHeight/);
   assert.match(source, /path: '\/messages', label: 'Mesajlar'/);
   assert.match(source, /item\.tab === 'messages' && hasUnreadMessages/);
+});
+
+test('the native menu matches the web dock sizing, icons, and spacing', () => {
+  const nativeSource = readFileSync(new URL('../components/BottomNavigation.tsx', import.meta.url), 'utf8');
+  const webStyles = readFileSync(new URL('../../afilli-web/src/index.css', import.meta.url), 'utf8');
+  const css = readFinalDockVariables(webStyles);
+
+  assert.match(nativeSource, /import \{ Feather \} from '@expo\/vector-icons'/);
+  for (const icon of ["home", "book-open", "feather", "message-circle", "user"]) {
+    assert.match(nativeSource, new RegExp(`icon: '${icon}'`));
+  }
+  assert.match(nativeSource, /strokeWidth=\{active \? 2\.3 : 1\.85\}/);
+  assert.match(webStyles, /@media\(min-width:681px\)\s*\{\s*\.app-bottom-nav,\.writer-bottom-nav \{ max-width:var\(--bottom-dock-wide-max-width\); \}/);
+
+  const pixelValues = [
+    ['--bottom-dock-side-inset', BOTTOM_NAV_DIMENSIONS.sideInset],
+    ['--bottom-dock-max-width', BOTTOM_NAV_DIMENSIONS.maxWidth],
+    ['--bottom-dock-wide-max-width', BOTTOM_NAV_DIMENSIONS.wideMaxWidth],
+    ['--bottom-dock-bar-height', BOTTOM_NAV_DIMENSIONS.barHeight],
+    ['--bottom-dock-bottom-offset', BOTTOM_NAV_DIMENSIONS.bottomOffset],
+    ['--bottom-dock-padding-inline', BOTTOM_NAV_DIMENSIONS.paddingHorizontal],
+    ['--bottom-dock-item-height', BOTTOM_NAV_DIMENSIONS.itemHeight],
+    ['--bottom-dock-item-min-height', BOTTOM_NAV_DIMENSIONS.itemMinHeight],
+    ['--bottom-dock-item-gap', BOTTOM_NAV_DIMENSIONS.itemGap],
+    ['--bottom-dock-item-margin-inline', BOTTOM_NAV_DIMENSIONS.itemMarginHorizontal],
+    ['--bottom-dock-item-padding-inline', BOTTOM_NAV_DIMENSIONS.itemPaddingHorizontal],
+    ['--bottom-dock-icon-size', BOTTOM_NAV_DIMENSIONS.iconSize],
+    ['--bottom-dock-write-icon-size', BOTTOM_NAV_DIMENSIONS.writeIconSize],
+    ['--bottom-dock-write-size', BOTTOM_NAV_DIMENSIONS.writeButtonSize],
+    ['--bottom-dock-write-border-width', BOTTOM_NAV_DIMENSIONS.writeButtonBorderWidth],
+    ['--bottom-dock-write-offset-y', BOTTOM_NAV_DIMENSIONS.writeButtonOffsetY],
+    ['--bottom-dock-write-label-offset-y', BOTTOM_NAV_DIMENSIONS.writeLabelOffsetY],
+    ['--bottom-dock-active-offset-y', BOTTOM_NAV_DIMENSIONS.activePositionOffsetY],
+    ['--bottom-dock-unread-size', BOTTOM_NAV_DIMENSIONS.unreadBadgeSize],
+    ['--bottom-dock-unread-top', BOTTOM_NAV_DIMENSIONS.unreadBadgeTop],
+    ['--bottom-dock-unread-right', BOTTOM_NAV_DIMENSIONS.unreadBadgeRight],
+    ['--bottom-dock-unread-padding-inline', BOTTOM_NAV_DIMENSIONS.unreadBadgePaddingHorizontal],
+    ['--bottom-dock-unread-font-size', BOTTOM_NAV_DIMENSIONS.unreadBadgeFontSize],
+  ];
+  for (const [name, value] of pixelValues) {
+    assert.equal(css[name], `${value}px`, `${name} stays aligned with the Android token`);
+  }
+  assert.equal(css['--bottom-dock-item-radius'], `${BOTTOM_NAV_DIMENSIONS.itemRadius}px`);
+  assert.equal(css['--bottom-dock-label-font-size'], `${BOTTOM_NAV_DIMENSIONS.labelFontSize}px`);
+  assert.equal(css['--bottom-dock-line-height'], '1.15');
+  assert.equal(
+    BOTTOM_NAV_DIMENSIONS.labelLineHeight,
+    BOTTOM_NAV_DIMENSIONS.labelFontSize * Number(css['--bottom-dock-line-height']),
+  );
+  assert.equal(css['--bottom-dock-write-label-font-size'], `${BOTTOM_NAV_DIMENSIONS.writeLabelFontSize}px`);
+  assert.equal(css['--bottom-dock-background'], BOTTOM_NAV_COLORS.glassBackground);
+  assert.equal(css['--bottom-dock-border'], BOTTOM_NAV_COLORS.glassBorder);
+  assert.equal(css['--bottom-dock-inactive'], BOTTOM_NAV_COLORS.inactive);
+  assert.equal(css['--bottom-dock-active'], BOTTOM_NAV_COLORS.active);
+  assert.equal(css['--bottom-dock-active-background'], BOTTOM_NAV_COLORS.activeBackground);
+  assert.equal(css['--bottom-dock-write-background'], BOTTOM_NAV_COLORS.writeButton);
+  assert.equal(css['--bottom-dock-write-border'], BOTTOM_NAV_COLORS.writeBorder);
+  assert.equal(css['--bottom-dock-write-label'], BOTTOM_NAV_COLORS.writeLabel);
+  assert.ok(css['--bottom-dock-write-shadow'].endsWith(BOTTOM_NAV_COLORS.writeShadow));
+  assert.equal(css['--bottom-dock-unread'], BOTTOM_NAV_COLORS.unread);
+  assert.equal(css['--bottom-dock-unread-border'], BOTTOM_NAV_COLORS.unreadBorder);
+  assert.equal(css['--bottom-dock-foreground'], BOTTOM_NAV_COLORS.white);
+  assert.equal(
+    css['--bottom-dock-radius'],
+    `${BOTTOM_NAV_DIMENSIONS.barTopRadius}px ${BOTTOM_NAV_DIMENSIONS.barTopRadius}px 0 0`,
+  );
+  assert.ok(css['--bottom-dock-shadow'].includes(BOTTOM_NAV_COLORS.shadow));
 });

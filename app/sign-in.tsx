@@ -3,17 +3,25 @@ import { Pressable, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/hooks/useTheme';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { requestPasswordCode } from '@workspace/api-client-react';
 import { useAuth } from '@/context/AuthContext';
 import { Btn } from '@/components/bulletins/common';
 import { DeletionCleanupNotice } from '@/components/profile/DeleteAccount';
 import { AuthShell, Field, PasswordField, FormError, authMsg, goAfterAuth, useStStyles as useAuthStyles } from '@/components/bulletins/Auth';
+import { resolveNativeChatSignInReturnTarget } from '@/lib/native-chat-sign-in-return';
 
 export default function SignIn() {
   const st = useAuthStyles();
   const { magazine: b } = useTheme();
   const auth = useAuth();
+  const { returnTo, reauthenticate } = useLocalSearchParams<{ returnTo?: string; reauthenticate?: string }>();
+  const chatReturnTarget = resolveNativeChatSignInReturnTarget(returnTo);
+  const requiresReauthentication = reauthenticate === '1' && chatReturnTarget !== null;
+  const finishAuthentication = () => {
+    if (chatReturnTarget) router.replace(chatReturnTarget as never);
+    else goAfterAuth();
+  };
   const [step, setStep] = useState<'form' | 'forgot' | 'reset' | 'verify'>('form');
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState('');
   const [challengeId, setChallenge] = useState(''), [busy, setBusy] = useState(false);
@@ -34,14 +42,14 @@ export default function SignIn() {
         setChallenge(result.challengeId); setInfo(result.message); setCode(''); setPassword(''); setStep('reset');
       } else if (step === 'reset') {
         if (!/^[0-9]{6}$/.test(code)) { setErr('E-postadaki altı haneli kodu yaz.'); return; }
-        await auth.resetPassword(challengeId, code, password); goAfterAuth();
+        await auth.resetPassword(challengeId, code, password); finishAuthentication();
       } else if (step === 'verify') {
-        await auth.verifyEmail(challengeId, code); goAfterAuth();
+        await auth.verifyEmail(challengeId, code); finishAuthentication();
       } else {
         const challenge = await auth.login(email, password);
         if (challenge) {
           setChallenge(challenge.challengeId); setInfo(challenge.message); setCode(''); setPassword(''); setStep('verify');
-        } else goAfterAuth();
+        } else finishAuthentication();
       }
     } catch (error) { setErr(authMsg(error)); }
     finally { lock.current = false; setBusy(false); }
@@ -53,7 +61,9 @@ export default function SignIn() {
     catch (error) { setErr(authMsg(error)); }
     finally { lock.current = false; setBusy(false); }
   };
-  if (auth.isSignedIn) return <AuthShell title="Giriş yapıldı" sub="Hesabın açık."><Btn label="Ana Sayfaya git" onPress={goAfterAuth} /></AuthShell>;
+  if (auth.isSignedIn && !requiresReauthentication) return <AuthShell title="Giriş yapıldı" sub="Hesabın açık.">
+    <Btn label={chatReturnTarget ? 'Sohbete dön' : 'Ana Sayfaya git'} onPress={finishAuthentication} />
+  </AuthShell>;
   return <AuthShell title={step === 'form' ? 'Giriş yap' : step === 'verify' ? 'E-postanı doğrula' : 'Şifre belirle'} sub={step === 'form'
     ? 'E-posta adresin ve şifrenle Afilli’ye devam et.'
     : step === 'verify' ? `Doğrulama kodunu ${email.trim()} adresine gönderdik.`

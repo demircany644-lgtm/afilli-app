@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { SavedBookSync } from '@/components/SavedBookSync';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -31,7 +31,8 @@ import { getHomePalette } from '@/lib/homeLuxuryPalette';
 import { StartupSplash } from '@/components/StartupSplash';
 import { ImageViewerProvider } from '@/components/ui/FullScreenImageViewer';
 import { getResponsiveContentFrame } from '@/lib/responsive-layout';
-import { registerNativePush, safeNativePushPath } from '@/lib/push-notifications';
+import { registerNativePush } from '@/lib/push-notifications';
+import { createNativeNotificationResponseHandler } from '@/lib/native-push-routing';
 import { useLocalization } from '@/context/LocalizationContext';
 
 Notifications.setNotificationHandler({
@@ -65,13 +66,24 @@ function RootLayoutNav() {
   const { isRightToLeft } = useLocalization();
   const { isLava } = useAppearance();
   const t = useTheme();
+  const currentRouter = useRef(router);
+  currentRouter.current = router;
+  const notificationResponseHandlerRef = useRef<ReturnType<typeof createNativeNotificationResponseHandler> | null>(null);
+  if (!notificationResponseHandlerRef.current) {
+    notificationResponseHandlerRef.current = createNativeNotificationResponseHandler(
+      (path) => currentRouter.current.navigate(path as never),
+    );
+  }
+  const notificationResponseHandler = notificationResponseHandlerRef.current;
   useEffect(() => {
     if (!userId || Platform.OS === 'web') return;
     let active = true;
     void registerNativePush(userId, false).catch(() => {});
     const handleResponse = (response: Notifications.NotificationResponse) => {
-      const path = safeNativePushPath(response.notification.request.content.data?.mobilePath);
-      if (path) router.push(path as never);
+      if (!active) return;
+      if (notificationResponseHandler(response)) {
+        void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+      }
     };
     const listener = Notifications.addNotificationResponseReceivedListener(handleResponse);
     const tokenListener = Notifications.addPushTokenListener(() => {
@@ -85,7 +97,7 @@ function RootLayoutNav() {
       listener.remove();
       tokenListener.remove();
     };
-  }, [router, userId]);
+  }, [notificationResponseHandler, userId]);
   const bg = homeLanding ? getHomePalette(t).background : isLava ? colors.lava.bg : t.light.background;
   const appealPaths = ['/account-restricted', '/account-appeal', '/afilli-rules', '/saved', '/(tabs)/saved'];
   const contactPaths = ['/account-restricted', '/prohibited-image-contact'];

@@ -274,6 +274,46 @@ try {
       `${original.role}: verify 4.5:1 before saving`);
     checks++;
   }
+  const vipRow = adminBrowser.page.getByTestId('staff-role-color-vip');
+  const vipNameColor = vipRow.locator('input[type="color"]').nth(0);
+  const readVipPreviewStyles = async () => Promise.all([
+    adminBrowser.page.getByTestId('staff-role-chat-preview-vip'),
+    adminBrowser.page.getByTestId('staff-role-profile-preview-vip'),
+  ].map(async preview => preview.evaluate(node => {
+    const spans = [...node.querySelectorAll('span')];
+    const name = spans.find(span => span.textContent === 'Afilli Okuru');
+    const badge = spans.find(span => span.textContent === 'VIP');
+    const rgb = value => value.match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
+    const colorHex = value => {
+      const [red, green, blue] = rgb(value);
+      return `#${[red, green, blue].map(channel => channel.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+    };
+    return {
+      nameColor: colorHex(getComputedStyle(name).color),
+      badgeBackground: colorHex(getComputedStyle(badge).backgroundColor),
+      badgeTextColor: colorHex(getComputedStyle(badge).color),
+    };
+  })));
+  await vipNameColor.evaluate((input, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, '#123456');
+  await adminBrowser.page.waitForFunction(() =>
+    document.querySelector('[data-testid="staff-role-color-vip"] input[type="color"]')?.value === '#123456');
+  const draftPreviewStyles = await readVipPreviewStyles();
+  assert.equal(draftPreviewStyles.length, 2);
+  for (const [index, preview] of draftPreviewStyles.entries()) {
+    assert.equal(preview.badgeBackground, '#123456',
+      `The ${index === 0 ? 'chat' : 'profile'} preview immediately reflects the changed VIP color.`);
+    assert.ok(staffRoleColorContrastRatio(preview.badgeTextColor, preview.badgeBackground) >= 4.5,
+      `The ${index === 0 ? 'chat' : 'profile'} role badge remains readable while editing.`);
+    const nameSurface = index === 0 ? '#FFFFFF' : '#1D0008';
+    assert.ok(staffRoleColorContrastRatio(preview.nameColor, nameSurface) >= 4.5,
+      `The ${index === 0 ? 'chat' : 'profile'} example keeps its account name readable.`);
+  }
+  assert.equal(await adminBrowser.page.getByTestId('button-save-staff-role-colors').isDisabled(), false,
+    'A valid changed color enables saving.');
   const saveResponse = adminBrowser.page.waitForResponse(response =>
     new URL(response.url()).pathname === '/api/admin/community-chat/staff-roles'
       && response.request().method() === 'PUT');
@@ -284,11 +324,26 @@ try {
   for (const original of originalStaffAppearances.items) {
     const saved = savedStaffAppearances.items.find(item => item.role === original.role);
     assert.ok(saved);
-    assert.equal(saved.color, original.color, `${original.role}: saved background stays unchanged`);
+    assert.equal(saved.color, original.role === 'vip' ? '#123456' : original.color,
+      `${original.role}: the server stores the submitted background and leaves other roles unchanged`);
     assert.ok(isAccessibleStaffRoleAppearance(saved.color, saved.badgeTextColor),
       `${original.role}: only an accessible color pair can be saved`);
     checks++;
   }
+  assert.equal((await api('/admin/community-chat/staff-roles', adminUser)).items
+    .find(item => item.role === 'vip').color, '#123456',
+  'A fresh authenticated API read returns the saved VIP color.');
+  await adminBrowser.page.reload({ waitUntil: 'domcontentloaded' });
+  await adminBrowser.page.getByTestId('page-chat-salon').waitFor({ state: 'visible', timeout: 30_000 });
+  await adminBrowser.page.getByTestId('button-chat-navigation').click();
+  await adminBrowser.page.getByTestId('button-open-chat-management').click();
+  await adminBrowser.page.getByTestId('admin-staff-role-appearance').waitFor({ state: 'visible', timeout: 30_000 });
+  assert.equal((await vipRow.locator('input[type="color"]').nth(0).inputValue()).toUpperCase(), '#123456',
+    'Reopening the signed-in web editor reloads the server-backed color.');
+  assert.deepEqual(await readVipPreviewStyles(), draftPreviewStyles,
+    'Both web examples show the same server-backed role styling after reload.');
+  assert.equal(await adminBrowser.page.getByTestId('button-save-staff-role-colors').isDisabled(), true,
+    'The reloaded settings are not treated as an unsaved draft.');
   assert.deepEqual(adminBrowser.pageErrors, [], 'The signed-in web role settings should not raise browser exceptions.');
   await adminBrowser.context.close();
 

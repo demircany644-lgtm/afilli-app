@@ -69,7 +69,17 @@ const makeBook = async (author = root, extra = {}) => {
   return id;
 };
 const publish = async (id, author = root, action = 'publish') => {
-  const revision = (await db.query('SELECT writer_revision FROM authored_books WHERE id=$1', [id])).rows[0].writer_revision;
+  const row = (await db.query('SELECT writer_revision,writer_data FROM authored_books WHERE id=$1', [id])).rows[0];
+  const revision = row.writer_revision;
+  if (action === 'publish') {
+    const previous = await db.query(`SELECT id FROM writer_book_reviews WHERE book_id=$1 AND status='approved'
+      ORDER BY requested_at DESC LIMIT 1`, [id]);
+    if (previous.rowCount) await db.query(`UPDATE writer_book_reviews SET revision=$2,document=$3
+      WHERE id=$1`, [previous.rows[0].id, revision, row.writer_data]);
+    else await db.query(`INSERT INTO writer_book_reviews(
+      book_id,owner_id,revision,document,status,copyright_accepted_at,reviewer_id,reviewed_at
+    ) VALUES($1,$2,$3,$4,'approved',now(),$2,now())`, [id, author, revision, row.writer_data]);
+  }
   return publishWriter(db, id, author, { action, expectedRevision: revision });
 };
 let before;
@@ -81,6 +91,7 @@ try {
   // Copy structure only, never real rows. Shared-inbox structural dependencies
   // stay empty; no publishing or routing cases for other content are exercised.
   const tables = ['community_users', 'afilli_auth_accounts', 'social_notifications', 'authored_books', 'bulletins',
+    'writer_book_reviews', 'writer_book_series', 'writer_book_series_books',
     'writer_media_refs', 'notified_book_chapters', 'book_subscriptions', 'writer_comments', 'writer_comment_nodes',
     'premium_applications', 'premium_memberships', 'videos'];
   for (const table of tables) {

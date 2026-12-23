@@ -12,4 +12,5 @@ export type WriterChapterStatus = typeof WriterChapterStatus[keyof typeof Writer
 export const WriterChapterStatus = {
   draft: 'draft',
   published: 'published',
+  supporter: 'supporter',
 } as const;

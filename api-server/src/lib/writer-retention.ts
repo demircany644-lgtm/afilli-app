@@ -35,6 +35,7 @@ const unused = `NOT EXISTS (SELECT 1 FROM writer_media_refs r WHERE r.media_id=m
   AND NOT EXISTS (SELECT 1 FROM authored_books b WHERE
     position(m.id::text in coalesce(b.writer_data::text,''))>0 OR
     position(m.id::text in coalesce(b.published_data::text,''))>0 OR
+    position(m.id::text in coalesce(b.supporter_data::text,''))>0 OR
     position(m.id::text in coalesce(b.cover,''))>0 OR
     position(m.id::text in coalesce(b.body,''))>0)`;
 const released = `m.released_at IS NOT NULL AND NOT EXISTS
@@ -119,6 +120,7 @@ async function applyCleanupBatch(limit: number, deleteObject: DeleteObject, reco
       // Delete exact keys only, never prefixes or shared/public asset folders.
       await deleteObject(`${item.id}/source`);
       await deleteObject(`${item.id}/image`);
+      await deleteObject(`${item.id}/audio`);
     } catch {
       add({ id: item.id, kind: item.kind, outcome: 'retry_required', retryReason: 'storage' });
       continue;

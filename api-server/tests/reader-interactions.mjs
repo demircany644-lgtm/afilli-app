@@ -71,6 +71,9 @@ if (fileIndex >= 0) {
     }, 400);
     const publish = async () => {
       const saved = await api(`/writer-books/${bookId}`, a, 'PUT', { document, expectedRevision: revision, saveId: randomUUID(), localId: bookId });
+      const review = await api(`/writer-books/${bookId}/review`, a, 'POST', { copyrightAccepted: true });
+      await pool.query(`UPDATE writer_book_reviews SET status='approved',reviewer_id=$2,reviewed_at=clock_timestamp()
+        WHERE id=$1 AND status='pending'`, [review.id, admin]);
       const released = await api(`/writer-books/${bookId}/publication`, a, 'POST', { action: 'publish', expectedRevision: saved.revision });
       revision = released.revision;
     };

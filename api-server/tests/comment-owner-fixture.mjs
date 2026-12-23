@@ -45,6 +45,9 @@ try {
         completion: 'ongoing', language: 'Türkçe', cover: 'preset:forest',
         chapters: [{ id: chapterId, title: 'Kısa bölüm', html: '<p>Yorumları ve yanıtları koruma kontrolü.</p>', status: 'published' }] };
       const saved = await call(author, `/writer-books/${bookId}`, 'PUT', { document, expectedRevision: 0, saveId: randomUUID(), localId: bookId });
+      const review = await call(author, `/writer-books/${bookId}/review`, 'POST', { copyrightAccepted: true });
+      await pool.query(`UPDATE writer_book_reviews SET status='approved',reviewer_id=$2,reviewed_at=clock_timestamp()
+        WHERE id=$1 AND status='pending'`, [review.id, author.id]);
       await call(author, `/writer-books/${bookId}/publication`, 'POST', { action: 'publish', expectedRevision: saved.revision });
       const add = (actor, body, parentId = null) => call(actor, `/authored-books/${bookId}/comments`, 'POST', { body, parentId, chapterId, clientId: randomUUID() });
       const parent = await add(author, 'Silinecek üst yorum');

@@ -19,7 +19,7 @@ export const authoredBooks = pgTable('authored_books', {
   cover: text('cover'), genre: text('genre'), createdAt: timestamp('created_at', { withTimezone: true }),
   sourcePlatform: text('source_platform'),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
-  writerData: jsonb('writer_data'), publishedData: jsonb('published_data'),
+  writerData: jsonb('writer_data'), publishedData: jsonb('published_data'), supporterData: jsonb('supporter_data'),
   writerRevision: integer('writer_revision').notNull().default(0),
   publication: text('publication').notNull().default('draft'),
   publishedAt: timestamp('published_at', { withTimezone: true }),

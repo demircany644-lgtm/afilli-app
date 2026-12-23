@@ -14,7 +14,7 @@ import { reportComment, reportPage, resolveReport } from '../lib/reader-reports'
 
 const router: IRouter = Router();
 router.get('/authored-books/:id/chapters/:chapterId/interactions', route(async (req, res) => {
-  const context = await readerContext(uuid(req.params.id), uuid(req.params.chapterId));
+  const context = await readerContext(uuid(req.params.id), uuid(req.params.chapterId), undefined, false, viewer(req));
   res.json(GetReaderChapterResponse.parse(await readerChapter(context, viewer(req))));
 }));
 router.put('/authored-books/:id/chapters/:chapterId/interactions', route(async (req, res) => {
@@ -41,7 +41,7 @@ router.put('/authored-books/:id/rating', route(async (req, res) => {
 router.post('/authored-books/:id/chapters/:chapterId/read', route(async (req, res) => {
   const actor = await requirePerson(req), book = uuid(req.params.id), chapter = uuid(req.params.chapterId);
   const result = await transaction(async db => {
-    const context = await readerContext(book, chapter, db, true);
+    const context = await readerContext(book, chapter, db, true, actor.id);
     return recordChapterRead(db, context, actor.id);
   });
   res.json(GetReaderChapterResponse.parse(result));

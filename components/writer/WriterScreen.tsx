@@ -6,7 +6,9 @@ import { makeStyles } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { getGetWriterLibraryQueryKey, getGetPublishedBooksQueryKey, getGetAuthoredBookQueryKey, getGetAuthoredBooksQueryKey, getGetMyProfileQueryKey, useGetMyProfile, type WriterChapter } from '@workspace/api-client-react';
+import { getGetWriterLibraryQueryKey, getGetPublishedBooksQueryKey, getGetAuthoredBookQueryKey, getGetAuthoredBooksQueryKey, getGetMyProfileQueryKey,
+  getGetWriterShareRankingQueryKey, useGetMyProfile, useRecordWriterShareIntent, type WriterChapter } from '@workspace/api-client-react';
+import { randomUUID } from 'expo-crypto';
 import { F, tap } from '@/components/ui';
 import { Btn, Sheet, SheetRow, apiError, goSignIn } from '@/components/bulletins/common';
 import { KeyboardAwareScrollViewCompat, type ScrollViewHandle } from '@/components/KeyboardAwareScrollViewCompat';
@@ -18,6 +20,7 @@ import { WriterChapterFields } from '@/components/writer/WriterChapterFields';
 import { BookEntities } from '@/components/writer/BookEntities';
 import { ChapterList } from '@/components/writer/ChapterList';
 import { EditorPanel } from '@/components/writer/EditorPanel';
+import { WriterExtras } from '@/components/writer/WriterExtras';
 import { useCoverUri, useWriterPalette, writerPalette, Toast, Banner, Confirm, Skeleton, FadeIn, type ToastMsg } from '@/components/writer/parts';
 import { newChapter, publishProblems, type Problem } from '@/lib/writer-text';
 import { isDirty } from '@/lib/writer-store';
@@ -33,6 +36,7 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
     query: { enabled: owner !== 'guest', queryKey: [...getGetMyProfileQueryKey(), { as: owner }], staleTime: 60_000 },
     request: { headers: { 'X-Afilli-Actor': owner } },
   });
+  const recordShareIntent = useRecordWriterShareIntent({ request: { headers: { 'X-Afilli-Actor': owner } } });
   const { height } = useWindowDimensions();
   const [toastMsg, setToast] = useState<ToastMsg>(null);
   const toast = (m: ToastMsg) => setToast(m);
@@ -93,8 +97,14 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
         ...(Platform.OS === 'ios' ? { url: firstPublicationShare.shareUrl } : {}),
       }, { dialogTitle: `${target === 'instagram' ? 'Instagram' : 'TikTok'} ile paylaş` });
       setShareFeedback(result.action === Share.sharedAction
-        ? 'Paylaşım ekranı açıldı. Gönderiyi seçtiğin uygulamada kendin tamamla.'
-        : 'Paylaşım iptal edildi. Bağlantıyı aşağıdan seçip kopyalayabilirsin.');
+        ? 'Paylaşım paneli açıldı. Gönderiyi seçtiğin uygulamada kendin tamamla; gönderi doğrulanmaz.'
+        : 'Paylaşım paneli açıldı. Gönderi oluşturulmadı; paneli açmak paylaşım niyeti sayılır.');
+      if (target === 'instagram' || target === 'tiktok') {
+        try {
+          await recordShareIntent.mutateAsync({ id, data: { intentId: randomUUID(), platform: target, chapterId: null } });
+          void qc.invalidateQueries({ queryKey: getGetWriterShareRankingQueryKey() });
+        } catch { setShareFeedback('Paylaşım paneli açıldı; gönderi doğrulanmaz. Bu paylaşım niyeti sıralamaya kaydedilemedi.'); }
+      }
     } catch {
       setShareFeedback('Paylaşım menüsü açılamadı. Aşağıdaki bağlantı metnini seçip kopyalayabilir; kapak görselini ayrı açabilirsin.');
     }
@@ -191,11 +201,26 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
     if (locked) { toast({ text: locked, tone: 'warn', at: Date.now() }); return; }
     setBusy('chapter');
     try {
-      await api.act(action, ch.id);
+      const result = await api.act(action, ch.id);
       refreshServer();
-      const after = api.liveRef.current;
-      toast({ text: action === 'publishChapter' ? (published ? '"' + ch.title + '" yayınlandı.' : '"' + ch.title + '" yayınlanacak olarak seçildi.')
-        : published && after?.publication === 'draft' ? 'Son yayındaki bölüm gizlendi; kitap taslağa döndü.' : '"' + ch.title + '" taslağa alındı.', tone: 'ok', at: Date.now() });
+      toast({ text: action === 'publishChapter'
+        ? 'Bölümün yayınlandı!'
+        : result.publication === 'draft' && published
+          ? 'Son yayındaki bölüm gizlendi; kitap taslağa döndü.'
+          : `"${ch.title}" taslağa alındı.`, tone: 'ok', at: Date.now() });
+      if (result.firstPublication && result.document.cover) {
+        let profile = shareProfile.data;
+        if (!profile?.handle) {
+          const refreshed = await shareProfile.refetch();
+          profile = refreshed.data ?? profile;
+        }
+        setFirstPublicationShare(createBookShareDetails({
+          id,
+          title: result.document.title,
+          authorHandle: profile?.handle || person?.nickname || '',
+          cover: result.document.cover,
+        }));
+      }
     } catch (e) { fail(e, 'Bölüm durumu değiştirilemedi.'); } finally { setBusy(null); }
   };
   const doConfirm = async () => {
@@ -273,6 +298,7 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
               <CoverCard api={api} author={author} offline={offline} toast={toast} />
               <BookInfo api={api} />
               <BookEntities api={api} />
+              <WriterExtras api={api} chapterId={chapter.id} offline={offline} toast={toast} />
             </> : <ChapterList api={api} activeId={chapter.id} onSelect={setActive} onAdd={addChapter}
               onPublication={(ch, a) => void chapterAction(ch, a)} actionsLocked={locked} toast={toast} />}
           </FadeIn>

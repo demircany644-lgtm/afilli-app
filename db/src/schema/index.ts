@@ -49,3 +49,4 @@ export * from './chat-room-lifecycle';
 export * from './klipy-diagnostics';
 export * from './ai-bot';
 export * from './visual-story';
+export * from './analytics-events';

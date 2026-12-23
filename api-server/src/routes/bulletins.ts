@@ -28,6 +28,7 @@ import {
 import { isPlatformOwner } from '../lib/platform-owner';
 import { staffIdentitySql } from '../lib/staff-styling';
 import { notifyAdminPublication } from '../lib/admin-publication-notifications';
+import { recordQuoteCardPostedEvent } from '../lib/quote-card-analytics';
 import {
   assertCanPostBulletin,
   assertNoDuplicateRecentBulletin,
@@ -241,6 +242,12 @@ router.post('/bulletins', route(async (req, res) => {
       [person.id, input.clientId, input.body.trim(), input.photoIds, input.bookId || null, input.sourcePlatform || null, quoteCard],
     );
     const id = post.rows[0].id;
+    await recordQuoteCardPostedEvent(client, {
+      bulletinId: id,
+      created: true,
+      sourcePlatform: input.sourcePlatform,
+      quoteCard,
+    });
     await client.query('UPDATE bulletin_uploads SET post_id=$1 WHERE id=ANY($2::uuid[])', [id, input.photoIds]);
     await notifyAdminPublication(client, person.id, 'bulletin', id);
     return { id, created: true };

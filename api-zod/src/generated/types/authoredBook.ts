@@ -27,6 +27,13 @@ export interface AuthoredBook {
   chapters?: WriterChapter[];
   characters?: WriterEntity[];
   locations?: WriterEntity[];
+  themes: string[];
+  supporterMode: boolean;
+  supporterAccess: boolean;
+  /** @nullable */
+  seriesId: string | null;
+  /** @nullable */
+  seriesTitle: string | null;
   /** @nullable */
   publishedAt?: string | null;
   readCount?: number;

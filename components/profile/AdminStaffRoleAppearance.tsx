@@ -10,7 +10,7 @@ import {
   type StaffRoleAppearance,
 } from '@workspace/api-client-react';
 import { useTheme } from '@/hooks/useTheme';
-import { autoCorrectStaffBadgeTextColor } from '@/lib/community-chat-contrast';
+import { autoCorrectStaffBadgeTextColor, readableForeground } from '@/lib/community-chat-contrast';
 import { actorRequest, scoped } from '@/components/profile/hooks';
 import { apiError } from '@/components/bulletins/common';
 import { FoilButton, Notice, SectionLabel, StateCard, useKitStyles } from '@/components/profile/kit';
@@ -134,6 +134,31 @@ export function AdminStaffRoleAppearance({ userId }: { userId: string }) {
         <Text style={k.label}>Yönetici rozeti yazısı · {contrast.toFixed(1)}:1</Text>
         <TextInput {...labelColorInput(`${item.label} rozet yazısı rengi`)} value={item.badgeTextColor}
           placeholderTextColor={P.muted} onChangeText={(value) => update(item.role, 'badgeTextColor', value)} style={k.input} />
+        <View style={{ gap: 8 }} accessibilityLabel={`${item.label} sohbet ve profil renk önizlemesi`}>
+          <Text style={[k.label, { color: P.muted }]}>Sohbet ve profil önizlemesi · etkin tema</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <View testID={`staff-role-chat-preview-${item.role}`} style={{ flexGrow: 1, flexBasis: 150, gap: 5, borderRadius: 12, borderWidth: 1, borderColor: P.border, backgroundColor: P.card, padding: 10 }}>
+              <Text style={{ color: P.muted, fontSize: 10, fontWeight: '700' }}>Sohbet</Text>
+              <View style={{ borderRadius: 10, backgroundColor: P.card, paddingHorizontal: 10, paddingVertical: 8 }}>
+                <Text style={{ color: P.text, fontSize: 12 }}>
+                  <Text style={{ color: readableForeground(item.color, P.card, P.text), fontWeight: '700' }}>Afilli Okuru</Text>
+                  <Text style={{ color: item.badgeTextColor, backgroundColor: item.color, fontSize: 9, fontWeight: '700' }}>{` ${item.label} `}</Text>
+                </Text>
+                <Text style={{ color: P.text, fontSize: 11, marginTop: 3 }}>Bugün yeni bir bölüm yayımlandı.</Text>
+              </View>
+            </View>
+            <View testID={`staff-role-profile-preview-${item.role}`} style={{ flexGrow: 1, flexBasis: 150, gap: 5, borderRadius: 12, borderWidth: 1, borderColor: P.border, backgroundColor: P.card, padding: 10 }}>
+              <Text style={{ color: P.muted, fontSize: 10, fontWeight: '700' }}>Profil</Text>
+              <View style={{ alignItems: 'center', gap: 5, borderRadius: 10, backgroundColor: P.card, padding: 10 }}>
+                <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: P.input, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: P.text, fontSize: 10, fontWeight: '700' }}>A</Text>
+                </View>
+                <Text style={{ color: readableForeground(item.color, P.card, P.text), fontSize: 12, fontWeight: '700', textAlign: 'center' }}>Afilli Okuru</Text>
+                <Text style={{ color: item.badgeTextColor, backgroundColor: item.color, fontSize: 9, fontWeight: '700' }}>{` ${item.label} `}</Text>
+              </View>
+            </View>
+          </View>
+        </View>
       </View>;
     })}
     {hasInvalidColor ? <Notice tone="error" text="Her renk #RRGGBB biçiminde olmalı." testID="admin-staff-role-colors-invalid" /> : null}

@@ -27,6 +27,7 @@ import {
 import { route, parse, fail, requirePerson, transaction, uuid } from '../lib/community';
 import { writerBadgesSql } from '../lib/writer-achievements';
 import { coinPremiumActiveSql } from '../lib/coin-premium-shared';
+import { writerShareRewardPremiumSql } from '../lib/premium-features';
 import { videoEvent } from '../lib/direct-events';
 import { videoAccessUrl, videoCanonicalObject, videoSourceObject, videoUploadUrl } from '../lib/bulletin-storage';
 import { adminActor, adminPage, adminWrite, audit, reasonText } from '../lib/admin';
@@ -89,6 +90,7 @@ async function canUploadVideo(userId: string, db: DbClient = pool) {
       OR EXISTS(SELECT 1 FROM premium_memberships m WHERE m.user_id=$1 AND m.status='active'
         AND m.revoked_at IS NULL AND (m.source='free' OR m.expires_at>clock_timestamp()))
       OR ${coinPremiumActiveSql('$1')}
+      OR ${writerShareRewardPremiumSql('$1')}
     ) AS allowed`,
     [userId],
   );

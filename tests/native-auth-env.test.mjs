@@ -61,6 +61,7 @@ test('signup creates a stored session without a code, while legacy unverified lo
   assert.match(context, /return mutate\(\(\) => registerAccount\(/);
   assert.match(context, /SecureStore\.setItemAsync\(storageKey,\s*JSON\.stringify\(\{\s*token:/);
   assert.match(signin, /const challenge = await auth\.login/);
-  assert.match(signin, /await auth\.verifyEmail\(challengeId, code\); goAfterAuth\(\)/);
+  assert.match(signin, /await auth\.verifyEmail\(challengeId, code\);\s*finishAuthentication\(\)/);
+  assert.match(signin, /if \(chatReturnTarget\) router\.replace\(chatReturnTarget as never\);\s*else goAfterAuth\(\)/);
   assert.doesNotMatch(signup + signin + authUi, /GoogleButton|oauth_google|Google ile devam et|Google ile giriş/);
 });

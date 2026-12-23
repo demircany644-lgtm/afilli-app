@@ -16,8 +16,47 @@ import {
   getCommunityChatTermViolationReplay, isCommunityChatModerationResult, moderationPayloadHash,
 } from '../lib/community-chat-term-moderation';
 import { createBookSharePreviewHtml, PUBLIC_WEB_ORIGIN } from '../lib/writer-publication-share';
+import {
+  CreateWriterSeriesBody, RequestWriterBookReviewBody, SetWriterBookSeriesBody,
+  RecordWriterShareIntentBody, GetWriterShareRankingResponse, RequestWriterBookReviewResponse,
+  GetWriterSeriesResponse, CreateWriterSeriesResponse, SetWriterBookSeriesResponse,
+  RecordWriterShareIntentResponse, ImportWriterDocumentBody, ImportWriterDocumentResponse,
+} from '@workspace/api-zod';
+import {
+  createWriterSeries, getWriterSeries, recordWriterShareIntent, requestWriterBookReview,
+  getWriterShareRanking, setWriterBookSeries,
+} from '../lib/writer-new-features';
+import { importWriterDocument } from '../lib/writer-import';
 
 const router: IRouter = Router();
+router.get('/writer-series', route(async (req, res) => {
+  res.json(GetWriterSeriesResponse.parse(await getWriterSeries((await requirePerson(req)).id)));
+}));
+router.post('/writer-series', route(async (req, res) => {
+  const owner = await requirePerson(req), input = parse(CreateWriterSeriesBody, req.body);
+  res.status(201).json(CreateWriterSeriesResponse.parse(await transaction(db => createWriterSeries(owner.id, input.title, db))));
+}));
+router.put('/writer-books/:id/series', route(async (req, res) => {
+  const owner = await requirePerson(req), id = uuid(req.params.id), input = parse(SetWriterBookSeriesBody, req.body);
+  res.json(SetWriterBookSeriesResponse.parse(await transaction(db => setWriterBookSeries(owner.id, id, input.seriesId, db))));
+}));
+router.post('/writer-books/:id/review', route(async (req, res) => {
+  const owner = await requirePerson(req), id = uuid(req.params.id), input = parse(RequestWriterBookReviewBody, req.body);
+  res.json(RequestWriterBookReviewResponse.parse(await transaction(db =>
+    requestWriterBookReview(owner.id, id, input.copyrightAccepted, db))));
+}));
+router.post('/writer-books/:id/share-intents', route(async (req, res) => {
+  const owner = await requirePerson(req), id = uuid(req.params.id), input = parse(RecordWriterShareIntentBody, req.body);
+  res.json(RecordWriterShareIntentResponse.parse(await transaction(db => recordWriterShareIntent(owner.id, id, input, db))));
+}));
+router.get('/writer-share-ranking', route(async (req, res) => {
+  res.json(GetWriterShareRankingResponse.parse(await getWriterShareRanking((await requirePerson(req)).id)));
+}));
+router.post('/writer-import', route(async (req, res) => {
+  await requirePerson(req);
+  const input = parse(ImportWriterDocumentBody, req.body);
+  res.json(ImportWriterDocumentResponse.parse(await importWriterDocument(input)));
+}));
 router.get('/writer-books', route(async (req, res) => res.json(await librarySummaries((await requirePerson(req)).id))));
 router.get('/writer-books/deleted', route(async (req, res) => res.json(await deletedLibrarySummaries((await requirePerson(req)).id))));
 router.get('/writer-popularity-history', route(async (req, res) => {
@@ -135,7 +174,7 @@ router.put('/authored-books/:id/like', route(async (req, res) => {
   res.json(await authoredBook(id, owner.id));
 }));
 router.get('/authored-books/:id/comments', route(async (req, res) => {
-  const scope = await commentScope(uuid(req.params.id));
+  const scope = await commentScope(uuid(req.params.id), pool, false, viewer(req));
   const rows = await pool.query<{ id: string }>(`WITH RECURSIVE ${commentTree()}
     SELECT n.id FROM visible_comment_nodes n JOIN writer_comments c ON c.id=n.id
     ORDER BY n.created_at DESC,n.id DESC LIMIT 100`, [scope.id, scope.chapters]);

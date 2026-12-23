@@ -1,5 +1,63 @@
 export type MainNavigationTab = 'home' | 'library' | 'write' | 'messages' | 'profile';
 
+/**
+ * Mirror the final .writer-bottom-nav CSS cascade in afilli-web/src/index.css.
+ * The CSS remains the visual source of truth; bottom-navigation-visual.test.mjs
+ * checks that these native values stay aligned with its rendered dock tokens.
+ */
+export const BOTTOM_NAV_COLORS = {
+  glassBackground: '#ffffff',
+  glassBorder: 'rgba(255,255,255,0.14)',
+  inactive: '#8e98aa',
+  active: '#4ade80',
+  activeBackground: 'rgba(22,163,74,0.15)',
+  writeButton: '#1A1A1A',
+  writeBorder: '#0b0d11',
+  writeLabel: '#86efac',
+  writeShadow: 'rgba(22,163,74,0.48)',
+  shadow: '#4f5130',
+  unread: '#ef4444',
+  unreadBorder: '#12161e',
+  white: '#ffffff',
+} as const;
+
+/**
+ * Shared web/native dock geometry. Keep values synchronized with the
+ * --bottom-dock-* declarations in afilli-web/src/index.css.
+ */
+export const BOTTOM_NAV_DIMENSIONS = {
+  sideInset: 36,
+  maxWidth: 344,
+  wideBreakpoint: 681,
+  wideMaxWidth: 980,
+  barHeight: 54,
+  bottomOffset: 12,
+  paddingHorizontal: 8,
+  itemHeight: 42,
+  itemMinHeight: 46,
+  itemGap: 2,
+  itemMarginHorizontal: 1,
+  itemPaddingHorizontal: 1,
+  itemRadius: 999,
+  barTopRadius: 24,
+  iconSize: 17,
+  writeIconSize: 18,
+  writeButtonSize: 40,
+  writeButtonBorderWidth: 2,
+  writeButtonOffsetY: -7,
+  writeLabelOffsetY: -7,
+  activePositionOffsetY: -1,
+  labelFontSize: 9,
+  writeLabelFontSize: 8.5,
+  labelLineHeight: 10.35,
+  writeLabelLineHeight: 9.775,
+  unreadBadgeSize: 14,
+  unreadBadgeTop: -3,
+  unreadBadgeRight: -8,
+  unreadBadgePaddingHorizontal: 3,
+  unreadBadgeFontSize: 8,
+} as const;
+
 const LABELS: Record<MainNavigationTab, { standard: string; enlarged: string }> = {
   home: { standard: 'Ana Sayfa', enlarged: 'Ana\nSayfa' },
   library: { standard: 'Kitaplarım', enlarged: 'Kitap-\nlarım' },
@@ -16,15 +74,26 @@ export function getBottomNavigationLabel(tab: MainNavigationTab, fontScale: numb
 }
 
 export function getBottomNavigationLayout(width: number, fontScale: number, bottomInset: number) {
+  const barWidth = Math.min(
+    Math.max(0, width - BOTTOM_NAV_DIMENSIONS.sideInset),
+    width >= BOTTOM_NAV_DIMENSIONS.wideBreakpoint
+      ? BOTTOM_NAV_DIMENSIONS.wideMaxWidth
+      : BOTTOM_NAV_DIMENSIONS.maxWidth,
+  );
   const wrapLabels = fontScale >= ENLARGED_TEXT_THRESHOLD || width <= NARROW_NAVIGATION_WIDTH;
   const labelLineCount = wrapLabels ? 2 : 1;
-  const minTextLineHeight = 12 * Math.max(1, fontScale);
+  const minTextLineHeight = BOTTOM_NAV_DIMENSIONS.labelLineHeight * Math.max(1, fontScale);
   const labelHeight = minTextLineHeight * labelLineCount;
-  const regularItemHeight = 19 + 2 + labelHeight + 4;
-  const raisedItemHeight = 40 + labelHeight - 7;
+  const regularItemHeight = 19 + BOTTOM_NAV_DIMENSIONS.itemGap + labelHeight + 4;
+  const raisedItemHeight = BOTTOM_NAV_DIMENSIONS.writeButtonSize + labelHeight + BOTTOM_NAV_DIMENSIONS.writeLabelOffsetY;
+  const itemHeight = Math.max(BOTTOM_NAV_DIMENSIONS.itemMinHeight, regularItemHeight, raisedItemHeight);
   return {
-    itemWidth: Math.max(0, (width - 52) / 5),
-    barHeight: Math.ceil(Math.max(54, regularItemHeight, raisedItemHeight)),
+    barWidth,
+    itemWidth: Math.max(0, (barWidth - BOTTOM_NAV_DIMENSIONS.paddingHorizontal * 2) / 5),
+    itemHeight,
+    labelLineHeight: minTextLineHeight,
+    writeLabelLineHeight: BOTTOM_NAV_DIMENSIONS.writeLabelLineHeight * Math.max(1, fontScale),
+    barHeight: Math.ceil(Math.max(BOTTOM_NAV_DIMENSIONS.barHeight, itemHeight)),
     wrapLabels,
     bottomPadding: bottomInset,
   };

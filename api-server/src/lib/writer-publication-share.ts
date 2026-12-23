@@ -8,7 +8,7 @@ export function isFirstPublicRelease(input: {
   hasPublishedSnapshot: boolean;
   publicVisible: boolean;
 }) {
-  return input.action === 'publish'
+  return (input.action === 'publish' || input.action === 'publishChapter')
     && !input.previouslyPublished
     && !input.publicationFirstAt
     && !input.publishedAt

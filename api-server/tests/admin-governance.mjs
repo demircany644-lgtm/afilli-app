@@ -72,6 +72,16 @@ try {
 
   // Strict role boundaries: operators get tasks only; reserve stays root-only.
   await api('/admin/overview', operatorToken, 200);
+  const quoteCardAnalytics = await api('/admin/analytics/quote-card-events?days=7', adminToken, 200);
+  assert.equal(quoteCardAnalytics.days, 7);
+  assert.equal(typeof quoteCardAnalytics.totalPosts, 'number');
+  assert.equal(quoteCardAnalytics.daily.length, 7);
+  assert.deepEqual(Object.keys(quoteCardAnalytics).sort(), ['daily', 'days', 'from', 'through', 'totalPosts']);
+  assert.deepEqual(Object.keys(quoteCardAnalytics.daily[0]).sort(), ['date', 'posts']);
+  await api('/admin/analytics/quote-card-events?days=7', operatorToken, 403);
+  await api('/admin/analytics/quote-card-events?days=7', userToken, 403);
+  await api('/admin/analytics/quote-card-events?days=14', adminToken, 400);
+  checks += 7;
   await api('/admin/tasks', userToken, 403);
   await api('/admin/accounts', operatorToken, 403);
   await api('/admin/treasury', operatorToken, 403);

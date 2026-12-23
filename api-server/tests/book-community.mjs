@@ -232,6 +232,11 @@ try {
   };
   const publish = async (action = 'publishChapter', chapterId = next) => {
     const before = await api(`/writer-books/${book}`, a);
+    if (action === 'publishChapter') {
+      const review = await api(`/writer-books/${book}/review`, a, 'POST', { copyrightAccepted: true });
+      await pool.query(`UPDATE writer_book_reviews SET status='approved',reviewer_id=$2,reviewed_at=clock_timestamp()
+        WHERE id=$1 AND status='pending'`, [review.id, author]);
+    }
     return api(`/writer-books/${book}/publication`, a, 'POST', { action, chapterId, expectedRevision: before.revision });
   };
   const chapterEvents = async token => (await inbox(token)).items.filter(n => n.kind === 'chapter');

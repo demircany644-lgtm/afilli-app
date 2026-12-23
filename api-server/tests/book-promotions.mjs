@@ -211,6 +211,10 @@ try {
   const approvalNotice = approvalNotices[0];
   assert.equal(approvalNotice.actorId, authorId);
   assert.equal(approvalNotice.bookId, bookId);
+  assert.match(approvalNotice.body, new RegExp(document.title));
+  assert.match(approvalNotice.body, /tarihinde oluşturduğun/);
+  assert.match(approvalNotice.body, /7 günlük ücretli tanıtım talebin/);
+  assert.match(approvalNotice.body, /189,00/);
   assert.match(approvalNotice.body, /onaylandı/);
   assert.doesNotMatch(JSON.stringify(approvalNotice), /Banka transferi testte doğrulandı|PROMO-|dekont|iban/i,
     'the notice must not expose bank, receipt, or private review details');
@@ -259,7 +263,13 @@ try {
   assert.ok(rejectedNotice);
   assert.equal(rejectedNotice.actorId, authorId);
   assert.equal(rejectedNotice.bookId, bookId);
+  assert.match(rejectedNotice.body, new RegExp(document.title));
+  assert.match(rejectedNotice.body, /3 günlük ücretli tanıtım talebin/);
+  assert.match(rejectedNotice.body, /125,00/);
   assert.match(rejectedNotice.body, /reddedildi/);
+  const noticesAfterNewDecision = (await api('/book-notifications', author)).items;
+  assert.equal(noticesAfterNewDecision.find((notice) => notice.id === approvalNotice.id)?.body, approvalNotice.body,
+    'a later request for the same book must not change the original approval notice');
   assert.doesNotMatch(JSON.stringify(rejectedNotice), /Banka hareketi eşleşmedi|PROMO-REJECT|dekont|iban/i,
     'the rejection notice excludes the private reason, bank reference, and receipt details');
   assert.ok(!(await api('/book-notifications', other)).items.some((notice) => notice.kind === 'book_promotion'));

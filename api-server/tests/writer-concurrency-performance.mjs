@@ -110,6 +110,9 @@ async function installIsolatedSchema() {
         'writer_uploads',
         'writer_media_refs',
         'writer_book_deletions',
+        'writer_book_reviews',
+        'writer_book_series',
+        'writer_book_series_books',
         'bulletins',
         'notified_book_chapters',
         'book_subscriptions',
@@ -142,6 +145,40 @@ async function seedBook(id, document) {
       id,author_id,local_id,title,body,cover,genre,writer_data,published_data,publication,writer_revision,created_at,writer_updated_at
     ) VALUES($1::uuid,$2,$1::text,$3,'',$4,'Roman',$5::jsonb,NULL,'draft',1,now(),now())`,
     [id, owner, document.title, document.cover, document]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function seedApprovedReview(id, document, revision = 1) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL search_path TO ${schema},public`);
+    await client.query(`INSERT INTO writer_book_reviews(
+      book_id,owner_id,revision,document,status,copyright_accepted_at,reviewer_id,reviewed_at
+    ) VALUES($1,$2,$3,$4,'approved',now(),$2,now())`, [id, owner, revision, document]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function updateApprovedReview(id, document, revision) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL search_path TO ${schema},public`);
+    const result = await client.query(`UPDATE writer_book_reviews SET revision=$2,document=$3
+      WHERE book_id=$1 AND status='approved'`, [id, revision, document]);
+    assert.equal(result.rowCount, 1, 'publication race fixture has a matching approved review');
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
@@ -390,6 +427,7 @@ async function main() {
   ]) {
     await seedBook(fixture.id, fixture.document);
   }
+  await seedApprovedReview(publicationBook.id, publicationBook.document);
 
   const revisions = independentBooks.map(() => 1);
   for (let round = 0; round < rounds; round++) {
@@ -447,6 +485,7 @@ async function main() {
 
   let afterRace = await readBook(publicationBook.id);
   if (afterRace.publication !== 'published') {
+    await updateApprovedReview(publicationBook.id, afterRace.writer_data, afterRace.writer_revision);
     const publish = await runConcurrent('publish-after-save-won-race', [{
       scenario: 'publish-after-save-won-race',
       label: 'Publish using the winning save revision',

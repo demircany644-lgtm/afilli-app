@@ -20,7 +20,7 @@ const palette = {
   gold: '#c90', goldDark: '#760', goldLight: '#edb',
 };
 
-function fixture(replies) {
+function fixture(replies, routeParams = { kind: 'book_promotion', bookId: 'book-42' }) {
   const state = {
     handoffCalls: 0,
     replies: [...replies],
@@ -60,7 +60,7 @@ function fixture(replies) {
       Redirect: host('Redirect'),
       router,
       useFocusEffect: callback => React.useEffect(callback, [callback]),
-      useLocalSearchParams: () => ({ kind: 'book_promotion', bookId: 'book-42' }),
+      useLocalSearchParams: () => routeParams,
     },
     'react-native-webview': { WebView: host('WebView') },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 24, bottom: 18 }) },
@@ -133,6 +133,34 @@ test('handoff network failure keeps retry visible and retry creates only a fresh
   }
 });
 
+test('profile product routes preserve each card product key through the Web checkout handoff without payment', async () => {
+  const products = [
+    'afilli_premium',
+    'vip_membership',
+    'writer_badge_writer',
+    'writer_badge_master',
+  ];
+
+  for (const product of products) {
+    const f = fixture(['profile-checkout-code'], { kind: 'profile_product', product });
+    const tree = await mount(f);
+    try {
+      const webView = nodeByTestId(tree, 'web-purchase-webview');
+      assert.ok(webView, `${product} should open the Web checkout page`);
+      assert.equal(f.state.handoffCalls, 1, 'only the account handoff is created; no payment is performed');
+      const url = new URL(webView.props.source.uri);
+      assert.equal(url.pathname, '/auth/web-handoff');
+      assert.equal(url.searchParams.get('destination'), 'profile_product');
+      assert.equal(url.searchParams.get('product'), product);
+      assert.equal(url.hash, '#handoff=profile-checkout-code');
+    } finally {
+      await act(async () => tree.unmount());
+    }
+  }
+
+  assert.doesNotMatch(source, /Purchases\.purchase|react-native-iap|RevenueCat/);
+});
+
 test('WebView server errors retain retry and return to the app instead of WebView history', async () => {
   const f = fixture(['first-code', 'second-code']);
   const tree = await mount(f);
@@ -146,7 +174,10 @@ test('WebView server errors retain retry and return to the app instead of WebVie
 
     await press(tree, 'web-purchase-retry');
     assert.equal(f.state.handoffCalls, 2);
-    assert.match(nodeByTestId(tree, 'web-purchase-webview').props.source.uri, /#handoff=second-code$/);
+    const retriedUrl = new URL(nodeByTestId(tree, 'web-purchase-webview').props.source.uri);
+    assert.equal(retriedUrl.searchParams.get('destination'), 'book_promotion');
+    assert.equal(retriedUrl.searchParams.get('bookId'), 'book-42');
+    assert.equal(retriedUrl.hash, '#handoff=second-code');
 
     await press(tree, 'web-purchase-back');
     assert.equal(f.state.routerBacks, 1);
@@ -171,6 +202,44 @@ test('WebView connection loss shows a retry control and recreates only the accou
     assert.equal(f.state.handoffCalls, 2);
     assert.match(nodeByTestId(tree, 'web-purchase-webview').props.source.uri, /#handoff=retry-code$/);
     assert.doesNotMatch(source, /useCreateCommunityChatPaymentRequest|Purchases\.purchase|react-native-iap|RevenueCat/);
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
+
+test('web handoff retry requests a fresh code for the same promotion book', async () => {
+  const f = fixture(['first-code', 'fresh-code']);
+  const tree = await mount(f);
+  try {
+    const webView = nodeByTestId(tree, 'web-purchase-webview');
+    const handoffPageUrl = 'https://afilli.site/auth/web-handoff?destination=book_promotion&bookId=book-42#handoff=first-code';
+
+    await act(async () => {
+      webView.props.onMessage({
+        nativeEvent: {
+          data: 'afilli:retry-web-handoff',
+          url: 'https://untrusted.example/auth/web-handoff?destination=book_promotion&bookId=other-book',
+        },
+      });
+      await settle();
+    });
+    assert.equal(f.state.handoffCalls, 1);
+
+    await act(async () => {
+      webView.props.onMessage({
+        nativeEvent: {
+          data: 'afilli:retry-web-handoff',
+          url: handoffPageUrl,
+        },
+      });
+      await settle();
+    });
+
+    assert.equal(f.state.handoffCalls, 2);
+    const retriedUrl = new URL(nodeByTestId(tree, 'web-purchase-webview').props.source.uri);
+    assert.equal(retriedUrl.searchParams.get('destination'), 'book_promotion');
+    assert.equal(retriedUrl.searchParams.get('bookId'), 'book-42');
+    assert.equal(retriedUrl.hash, '#handoff=fresh-code');
   } finally {
     await act(async () => tree.unmount());
   }

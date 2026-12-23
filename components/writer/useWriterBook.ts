@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { randomUUID } from 'expo-crypto';
-import type { WriterDocument, WriterPublicationInputAction } from '@workspace/api-client-react';
+import {
+  useSaveWriterBook, usePatchWriterBook, useChangeWriterPublication,
+  type WriterDocument, type WriterPublicationInputAction,
+} from '@workspace/api-client-react';
 import { useCommunity } from '@/context/CommunityContext';
 import { guestClaimOwner, isDirty, newRecord, newStamp, readRecord, recoverLateGuestText, updateRecord, WriterDeletedError, type LocalImage, type WriterRecord } from '@/lib/writer-store';
-import { adoptRemote, deleteBook, fetchRemote, publicationAction, pushBook, resolveConflict, type PushResult } from '@/lib/writer-sync';
+import { adoptRemote, deleteBook, fetchRemote, publicationAction, pushBook, resolveConflict, type PushResult, type WriterMutationTransport } from '@/lib/writer-sync';
 import { restoreImage, uploadImage } from '@/lib/writer-media';
 import { apiError } from '@/components/bulletins/common';
 import { clockTR } from '@/lib/writer-text';
@@ -30,6 +33,17 @@ function withStatuses(doc: WriterDocument, from: WriterDocument): WriterDocument
 export function useWriterBook(owner: string, id: string, offline: boolean) {
   const { userId } = useCommunity();
   const signed = owner !== 'guest';
+  const saveMutation = useSaveWriterBook({ request: { headers: { 'X-Afilli-Actor': owner } } });
+  const patchMutation = usePatchWriterBook({ request: { headers: { 'X-Afilli-Actor': owner } } });
+  const publicationMutation = useChangeWriterPublication({ request: { headers: { 'X-Afilli-Actor': owner } } });
+  const saveMutationRef = useRef(saveMutation.mutateAsync); saveMutationRef.current = saveMutation.mutateAsync;
+  const patchMutationRef = useRef(patchMutation.mutateAsync); patchMutationRef.current = patchMutation.mutateAsync;
+  const publicationMutationRef = useRef(publicationMutation.mutateAsync); publicationMutationRef.current = publicationMutation.mutateAsync;
+  const mutationTransport = useRef<WriterMutationTransport>({
+    save: (bookId, data) => saveMutationRef.current({ id: bookId, data }),
+    patch: (bookId, data) => patchMutationRef.current({ id: bookId, data }),
+    publication: (bookId, data) => publicationMutationRef.current({ id: bookId, data }),
+  }).current;
   const [rec, setRec] = useState<WriterRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -199,11 +213,11 @@ export function useWriterBook(owner: string, id: string, offline: boolean) {
     busy.current = true; setSyncing(true);
     try {
       await persistNow();
-      const res = await pushBook(owner, id, isLive);
+      const res = await pushBook(owner, id, isLive, mutationTransport);
       await refreshMeta();
       return res;
     } finally { busy.current = false; if (mounted.current) setSyncing(false); }
-  }, [signed, owner, id, persistNow, refreshMeta, isLive]);
+  }, [signed, owner, id, persistNow, refreshMeta, isLive, mutationTransport]);
 
   const uploadCover = useCallback(async () => {
     const img = live.current?.coverLocal;
@@ -286,12 +300,12 @@ export function useWriterBook(owner: string, id: string, offline: boolean) {
       setFrozen('drain');
       await ensureClean();
       setFrozen('lock');
-      const result = await publicationAction(owner, id, action, chapterId);
+      const result = await publicationAction(owner, id, action, chapterId, mutationTransport);
       await refreshMeta();
       return result;
     } finally { unfreeze(); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [freeze, ensureClean, owner, id, refreshMeta]);
+  }, [freeze, ensureClean, owner, id, refreshMeta, mutationTransport]);
 
   const resolve = useCallback(async () => {
     await freeze();

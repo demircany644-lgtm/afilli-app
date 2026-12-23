@@ -23,6 +23,7 @@ import {
   useGetAdminAccountAppeals, getGetAdminAccountAppealsQueryKey, useDecideAdminAccountAppeal,
   useGetAdminStoreOrders, getGetAdminStoreOrdersQueryKey, useDecideAdminStoreOrder,
   useGetAdminStoreSettings, getGetAdminStoreSettingsQueryKey, useUpdateAdminStoreSettings,
+  useGetAdminQuoteCardAnalytics, getGetAdminQuoteCardAnalyticsQueryKey,
   getGetStoreCatalogQueryKey,
   type ReaderReport, type GetReaderReportsStatus, type AdminVideoReport,
   type AdminAccount, type AdminContent, type AdminContentKind, type AdminRole, type AdminStoreOrder, type AdminAccountAppeal,
@@ -45,9 +46,10 @@ import { StoreProductImage } from '@/components/store/StoreProductImage';
 import { mediaUrl } from '@/components/bulletins/common';
 import { actorRequest, go, scoped, useFocusedForeground, useOwnerGuard, withIdentity } from '@/components/profile/hooks';
 import { getAdminMenuColumnCount } from '@/lib/responsive-layout';
+import { AdminWriterBookReviews } from '@/components/AdminWriterBookReviews';
 
 const PAGE = 25;
-type Tab = 'overview' | 'tasks' | 'accounts' | 'content' | 'reports' | 'videoReports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited' | 'chatRooms' | 'subscriptions' | 'staffAppearance';
+type Tab = 'overview' | 'tasks' | 'accounts' | 'content' | 'reports' | 'videoReports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited' | 'chatRooms' | 'subscriptions' | 'staffAppearance' | 'writerReviews' | 'quoteAnalytics';
 const ROLE_LABEL: Record<AdminRole, string> = {
   user: 'Kullanıcı', vip: 'VIP yetkisi', master: 'Master yetkisi', operator: 'Operatör',
   admin: 'Yönetici', management: 'Yönetim', superadmin: 'Süper yönetici',
@@ -170,6 +172,7 @@ function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledU
       title: 'İçerik ve yayın',
       items: [
         { label: 'İçerik denetimi', sub: 'Kitap, bülten ve yorumların görünürlüğü', icon: 'eye-off', testID: 'admin-go-content', onPress: () => onTab('content') },
+        { label: 'Kitap incelemeleri', sub: 'Yazarın gönderdiği revizyonları incele ve karar ver', icon: 'book-open', testID: 'admin-go-writer-reviews', onPress: () => onTab('writerReviews') },
         { label: 'Yorum şikâyetleri', sub: 'Şikâyetleri incele, kapat veya gizle', icon: 'flag', testID: 'admin-go-reports', onPress: () => onTab('reports') },
         { label: 'Video bildirimleri', sub: 'Bildirilen kayıtları incele', icon: 'video', testID: 'admin-go-video-reports', onPress: () => onTab('videoReports') },
         { label: 'Yasaklı paylaşımlar', sub: 'Yasaklı görsel kayıtlarını yönet', icon: 'image', testID: 'admin-go-prohibited', onPress: () => onTab('prohibited') },
@@ -178,6 +181,18 @@ function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledU
           ? [{ label: 'Görsel Hikâyeler', sub: 'Yazar erişimi, talepler ve içerik denetimi', icon: 'book' as const, testID: 'admin-go-visual-stories', onPress: () => go('/admin-visual-stories') }]
           : []),
       ],
+    },
+    {
+      title: 'Raporlar',
+      items: o.role !== 'operator'
+        ? [{
+            label: 'Alıntı kartı analitiği',
+            sub: 'Android paylaşımlarını 7, 30 veya 90 günlük aralıkta gör',
+            icon: 'bar-chart-2',
+            testID: 'admin-go-quote-card-analytics',
+            onPress: () => onTab('quoteAnalytics'),
+          }]
+        : [],
     },
     {
       title: 'Topluluk araçları',
@@ -314,6 +329,78 @@ function Accounts({ userId, live, onAct, role }: { userId: string; live: boolean
         </View>
         <Pager id="admin-accounts" offset={offset} total={list.data.total} next={list.data.nextOffset} onChange={setOffset} loading={list.isFetching} />
       </>) : null}
+    </View>
+  );
+}
+
+const QUOTE_ANALYTICS_RANGES: { days: 7 | 30 | 90; label: string }[] = [
+  { days: 7, label: '7 gün' },
+  { days: 30, label: '30 gün' },
+  { days: 90, label: '90 gün' },
+];
+
+function QuoteCardAnalytics({ userId, live }: { userId: string; live: boolean }) {
+  const { magazine: P } = useTheme();
+  const st = useStStyles();
+  const k = useKitStyles();
+  const [days, setDays] = useState<7 | 30 | 90>(30);
+  const params = { days };
+  const report = useGetAdminQuoteCardAnalytics(params, {
+    request: actorRequest(userId),
+    query: { ...useQ(userId, live), queryKey: scoped(getGetAdminQuoteCardAnalyticsQueryKey(params), userId) },
+  });
+
+  return (
+    <View style={{ paddingHorizontal: 18, gap: 12 }}>
+      <SectionLabel>Android alıntı kartı paylaşımları</SectionLabel>
+      <Notice text="Yalnızca toplam sayılar gösterilir. Alıntı metni, kitap adı ve hesap bilgisi rapora dahil değildir." />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {QUOTE_ANALYTICS_RANGES.map((range) => {
+          const selected = range.days === days;
+          return (
+            <Pressable
+              key={range.days}
+              testID={`admin-quote-analytics-range-${range.days}`}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              onPress={() => { tap(); setDays(range.days); }}
+              style={[st.kind, selected && { backgroundColor: P.text, borderColor: P.text }]}
+            >
+              <Text style={[st.kindText, selected && { color: P.card }]}>{range.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {report.isLoading && !report.data ? <ListSkeleton /> : report.isError && !report.data ? (
+        <StateCard
+          icon="wifi-off"
+          title="Rapor yüklenemedi"
+          text={apiError(report.error, 'Bağlantı yok, tekrar dene.')}
+          action={{ label: 'Tekrar dene', testID: 'admin-quote-analytics-retry', onPress: () => report.refetch() }}
+        />
+      ) : report.data ? (
+        <View style={k.card} testID="admin-quote-analytics-report">
+          <View style={[st.item, { borderTopWidth: 0 }]}>
+            <Text style={st.cellValue} testID="admin-quote-analytics-total">
+              {report.data.totalPosts.toLocaleString('tr-TR')}
+            </Text>
+            <Text style={st.rowSub}>Android alıntı kartı paylaşımı</Text>
+            <Text style={st.meta}>{report.data.from} – {report.data.through} · UTC</Text>
+          </View>
+          {report.data.daily.map((day) => (
+            <View key={day.date} style={[st.item, st.itemHead]} testID={`admin-quote-analytics-day-${day.date}`}>
+              <Text style={[st.rowSub, { flex: 1 }]}>
+                {new Date(`${day.date}T00:00:00Z`).toLocaleDateString('tr-TR', {
+                  day: 'numeric',
+                  month: 'short',
+                  timeZone: 'UTC',
+                })}
+              </Text>
+              <Text style={st.rowTitle}>{day.posts.toLocaleString('tr-TR')}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1107,7 +1194,7 @@ function AdminPanel() {
             <Text style={st.refreshText}>Yenile</Text>
           </Pressable>
         </View>
-        {!operator ? <PillTabs tabs={tabs} value={t === 'gifs' || t === 'chatRooms' || t === 'staffAppearance' ? 'overview' : t} onChange={setTab} /> : null}
+        {!operator ? <PillTabs tabs={tabs} value={t === 'gifs' || t === 'chatRooms' || t === 'staffAppearance' || t === 'writerReviews' || t === 'quoteAnalytics' ? 'overview' : t} onChange={setTab} /> : null}
         {msg ? <Notice text={msg} testID="admin-message" /> : null}
         {t === 'overview' ? <View style={{ paddingHorizontal: 18 }}><Overview o={o} onTab={setTab} /></View>
           : t === 'tasks' ? <View style={{ gap: 12 }}><SectionLabel>Görevler</SectionLabel><AdminTaskWorkspace userId={userId} live={live} role={o.role} /></View>
@@ -1130,7 +1217,9 @@ function AdminPanel() {
           : t === 'promotions' ? <AdminBookPromotions userId={userId} live={live} />
           : t === 'store' ? <StoreOrders userId={userId} live={live} />
           : t === 'prohibited' ? <AdminProhibitedImages userId={userId} />
+          : t === 'quoteAnalytics' ? <QuoteCardAnalytics userId={userId} live={live} />
           : t === 'content' ? <Content userId={userId} live={live} onAct={act} />
+          : t === 'writerReviews' ? <AdminWriterBookReviews userId={userId} live={live} />
           : t === 'reports' ? <Reports userId={userId} live={live} onAct={act} />
           : t === 'videoReports' ? <VideoReports userId={userId} live={live} onAct={act} />
           : <History userId={userId} live={live} />}

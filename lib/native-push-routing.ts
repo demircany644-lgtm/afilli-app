@@ -17,6 +17,50 @@ export function safeNativePushPath(value: unknown) {
   return allowed.some((prefix) => value === prefix || value.startsWith(prefix)) ? value : null;
 }
 
+function objectValue(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' ? value as Record<string, unknown> : null;
+}
+
+export function nativeNotificationResponsePath(response: unknown) {
+  const notification = objectValue(response)?.notification;
+  const request = objectValue(notification)?.request;
+  const content = objectValue(request)?.content;
+  const data = objectValue(objectValue(content)?.data);
+  return safeNativePushPath(data?.mobilePath);
+}
+
+export function createNativeNotificationResponseHandler(onNavigate: (path: string) => void) {
+  const handledResponses = new Set<string>();
+
+  return (response: unknown) => {
+    const path = nativeNotificationResponsePath(response);
+    if (!path) return false;
+
+    const responseData = objectValue(response);
+    const request = objectValue(objectValue(responseData?.notification)?.request);
+    const content = objectValue(request?.content);
+    const data = objectValue(content?.data);
+    const notificationId = data?.notificationId;
+    const identifier = notificationId ?? request?.identifier;
+    const actionIdentifier = responseData?.actionIdentifier;
+    const responseId = typeof identifier === 'string' && identifier.length > 0
+      ? `${typeof notificationId === 'string' ? 'notification' : 'request'}\u0000${identifier}\u0000${typeof actionIdentifier === 'string' ? actionIdentifier : ''}`
+      : null;
+    if (responseId && handledResponses.has(responseId)) return false;
+
+    if (responseId) {
+      handledResponses.add(responseId);
+      if (handledResponses.size > 128) {
+        const oldest = handledResponses.values().next().value;
+        if (oldest) handledResponses.delete(oldest);
+      }
+    }
+
+    onNavigate(path);
+    return true;
+  };
+}
+
 export function resolveExpoProjectId(configuredProjectId: unknown, serverProjectId: unknown): string | null {
   const value = [configuredProjectId, serverProjectId].find(
     (candidate): candidate is string => typeof candidate === 'string' && candidate.trim().length > 0,

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Empty, SampleTag, ScreenHeader, webBottom } from '@/components/ui';
 import { CopyGuard, CopyProtectionHint } from '@/components/writer/CopyGuard';
 import { getBook } from '@/data/catalog';
+import { getBookChapterArtwork } from '@/data/bookArtwork';
 
 const noCopy = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitUserSelect: 'none' } as object) : {};
 
@@ -40,6 +41,7 @@ function SampleReader({ id, explicit }: { id: string; explicit?: string }) {
   if (!b?.chapters.length) return <View style={{ flex: 1, backgroundColor: c.background }}><ScreenHeader title="Örnek okuma" /><Empty icon="book" title="Bölüm bulunamadı" text="Bu örnek bölüm kaldırılmış olabilir." /></View>;
   if (cur === null) return <View style={{ flex: 1, backgroundColor: c.paper }}><ScreenHeader title={b.title} /><Text style={[s.loading, { color: c.mutedForeground }]}>Kaldığın yer açılıyor…</Text></View>;
   const ch = b.chapters[cur];
+  const chapterArtwork = getBookChapterArtwork(b.title);
   return (
     <View style={{ flex: 1, backgroundColor: c.paper }}>
       <ScreenHeader title={b.title} right={
@@ -52,6 +54,8 @@ function SampleReader({ id, explicit }: { id: string; explicit?: string }) {
         <View style={[s.sample, { borderColor: c.gold }]} testID="sample-banner">
           <Text style={[s.sampleText, { color: c.brown }]}>Örnek metin · Afilli okuma deneyimini tanıtmak için hazırlanmıştır, gerçek bir yayın değildir.</Text>
         </View>
+        {chapterArtwork ? <Image source={chapterArtwork} accessibilityLabel="MASLAK bölüm görseli" resizeMode="contain"
+          style={{ width: '100%', aspectRatio: 1024 / 1535, marginBottom: 22, alignSelf: 'center' }} /> : null}
         <Text style={[s.ch, { color: c.gold }]}>{ch.title}</Text>
         <View style={s.orn}><View style={[s.rule, { backgroundColor: c.gold }]} /><View style={[s.dot, { backgroundColor: c.gold }]} /><View style={[s.rule, { backgroundColor: c.gold }]} /></View>
         <CopyGuard><Text selectable={false} testID="sample-body" style={[s.body, noCopy, { color: c.foreground, fontSize: size, lineHeight: size * 1.65 }]}>{ch.body}</Text></CopyGuard>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
@@ -156,6 +156,7 @@ function ProfilePurchaseOptions({ profile, purchaseInfo, loading, failed }: {
   failed: boolean;
 }) {
   const { magazine: P } = useTheme();
+  const { width: viewportWidth, fontScale } = useWindowDimensions();
   const vipPlan = purchaseInfo?.plans.find((plan) => plan.enabled && plan.tier === 'vip');
   const vipMembership = purchaseInfo?.membership ?? null;
   const price = (amount: number | undefined) => amount && amount > 0
@@ -201,6 +202,10 @@ function ProfilePurchaseOptions({ profile, purchaseInfo, loading, failed }: {
     },
   ];
   const priceInfo = failed ? 'Fiyat bilgisi alınamadı' : loading ? 'Fiyat bilgisi yükleniyor' : undefined;
+  const availableRowWidth = Math.max(0, viewportWidth - 78);
+  const minimumCardWidth = 120 + Math.min(Math.max(fontScale - 1, 0), 1) * 35;
+  const columnCount = Math.max(1, Math.min(4, Math.floor((availableRowWidth + 6) / (minimumCardWidth + 6))));
+  const cardBasis = columnCount === 1 ? '100%' : columnCount === 2 ? '48%' : columnCount === 3 ? '31%' : '23%';
   return (
     <View style={purchaseStyles.section} testID="profile-purchase-options">
       <View style={[purchaseStyles.frame, { backgroundColor: P.background, borderColor: P.gold }]}>
@@ -213,7 +218,7 @@ function ProfilePurchaseOptions({ profile, purchaseInfo, loading, failed }: {
             accessibilityRole="button"
             accessibilityLanguage="tr-TR"
             accessibilityLabel={item.owned
-              ? `${item.title}. ${item.status}. ${item.manage ? 'Yönet.' : 'Etkin.'}`
+              ? `${item.title}. ${item.status}. ${priceInfo ?? `Fiyat: ${price(item.price)}`}. ${item.manage ? 'Yönet.' : 'Etkin.'}`
               : `${item.title}. ${item.status}. ${priceInfo ?? `Fiyat: ${price(item.price)}`}. IBAN ve dekontla Web ödeme sayfasından satın al.`}
             testID={`profile-purchase-${item.key}`}
             onPress={() => {
@@ -230,19 +235,22 @@ function ProfilePurchaseOptions({ profile, purchaseInfo, loading, failed }: {
             }}
             style={({ pressed }) => [
               purchaseStyles.card,
-              { borderColor: P.gold, opacity: pressed ? 0.78 : 1 },
+              { borderColor: P.gold, opacity: pressed ? 0.78 : 1, flexBasis: cardBasis },
             ]}
           >
             <LinearGradient colors={[P.card, P.background]} style={purchaseStyles.cardFill}>
               <View style={[purchaseStyles.icon, { borderColor: P.gold }]}>
                 <Feather name={item.icon} size={18} color={P.gold} />
               </View>
-              <Text style={[purchaseStyles.title, { color: P.text }]} numberOfLines={2}>{item.title}</Text>
-              <Text style={[purchaseStyles.status, { color: item.owned ? P.gold : P.muted }]} numberOfLines={1}>
-                {item.owned ? 'Hesabında etkin' : 'IBAN · Dekont'}
+              <Text allowFontScaling style={[purchaseStyles.title, { color: P.text }]}>{item.title}</Text>
+              <Text allowFontScaling style={[purchaseStyles.status, { color: item.owned ? P.gold : P.muted }]}>
+                {item.status}
+              </Text>
+              <Text allowFontScaling style={[purchaseStyles.price, { color: P.text }]}>
+                {priceInfo ?? `Fiyat: ${price(item.price)}`}
               </Text>
               <View style={[purchaseStyles.buy, { backgroundColor: item.owned ? P.input : P.gold }]}>
-                <Text style={[purchaseStyles.buyText, { color: item.owned ? P.text : P.background }]}>
+                <Text allowFontScaling style={[purchaseStyles.buyText, { color: item.owned ? P.text : P.background }]}>
                   {item.owned ? (item.manage ? 'Yönet' : 'Etkin') : 'Satın Al'}
                 </Text>
               </View>
@@ -258,15 +266,16 @@ function ProfilePurchaseOptions({ profile, purchaseInfo, loading, failed }: {
 const purchaseStyles = StyleSheet.create({
   section: { width: '100%', marginTop: 15 },
   frame: { borderWidth: 1, borderRadius: 20, padding: 7, gap: 7 },
-  heading: { fontFamily: F.semi, fontSize: 9, letterSpacing: 1.1, textTransform: 'uppercase', textAlign: 'center' },
-  row: { flexDirection: 'row', gap: 5 },
-  card: { flex: 1, minWidth: 0, minHeight: 136, overflow: 'hidden', borderWidth: 1, borderRadius: 15 },
-  cardFill: { flex: 1, minHeight: 134, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4, paddingVertical: 8 },
+  heading: { fontFamily: F.semi, fontSize: 12, lineHeight: 16, letterSpacing: 1.1, textTransform: 'uppercase', textAlign: 'center' },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  card: { flexGrow: 0, flexShrink: 0, minWidth: 0, minHeight: 176, borderWidth: 1, borderRadius: 15 },
+  cardFill: { flex: 1, minHeight: 174, alignItems: 'center', justifyContent: 'flex-start', gap: 7, paddingHorizontal: 7, paddingVertical: 10 },
   icon: { width: 31, height: 31, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.18)' },
-  title: { minHeight: 30, fontFamily: F.serifBold, fontSize: 10, lineHeight: 13, textAlign: 'center', marginTop: 4 },
-  status: { fontFamily: F.med, fontSize: 8, lineHeight: 10, textAlign: 'center' },
-  buy: { minHeight: 22, alignSelf: 'stretch', justifyContent: 'center', borderRadius: 12, paddingHorizontal: 3 },
-  buyText: { fontFamily: F.semi, fontSize: 8, textAlign: 'center' },
+  title: { width: '100%', fontFamily: F.serifBold, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  status: { width: '100%', fontFamily: F.med, fontSize: 11, lineHeight: 15, textAlign: 'center' },
+  price: { width: '100%', fontFamily: F.semi, fontSize: 12, lineHeight: 16, textAlign: 'center' },
+  buy: { minHeight: 32, width: '100%', justifyContent: 'center', borderRadius: 12, paddingHorizontal: 5, paddingVertical: 4, marginTop: 'auto' },
+  buyText: { fontFamily: F.semi, fontSize: 11, lineHeight: 15, textAlign: 'center' },
 });
 
 function ProfileMetric({ icon, value, label, onPress, testID }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; value: string; label: string; onPress: () => void; testID: string }) {

@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { pool } from '@workspace/db';
 import { saveWriter, patchWriter, publishWriter, writerRow, authoredBook } from '../src/lib/writer-service.ts';
+import { requestWriterBookReview } from '../src/lib/writer-new-features.ts';
 import { deltaMediaIds, normalizeDocument } from '../src/lib/writer-document.ts';
+import { writerObject } from '../src/lib/bulletin-storage.ts';
 
 // Exercise the real service/SQL in rolled-back isolated tables, without paid
 // services, object deletion, or any reads/writes to customer records.
 const db = await pool.connect(), owner = 'storage-owner', other = 'storage-other';
 const schema = `writer_storage_${randomUUID().replaceAll('-', '')}`;
+const storedImages = [];
 const chapter = html => ({ id: randomUUID(), title: 'Bölüm', html, status: 'draft' });
 const document = chapters => ({ title: 'Taslak kitap', description: '', genres: ['Roman'],
   ageRating: 'all', language: 'Türkçe', completion: 'ongoing', cover: 'preset:forest', chapters });
@@ -25,12 +29,18 @@ try {
   await db.query('BEGIN');
   await db.query(`CREATE SCHEMA ${schema}`);
   await db.query(`SET LOCAL search_path TO ${schema},public`);
-  for (const table of ['authored_books', 'writer_uploads', 'writer_media_refs', 'writer_book_deletions', 'bulletins',
-    'community_users', 'profile_follows', 'social_notifications', 'book_reads', 'writer_likes', 'writer_comments']) {
+  for (const table of ['authored_books', 'writer_uploads', 'writer_media_refs', 'writer_book_deletions', 'writer_book_reviews',
+    'writer_book_series', 'writer_book_series_books', 'writer_share_intents', 'premium_memberships', 'premium_applications', 'bulletins',
+    'community_users', 'profile_follows', 'social_notifications', 'book_reads', 'writer_likes', 'writer_comments', 'notified_book_chapters']) {
     await db.query(`CREATE TABLE ${table} (LIKE public.${table} INCLUDING ALL)`);
   }
   await db.query('INSERT INTO community_users(id,nickname) VALUES($1,$1)', [owner]);
   const shared = randomUUID(), unique = randomUUID(), foreign = randomUUID(), unready = randomUUID(), deleting = randomUUID();
+  const png = await sharp({ create: { width: 2, height: 2, channels: 4, background: '#48602D' } }).png().toBuffer();
+  for (const id of [shared, unique]) {
+    await writerObject(`${id}/image`).save(png, { resumable: false, contentType: 'image/png' });
+    storedImages.push(id);
+  }
   for (const id of [shared, unique, foreign, unready, deleting]) {
     await db.query(`INSERT INTO writer_uploads(id,owner_id,content_type,size,ready,deleting_at)
       VALUES($1,$2,'image/png',100,$3,$4)`,
@@ -45,6 +55,9 @@ try {
   assert.equal((await writerRow(id, db)).body, oldBody, 'Draft body is not duplicated on autosave');
   assert.ok((await authoredBook(id, owner, db)).body.includes('Yeni özel metin'), 'Private reader uses the current draft');
   assert.deepEqual(await refs(id, 'draft'), [shared, unique].sort(), 'Unchanged chapter retains shared image');
+  const review = await requestWriterBookReview(owner, id, true, db);
+  await db.query(`UPDATE writer_book_reviews SET status='approved',reviewer_id=$2,reviewed_at=clock_timestamp()
+    WHERE id=$1 AND status='pending'`, [review.id, owner]);
   book = await publishWriter(db, id, owner, { expectedRevision: receipt.revision, action: 'publish' });
   const released = await writerRow(id, db);
   const releasedFields = row => [row.published_data, row.title, row.body, row.cover, row.genre, row.publication, row.published_at];
@@ -90,7 +103,8 @@ try {
   receipt = await patch(id, book.revision, { upserts: bulk, chapterOrder: [...reordered.chapters.map(ch => ch.id), ...bulk.map(ch => ch.id)] });
   const changedBulk = bulk.map(ch => ({ ...ch, html: '<p>Toplu güncelleme</p>' }));
   receipt = await patch(id, receipt.revision, { upserts: changedBulk });
-  assert.deepEqual((await writerRow(id, db)).writer_data.chapters.slice(-10), changedBulk);
+  assert.deepEqual((await writerRow(id, db)).writer_data.chapters.slice(-10)
+    .map(({ image, music, ...chapter }) => chapter), changedBulk);
   console.log('PASS delta SQL, release immutability, current draft reader, media ownership/readiness/deletion gates, shared/last/cover references, retry, revision conflicts, full PUT, reorder, bulk saves');
 
   // Legacy public books freeze their original release on first full OR delta save.
@@ -118,5 +132,6 @@ try {
 } finally {
   await db.query('ROLLBACK');
   db.release();
+  await Promise.all(storedImages.map(id => writerObject(`${id}/image`).delete({ ignoreNotFound: true }).catch(() => {})));
   await pool.end();
 }

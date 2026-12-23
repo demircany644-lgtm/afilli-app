@@ -54,6 +54,7 @@ export const bulletinUploadUrl = (id: string) => imageUploadUrl(`${id}/source`, 
 export const profileUploadUrl = (id: string) => imageUploadUrl(`${id}/source`, 'profiles');
 export const writerUploadUrl = (id: string) => imageUploadUrl(`${id}/source`, 'writer');
 export const writerImageAccessUrl = (id: string) => signedImageUrl(`${id}/image`, 'writer', 'GET', 300_000);
+export const writerAudioAccessUrl = (id: string) => signedImageUrl(`${id}/audio`, 'writer', 'GET', 300_000);
 async function imageUploadUrl(id: string, folder: ImageFolder) {
   return signedImageUrl(id, folder, 'PUT', 900_000);
 }

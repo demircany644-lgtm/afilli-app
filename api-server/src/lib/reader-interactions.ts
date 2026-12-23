@@ -7,18 +7,23 @@ import { writerRow } from './writer-service';
 import { legacyDocument } from './writer-document';
 import { commentTree } from './book-comment-query';
 import { socialNotify } from './social';
+import { hasVerifiedWebIbanPremiumMembership } from './premium-features';
 
 type Db = Transaction | typeof pool;
 export type ReaderContext = { bookId: string; chapterId: string; chapterTitle: string; html: string; chapters: string[]; authorId: string };
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
-export async function readerContext(bookId: string, chapterId: string, db: Db = pool, lock = false): Promise<ReaderContext> {
+export async function readerContext(bookId: string, chapterId: string, db: Db = pool, lock = false, viewerId: string | null = null): Promise<ReaderContext> {
   const book = await writerRow(bookId, db, lock);
   if (!book.public_visible) return fail(404, 'Yayınlanmış kitap bulunamadı.');
   const doc = book.published_data ?? legacyDocument(book);
-  const chapter = doc.chapters.find(item => item.id === chapterId);
+  const supporterAccess = book.author_id === viewerId
+    || (!!viewerId && await hasVerifiedWebIbanPremiumMembership(viewerId, db));
+  const supporterChapters = supporterAccess ? book.supporter_data?.chapters ?? [] : [];
+  const chapters = [...doc.chapters, ...supporterChapters.filter(item => !doc.chapters.some(pub => pub.id === item.id))];
+  const chapter = chapters.find(item => item.id === chapterId);
   if (!chapter) return fail(404, 'Bu bölüm henüz yayında değil.');
-  return { bookId, chapterId, chapterTitle: chapter.title, html: chapter.html, chapters: doc.chapters.map(item => item.id), authorId: book.author_id };
+  return { bookId, chapterId, chapterTitle: chapter.title, html: chapter.html, chapters: chapters.map(item => item.id), authorId: book.author_id };
 }
 
 /** Unique unchanged text survives insertions elsewhere. Duplicate text is tied to
@@ -105,7 +110,7 @@ export async function recordChapterRead(db: Transaction, context: ReaderContext,
 }
 
 export async function readerLike(db: Transaction, book: string, chapter: string, actor: string, liked: boolean, paragraph: string | null) {
-  const context = await readerContext(book, chapter, db, true);
+  const context = await readerContext(book, chapter, db, true, actor);
   if (paragraph) await assertReaderParagraph(db, context, paragraph, !liked);
   if (liked) {
     const inserted = await db.query(`INSERT INTO reader_likes(book_id,chapter_id,paragraph_id,user_id)
@@ -120,7 +125,7 @@ export async function readerLike(db: Transaction, book: string, chapter: string,
 }
 
 export async function readerChapterApplause(db: Transaction, book: string, chapter: string, actor: string, applauded: boolean) {
-  const context = await readerContext(book, chapter, db, true);
+  const context = await readerContext(book, chapter, db, true, actor);
   if (applauded) await db.query(`INSERT INTO reader_chapter_applause(book_id,chapter_id,user_id)
     VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, [book, chapter, actor]);
   else await db.query('DELETE FROM reader_chapter_applause WHERE book_id=$1 AND chapter_id=$2 AND user_id=$3', [book, chapter, actor]);
@@ -128,7 +133,7 @@ export async function readerChapterApplause(db: Transaction, book: string, chapt
 }
 
 export async function readerParagraphHighlight(db: Transaction, book: string, chapter: string, paragraph: string, actor: string, highlighted: boolean) {
-  const context = await readerContext(book, chapter, db, true);
+  const context = await readerContext(book, chapter, db, true, actor);
   await assertReaderParagraph(db, context, paragraph, !highlighted);
   if (highlighted) await db.query(`INSERT INTO reader_paragraph_highlights(paragraph_id,user_id)
     VALUES($1,$2) ON CONFLICT DO NOTHING`, [paragraph, actor]);

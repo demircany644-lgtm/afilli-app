@@ -7,6 +7,7 @@ import {
 } from './revenuecat-premium';
 import { billingEnabled } from './billing';
 import { coinPremiumPassAccount } from './coin-premium';
+import { writerShareRewardPremiumSql } from './premium-features';
 
 export const DEFAULT_PREMIUM_PREFERENCES: PremiumPreferences = {
   profileFrame: 'classic', profileBackground: 'classic', chatEffect: 'none', storeDesign: 'classic',
@@ -400,7 +401,7 @@ export async function premiumAccount(userId: string): Promise<PremiumAccount> {
       if (application.rowCount) await notifyPremiumStatus(db, userId, userId, applicationId, 'expired');
     }
   });
-  const [application, membership, preferences, coinPass] = await Promise.all([
+  const [application, membership, preferences, coinPass, shareReward] = await Promise.all([
     pool.query<ApplicationRow>(`SELECT id,package_identifier AS "packageIdentifier",product_identifier AS "productIdentifier",
       plan_name AS "planName",status,created_at AS "createdAt"
       FROM premium_applications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1`, [userId]),
@@ -412,15 +413,21 @@ export async function premiumAccount(userId: string): Promise<PremiumAccount> {
       username_effect AS "usernameEffect",updated_at AS "updatedAt"
       FROM premium_style_preferences WHERE user_id=$1`, [userId]),
     coinPremiumPassAccount(userId),
+    pool.query<{ active: boolean; expiresAt: Date | null }>(`SELECT
+      ${writerShareRewardPremiumSql('$1')} AS active,
+      ((date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')+interval '7 days') AT TIME ZONE 'UTC') AS "expiresAt"`,
+    [userId]),
   ]);
   const active = membership.rows[0] ?? null;
   const activeCoinPass = coinPass.active;
+  const activeShareReward = shareReward.rows[0]?.active === true;
   const prefs = preferences.rows[0];
   return {
-    active: !!active || activeCoinPass,
-    source: active?.source ?? (activeCoinPass ? 'coin' : null),
+    active: !!active || activeCoinPass || activeShareReward,
+    source: active?.source ?? (activeCoinPass ? 'coin' : activeShareReward ? 'share_reward' : null),
     expiresAt: active?.expiresAt ? new Date(active.expiresAt)
-      : activeCoinPass && coinPass.expiresAt ? new Date(coinPass.expiresAt) : null,
+      : activeCoinPass && coinPass.expiresAt ? new Date(coinPass.expiresAt)
+        : activeShareReward && shareReward.rows[0]?.expiresAt ? new Date(shareReward.rows[0].expiresAt) : null,
     application: application.rows[0] ? applicationRecord(application.rows[0]) : null,
     preferences: prefs ? { ...prefs, updatedAt: new Date(prefs.updatedAt) } : DEFAULT_PREMIUM_PREFERENCES,
     coinPass,
