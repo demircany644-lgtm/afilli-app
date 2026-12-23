@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
@@ -12,7 +12,7 @@ import {
 } from '@workspace/api-client-react';
 import { useCommunity } from '@/context/CommunityContext';
 import { useApp } from '@/context/AppContext';
-import { COLOR_THEMES, MAX_VOLUME, THEME_NAMES, useAppearance, type ThemeId } from '@/context/AppearanceContext';
+import { COLOR_THEMES, MAX_VOLUME, THEME_NAMES, useAppearance, type ThemeColorSet, type ThemeId } from '@/context/AppearanceContext';
 import { F, tap } from '@/components/ui';
 import { Sheet } from '@/components/bulletins/common';
 import { FoilButton, MarbleBackground, Notice, TopBar, SectionLabel , useKitStyles } from '@/components/profile/kit';
@@ -57,7 +57,18 @@ function AppearanceSection() {
   const st = useStStyles();
   const k = useKitStyles();
   const a = useAppearance();
+  const [colorDraft, setColorDraft] = useState<ThemeColorSet>(a.colors);
+  const [colorError, setColorError] = useState('');
   const pct = Math.round(a.volume * 100);
+  const colorLabels: Record<keyof ThemeColorSet, string> = {
+    primary: 'Ana renk', secondary: 'İkincil renk', background: 'Sayfa zemini', surface: 'Yüzey',
+    card: 'Kart', text: 'Yazı', muted: 'İkincil yazı', border: 'Kenarlık', success: 'Başarı',
+    tabActive: 'Etkin alt menü', tabInactive: 'Pasif alt menü',
+  };
+  useEffect(() => {
+    setColorDraft(a.colors);
+    setColorError('');
+  }, [a.themeSettings.themeId, a.themeSettings.mode, a.themeSettings.version]);
   const steps = [0.03, 0.06, 0.09, 0.12, 0.15];
   const themes: { id: ThemeId; sub: string }[] = [
     { id: 'classic', sub: 'Krem kağıt, sade ve aydınlık' },
@@ -89,6 +100,44 @@ function AppearanceSection() {
     <View style={k.card} accessibilityRole="radiogroup">
       {!a.ready ? <View style={st.row}><Text style={st.sub}>Görünüm ayarı yükleniyor...</Text></View> : null}
       {themes.map((t) => <Choice key={t.id} testID={'settings-theme-' + t.id} label={THEME_NAMES[t.id]} sub={t.sub} selected={a.theme === t.id} onPress={() => a.setTheme(t.id)} />)}
+    </View>
+    <SectionLabel>Renk modu</SectionLabel>
+    <View style={[k.card, { flexDirection: 'row', gap: 10, padding: 12 }]} accessibilityRole="radiogroup" accessibilityLabel="Renk modu">
+      {(['light', 'dark'] as const).map((mode) => {
+        const selected = a.mode === mode;
+        return <Pressable key={mode} testID={`settings-theme-mode-${mode}`} accessibilityRole="radio"
+          accessibilityState={{ checked: selected, selected }} onPress={() => { tap(); a.setMode(mode); }}
+          style={({ pressed }) => [{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12,
+            borderWidth: 1, borderColor: selected ? P.gold : P.border, backgroundColor: selected ? P.gold : 'transparent',
+            opacity: pressed ? 0.78 : 1 }]}>
+          <Text style={{ fontFamily: F.semi, color: selected ? P.onAccent : P.text }}>{mode === 'light' ? 'Açık' : 'Koyu'}</Text>
+        </Pressable>;
+      })}
+    </View>
+    <Text style={[st.sub, { marginHorizontal: 20, marginTop: 8 }]} accessibilityLiveRegion="polite">
+      {a.syncStatus === 'saved' ? 'Tema hesabına kaydedildi.' : a.syncStatus === 'pending' ? 'Tema diğer cihazlarla eşitleniyor…' : a.syncStatus === 'offline' ? 'Çevrimdışı: tema bu cihazda saklandı, bağlantı gelince eşitlenecek.' : 'Tema eşitlenemedi; yeniden dene.'}
+    </Text>
+    <SectionLabel>Özel renkler</SectionLabel>
+    <View style={[k.card, { padding: 14, gap: 10 }]} testID="settings-theme-custom-colors">
+      <Text style={st.sub}>Her rengi #RRGGBB biçiminde düzenleyebilirsin. Değişiklikler hesabınla eşitlenir.</Text>
+      {(Object.keys(colorLabels) as (keyof ThemeColorSet)[]).map((key) => (
+        <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Text style={[st.label, { flex: 1 }]}>{colorLabels[key]}</Text>
+          <TextInput testID={`settings-theme-custom-${key}`} accessibilityLabel={colorLabels[key]}
+            value={colorDraft[key]} maxLength={7} autoCapitalize="characters"
+            onChangeText={(value) => setColorDraft((current) => ({ ...current, [key]: value }))}
+            style={{ minWidth: 110, minHeight: 42, borderWidth: 1, borderColor: P.border, borderRadius: 10,
+              paddingHorizontal: 10, color: P.text, backgroundColor: P.input, textAlign: 'center' }} />
+        </View>
+      ))}
+      {colorError ? <Text style={{ color: P.danger }} accessibilityLiveRegion="polite">{colorError}</Text> : null}
+      <FoilButton variant="outline" label="Özel renkleri uygula" testID="settings-theme-custom-apply"
+        onPress={() => {
+          const invalid = Object.values(colorDraft).some((value) => !/^#[0-9a-f]{6}$/i.test(value));
+          if (invalid) { setColorError('Her renk #RRGGBB biçiminde olmalı.'); return; }
+          setColorError('');
+          a.setThemeColors(colorDraft);
+        }} />
     </View>
     {a.isLava ? (<>
       <SectionLabel>Alev Sesi</SectionLabel>

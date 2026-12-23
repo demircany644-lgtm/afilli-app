@@ -1,7 +1,7 @@
 import { Router, type IRouter } from 'express';
 import { createHash } from 'node:crypto';
 import { pool } from '@workspace/db';
-import { StartConversationBody, SendConversationMessageBody, SetConversationTypingBody, ReadConversationBody, SetConversationBlockBody, SetConversationMessageReactionBody, SetDirectMessagePeerBlockBody, SetDirectMessagePeerBlockParams, SetDirectMessagePeerBlockResponse, GetDirectMessageBlocksResponse } from '@workspace/api-zod';
+import { StartConversationBody, SendConversationMessageBody, SetConversationTypingBody, ReadConversationBody, SetConversationBlockBody, SetConversationMessageReactionBody, SetDirectMessagePeerBlockBody, SetDirectMessagePeerBlockParams, SetDirectMessagePeerBlockResponse, GetDirectMessageBlocksResponse, SetConversationPushMuteBody, SetConversationPushMuteResponse } from '@workspace/api-zod';
 import { route, requirePerson, parse, fail, uuid, transaction } from '../lib/community';
 import { personId, pageCursor } from '../lib/social';
 import { directPhotoObject } from '../lib/bulletin-storage';
@@ -111,6 +111,20 @@ router.put('/conversations/:id/block', route(async (req, res) => {
     await directEvent(client, pair, id, 'sync');
   });
   res.json((await threads(actor.id, id))[0]);
+}));
+router.put('/conversations/:id/push-mute', route(async (req, res) => {
+  const actor = await requireWriterChatPerson(req), id = uuid(req.params.id);
+  const input = parse(SetConversationPushMuteBody, req.body);
+  await transaction(async client => {
+    await member(id, actor.id, client, true);
+    if (input.muted) {
+      await client.query(`INSERT INTO conversation_push_mutes(conversation_id,user_id)
+        VALUES($1,$2) ON CONFLICT(conversation_id,user_id) DO NOTHING`, [id, actor.id]);
+    } else {
+      await client.query('DELETE FROM conversation_push_mutes WHERE conversation_id=$1 AND user_id=$2', [id, actor.id]);
+    }
+  });
+  res.json(SetConversationPushMuteResponse.parse({ muted: input.muted }));
 }));
 router.get('/conversations/:id/messages', route(async (req, res) => {
   const actor = await requireWriterChatPerson(req), id = uuid(req.params.id);
@@ -266,6 +280,12 @@ router.post('/conversations/:id/messages', route(async (req, res) => {
     const typing = pair.user_low === actor.id ? 'low_typing_until' : 'high_typing_until';
     await client.query(`UPDATE conversations SET updated_at=clock_timestamp(),${typing}=NULL WHERE id=$1`, [id]);
     await directEvent(client, pair, id, 'message');
+    const recipientId = pair.user_low === actor.id ? pair.user_high : pair.user_low;
+    await client.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,thread_id)
+      VALUES($1,$2,'message','message:'||$3::text,$3::uuid)
+      ON CONFLICT(recipient_id,event_key) DO UPDATE SET actor_id=excluded.actor_id,
+        read=false,created_at=clock_timestamp(),notification_body=NULL`,
+    [recipientId, actor.id, id]);
     return row.id;
   });
   if (isCommunityChatModerationResult(message)) return communityChatModerationFailure(message);

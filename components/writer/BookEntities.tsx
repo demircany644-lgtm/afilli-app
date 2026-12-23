@@ -6,10 +6,11 @@ import { Feather } from '@expo/vector-icons';
 import { randomUUID } from 'expo-crypto';
 import type { WriterEntity } from '@workspace/api-client-react';
 import { F, tap } from '@/components/ui';
-import { makeStyles } from '@/hooks/useTheme';
+import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Confirm } from '@/components/writer/parts';
 import { useWriterPalette, writerPalette } from '@/components/writer/parts';
 import type { WriterBookApi } from '@/components/writer/useWriterBook';
+import { readableForeground } from '@/lib/community-chat-contrast';
 
 type EntityKind = 'characters' | 'locations';
 type Draft = { id: string | null; name: string; role: string; desc: string };
@@ -18,11 +19,19 @@ const EMPTY: Draft = { id: null, name: '', role: '', desc: '' };
 export function BookEntities({ api }: { api: WriterBookApi }) {
   const W = useWriterPalette();
   const s = useEntityStyles();
+  const theme = useTheme();
   const [kind, setKind] = useState<EntityKind>('characters');
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const items = useMemo(() => api.rec!.doc[kind] ?? [], [api.rec, kind]);
   const title = kind === 'characters' ? 'Karakterler' : 'Mekânlar';
+  const hasName = !!draft.name.trim();
+  const saveBackground = hasName ? theme.light.primary : theme.light.secondary;
+  const saveForeground = readableForeground(
+    hasName ? theme.light.primaryForeground : theme.light.secondaryForeground,
+    saveBackground,
+    theme.light.foreground,
+  );
 
   const save = () => {
     const name = draft.name.trim();
@@ -77,9 +86,10 @@ export function BookEntities({ api }: { api: WriterBookApi }) {
         {draft.id ? <Pressable testID="writer-entity-cancel" onPress={() => setDraft(EMPTY)} style={s.secondaryButton}>
           <Text style={s.secondaryText}>Vazgeç</Text>
         </Pressable> : null}
-        <Pressable testID="writer-entity-save" accessibilityRole="button" disabled={!draft.name.trim()} onPress={save}
-          style={[s.saveButton, !draft.name.trim() && { opacity: 0.5 }]}>
-          <Feather name="check" size={15} color={W.paper} /><Text style={s.saveText}>{draft.id ? 'Değişikliği kaydet' : 'Ekle'}</Text>
+        <Pressable testID="writer-entity-save" accessibilityRole="button" accessibilityState={{ disabled: !hasName }}
+          disabled={!hasName} onPress={save}
+          style={[s.saveButton, { backgroundColor: saveBackground, borderColor: theme.light.border }]}>
+          <Feather name="check" size={15} color={saveForeground} /><Text style={[s.saveText, { color: saveForeground }]}>{draft.id ? 'Değişikliği kaydet' : 'Ekle'}</Text>
         </Pressable>
       </View>
       <View style={s.list} testID={`writer-entity-list-${kind}`}>
@@ -123,8 +133,8 @@ const useEntityStyles = makeStyles((t) => {
     input: { minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: W.line, borderRadius: 12, backgroundColor: W.cream, color: W.ink, fontFamily: F.body, fontSize: 14 },
     description: { minHeight: 76, paddingTop: 11 },
     actionRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
-    saveButton: { minHeight: 42, paddingHorizontal: 15, borderRadius: 21, backgroundColor: W.deep, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-    saveText: { fontFamily: F.semi, fontSize: 13, color: W.paper },
+    saveButton: { minHeight: 42, paddingHorizontal: 15, borderRadius: 21, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+    saveText: { fontFamily: F.semi, fontSize: 13 },
     secondaryButton: { minHeight: 42, paddingHorizontal: 13, borderRadius: 21, borderWidth: 1, borderColor: W.line, alignItems: 'center', justifyContent: 'center' },
     secondaryText: { fontFamily: F.med, fontSize: 13, color: W.ink },
     list: { gap: 8, marginTop: 4 },

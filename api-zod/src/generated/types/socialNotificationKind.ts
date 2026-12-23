@@ -10,7 +10,9 @@ export type SocialNotificationKind = typeof SocialNotificationKind[keyof typeof 
 
 
 export const SocialNotificationKind = {
+  book_published: 'book_published',
   chapter: 'chapter',
+  message: 'message',
   book_like: 'book_like',
   book_comment: 'book_comment',
   comment_reply: 'comment_reply',
@@ -24,6 +26,7 @@ export const SocialNotificationKind = {
   account_appeal: 'account_appeal',
   writer_badge: 'writer_badge',
   admin_publication: 'admin_publication',
+  admin_broadcast: 'admin_broadcast',
   visual_story_like: 'visual_story_like',
   visual_story_comment: 'visual_story_comment',
   visual_story_reply: 'visual_story_reply',

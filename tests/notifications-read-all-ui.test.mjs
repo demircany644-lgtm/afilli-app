@@ -7,7 +7,7 @@ const screen = await readFile(new URL('../app/(tabs)/saved.tsx', import.meta.url
 test('the inbox offers a small read-all action only when there are unread notifications', () => {
   assert.match(screen, /unread > 0 && userId/);
   assert.match(screen, /testID="notifications-mark-all-read"/);
-  assert.match(screen, /accessibilityLabel="Tüm bildirimleri okudum"/);
+  assert.match(screen, /accessibilityLabel="Tümünü okundu işaretle"/);
   assert.match(screen, /markAllText: \{[^}]*fontSize: 12/);
 });
 

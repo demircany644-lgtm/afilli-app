@@ -4,6 +4,7 @@ minimumReleaseAgeExclude:
   - stripe-replit-sync
 packages:
   - api-server
+  - afilli-theme
   - api-client-react
   - api-spec
   - api-zod

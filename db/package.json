@@ -9,6 +9,7 @@
   },
   "scripts": {
     "push": "node ./push-development-schema.mjs",
+    "push:user-theme": "node ./push-development-user-theme-schema.mjs",
     "push:writer-features": "node ./push-development-writer-features-schema.mjs",
     "push:community-chat-presence": "node ./push-development-chat-presence-schema.mjs",
     "push:push-notifications": "node ./push-development-push-notifications-schema.mjs",

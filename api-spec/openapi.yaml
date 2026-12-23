@@ -1066,11 +1066,80 @@ paths:
       operationId: getAccountSession
       responses:
         "200": { description: Current account or guest, content: { application/json: { schema: { $ref: "#/components/schemas/AccountSession" } } } }
+  /user/theme:
+    get:
+      operationId: getUserTheme
+      responses:
+        "200": { description: Theme settings for the authenticated account, content: { application/json: { schema: { $ref: "#/components/schemas/AccountThemeSettings" } } } }
+        "401": { description: A valid account session is required }
+    put:
+      operationId: updateUserTheme
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UserThemeWriteInput" } } }
+      responses:
+        "200": { description: Saved account theme settings, content: { application/json: { schema: { $ref: "#/components/schemas/AccountThemeSettings" } } } }
+        "401": { description: A valid account session is required }
+        "409": { description: Theme version changed in another session; reload the returned canonical settings }
+  /user/theme/mode:
+    put:
+      operationId: updateUserThemeMode
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UserThemeModeInput" } } }
+      responses:
+        "200": { description: Saved light or dark mode, content: { application/json: { schema: { $ref: "#/components/schemas/AccountThemeSettings" } } } }
+        "401": { description: A valid account session is required }
+        "409": { description: Theme version changed in another session }
+  /user/theme/colors:
+    put:
+      operationId: updateUserThemeColors
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UserThemeColorsInput" } } }
+      responses:
+        "200": { description: Saved validated account theme colors, content: { application/json: { schema: { $ref: "#/components/schemas/AccountThemeSettings" } } } }
+        "401": { description: A valid account session is required }
+        "409": { description: Theme version changed in another session }
+  /user/theme/available:
+    get:
+      operationId: getAvailableUserThemes
+      responses:
+        "200": { description: Every existing Afilli theme and its default mode, content: { application/json: { schema: { $ref: "#/components/schemas/UserThemeCatalog" } } } }
+        "401": { description: A valid account session is required }
+  /user/theme/sync:
+    post:
+      operationId: syncUserTheme
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UserThemeWriteInput" } } }
+      responses:
+        "200": { description: Account theme synchronized, content: { application/json: { schema: { $ref: "#/components/schemas/AccountThemeSettings" } } } }
+        "401": { description: A valid account session is required }
+        "409": { description: A newer server theme already exists; use that canonical value }
   /push/config:
     get:
       operationId: getPushNotificationConfig
       responses:
         "200": { description: Public push setup values, content: { application/json: { schema: { $ref: "#/components/schemas/PushNotificationConfig" } } } }
+  /push/preferences:
+    get:
+      operationId: getPushNotificationPreferences
+      responses:
+        "200": { description: Current account push preferences, content: { application/json: { schema: { $ref: "#/components/schemas/PushNotificationPreferences" } } } }
+    put:
+      operationId: updatePushNotificationPreferences
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PushNotificationPreferences" } } }
+      responses:
+        "200": { description: Saved account push preferences, content: { application/json: { schema: { $ref: "#/components/schemas/PushNotificationPreferences" } } } }
+  /push/test:
+    post:
+      operationId: sendPushTestNotification
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: A test notification was queued for the authenticated user's active devices }
   /push/subscriptions:
     post:
       operationId: registerPushSubscription
@@ -1080,6 +1149,15 @@ paths:
       responses:
         "204": { description: Device push subscription is registered to the authenticated account }
         "409": { description: This device registration is already owned by another account }
+  /push/subscriptions/status:
+    post:
+      operationId: getPushSubscriptionStatus
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionStatusInput" } } }
+      responses:
+        "200": { description: "Status of the authenticated account device subscription; no push token is returned.", content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionStatus" } } } }
+        "401": { description: A valid account session is required }
   /push/subscriptions/{deviceId}:
     parameters: [{ name: deviceId, in: path, required: true, schema: { type: string, format: uuid } }]
     delete:
@@ -2012,6 +2090,17 @@ paths:
       responses:
         "200": { description: Superadmin-only aggregate usage and sanitized AI connection events, content: { application/json: { schema: { $ref: "#/components/schemas/AfilliBotDiagnostics" } } } }
         "403": { description: Superadmin access required }
+  /admin/notifications/broadcast:
+    post:
+      operationId: createAdminNotificationBroadcast
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminNotificationBroadcastInput" } } }
+      responses:
+        "202": { description: Durable broadcast queued; recipients are processed in small batches, content: { application/json: { schema: { $ref: "#/components/schemas/AdminNotificationBroadcastQueued" } } } }
+        "403": { description: Administrator access required }
+        "409": { description: Idempotency key was reused with different content }
+        "429": { description: Broadcast rate limit reached }
   /conversations:
     get:
       operationId: getConversations
@@ -2068,6 +2157,16 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/SetConversationBlockInput" } } }
       responses:
         "200": { description: Current conversation block state, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+  /conversations/{id}/push-mute:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: setConversationPushMute
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SetConversationPushMuteInput" } } }
+      responses:
+        "200": { description: Push mute state for the current user only, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationPushMuteResponse" } } } }
+        "404": { description: Conversation not found }
   /conversations/{id}/messages:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -2926,6 +3025,10 @@ paths:
       operationId: readBookNotification
       responses:
         "204": { description: Read by recipient }
+    delete:
+      operationId: deleteBookNotification
+      responses:
+        "204": { description: Deleted by recipient }
   /book-subscriptions:
     post:
       operationId: subscribeSavedBooks
@@ -3117,6 +3220,69 @@ components:
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string } }
   schemas:
+    UserThemeMode:
+      type: string
+      enum: [light, dark]
+    UserThemeId:
+      type: string
+      enum: [classic, lava, matSiyah, koyuLila, acikBordo, natural, kirikBeyaz]
+    UserThemeColors:
+      type: object
+      required: [primary, secondary, background, surface, card, text, muted, border, success, tabActive, tabInactive]
+      properties:
+        primary: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        secondary: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        background: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        surface: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        card: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        text: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        muted: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        border: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        success: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        tabActive: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        tabInactive: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+    AccountThemeSettings:
+      type: object
+      required: [themeId, mode, colors, version, updatedAt]
+      properties:
+        themeId: { $ref: "#/components/schemas/UserThemeId" }
+        mode: { $ref: "#/components/schemas/UserThemeMode" }
+        colors: { $ref: "#/components/schemas/UserThemeColors" }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+    UserThemeWriteInput:
+      type: object
+      required: [themeId, mode, colors, expectedVersion]
+      properties:
+        themeId: { $ref: "#/components/schemas/UserThemeId" }
+        mode: { $ref: "#/components/schemas/UserThemeMode" }
+        colors: { $ref: "#/components/schemas/UserThemeColors" }
+        expectedVersion: { type: integer, minimum: 0 }
+    UserThemeModeInput:
+      type: object
+      required: [mode, expectedVersion]
+      properties:
+        mode: { $ref: "#/components/schemas/UserThemeMode" }
+        expectedVersion: { type: integer, minimum: 0 }
+    UserThemeColorsInput:
+      type: object
+      required: [colors, expectedVersion]
+      properties:
+        colors: { $ref: "#/components/schemas/UserThemeColors" }
+        expectedVersion: { type: integer, minimum: 0 }
+    UserThemeCatalogItem:
+      type: object
+      required: [id, label, swatch, defaultMode]
+      properties:
+        id: { $ref: "#/components/schemas/UserThemeId" }
+        label: { type: string }
+        swatch: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        defaultMode: { $ref: "#/components/schemas/UserThemeMode" }
+    UserThemeCatalog:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/UserThemeCatalogItem" } }
     VisualCategory:
       type: string
       enum: [frame, background, badge, effect, book_frame, divider, signature, banner, animation]
@@ -4835,6 +5001,17 @@ components:
         peerLastSeen: { type: string, nullable: true }
         blockedByMe: { type: boolean }
         blockedMe: { type: boolean }
+        pushMuted: { type: boolean }
+    SetConversationPushMuteInput:
+      type: object
+      required: [muted]
+      properties:
+        muted: { type: boolean }
+    ConversationPushMuteResponse:
+      type: object
+      required: [muted]
+      properties:
+        muted: { type: boolean }
     DirectMessage:
       type: object
       required: [id, threadId, sender, body, createdAt, readAt, clientId, sequence, reply, gif, photo, voice, sharedVideo, changeSequence, deletedAt, mediaExpiresAt, mediaExpired, reactions]
@@ -4887,7 +5064,7 @@ components:
       type: object
       required: [id, body, read, createdAt, actorId, actor, threadId, bookId, videoId, bulletinId, visualStoryBookId, visualStoryChapterId, kind, commentId, chapterId, applicationId]
       properties:
-        kind: { type: string, enum: [chapter, book_like, book_comment, comment_reply, follow, video_like, video_comment, premium_status, profile_product, book_promotion, store_order, account_appeal, writer_badge, admin_publication, visual_story_like, visual_story_comment, visual_story_reply, visual_story_payment, visual_story_request] }
+        kind: { type: string, enum: [book_published, chapter, message, book_like, book_comment, comment_reply, follow, video_like, video_comment, premium_status, profile_product, book_promotion, store_order, account_appeal, writer_badge, admin_publication, admin_broadcast, visual_story_like, visual_story_comment, visual_story_reply, visual_story_payment, visual_story_request] }
         commentId: { type: string, nullable: true }
         chapterId: { type: string, nullable: true }
         applicationId: { type: string, nullable: true }
@@ -7349,6 +7526,33 @@ components:
       properties:
         webPushPublicKey: { type: [string, "null"] }
         expoProjectId: { type: [string, "null"] }
+    PushNotificationPreferences:
+      type: object
+      required: [allPushEnabled, booksEnabled, chaptersEnabled, commentsEnabled, likesEnabled, followsEnabled, messagesEnabled, systemEnabled, soundEnabled, showMessageContent]
+      properties:
+        allPushEnabled: { type: boolean }
+        booksEnabled: { type: boolean }
+        chaptersEnabled: { type: boolean }
+        commentsEnabled: { type: boolean }
+        likesEnabled: { type: boolean }
+        followsEnabled: { type: boolean }
+        messagesEnabled: { type: boolean }
+        systemEnabled: { type: boolean }
+        soundEnabled: { type: boolean }
+        showMessageContent: { type: boolean }
+    AdminNotificationBroadcastInput:
+      type: object
+      required: [requestId, title, body]
+      properties:
+        requestId: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        body: { type: string, minLength: 1, maxLength: 500 }
+    AdminNotificationBroadcastQueued:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [queued] }
     PushSubscriptionInput:
       type: object
       required: [deviceId, deviceSecret, platform]
@@ -7356,6 +7560,8 @@ components:
         deviceId: { type: string, format: uuid }
         deviceSecret: { type: string, minLength: 64, maxLength: 128 }
         platform: { type: string, enum: [web, expo] }
+        deviceName: { type: string, maxLength: 120 }
+        deviceType: { type: string, enum: [browser, mobile, tablet] }
         expoPushToken: { type: string, minLength: 20, maxLength: 255 }
         endpoint: { type: string, format: uri, maxLength: 2048 }
         keys:
@@ -7369,6 +7575,18 @@ components:
       required: [deviceSecret]
       properties:
         deviceSecret: { type: string, minLength: 64, maxLength: 128 }
+    PushSubscriptionStatusInput:
+      type: object
+      required: [deviceId, deviceSecret]
+      properties:
+        deviceId: { type: string, format: uuid }
+        deviceSecret: { type: string, minLength: 64, maxLength: 128 }
+    PushSubscriptionStatus:
+      type: object
+      required: [registered, enabled]
+      properties:
+        registered: { type: boolean }
+        enabled: { type: boolean }
     LogoutAccountInput:
       type: object
       required: [deviceId, deviceSecret]

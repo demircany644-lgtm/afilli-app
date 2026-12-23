@@ -177,6 +177,9 @@ overrides:
 importers:
   .:
     dependencies:
+      "@workspace/afilli-theme":
+        specifier: workspace:*
+        version: link:afilli-theme
       "@workspace/reader-core":
         specifier: workspace:*
         version: link:reader-core
@@ -213,6 +216,9 @@ importers:
       react-native-webview:
         specifier: 14.0.1
         version: 14.0.1(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.88.1(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      socket.io-client:
+        specifier: ^4.8.4
+        version: 4.8.4
     devDependencies:
       "@babel/core":
         specifier: ^7.25.2
@@ -372,6 +378,9 @@ importers:
       "@replit/connectors-sdk":
         specifier: ^0.7.0
         version: 0.7.0
+      "@workspace/afilli-theme":
+        specifier: workspace:*
+        version: link:../afilli-theme
       "@workspace/api-zod":
         specifier: workspace:*
         version: link:../api-zod
@@ -429,6 +438,9 @@ importers:
       sharp:
         specifier: ^0.35.5
         version: 0.35.5(@types/node@25.9.9)
+      socket.io:
+        specifier: ^4.8.4
+        version: 4.8.4
       web-push:
         specifier: ^4.0.0
         version: 4.0.0
@@ -469,12 +481,16 @@ importers:
       playwright:
         specifier: ^1.65.2
         version: 1.65.2
+      socket.io-client:
+        specifier: ^4.8.4
+        version: 4.8.4
       thread-stream:
         specifier: 3.1.0
         version: 3.1.0
       tsx:
         specifier: 4.23.15
         version: 4.23.15
+  afilli-theme: {}
   api-client-react:
     dependencies:
       "@tanstack/react-query":
@@ -2940,6 +2956,9 @@ packages:
       integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==
     engines:
       node: ">=18"
+  "@socket.io/component-emitter@3.1.2":
+    resolution:
+      integrity: sha512-9BCxFwvbGg/RsZK9tjXd8s4UcwR0MWeFQ1XEKIQVVvAGJyINdrqKMcTRyLoK8Rse1GjzLV9cwjWV1olXRWEXVA==
   "@stardazed/streams-text-encoding@1.0.2":
     resolution:
       integrity: sha512-f2Z15BId3t44a/u21yYSGXFAkCyKocmAyduoAy7swnZ4xIfbaZlOWsgly/jDNNOuj6hYQN72UaBRe3Z/tOHfqg==
@@ -3119,6 +3138,9 @@ packages:
   "@types/web-push@3.6.4":
     resolution:
       integrity: sha512-GnJmSr40H3RAnj0s34FNTcJi1hmWFV5KXugE0mYWnYhgTAHLJ/dJKAwDmvPJYMke0RplY2XE9LnM4hqSqKIjhQ==
+  "@types/ws@8.18.2":
+    resolution:
+      integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==
   "@types/yargs-parser@21.0.3":
     resolution:
       integrity: sha512-I4q9QU9MQv4oEOz4tAHJtNz1cwuLxn2F3xcc2iV5WdqLPpUnj30aUuxt1mAxYTG+oe8CZMV/+6rU4S4gRDzqtQ==
@@ -3921,6 +3943,19 @@ packages:
   end-of-stream@1.4.5:
     resolution:
       integrity: sha512-ooEGc6HP26xXq/N+GCGOT0JKCLDGrq2bQUZrQ7gyrJiZANJ/8YDTxTpQBXGMn+WbIQXNVpyWymm7KYVICQnyOg==
+  engine.io-client@6.6.9:
+    resolution:
+      integrity: sha512-SW56tqPLLcpG30Jgq0wWmVrV7RPNmREu7H4u0OAxU8XBcuZW8QAZdILWX/tJlX1QrfzhbSU5Zdk5QQEuwuTqOQ==
+  engine.io-parser@5.2.3:
+    resolution:
+      integrity: sha512-HqD3yTBfnBxIrbnM1DoD6Pcq8NECnh8d4As1Qgh0z5Gg3jRRIqijury0CL3ghu/edArpUYiYqQiDUQBIs4np3Q==
+    engines:
+      node: ">=10.0.0"
+  engine.io@6.6.13:
+    resolution:
+      integrity: sha512-KoGsH77uceU1N1dyTEYgHTsEk9aEpwraBlzGtgph/OiCX5v3S27h/uwqKi8K2QLxWNoHDKWE/jW0bWbQrwwSmQ==
+    engines:
+      node: ">=10.2.0"
   enhanced-resolve@5.26.0:
     resolution:
       integrity: sha512-9vhedylFonb2YGogzUKX6+Ja72gOJbN1QHAqdrvqLwhdl/QWbKopzoUC9EbQNVsAns/bx/4uyqalrQAoy1IByw==
@@ -6151,6 +6186,24 @@ packages:
       integrity: sha512-vZ7rfeehZui7wQs438JXBckYLkIIdfHOXsaVEUMyS5fHo1483l1bMdo0EDSWYclY0yZKFOipDy4KHuKs6ssvdg==
     engines:
       node: ">=8.0.0"
+  socket.io-adapter@2.5.9:
+    resolution:
+      integrity: sha512-SEuWaysGaqPiGApa6nvwVI5u/7k0U6em6XF4A4RbR8GY1kZUbNDAzw6v9HK/cZ0UQFcdayjLjBYxKjaB1/yPQw==
+  socket.io-client@4.8.4:
+    resolution:
+      integrity: sha512-7wjKAvVXYOJsbmUgkWbnhPD4bFpkqrUR0++XOjpGFmqDqsqV1CI93VTraeExLxpjxEqrWgFoSRZu1ihjLWfkAA==
+    engines:
+      node: ">=10.0.0"
+  socket.io-parser@4.2.8:
+    resolution:
+      integrity: sha512-MaEK2iu9n/P98lbHyfUbP5nOHpHjH263/awehFrMBuWGFtyc9p+UkdNDZ0/lk+YAJQQC10832Kn3KG2DXyGvwg==
+    engines:
+      node: ">=10.0.0"
+  socket.io@4.8.4:
+    resolution:
+      integrity: sha512-9ZV9zg8vN8hO3Y25DhR7nUkJ1VDnBhq5O/JrXhFT9s6+F0gqytSASTHVfCFc2mJXaTfARroErplXlzFWwETZqQ==
+    engines:
+      node: ">=10.2.0"
   sonic-boom@4.2.1:
     resolution:
       integrity: sha512-w6AxtubXa2wTXAUsZMMWERrsIRAdrK0Sc+FUytWvYAhBJLyuI4llrMIC1DtlNSdI99EI86KZum2MMq3EAZlF9Q==
@@ -6678,6 +6731,11 @@ packages:
       integrity: sha512-yMqGBqtXyeN1e3TGYvgNgDVZ3j84W4cwkOXQswghol6APgZWaff9lnbvN7MHYJOiXsvGPXtjTYJEiC9J2wv9Eg==
     engines:
       node: ">=8.0"
+  xmlhttprequest-ssl@2.1.3:
+    resolution:
+      integrity: sha512-M6UMVO8dVCAxBudZ02FsKGXXxp//bKBqockRsXq81w4jfpvJuODR/6ZusSFeKma+5ozKgH3zeUKWyytaAP9eAA==
+    engines:
+      node: ">=0.4.0"
   xtend@4.0.2:
     resolution:
       integrity: sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ==
@@ -8911,6 +8969,7 @@ snapshots:
   "@sec-ant/readable-stream@0.4.1": {}
   "@sinclair/typebox@0.27.12": {}
   "@sindresorhus/merge-streams@4.0.0": {}
+  "@socket.io/component-emitter@3.1.2": {}
   "@stardazed/streams-text-encoding@1.0.2": {}
   "@tabby_ai/hijri-converter@1.0.5": {}
   "@tailwindcss/node@4.3.3":
@@ -9051,6 +9110,9 @@ snapshots:
       "@types/http-errors": 2.0.5
       "@types/node": 25.9.9
   "@types/web-push@3.6.4":
+    dependencies:
+      "@types/node": 25.9.9
+  "@types/ws@8.18.2":
     dependencies:
       "@types/node": 25.9.9
   "@types/yargs-parser@21.0.3": {}
@@ -9527,6 +9589,33 @@ snapshots:
   end-of-stream@1.4.5:
     dependencies:
       once: 1.4.0
+  engine.io-client@6.6.9:
+    dependencies:
+      "@socket.io/component-emitter": 3.1.2
+      debug: 4.4.3
+      engine.io-parser: 5.2.3
+      ws: 8.23.4
+      xmlhttprequest-ssl: 2.1.3
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+  engine.io-parser@5.2.3: {}
+  engine.io@6.6.13:
+    dependencies:
+      "@types/cors": 2.8.19
+      "@types/node": 25.9.9
+      "@types/ws": 8.18.2
+      accepts: 1.3.8
+      cookie: 0.7.2
+      cors: 2.8.6
+      debug: 4.4.3
+      engine.io-parser: 5.2.3
+      ws: 8.23.4
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
   enhanced-resolve@5.26.0:
     dependencies:
       graceful-fs: 4.2.11
@@ -11421,6 +11510,42 @@ snapshots:
       is-arrayish: 0.3.4
   sisteransi@1.0.5: {}
   slugify@1.6.9: {}
+  socket.io-adapter@2.5.9:
+    dependencies:
+      debug: 4.4.3
+      ws: 8.23.4
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+  socket.io-client@4.8.4:
+    dependencies:
+      "@socket.io/component-emitter": 3.1.2
+      debug: 4.4.3
+      engine.io-client: 6.6.9
+      socket.io-parser: 4.2.8
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+  socket.io-parser@4.2.8:
+    dependencies:
+      "@socket.io/component-emitter": 3.1.2
+      debug: 4.4.3
+    transitivePeerDependencies:
+      - supports-color
+  socket.io@4.8.4:
+    dependencies:
+      accepts: 1.3.8
+      cors: 2.8.6
+      debug: 4.4.3
+      engine.io: 6.6.13
+      socket.io-adapter: 2.5.9
+      socket.io-parser: 4.2.8
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
   sonic-boom@4.2.1:
     dependencies:
       atomic-sleep: 1.0.0
@@ -11691,6 +11816,7 @@ snapshots:
   xmlbuilder@10.1.1: {}
   xmlbuilder@11.0.1: {}
   xmlbuilder@15.1.1: {}
+  xmlhttprequest-ssl@2.1.3: {}
   xtend@4.0.2: {}
   y18n@5.0.8: {}
   yallist@3.1.1: {}

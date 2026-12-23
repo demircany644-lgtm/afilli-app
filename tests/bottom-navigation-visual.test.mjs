@@ -4,14 +4,17 @@ import test from 'node:test';
 import {
   BOTTOM_NAV_COLORS,
   BOTTOM_NAV_DIMENSIONS,
+  getBottomNavigationColors,
   getBottomNavigationLabel,
   getBottomNavigationLayout,
 } from '../lib/bottom-navigation.ts';
+import { makeThemeSettings, resolveThemeTokens } from '@workspace/afilli-theme';
 
 function readFinalDockVariables(stylesheet) {
   const variables = {};
   const rules = stylesheet.matchAll(/([^{}]+)\{([^{}]*)\}/g);
   for (const [, selectorText, declarations] of rules) {
+    if (selectorText.includes('@media(max-width:220px)')) continue;
     const selectors = selectorText.split(',').map((selector) => selector.trim());
     if (!selectors.includes('.writer-bottom-nav') && !selectors.includes('.app-bottom-nav')) continue;
     for (const [, name, value] of declarations.matchAll(/(--bottom-dock-[\w-]+)\s*:\s*([^;]+);/g)) {
@@ -92,9 +95,21 @@ test('the visual layout keeps the raised center button and system safe-area spac
   assert.match(source, /item\.tab === 'messages' && hasUnreadMessages/);
 });
 
+test('native navigation colors follow the active account theme without changing unread alerts', () => {
+  const settings = makeThemeSettings('natural', 'dark');
+  settings.colors.tabActive = '#E0B85A';
+  settings.colors.tabInactive = '#D0C4B4';
+  const navigation = getBottomNavigationColors(resolveThemeTokens(settings));
+  assert.equal(navigation.active, '#E0B85A');
+  assert.equal(navigation.inactive, '#D0C4B4');
+  assert.equal(navigation.writeButton, settings.colors.primary);
+  assert.equal(navigation.white, resolveThemeTokens(settings).light.primaryForeground);
+  assert.equal(navigation.unread, BOTTOM_NAV_COLORS.unread);
+});
+
 test('the native menu matches the web dock sizing, icons, and spacing', () => {
   const nativeSource = readFileSync(new URL('../components/BottomNavigation.tsx', import.meta.url), 'utf8');
-  const webStyles = readFileSync(new URL('../../afilli-web/src/index.css', import.meta.url), 'utf8');
+  const webStyles = readFileSync(new URL('../afilli-web/src/index.css', import.meta.url), 'utf8');
   const css = readFinalDockVariables(webStyles);
 
   assert.match(nativeSource, /import \{ Feather \} from '@expo\/vector-icons'/);
@@ -117,8 +132,6 @@ test('the native menu matches the web dock sizing, icons, and spacing', () => {
     ['--bottom-dock-item-margin-inline', BOTTOM_NAV_DIMENSIONS.itemMarginHorizontal],
     ['--bottom-dock-item-padding-inline', BOTTOM_NAV_DIMENSIONS.itemPaddingHorizontal],
     ['--bottom-dock-icon-size', BOTTOM_NAV_DIMENSIONS.iconSize],
-    ['--bottom-dock-write-icon-size', BOTTOM_NAV_DIMENSIONS.writeIconSize],
-    ['--bottom-dock-write-size', BOTTOM_NAV_DIMENSIONS.writeButtonSize],
     ['--bottom-dock-write-border-width', BOTTOM_NAV_DIMENSIONS.writeButtonBorderWidth],
     ['--bottom-dock-write-offset-y', BOTTOM_NAV_DIMENSIONS.writeButtonOffsetY],
     ['--bottom-dock-write-label-offset-y', BOTTOM_NAV_DIMENSIONS.writeLabelOffsetY],
@@ -140,21 +153,23 @@ test('the native menu matches the web dock sizing, icons, and spacing', () => {
     BOTTOM_NAV_DIMENSIONS.labelFontSize * Number(css['--bottom-dock-line-height']),
   );
   assert.equal(css['--bottom-dock-write-label-font-size'], `${BOTTOM_NAV_DIMENSIONS.writeLabelFontSize}px`);
-  assert.equal(css['--bottom-dock-background'], BOTTOM_NAV_COLORS.glassBackground);
-  assert.equal(css['--bottom-dock-border'], BOTTOM_NAV_COLORS.glassBorder);
-  assert.equal(css['--bottom-dock-inactive'], BOTTOM_NAV_COLORS.inactive);
-  assert.equal(css['--bottom-dock-active'], BOTTOM_NAV_COLORS.active);
-  assert.equal(css['--bottom-dock-active-background'], BOTTOM_NAV_COLORS.activeBackground);
-  assert.equal(css['--bottom-dock-write-background'], BOTTOM_NAV_COLORS.writeButton);
-  assert.equal(css['--bottom-dock-write-border'], BOTTOM_NAV_COLORS.writeBorder);
-  assert.equal(css['--bottom-dock-write-label'], BOTTOM_NAV_COLORS.writeLabel);
-  assert.ok(css['--bottom-dock-write-shadow'].endsWith(BOTTOM_NAV_COLORS.writeShadow));
+  assert.match(webStyles, /--bottom-dock-write-icon-size:18px/);
+  assert.match(webStyles, /--bottom-dock-write-size:40px/);
+  assert.match(css['--bottom-dock-background'], /--afilli-theme-card/);
+  assert.match(css['--bottom-dock-border'], /--afilli-theme-border/);
+  assert.match(css['--bottom-dock-inactive'], /--afilli-theme-tab-inactive/);
+  assert.match(css['--bottom-dock-active'], /--afilli-theme-tab-active/);
+  assert.match(css['--bottom-dock-active-background'], /--afilli-theme-tab-active/);
+  assert.match(css['--bottom-dock-write-background'], /--afilli-theme-primary/);
+  assert.match(css['--bottom-dock-write-border'], /--afilli-theme-background/);
+  assert.match(css['--bottom-dock-write-label'], /--afilli-theme-tab-active/);
+  assert.match(css['--bottom-dock-write-shadow'], /--afilli-theme-primary/);
   assert.equal(css['--bottom-dock-unread'], BOTTOM_NAV_COLORS.unread);
-  assert.equal(css['--bottom-dock-unread-border'], BOTTOM_NAV_COLORS.unreadBorder);
-  assert.equal(css['--bottom-dock-foreground'], BOTTOM_NAV_COLORS.white);
+  assert.match(css['--bottom-dock-unread-border'], /--afilli-theme-card/);
+  assert.match(css['--bottom-dock-foreground'], /--afilli-theme-text/);
   assert.equal(
     css['--bottom-dock-radius'],
     `${BOTTOM_NAV_DIMENSIONS.barTopRadius}px ${BOTTOM_NAV_DIMENSIONS.barTopRadius}px 0 0`,
   );
-  assert.ok(css['--bottom-dock-shadow'].includes(BOTTOM_NAV_COLORS.shadow));
+  assert.match(css['--bottom-dock-shadow'], /--afilli-theme-text/);
 });

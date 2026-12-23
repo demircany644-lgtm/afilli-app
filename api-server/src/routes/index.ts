@@ -35,12 +35,14 @@ import aiBotRouter from './ai-bot';
 import pushNotificationsRouter from './push-notifications';
 import visualStoriesRouter from './visual-stories';
 import adminVisualStoriesRouter from './admin-visual-stories';
+import userThemeRouter from './user-theme';
 
 const router: IRouter = Router();
 router.use(gifLibraryRouter);
 router.use(klipyDiagnosticsRouter);
 router.use(aiBotRouter);
 router.use(pushNotificationsRouter);
+router.use(userThemeRouter);
 
 router.use(authRouter);
 router.use(adminRouter);

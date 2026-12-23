@@ -4,6 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useGetAdminVisualStorySettings, getGetAdminVisualStorySettingsQueryKey,
+  getGetVisualStoryAccessQueryKey,
   useUpdateAdminVisualStorySettings,
   useGetAdminVisualStoryPayments, getGetAdminVisualStoryPaymentsQueryKey,
   useDecideAdminVisualStoryPayment,
@@ -21,6 +22,8 @@ function Input({ value, onChangeText, placeholder, testID }: { value: string; on
   return <RNTextInput testID={testID} value={value} onChangeText={onChangeText} placeholder={placeholder}
     placeholderTextColor={colors.mutedForeground} style={[styles.input, { borderColor: colors.border, color: colors.foreground }]} />;
 }
+
+type SettingsFeedback = { text: string; tone: 'working' | 'success' | 'error' };
 
 export function AdminVisualStoryDashboard() {
   const colors = useColors();
@@ -44,9 +47,11 @@ export function AdminVisualStoryDashboard() {
   const [decisionReason, setDecisionReason] = useState('');
   const [requestFields, setRequestFields] = useState<Record<string, { chapters: string; price: string; reason: string }>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [settingsFeedback, setSettingsFeedback] = useState<SettingsFeedback | null>(null);
 
   const refresh = async () => Promise.all([
     queryClient.invalidateQueries({ queryKey: settingsKey }),
+    queryClient.invalidateQueries({ queryKey: getGetVisualStoryAccessQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getGetAdminVisualStoryPaymentsQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getGetAdminVisualStoryChapterRequestsQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getGetAdminVisualStoriesQueryKey() }),
@@ -55,17 +60,30 @@ export function AdminVisualStoryDashboard() {
   const saveSettings = async (accessEnabled: boolean, chapterRequestsEnabled: boolean) => {
     const value = price.trim() ? Number(price) : settings.data?.creatorAccessPriceTry ?? null;
     if (value !== null && (!Number.isInteger(value) || value < 1 || value > 1_000_000)) {
-      setNotice('Erişim ücreti 1 ile 1.000.000 TL arasında tam sayı olmalı.');
+      setSettingsFeedback({ tone: 'error', text: 'Erişim ücreti 1 ile 1.000.000 TL arasında tam sayı olmalı.' });
       return;
     }
-    if (settingsReason.trim().length < 3) { setNotice('Yönetici gerekçesi en az 3 karakter olmalı.'); return; }
+    if (accessEnabled && !value) {
+      setSettingsFeedback({ tone: 'error', text: 'Erişimi açmadan önce tek seferlik ücreti gir.' });
+      return;
+    }
+    if (settingsReason.trim().length < 3) {
+      setSettingsFeedback({ tone: 'error', text: 'İşlemi uygulamak için en az 3 karakterli yönetici gerekçesi yaz.' });
+      return;
+    }
+    setSettingsFeedback({ tone: 'working', text: 'Ayarlar kaydediliyor…' });
     try {
-      await updateSettings.mutateAsync({ data: { creatorAccessPriceTry: value, accessEnabled, chapterRequestsEnabled, reason: settingsReason.trim() } });
-      setNotice('Ayarlar kaydedildi.');
+      const saved = await updateSettings.mutateAsync({
+        data: { creatorAccessPriceTry: value, accessEnabled, chapterRequestsEnabled, reason: settingsReason.trim() },
+      });
+      queryClient.setQueryData(settingsKey, saved);
+      setSettingsFeedback({ tone: 'success', text: 'Ayarlar kaydedildi. Yazar ekranlarında en geç 5 saniye içinde güncellenir.' });
       setSettingsReason('');
       setPrice('');
       await refresh();
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Ayarlar kaydedilemedi.'); }
+    } catch (error) {
+      setSettingsFeedback({ tone: 'error', text: error instanceof Error ? error.message : 'Ayarlar kaydedilemedi.' });
+    }
   };
   const decide = async (id: string, decision: 'approve' | 'reject') => {
     if (decisionReason.trim().length < 3) { setNotice('Ödeme kararı için en az 3 karakterli gerekçe yaz.'); return; }
@@ -126,22 +144,38 @@ export function AdminVisualStoryDashboard() {
               IBAN, banka ve alıcı bilgileri mevcut üyelik ödeme ayarlarından gelir. Bu ekranda gerçek tahsilat yapılmaz.
             </Text>
             <Text style={{ color: colors.foreground }}>Mevcut: {settings.data.creatorAccessPriceTry?.toLocaleString('tr-TR') ?? 'Ücret yok'} TL · {settings.data.checkoutAvailable ? 'Ödeme kullanılabilir' : 'IBAN/ücret tamamlanmalı'}</Text>
-            <Input testID="admin-visual-story-price" value={price} onChangeText={setPrice} placeholder="Tek seferlik yazar erişim ücreti (TL)" />
-            <Input testID="admin-visual-story-settings-reason" value={settingsReason} onChangeText={setSettingsReason} placeholder="Değişiklik gerekçesi" />
+            <Input testID="admin-visual-story-price" value={price} onChangeText={(value) => { setPrice(value); setSettingsFeedback(null); }} placeholder="Tek seferlik yazar erişim ücreti (TL)" />
+            <Input testID="admin-visual-story-settings-reason" value={settingsReason}
+              onChangeText={(value) => { setSettingsReason(value); setSettingsFeedback(null); }}
+              placeholder="Değişiklik gerekçesi (en az 3 karakter)" />
             <View style={styles.actions}>
-              <Pressable testID="admin-visual-story-enable-access" onPress={() => void saveSettings(true, settings.data!.chapterRequestsEnabled)}
-                style={[styles.button, { backgroundColor: colors.primary }]}>
+              <Pressable testID="admin-visual-story-enable-access" disabled={updateSettings.isPending}
+                accessibilityRole="button" accessibilityState={{ busy: updateSettings.isPending, disabled: updateSettings.isPending }}
+                onPress={() => void saveSettings(true, settings.data!.chapterRequestsEnabled)}
+                style={[styles.button, { backgroundColor: colors.primary, opacity: updateSettings.isPending ? 0.65 : 1 }]}>
                 <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>Yazar erişimini aç</Text>
               </Pressable>
-              <Pressable testID="admin-visual-story-disable-access" onPress={() => void saveSettings(false, settings.data!.chapterRequestsEnabled)}
-                style={[styles.button, { borderColor: colors.border, borderWidth: 1 }]}>
+              <Pressable testID="admin-visual-story-disable-access" disabled={updateSettings.isPending}
+                accessibilityRole="button" accessibilityState={{ busy: updateSettings.isPending, disabled: updateSettings.isPending }}
+                onPress={() => void saveSettings(false, settings.data!.chapterRequestsEnabled)}
+                style={[styles.button, { borderColor: colors.border, borderWidth: 1, opacity: updateSettings.isPending ? 0.65 : 1 }]}>
                 <Text style={{ color: colors.foreground, fontWeight: '700' }}>Yazar erişimini kapat</Text>
               </Pressable>
-              <Pressable testID="admin-visual-story-toggle-requests" onPress={() => void saveSettings(settings.data!.accessEnabled, !settings.data!.chapterRequestsEnabled)}
-                style={[styles.button, { borderColor: colors.gold, borderWidth: 1 }]}>
+              <Pressable testID="admin-visual-story-toggle-requests" disabled={updateSettings.isPending}
+                accessibilityRole="button" accessibilityState={{ busy: updateSettings.isPending, disabled: updateSettings.isPending }}
+                onPress={() => void saveSettings(settings.data!.accessEnabled, !settings.data!.chapterRequestsEnabled)}
+                style={[styles.button, { borderColor: colors.gold, borderWidth: 1, opacity: updateSettings.isPending ? 0.65 : 1 }]}>
                 <Text style={{ color: colors.primary, fontWeight: '700' }}>{settings.data.chapterRequestsEnabled ? 'Bölüm taleplerini kapat' : 'Bölüm taleplerini aç'}</Text>
               </Pressable>
             </View>
+            {settingsFeedback ? (
+              <View testID="admin-visual-story-settings-feedback" accessibilityLiveRegion="polite" style={styles.settingsFeedback}>
+                {settingsFeedback.tone === 'working' ? <ActivityIndicator size="small" color={colors.primary} /> : null}
+                <Text style={{ flex: 1, color: settingsFeedback.tone === 'error' ? colors.destructive : colors.foreground }}>
+                  {settingsFeedback.text}
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
 
@@ -245,6 +279,7 @@ const styles = StyleSheet.create({
   input: { minHeight: 42, borderWidth: 1, borderRadius: 11, paddingHorizontal: 11, fontSize: 13 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: { minHeight: 40, borderRadius: 11, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center' },
+  settingsFeedback: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 4 },
   item: { borderWidth: 1, borderRadius: 13, padding: 10, gap: 7 },
   receipt: { width: '100%', height: 180, borderRadius: 10 },
   event: { borderTopWidth: 1, paddingTop: 8, gap: 4 },

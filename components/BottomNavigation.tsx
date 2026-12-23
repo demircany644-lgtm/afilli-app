@@ -6,8 +6,9 @@ import { router, usePathname, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { tap } from '@/components/ui';
-import { BOTTOM_NAV_COLORS, BOTTOM_NAV_DIMENSIONS, getBottomNavigationLabel, getBottomNavigationLayout, getBottomNavigationTab, type MainNavigationTab } from '@/lib/bottom-navigation';
+import { BOTTOM_NAV_COLORS, BOTTOM_NAV_DIMENSIONS, getBottomNavigationColors, getBottomNavigationLabel, getBottomNavigationLayout, getBottomNavigationTab, type MainNavigationTab } from '@/lib/bottom-navigation';
 import { useDirectMessages } from '@/context/DirectMessagesContext';
+import { useTheme } from '@/hooks/useTheme';
 
 type NavItem = {
   tab: MainNavigationTab;
@@ -30,6 +31,8 @@ export function BottomNavigation() {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const { width, fontScale } = useWindowDimensions();
+  const theme = useTheme();
+  const navColors = getBottomNavigationColors(theme);
   const activeTab = getBottomNavigationTab(pathname);
   const { conversations } = useDirectMessages();
   const unreadMessages = conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0);
@@ -59,10 +62,11 @@ export function BottomNavigation() {
         testID="bottom-navigation-bar"
         accessibilityRole="tablist"
         accessibilityLabel="Alt menü"
-        style={[styles.bar, { width: barWidth, height: layout.barHeight }]}
+        style={[styles.bar, { width: barWidth, height: layout.barHeight, backgroundColor: navColors.glassBackground,
+          borderColor: navColors.glassBorder, shadowColor: navColors.shadow }]}
       >
-        <View pointerEvents="none" style={styles.blurLayer}>
-          <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
+        <View pointerEvents="none" style={[styles.blurLayer, { backgroundColor: navColors.glassBackground }]}>
+          <BlurView intensity={20} tint={theme.mode === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
         </View>
         {ITEMS.map((item) => {
           const active = activeTab === item.tab;
@@ -78,7 +82,7 @@ export function BottomNavigation() {
               onPress={() => { tap(); router.navigate(item.path); }}
               style={({ pressed }) => [
                 styles.item,
-                active && !isWrite && styles.activeItem,
+                active && !isWrite && [styles.activeItem, { backgroundColor: navColors.activeBackground }],
                 active && styles.activePosition,
                 isWrite && styles.writeItem,
                 { height: layout.itemHeight, opacity: pressed ? 0.82 : 1 },
@@ -88,25 +92,25 @@ export function BottomNavigation() {
                 <>
                   <View
                     testID="bottom-navigation-write-circle"
-                    style={styles.writeCircle}
+                    style={[styles.writeCircle, { backgroundColor: navColors.writeButton, borderColor: navColors.writeBorder, shadowColor: navColors.writeShadow }]}
                   >
-                    <Feather name={item.icon} size={BOTTOM_NAV_DIMENSIONS.writeIconSize} color={BOTTOM_NAV_COLORS.white} strokeWidth={active ? 2.3 : 1.85} />
+                    <Feather name={item.icon} size={BOTTOM_NAV_DIMENSIONS.writeIconSize} color={navColors.white} strokeWidth={active ? 2.3 : 1.85} />
                   </View>
                   <Text testID="tab-label-write" allowFontScaling numberOfLines={wrapLabels ? 2 : 1} ellipsizeMode="clip"
-                    style={[styles.label, styles.writeLabel, { lineHeight: layout.writeLabelLineHeight }]}>{label}</Text>
+                    style={[styles.label, styles.writeLabel, { color: navColors.writeLabel, lineHeight: layout.writeLabelLineHeight }]}>{label}</Text>
                 </>
               ) : (
                 <>
                   <View style={styles.icon}>
-                    <Feather name={item.icon} size={BOTTOM_NAV_DIMENSIONS.iconSize} color={active ? BOTTOM_NAV_COLORS.active : BOTTOM_NAV_COLORS.inactive} strokeWidth={active ? 2.3 : 1.85} />
+                    <Feather name={item.icon} size={BOTTOM_NAV_DIMENSIONS.iconSize} color={active ? navColors.active : navColors.inactive} strokeWidth={active ? 2.3 : 1.85} />
                     {item.tab === 'messages' && hasUnreadMessages && (
-                      <View testID="messages-unread-dot" style={styles.badge}>
+                      <View testID="messages-unread-dot" style={[styles.badge, { borderColor: navColors.unreadBorder }]}>
                         <Text style={styles.badgeText}>{unreadMessages > 99 ? '99+' : unreadMessages}</Text>
                       </View>
                     )}
                   </View>
                   <Text testID={`tab-label-${item.tab}`} allowFontScaling numberOfLines={wrapLabels ? 2 : 1} ellipsizeMode="clip"
-                    style={[styles.label, active && styles.activeLabel, { lineHeight: layout.labelLineHeight }]}>{label}</Text>
+                    style={[styles.label, { color: active ? navColors.active : navColors.inactive, lineHeight: layout.labelLineHeight }]}>{label}</Text>
                 </>
               )}
             </Pressable>
@@ -126,14 +130,13 @@ const styles = StyleSheet.create({
     height: BOTTOM_NAV_DIMENSIONS.barHeight, flexDirection: 'row', alignItems: 'center', overflow: 'visible',
     paddingHorizontal: BOTTOM_NAV_DIMENSIONS.paddingHorizontal, borderTopLeftRadius: BOTTOM_NAV_DIMENSIONS.barTopRadius, borderTopRightRadius: BOTTOM_NAV_DIMENSIONS.barTopRadius,
     borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderWidth: 1,
-    borderColor: BOTTOM_NAV_COLORS.glassBorder, backgroundColor: BOTTOM_NAV_COLORS.glassBackground,
-    shadowColor: BOTTOM_NAV_COLORS.shadow, shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.08, shadowRadius: 11, elevation: 3,
+    shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.08, shadowRadius: 11, elevation: 3,
   },
   blurLayer: {
     position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     borderTopLeftRadius: BOTTOM_NAV_DIMENSIONS.barTopRadius, borderTopRightRadius: BOTTOM_NAV_DIMENSIONS.barTopRadius,
     borderBottomLeftRadius: 0, borderBottomRightRadius: 0,
-    overflow: 'hidden', backgroundColor: BOTTOM_NAV_COLORS.glassBackground,
+    overflow: 'hidden',
   },
   item: {
     position: 'relative', flex: 1, minWidth: 0, height: BOTTOM_NAV_DIMENSIONS.itemMinHeight,
@@ -141,25 +144,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: BOTTOM_NAV_DIMENSIONS.itemPaddingHorizontal,
     borderRadius: BOTTOM_NAV_DIMENSIONS.itemRadius, justifyContent: 'center', alignItems: 'center', gap: BOTTOM_NAV_DIMENSIONS.itemGap,
   },
-  activeItem: { backgroundColor: BOTTOM_NAV_COLORS.activeBackground },
+  activeItem: {},
   activePosition: { transform: [{ translateY: BOTTOM_NAV_DIMENSIONS.activePositionOffsetY }] },
   icon: { position: 'relative', width: 20, height: 19, alignItems: 'center', justifyContent: 'center' },
   label: { alignSelf: 'stretch', flexShrink: 1, fontSize: BOTTOM_NAV_DIMENSIONS.labelFontSize, textAlign: 'center', color: BOTTOM_NAV_COLORS.inactive, fontFamily: 'Inter_700Bold' },
-  activeLabel: { color: BOTTOM_NAV_COLORS.active },
   writeItem: { zIndex: 1, justifyContent: 'center', gap: 0, overflow: 'visible' },
-  writeLabel: { marginTop: BOTTOM_NAV_DIMENSIONS.writeLabelOffsetY, color: BOTTOM_NAV_COLORS.writeLabel, fontSize: BOTTOM_NAV_DIMENSIONS.writeLabelFontSize, fontFamily: 'Inter_700Bold' },
+  writeLabel: { marginTop: BOTTOM_NAV_DIMENSIONS.writeLabelOffsetY, fontSize: BOTTOM_NAV_DIMENSIONS.writeLabelFontSize, fontFamily: 'Inter_700Bold' },
   writeCircle: {
     width: BOTTOM_NAV_DIMENSIONS.writeButtonSize, height: BOTTOM_NAV_DIMENSIONS.writeButtonSize,
     borderRadius: BOTTOM_NAV_DIMENSIONS.writeButtonSize / 2, borderWidth: BOTTOM_NAV_DIMENSIONS.writeButtonBorderWidth,
-    borderColor: BOTTOM_NAV_COLORS.writeBorder, backgroundColor: BOTTOM_NAV_COLORS.writeButton,
     alignItems: 'center', justifyContent: 'center', transform: [{ translateY: BOTTOM_NAV_DIMENSIONS.writeButtonOffsetY }],
-    shadowColor: BOTTOM_NAV_COLORS.writeShadow, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 1, shadowRadius: 8, elevation: 8,
+    shadowOffset: { width: 0, height: 6 }, shadowOpacity: 1, shadowRadius: 8, elevation: 8,
   },
   badge: {
     position: 'absolute', top: BOTTOM_NAV_DIMENSIONS.unreadBadgeTop, right: BOTTOM_NAV_DIMENSIONS.unreadBadgeRight,
     minWidth: BOTTOM_NAV_DIMENSIONS.unreadBadgeSize, height: BOTTOM_NAV_DIMENSIONS.unreadBadgeSize,
     paddingHorizontal: BOTTOM_NAV_DIMENSIONS.unreadBadgePaddingHorizontal,
-    borderRadius: 999, backgroundColor: BOTTOM_NAV_COLORS.unread, borderWidth: 1.5, borderColor: BOTTOM_NAV_COLORS.unreadBorder,
+    borderRadius: 999, backgroundColor: BOTTOM_NAV_COLORS.unread, borderWidth: 1.5,
     alignItems: 'center', justifyContent: 'center',
   },
   badgeText: { color: BOTTOM_NAV_COLORS.white, fontFamily: 'Inter_700Bold', fontSize: BOTTOM_NAV_DIMENSIONS.unreadBadgeFontSize, lineHeight: 10 },

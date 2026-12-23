@@ -1,5 +1,6 @@
-export type MainNavigationTab = 'home' | 'library' | 'write' | 'messages' | 'profile';
+import type { ThemeTokens } from './themePalettes';
 
+export type MainNavigationTab = 'home' | 'library' | 'write' | 'messages' | 'profile';
 /**
  * Mirror the final .writer-bottom-nav CSS cascade in afilli-web/src/index.css.
  * The CSS remains the visual source of truth; bottom-navigation-visual.test.mjs
@@ -20,6 +21,34 @@ export const BOTTOM_NAV_COLORS = {
   unreadBorder: '#12161e',
   white: '#ffffff',
 } as const;
+
+function withAlpha(hex: string, alpha: number) {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!match) return hex;
+  const value = match[1];
+  const red = Number.parseInt(value.slice(0, 2), 16);
+  const green = Number.parseInt(value.slice(2, 4), 16);
+  const blue = Number.parseInt(value.slice(4, 6), 16);
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+}
+
+export function getBottomNavigationColors(theme: ThemeTokens) {
+  return {
+    ...BOTTOM_NAV_COLORS,
+    glassBackground: theme.light.card,
+    glassBorder: theme.light.border,
+    active: theme.home.heart,
+    activeBackground: withAlpha(theme.home.heart, 0.16),
+    writeButton: theme.light.primary,
+    writeBorder: theme.light.border,
+    writeLabel: theme.home.heart,
+    writeShadow: withAlpha(theme.home.heart, 0.42),
+    inactive: theme.home.muted,
+    shadow: theme.light.background,
+    unreadBorder: theme.light.card,
+    white: theme.light.primaryForeground,
+  };
+}
 
 /**
  * Shared web/native dock geometry. Keep values synchronized with the

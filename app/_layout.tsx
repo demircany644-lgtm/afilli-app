@@ -64,7 +64,7 @@ function RootLayoutNav() {
   const homeLanding = pathname === '/';
   const { accessMode, userId, countryCode, isLoaded } = useAuth();
   const { isRightToLeft } = useLocalization();
-  const { isLava } = useAppearance();
+  const { isLava, ready: appearanceReady } = useAppearance();
   const t = useTheme();
   const currentRouter = useRef(router);
   currentRouter.current = router;
@@ -98,9 +98,11 @@ function RootLayoutNav() {
       tokenListener.remove();
     };
   }, [notificationResponseHandler, userId]);
-  const bg = homeLanding ? getHomePalette(t).background : isLava ? colors.lava.bg : t.light.background;
+  const legacyLavaSurface = isLava && t.mode === 'light' && t.light.background === '#FFF8E7';
+  const bg = homeLanding ? getHomePalette(t).background : legacyLavaSurface ? colors.lava.bg : t.light.background;
   const appealPaths = ['/account-restricted', '/account-appeal', '/afilli-rules', '/saved', '/(tabs)/saved'];
   const contactPaths = ['/account-restricted', '/prohibited-image-contact'];
+  if (!appearanceReady) return <StartupSplash />;
   if (accessMode === 'normal' && pathname === '/account-restricted') return <Redirect href="/" />;
   if (accessMode === 'appeal' && !appealPaths.includes(pathname)) return <Redirect href="/account-restricted" />;
   if (accessMode === 'contact' && !contactPaths.includes(pathname)) return <Redirect href="/account-restricted" />;

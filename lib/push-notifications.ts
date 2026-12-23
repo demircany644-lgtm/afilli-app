@@ -4,14 +4,15 @@ import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
 import {
-  getPushNotificationConfig, registerPushSubscription, removePushSubscription,
+  getPushNotificationConfig, getPushSubscriptionStatus, registerPushSubscription, removePushSubscription,
 } from '@workspace/api-client-react';
 import { actorRequest } from '@/components/profile/hooks';
 import { resolveExpoProjectId } from './native-push-routing';
 
 const DEVICE_KEY = 'afilli_push_device_v1';
+const PUSH_DISABLED_KEY_PREFIX = 'afilli_push_disabled_v1:';
 export type NativePushDeviceIdentity = { deviceId: string; deviceSecret: string };
-export type PushSetupResult = 'enabled' | 'permission-needed' | 'denied' | 'unavailable';
+export type PushSetupResult = 'enabled' | 'disabled' | 'permission-needed' | 'denied' | 'unavailable';
 export { safeNativePushPath } from './native-push-routing';
 let nativePushQueue: Promise<unknown> = Promise.resolve();
 const pausedPushOwners = new Set<string>();
@@ -54,23 +55,60 @@ async function deviceIdentity(): Promise<NativePushDeviceIdentity> {
 
 async function ensureAndroidChannel() {
   if (Platform.OS !== 'android') return;
-  await Notifications.setNotificationChannelAsync('afilli-updates', {
-    name: 'Afilli bildirimleri',
-    importance: Notifications.AndroidImportance.DEFAULT,
-    vibrationPattern: [0],
-    sound: null,
-    enableVibrate: false,
-    showBadge: true,
-  });
+  const channels = [
+    ['messages', 'Mesajlar', Notifications.AndroidImportance.HIGH],
+    ['books', 'Kitaplar', Notifications.AndroidImportance.DEFAULT],
+    ['chapters', 'Yeni bölümler', Notifications.AndroidImportance.DEFAULT],
+    ['comments', 'Yorumlar', Notifications.AndroidImportance.DEFAULT],
+    ['followers', 'Takipçiler', Notifications.AndroidImportance.DEFAULT],
+    ['system', 'Afilli duyuruları', Notifications.AndroidImportance.DEFAULT],
+  ] as const;
+  for (const [id, name, importance] of channels) {
+    await Notifications.setNotificationChannelAsync(id, {
+      name,
+      importance,
+      vibrationPattern: [0],
+      sound: null,
+      enableVibrate: false,
+      showBadge: true,
+    });
+    await Notifications.setNotificationChannelAsync(`${id}-sound`, {
+      name: `${name} · sesli`,
+      importance,
+      sound: 'default',
+      showBadge: true,
+    });
+  }
 }
 
 export function registerNativePush(userId: string, requestPermission: boolean): Promise<PushSetupResult> {
-  return serializeNativePush(() => registerNativePushNow(userId, requestPermission));
+  return serializeNativePush(() => registerNativePushNow(userId, requestPermission, false));
 }
 
-async function registerNativePushNow(userId: string, requestPermission: boolean): Promise<PushSetupResult> {
+async function registerNativePushNow(userId: string, requestPermission: boolean, explicitlyEnable: boolean): Promise<PushSetupResult> {
   if (Platform.OS === 'web') return 'unavailable';
   if (pausedPushOwners.has(userId)) return 'unavailable';
+  const disabledKey = PUSH_DISABLED_KEY_PREFIX + userId;
+  const localDisabled = await SecureStore.getItemAsync(disabledKey) === '1';
+  let identity = await savedDeviceIdentity();
+  if (identity && !explicitlyEnable) {
+    try {
+      const status = await getPushSubscriptionStatus(identity, { headers: actorRequest(userId).headers });
+      if (status.registered && status.enabled) {
+        await SecureStore.deleteItemAsync(disabledKey);
+      } else if (status.registered && !status.enabled) {
+        await SecureStore.setItemAsync(disabledKey, '1');
+        return 'disabled';
+      } else if (localDisabled) {
+        return 'disabled';
+      }
+    } catch (error) {
+      if (localDisabled) return 'disabled';
+      throw error;
+    }
+  } else if (localDisabled && !explicitlyEnable) {
+    return 'disabled';
+  }
   await ensureAndroidChannel();
   let permission = await Notifications.getPermissionsAsync();
   if (!permission.granted && requestPermission && permission.canAskAgain) {
@@ -85,13 +123,18 @@ async function registerNativePushNow(userId: string, requestPermission: boolean)
   );
   if (!projectId || pausedPushOwners.has(userId)) return 'unavailable';
   const token = await Notifications.getExpoPushTokenAsync({ projectId });
-  const identity = await deviceIdentity();
+  identity = identity ?? await deviceIdentity();
   if (pausedPushOwners.has(userId)) return 'unavailable';
   await registerPushSubscription({
     ...identity,
     platform: 'expo',
+    deviceName: Constants.deviceName || 'Android cihaz',
+    deviceType: 'mobile',
     expoPushToken: token.data,
   }, { headers: actorRequest(userId).headers });
+  const status = await getPushSubscriptionStatus(identity, { headers: actorRequest(userId).headers });
+  if (!status.registered || !status.enabled) throw new Error('Sunucu bu cihaz için push bildirimini etkinleştiremedi.');
+  await SecureStore.deleteItemAsync(disabledKey);
   return 'enabled';
 }
 
@@ -111,5 +154,26 @@ export function unregisterNativePush(userId: string, identity?: NativePushDevice
     } finally {
       await Notifications.dismissAllNotificationsAsync().catch(() => {});
     }
+  });
+}
+
+export function disableNativePush(userId: string): Promise<void> {
+  return serializeNativePush(async () => {
+    if (Platform.OS === 'web') return;
+    const device = await savedDeviceIdentity();
+    if (device) {
+      await removePushSubscription(device.deviceId, { deviceSecret: device.deviceSecret }, {
+        headers: actorRequest(userId).headers,
+      });
+    }
+    await SecureStore.setItemAsync(PUSH_DISABLED_KEY_PREFIX + userId, '1');
+    await Notifications.dismissAllNotificationsAsync().catch(() => {});
+  });
+}
+
+export function enableNativePush(userId: string): Promise<PushSetupResult> {
+  return serializeNativePush(async () => {
+    if (Platform.OS === 'web') return 'unavailable';
+    return registerNativePushNow(userId, true, true);
   });
 }

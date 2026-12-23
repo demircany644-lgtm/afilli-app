@@ -5,6 +5,93 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type UserThemeMode = typeof UserThemeMode[keyof typeof UserThemeMode];
+
+
+export const UserThemeMode = {
+  light: 'light',
+  dark: 'dark',
+} as const;
+
+export type UserThemeId = typeof UserThemeId[keyof typeof UserThemeId];
+
+
+export const UserThemeId = {
+  classic: 'classic',
+  lava: 'lava',
+  matSiyah: 'matSiyah',
+  koyuLila: 'koyuLila',
+  acikBordo: 'acikBordo',
+  natural: 'natural',
+  kirikBeyaz: 'kirikBeyaz',
+} as const;
+
+export interface UserThemeColors {
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  primary: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  secondary: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  background: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  surface: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  card: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  text: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  muted: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  border: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  success: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  tabActive: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  tabInactive: string;
+}
+
+export interface AccountThemeSettings {
+  themeId: UserThemeId;
+  mode: UserThemeMode;
+  colors: UserThemeColors;
+  /** @minimum 0 */
+  version: number;
+  updatedAt: string;
+}
+
+export interface UserThemeWriteInput {
+  themeId: UserThemeId;
+  mode: UserThemeMode;
+  colors: UserThemeColors;
+  /** @minimum 0 */
+  expectedVersion: number;
+}
+
+export interface UserThemeModeInput {
+  mode: UserThemeMode;
+  /** @minimum 0 */
+  expectedVersion: number;
+}
+
+export interface UserThemeColorsInput {
+  colors: UserThemeColors;
+  /** @minimum 0 */
+  expectedVersion: number;
+}
+
+export interface UserThemeCatalogItem {
+  id: UserThemeId;
+  label: string;
+  /** @pattern ^#[0-9A-Fa-f]{6}$ */
+  swatch: string;
+  defaultMode: UserThemeMode;
+}
+
+export interface UserThemeCatalog {
+  items: UserThemeCatalogItem[];
+}
+
 export type VisualCategory = typeof VisualCategory[keyof typeof VisualCategory];
 
 
@@ -3564,6 +3651,15 @@ export interface Conversation {
   peerLastSeen: string | null;
   blockedByMe: boolean;
   blockedMe: boolean;
+  pushMuted?: boolean;
+}
+
+export interface SetConversationPushMuteInput {
+  muted: boolean;
+}
+
+export interface ConversationPushMuteResponse {
+  muted: boolean;
 }
 
 export type DirectMessageReactionEmoji = typeof DirectMessageReactionEmoji[keyof typeof DirectMessageReactionEmoji];
@@ -3649,7 +3745,9 @@ export type SocialNotificationKind = typeof SocialNotificationKind[keyof typeof 
 
 
 export const SocialNotificationKind = {
+  book_published: 'book_published',
   chapter: 'chapter',
+  message: 'message',
   book_like: 'book_like',
   book_comment: 'book_comment',
   comment_reply: 'comment_reply',
@@ -3663,6 +3761,7 @@ export const SocialNotificationKind = {
   account_appeal: 'account_appeal',
   writer_badge: 'writer_badge',
   admin_publication: 'admin_publication',
+  admin_broadcast: 'admin_broadcast',
   visual_story_like: 'visual_story_like',
   visual_story_comment: 'visual_story_comment',
   visual_story_reply: 'visual_story_reply',
@@ -7514,12 +7613,60 @@ export interface PushNotificationConfig {
   expoProjectId: string | null;
 }
 
+export interface PushNotificationPreferences {
+  allPushEnabled: boolean;
+  booksEnabled: boolean;
+  chaptersEnabled: boolean;
+  commentsEnabled: boolean;
+  likesEnabled: boolean;
+  followsEnabled: boolean;
+  messagesEnabled: boolean;
+  systemEnabled: boolean;
+  soundEnabled: boolean;
+  showMessageContent: boolean;
+}
+
+export interface AdminNotificationBroadcastInput {
+  requestId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  title: string;
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  body: string;
+}
+
+export type AdminNotificationBroadcastQueuedStatus = typeof AdminNotificationBroadcastQueuedStatus[keyof typeof AdminNotificationBroadcastQueuedStatus];
+
+
+export const AdminNotificationBroadcastQueuedStatus = {
+  queued: 'queued',
+} as const;
+
+export interface AdminNotificationBroadcastQueued {
+  id: string;
+  status: AdminNotificationBroadcastQueuedStatus;
+}
+
 export type PushSubscriptionInputPlatform = typeof PushSubscriptionInputPlatform[keyof typeof PushSubscriptionInputPlatform];
 
 
 export const PushSubscriptionInputPlatform = {
   web: 'web',
   expo: 'expo',
+} as const;
+
+export type PushSubscriptionInputDeviceType = typeof PushSubscriptionInputDeviceType[keyof typeof PushSubscriptionInputDeviceType];
+
+
+export const PushSubscriptionInputDeviceType = {
+  browser: 'browser',
+  mobile: 'mobile',
+  tablet: 'tablet',
 } as const;
 
 export type PushSubscriptionInputKeys = {
@@ -7543,6 +7690,9 @@ export interface PushSubscriptionInput {
      */
   deviceSecret: string;
   platform: PushSubscriptionInputPlatform;
+  /** @maxLength 120 */
+  deviceName?: string;
+  deviceType?: PushSubscriptionInputDeviceType;
   /**
      * @minLength 20
      * @maxLength 255
@@ -7559,6 +7709,20 @@ export interface PushSubscriptionRemovalInput {
      * @maxLength 128
      */
   deviceSecret: string;
+}
+
+export interface PushSubscriptionStatusInput {
+  deviceId: string;
+  /**
+     * @minLength 64
+     * @maxLength 128
+     */
+  deviceSecret: string;
+}
+
+export interface PushSubscriptionStatus {
+  registered: boolean;
+  enabled: boolean;
 }
 
 export interface LogoutAccountInput {

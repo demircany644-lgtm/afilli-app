@@ -51,7 +51,10 @@ function withAlpha(hex: string, alpha: number) {
 /** The five selectable color palettes also drive home-page chrome. Keep the
  * classic/lava home look unchanged; the separate color choices are opt-in. */
 export function getHomePalette(theme: ThemeTokens): HomePalette {
-  if (theme.id === 'classic' || theme.id === 'lava') return HOME_LUXURY;
+  const legacyClassicSurface = theme.mode === 'light'
+    && theme.home.bg === '#FFF8E7'
+    && theme.light.primary === '#B8893A';
+  if ((theme.id === 'classic' || theme.id === 'lava') && legacyClassicSurface) return HOME_LUXURY;
   const { home, light, magazine } = theme;
   return {
     background: home.bg,

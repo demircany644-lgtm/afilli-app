@@ -8,6 +8,7 @@ export const communityUsers = pgTable('community_users', {
   quote: text('quote').notNull().default(''), instagram: text('instagram'), cover: text('cover'),
   countryCode: text('country_code'), preferredLanguage: text('preferred_language'),
   translationConsent: boolean('translation_consent').notNull().default(false),
+  themeSettings: jsonb('theme_settings').$type<Record<string, unknown> | null>(),
   lastSeen: timestamp('last_seen', { withTimezone: true }),
   presenceActive: boolean('presence_active').notNull().default(false),
   onlineVisible: boolean('online_visible').notNull().default(true),

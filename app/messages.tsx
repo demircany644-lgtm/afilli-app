@@ -13,15 +13,20 @@ import { MarbleBackground, RoundIcon, Skeleton, StateCard, TopBar, SectionLabel 
 import { actorRequest, go, withIdentity } from '@/components/profile/hooks';
 import { StyledNickname } from '@/components/profile/StyledNickname';
 import { WRITER_CHAT_PRIVACY_SUMMARY } from '@/lib/writer-chat-privacy';
-import { hideConversationFromInbox } from '@workspace/api-client-react';
+import { hideConversationFromInbox, setConversationPushMute } from '@workspace/api-client-react';
 
-function Row({ c, onHide }: { c: Conversation; onHide: (id: string) => Promise<void> }) {
+function Row({ c, onHide, onMute }: {
+  c: Conversation;
+  onHide: (id: string) => Promise<void>;
+  onMute: (id: string, muted: boolean) => Promise<void>;
+}) {
   const { magazine: P, social: S } = useTheme();
   const st = useStStyles();
   const status = c.peerTyping ? 'Yazıyor...' : c.lastMessage ?? 'Henüz mesaj yok';
   const [actionsVisible, setActionsVisible] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
+  const [muting, setMuting] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const longPressAt = React.useRef(0);
   return (
@@ -47,6 +52,17 @@ function Row({ c, onHide }: { c: Conversation; onHide: (id: string) => Promise<v
         {c.unreadCount > 0 ? <View accessibilityLabel="Okunmamış mesaj var" style={st.badge} /> : null}
       </Pressable>
       {actionsVisible ? <View style={[st.rowActionBar, { borderTopColor: P.border }]}>
+        <Pressable testID={`conversation-push-mute-${c.id}`} accessibilityRole="button"
+          accessibilityLabel={c.pushMuted ? 'Bu sohbetin push bildirimlerini aç' : 'Bu sohbeti sessize al'}
+          disabled={muting} onPress={async () => {
+            setMuting(true); setActionError(null);
+            try { await onMute(c.id, !c.pushMuted); }
+            catch { setActionError('Sohbet bildirimi ayarı kaydedilemedi.'); }
+            finally { setMuting(false); }
+          }} style={[st.rowDeleteButton, { backgroundColor: P.card, borderColor: P.border, opacity: muting ? 0.6 : 1 }]}>
+          <Feather name={c.pushMuted ? 'bell' : 'bell-off'} size={15} color={P.muted} />
+          <Text style={[st.rowDeleteText, { color: P.muted }]}>{c.pushMuted ? 'Bildirimleri aç' : 'Sessize al'}</Text>
+        </Pressable>
         {!confirming ? <Pressable testID={`conversation-delete-open-${c.id}`} accessibilityRole="button"
           accessibilityLabel={`${c.peer.nickname} sohbetini kendi listenden sil`} disabled={deleting}
           onPress={() => { setActionError(null); setConfirming(true); }}
@@ -116,6 +132,11 @@ function PrivateInbox() {
     await hideConversationFromInbox(id, actorRequest(userId));
     await dm.refresh();
   };
+  const updatePushMute = async (id: string, muted: boolean) => {
+    if (!userId) throw new Error('Oturum gerekli.');
+    await setConversationPushMute(id, { muted }, actorRequest(userId));
+    await dm.refresh();
+  };
 
   let body: React.ReactNode;
   if (!ready || (userId && q.isLoading)) body = <View style={{ padding: 18, gap: 10 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} w="100%" h={70} r={18} />)}</View>;
@@ -129,7 +150,7 @@ function PrivateInbox() {
     <Archive />
   </>);
   else body = (
-    <FlatList data={items} keyExtractor={(c) => c.id} renderItem={({ item }) => <Row c={item} onHide={hideFromInbox} />}
+    <FlatList data={items} keyExtractor={(c) => c.id} renderItem={({ item }) => <Row c={item} onHide={hideFromInbox} onMute={updatePushMute} />}
       contentContainerStyle={{ paddingBottom: 30, paddingTop: 4 }}
       refreshing={q.isRefetching} onRefresh={() => q.refetch()}
       ListEmptyComponent={<StateCard testID="messages-empty" icon="feather" title="Henüz bir sohbetin yok" text="Okuduğun bir yazarın profilinden Mesaj'a dokunarak ilk mektubunu yaz."
