@@ -10,7 +10,7 @@ const community = readFileSync(new URL('../context/CommunityContext.tsx', import
 const auth = readFileSync(new URL('../context/AuthContext.tsx', import.meta.url), 'utf8');
 const profileHooks = readFileSync(new URL('../components/profile/hooks.ts', import.meta.url), 'utf8');
 const profileSettings = readFileSync(new URL('../app/profile-settings.tsx', import.meta.url), 'utf8');
-const webAccountSettings = readFileSync(new URL('../../afilli-web/src/pages/account-settings.tsx', import.meta.url), 'utf8');
+const webAccountSettings = readFileSync(new URL('../afilli-web/src/pages/account-settings.tsx', import.meta.url), 'utf8');
 
 test('the inbox shows real conversations without sample conversation cards', () => {
   assert.doesNotMatch(messages, /SampleConversations|messages-sample|Örnek sohbetler/);

@@ -21,7 +21,11 @@ test('volume is finite and capped at 0.15', () => {
 });
 test('round trip lava prefs', () => {
   const p = { theme: 'lava', sound: false, volume: 0.09 };
-  assert.deepEqual(parsePrefs(serializePrefs(p)), p);
+  const restored = parsePrefs(serializePrefs(p));
+  assert.equal(restored.theme, p.theme);
+  assert.equal(restored.sound, p.sound);
+  assert.equal(restored.volume, p.volume);
+  assert.equal(restored.mode, 'light');
 });
 test('writer is serialized and latest wins', async () => {
   const written = []; let release; const results = [];

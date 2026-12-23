@@ -5,8 +5,8 @@ import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  getBookNotifications, getGetBookNotificationsQueryKey, useGetBookNotifications, readAllBookNotifications, readBookNotification,
-  type BookNotificationPage, type SocialNotification,
+  deleteBookNotification, getBookNotifications, getGetBookNotificationsQueryKey, useGetBookNotifications,
+  readAllBookNotifications, readBookNotification, type BookNotificationPage, type SocialNotification,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
 import { TabTitle } from '@/components/TabTitle';
@@ -21,7 +21,9 @@ import { PushNotificationsControl } from '@/components/PushNotificationsControl'
 import { safeNativePushPath } from '@/lib/push-notifications';
 
 const KIND: Record<SocialNotification['kind'], { icon: keyof typeof Feather.glyphMap; label: string }> = {
+  book_published: { icon: 'book-open', label: 'Yeni kitap' },
   chapter: { icon: 'book-open', label: 'Yeni bölüm' },
+  message: { icon: 'message-circle', label: 'Yeni özel mesaj' },
   book_like: { icon: 'heart', label: 'Kitabını beğendi' },
   book_comment: { icon: 'message-circle', label: 'Kitabına yorum' },
   video_like: { icon: 'heart', label: 'Videonu beğendi' },
@@ -35,12 +37,26 @@ const KIND: Record<SocialNotification['kind'], { icon: keyof typeof Feather.glyp
   writer_badge: { icon: 'award', label: 'Popüler Yazar rozeti' },
   book_promotion: { icon: 'award', label: 'Kitap tanıtımı kararı' },
   admin_publication: { icon: 'bell', label: 'Yeni yönetici paylaşımı' },
+  admin_broadcast: { icon: 'bell', label: 'Afilli duyurusu' },
   visual_story_like: { icon: 'heart', label: 'Görsel hikâyene beğeni' },
   visual_story_comment: { icon: 'message-circle', label: 'Görsel hikâyene yorum' },
   visual_story_reply: { icon: 'corner-down-right', label: 'Görsel hikâye yorumuna yanıt' },
   visual_story_payment: { icon: 'credit-card', label: 'Görsel hikâye ödeme kararı' },
   visual_story_request: { icon: 'book-open', label: 'Görsel hikâye bölüm talebi' },
 };
+type NotificationFilter = 'all' | 'unread' | 'books' | 'messages' | 'interactions' | 'system';
+const FILTERS: { id: NotificationFilter; label: string }[] = [
+  { id: 'all', label: 'Tümü' }, { id: 'unread', label: 'Okunmamış' }, { id: 'books', label: 'Kitaplar' },
+  { id: 'messages', label: 'Mesajlar' }, { id: 'interactions', label: 'Etkileşimler' }, { id: 'system', label: 'Sistem' },
+];
+
+function notificationGroup(kind: SocialNotification['kind']): Exclude<NotificationFilter, 'all' | 'unread'> {
+  if (kind === 'message') return 'messages';
+  if (kind === 'book_published' || kind === 'chapter') return 'books';
+  if (['book_like', 'book_comment', 'comment_reply', 'follow', 'video_like', 'video_comment',
+    'visual_story_like', 'visual_story_comment', 'visual_story_reply'].includes(kind)) return 'interactions';
+  return 'system';
+}
 
 export default function Notifications() {
   const c = useColors();
@@ -52,6 +68,8 @@ export default function Notifications() {
   const alive = useOwnerGuard(userId);
   const [openErr, setOpenErr] = useState<string | null>(null);
   const [markingAllRead, setMarkingAllRead] = useState(false);
+  const [filter, setFilter] = useState<NotificationFilter>('all');
+  const [deletingNotificationId, setDeletingNotificationId] = useState<string | null>(null);
   const pushParams = useLocalSearchParams<{ pushNotificationId?: string; pushTarget?: string }>();
   const handledPush = useRef<string | null>(null);
   const q = useInfiniteQuery({
@@ -60,11 +78,13 @@ export default function Notifications() {
     initialPageParam: null as string | null,
     getNextPageParam: (last: BookNotificationPage) => last.nextCursor,
     enabled: ready && !!userId,
-    refetchInterval: 15000,
+    refetchInterval: 5_000,
+    refetchIntervalInBackground: false,
   });
   // Canonical unread total shared with the bottom bar (same query key).
-  const head = useGetBookNotifications(undefined, { query: { enabled: ready && !!userId, queryKey: scoped(getGetBookNotificationsQueryKey(), userId), refetchInterval: 15000 }, request: actorRequest(userId) });
+  const head = useGetBookNotifications(undefined, { query: { enabled: ready && !!userId, queryKey: scoped(getGetBookNotificationsQueryKey(), userId), refetchInterval: 5_000, refetchIntervalInBackground: false }, request: actorRequest(userId) });
   const items = (q.data?.pages.flatMap((p) => p.items) ?? []).filter((n) => n.kind in KIND);
+  const filteredItems = items.filter((item) => filter === 'all' || (filter === 'unread' ? !item.read : notificationGroup(item.kind) === filter));
   const unread = head.data?.unreadCount ?? 0;
 
   const refresh = useCallback(() => {
@@ -88,8 +108,30 @@ export default function Notifications() {
       if (alive()) setMarkingAllRead(false);
     }
   };
+  const removeNotification = (notification: SocialNotification) => {
+    if (!userId || deletingNotificationId) return;
+    Alert.alert('Bildirimi sil', 'Bu bildirim yalnızca senin bildirim kutundan kaldırılır.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Sil', style: 'destructive', onPress: () => {
+        setDeletingNotificationId(notification.id);
+        void deleteBookNotification(notification.id, actorRequest(userId))
+          .then(refresh)
+          .catch((error) => { if (alive()) setOpenErr(apiError(error, 'Bildirim silinemedi.')); })
+          .finally(() => { if (alive()) setDeletingNotificationId(null); });
+      } },
+    ]);
+  };
   const open = async (n: SocialNotification) => {
     setOpenErr(null);
+    if (n.kind === 'message') {
+      if (!n.threadId) return;
+      if (!n.read && userId) {
+        try { await readBookNotification(n.id, actorRequest(userId)); if (alive()) refresh(); }
+        catch (e) { if (alive()) setOpenErr(apiError(e, 'Mesaj bildirimi okundu olarak işaretlenemedi.')); }
+      }
+      if (alive()) router.push(`/chat/${n.threadId}`);
+      return;
+    }
     if (n.kind.startsWith('visual_story_')) {
       if (!n.read && userId) {
         try { await readBookNotification(n.id, actorRequest(userId)); if (alive()) refresh(); }
@@ -107,7 +149,7 @@ export default function Notifications() {
       }
       return;
     }
-    if (n.kind === 'follow' || ['chapter', 'book_like', 'book_comment', 'comment_reply'].includes(n.kind)
+    if (n.kind === 'follow' || ['book_published', 'chapter', 'book_like', 'book_comment', 'comment_reply'].includes(n.kind)
       || (n.kind === 'admin_publication' && (n.bookId || n.bulletinId || !n.videoId))) {
       if (!userId || !alive()) return;
       try {
@@ -179,6 +221,13 @@ export default function Notifications() {
       if (alive()) router.push('/profile');
       return;
     }
+    if (n.kind === 'admin_broadcast') {
+      if (!n.read && userId) {
+        try { await readBookNotification(n.id, actorRequest(userId)); if (alive()) refresh(); }
+        catch (e) { if (alive()) setOpenErr(apiError(e, 'Duyuru bildirimi okundu olarak işaretlenemedi.')); }
+      }
+      return;
+    }
     if (n.kind === 'video_like' || n.kind === 'video_comment') {
       if (!n.videoId) return;
       if (!n.read && userId) {
@@ -248,17 +297,30 @@ export default function Notifications() {
       <ScrollView contentContainerStyle={{ paddingBottom: 30 }}>
         <TabTitle title="Bildirimler" sub={unread > 0 ? unread + (appealOnly ? ' okunmamış başvuru bildirimi' : ' okunmamış bildirim') : appealOnly ? 'Başvurunun durumu ve yönetici kararları' : 'Kitapların, yorumların ve yönetici duyurularıyla ilgili haberler'} />
         {unread > 0 && userId ? (
-          <Pressable testID="notifications-mark-all-read" accessibilityRole="button" accessibilityLabel="Tüm bildirimleri okudum"
+          <Pressable testID="notifications-mark-all-read" accessibilityRole="button" accessibilityLabel="Tümünü okundu işaretle"
             disabled={markingAllRead} onPress={() => void markAllRead()}
             style={({ pressed }) => [styles.markAll, { opacity: markingAllRead ? 0.55 : pressed ? 0.65 : 1 }]}>
             <Feather name="check-circle" size={14} color={c.mutedForeground} />
             <Text style={[styles.markAllText, { color: c.mutedForeground }]}>
-              {markingAllRead ? 'İşaretleniyor…' : 'Tüm bildirimleri okudum'}
+              {markingAllRead ? 'İşaretleniyor…' : 'Tümünü okundu işaretle'}
             </Text>
           </Pressable>
         ) : null}
         {userId ? <PushNotificationsControl /> : null}
         {openErr ? <Text style={[styles.err, { color: c.destructive }]}>{openErr}</Text> : null}
+        {userId ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+            {FILTERS.map((option) => (
+              <Pressable key={option.id} testID={`notifications-filter-${option.id}`}
+                accessibilityRole="button" accessibilityState={{ selected: filter === option.id }}
+                onPress={() => setFilter(option.id)}
+                style={[styles.filter, { borderColor: filter === option.id ? c.primary : c.border,
+                  backgroundColor: filter === option.id ? c.secondary : c.background }]}>
+                <Text style={{ color: filter === option.id ? c.primary : c.mutedForeground, fontFamily: 'Inter_600SemiBold', fontSize: 11 }}>{option.label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
         {!ready ? null : !userId ? (
           <Empty icon="bell" title="Bildirimler hesabına bağlı" text="Kitap ve bölüm beğenileri, yorumlar, yorum yanıtları, yeni takipçiler, kaydettiğin kitapların yeni bölümleri ve yönetici yayınları burada görünür.">
             <GoldButton label="Giriş yap" testID="notifications-signin" onPress={goSignIn} style={{ marginTop: 8 }} />
@@ -269,18 +331,19 @@ export default function Notifications() {
           <Empty icon="cloud-off" title="Bildirimler alınamadı" text={apiError(q.error, 'Bağlantını kontrol edip yeniden dene.')}>
             <GoldButton label="Tekrar dene" testID="notifications-retry" onPress={() => void q.refetch()} style={{ marginTop: 8 }} />
           </Empty>
-        ) : items.length === 0 ? (
+        ) : filteredItems.length === 0 ? (
           <Empty icon="bell" title="Henüz bildirimin yok" text={appealOnly ? 'Başvuru kararın ve hesabının durumu burada gösterilir.' : 'Kitap veya bölümün beğenildiğinde, yorum ya da yanıt aldığında, yeni takipçin olduğunda, kaydettiğin kitaba yeni bölüm eklendiğinde veya yönetici yayın yaptığında haber vereceğiz.'}>
             <GoldButton label={appealOnly ? 'Başvuru durumuna dön' : 'Ana sayfaya dön'} testID="notifications-home" onPress={() => router.navigate(appealOnly ? '/account-appeal' : '/')} style={{ marginTop: 8 }} />
           </Empty>
         ) : <>
-          {items.map((n) => {
+          {filteredItems.map((n) => {
             const k = KIND[n.kind];
             const kindLabel = n.kind === 'book_like' && n.chapterId ? 'Bölümünü beğendi' : k.label;
             return (
-              <Pressable key={n.id} testID={'book-notification-' + n.id} accessibilityRole="button"
+              <View key={n.id} style={[styles.notification, { backgroundColor: n.read ? c.paper : c.secondary, borderColor: c.border }]}>
+              <Pressable testID={'book-notification-' + n.id} accessibilityRole="button"
                 accessibilityLabel={kindLabel + ', ' + n.body + (n.read ? ', okundu' : ', okunmadı')} onPress={() => void open(n)}
-                style={({ pressed }) => [styles.notification, { backgroundColor: n.read ? c.paper : c.secondary, borderColor: c.border, opacity: pressed ? 0.8 : 1 }]}>
+                style={({ pressed }) => [{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.8 : 1 }]}>
                 <Avatar person={n.actor} size={40} />
                 <View style={{ flex: 1, gap: 5 }}>
                   <Text style={{ color: c.brown, fontFamily: n.read ? 'Inter_500Medium' : 'Inter_700Bold', fontSize: 15 }}>{n.body}</Text>
@@ -288,6 +351,13 @@ export default function Notifications() {
                 </View>
                 {!n.read && <View style={[styles.dot, { backgroundColor: c.destructive }]} />}
               </Pressable>
+              <Pressable testID={`notification-delete-${n.id}`} accessibilityRole="button"
+                accessibilityLabel="Bildirimi sil" disabled={deletingNotificationId === n.id}
+                onPress={() => removeNotification(n)}
+                style={({ pressed }) => ({ padding: 9, opacity: pressed || deletingNotificationId === n.id ? 0.55 : 1 })}>
+                <Feather name="trash-2" size={16} color={c.mutedForeground} />
+              </Pressable>
+              </View>
             );
           })}
           {q.isError ? <Text style={[styles.err, { color: c.destructive }]}>{apiError(q.error, 'Bildirimler yenilenemedi. Gördüklerin duruyor.')}</Text> : null}
@@ -299,11 +369,13 @@ export default function Notifications() {
 }
 
 const styles = StyleSheet.create({
+  filters: { gap: 7, paddingHorizontal: 20, paddingBottom: 12 },
+  filter: { paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderRadius: 999 },
   markAll: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: 20, marginTop: -8, marginBottom: 12, paddingVertical: 5 },
   markAllText: { fontFamily: 'Inter_500Medium', fontSize: 12 },
   pushNotice: { marginHorizontal: 20, marginBottom: 12, padding: 12, borderRadius: 12, borderWidth: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
   pushNoticeText: { flex: 1, fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 17 },
-  notification: { marginHorizontal: 20, marginBottom: 12, padding: 16, borderRadius: 16, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  notification: { marginHorizontal: 20, marginBottom: 12, padding: 12, borderRadius: 16, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   dot: { width: 7, height: 7, borderRadius: 4 },
   skel: { height: 72, borderRadius: 16, opacity: 0.6 },
   err: { marginHorizontal: 20, marginBottom: 10, fontFamily: 'Inter_500Medium', fontSize: 13 },

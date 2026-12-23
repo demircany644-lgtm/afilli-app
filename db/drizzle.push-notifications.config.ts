@@ -8,6 +8,8 @@ export default defineConfig({
   dialect: 'postgresql',
   dbCredentials: { url: process.env.DATABASE_URL },
   tablesFilter: [
-    'push_subscriptions', 'push_notification_events', 'push_notification_deliveries', 'push_provider_settings',
+    'push_subscriptions', 'push_notification_preferences', 'push_notification_events',
+    'push_notification_deliveries', 'push_provider_settings',
+    'conversation_push_mutes', 'push_notification_broadcasts',
   ],
 });

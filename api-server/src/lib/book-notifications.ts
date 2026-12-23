@@ -9,13 +9,15 @@ import { bookCursor } from './book-comments';
 function eligible(appealOnly = false) {
   return `SELECT n.id,n.actor_id AS "actorId",
     CASE WHEN u.id IS NULL THEN NULL ELSE json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar) END AS actor,
-    NULL::uuid AS "threadId",n.book_id AS "bookId",
+    n.thread_id AS "threadId",n.book_id AS "bookId",
     n.visual_story_book_id AS "visualStoryBookId",
     n.visual_story_chapter_id AS "visualStoryChapterId",
     n.video_id AS "videoId",n.bulletin_id AS "bulletinId",n.comment_id AS "commentId",n.chapter_id AS "chapterId",n.application_id AS "applicationId",
     n.kind,n.read,n.created_at AS "createdAt",
     to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorDate",
-    CASE WHEN n.kind IN ('premium_status','profile_product','book_promotion','store_order','account_appeal','writer_badge','video_like','video_comment','admin_publication','visual_story_payment','visual_story_request','visual_story_like','visual_story_comment','visual_story_reply') THEN coalesce(n.notification_body,'Afilli hesabının durumu güncellendi.')
+    CASE WHEN n.kind IN ('premium_status','profile_product','book_promotion','store_order','account_appeal','writer_badge','video_like','video_comment','admin_publication','admin_broadcast','visual_story_payment','visual_story_request','visual_story_like','visual_story_comment','visual_story_reply') THEN coalesce(n.notification_body,'Afilli hesabının durumu güncellendi.')
+      WHEN n.kind='book_published' THEN coalesce(u.nickname,'Bir yazar')||', “'||coalesce(b.published_data->>'title',b.title)||'” kitabını yayınladı.'
+      WHEN n.kind='message' THEN coalesce(u.nickname,'Bir kullanıcı')||' sana yeni bir özel mesaj gönderdi.'
       WHEN n.kind='follow' THEN coalesce(u.nickname,'Bir okur')||' seni takip etmeye başladı.'
     ELSE u.nickname||CASE
       WHEN n.kind='chapter' THEN ', “'||coalesce(b.published_data->>'title',b.title)||'” kitabına yeni bölüm ekledi.'
@@ -57,6 +59,12 @@ function eligible(appealOnly = false) {
           WHERE own.id=n.book_id AND own.author_id=n.recipient_id)))
       OR (n.kind='account_appeal' AND n.notification_body IS NOT NULL)
       OR (n.kind='writer_badge' AND n.notification_body IS NOT NULL)
+       OR (n.kind='admin_broadcast' AND n.notification_body IS NOT NULL
+         AND EXISTS(SELECT 1 FROM push_notification_broadcasts broadcast
+           WHERE n.event_key='admin-broadcast:'||broadcast.id::text AND broadcast.created_by=n.actor_id)
+         AND n.thread_id IS NULL AND n.book_id IS NULL AND n.video_id IS NULL AND n.bulletin_id IS NULL
+         AND n.comment_id IS NULL AND n.chapter_id IS NULL AND n.application_id IS NULL
+         AND n.visual_story_book_id IS NULL AND n.visual_story_chapter_id IS NULL)
        OR (n.kind='visual_story_payment' AND n.notification_body IS NOT NULL
          AND n.book_id IS NULL AND n.video_id IS NULL AND n.bulletin_id IS NULL
          AND n.comment_id IS NULL AND n.chapter_id IS NULL AND n.application_id IS NULL AND n.thread_id IS NULL)
@@ -75,6 +83,17 @@ function eligible(appealOnly = false) {
       OR (n.kind='follow' AND n.book_id IS NULL AND n.video_id IS NULL AND n.bulletin_id IS NULL
         AND n.comment_id IS NULL AND n.chapter_id IS NULL AND n.application_id IS NULL AND n.thread_id IS NULL
         AND n.event_key LIKE 'follow:'||n.actor_id||':%')
+      OR (n.kind='message' AND n.thread_id IS NOT NULL AND n.book_id IS NULL AND n.video_id IS NULL
+        AND n.bulletin_id IS NULL AND n.comment_id IS NULL AND n.chapter_id IS NULL AND n.application_id IS NULL
+        AND n.event_key='message:'||n.thread_id::text
+        AND EXISTS(SELECT 1 FROM conversations c WHERE c.id=n.thread_id
+          AND ((c.user_low=n.recipient_id AND c.user_high=n.actor_id)
+            OR (c.user_high=n.recipient_id AND c.user_low=n.actor_id)))
+        AND EXISTS(SELECT 1 FROM direct_messages m WHERE m.thread_id=n.thread_id
+          AND m.sender_id=n.actor_id AND m.deleted_at IS NULL)
+        AND NOT EXISTS(SELECT 1 FROM direct_message_blocks b WHERE
+          (b.blocker_id=n.recipient_id AND b.blocked_id=n.actor_id)
+          OR (b.blocker_id=n.actor_id AND b.blocked_id=n.recipient_id)))
       OR (n.kind='admin_publication' AND n.notification_body IS NOT NULL AND n.bulletin_id IS NOT NULL
         AND n.book_id IS NULL AND n.video_id IS NULL
         AND n.event_key='admin-publication:bulletin:'||n.bulletin_id::text
@@ -88,6 +107,8 @@ function eligible(appealOnly = false) {
        OR (b.id IS NOT NULL AND n.bulletin_id IS NULL AND n.video_id IS NULL AND ${publicBook()} AND (
        (n.kind='admin_publication' AND n.actor_id=b.author_id AND n.notification_body IS NOT NULL
          AND n.event_key='admin-publication:book:'||n.book_id::text)
+        OR (n.kind='book_published' AND n.actor_id=b.author_id
+          AND n.event_key='book-published:'||n.book_id::text)
        OR
       (n.kind='chapter' AND n.chapter_id IS NOT NULL AND EXISTS(
         SELECT 1 FROM jsonb_array_elements(coalesce(b.published_data->'chapters','[]'::jsonb)) ch WHERE ch->>'id'=n.chapter_id::text))
@@ -139,4 +160,27 @@ export async function readAllBookNotifications(owner: string, appealOnly = false
   await db.query(`WITH eligible AS (${eligible(appealOnly)})
     UPDATE social_notifications n SET read=true
     WHERE n.recipient_id=$1 AND NOT n.read AND n.id IN (SELECT id FROM eligible)`, [owner]);
+}
+
+export async function deleteBookNotification(owner: string, id: string, appealOnly = false, db: PoolClient | typeof pool = pool) {
+  const result = await db.query<{ deletedCount: string }>(`WITH eligible AS (${eligible(appealOnly)}),
+    removed AS (
+      DELETE FROM social_notifications WHERE recipient_id=$1 AND id=$2
+        AND id IN (SELECT id FROM eligible)
+      RETURNING recipient_id,event_key
+    ),
+    disabled AS (
+      UPDATE push_notification_events e SET is_eligible=false
+      FROM removed r
+      WHERE e.recipient_id=r.recipient_id AND e.event_key='social:'||r.event_key
+      RETURNING e.id
+    ),
+    cancelled AS (
+      UPDATE push_notification_deliveries d SET status='expired',lease_until=NULL,last_error='notification_removed'
+      FROM disabled e
+      WHERE d.event_id=e.id AND d.status IN ('pending','sending')
+      RETURNING d.id
+    )
+    SELECT count(*)::text AS "deletedCount" FROM removed`, [owner, id]);
+  if (!Number(result.rows[0]?.deletedCount)) return fail(404, 'Bildirim bulunamadı.');
 }

@@ -1,8 +1,10 @@
 import { pgSequence } from 'drizzle-orm/pg-core';
 
 export {
-  pushSubscriptions, pushNotificationEvents, pushNotificationDeliveries, pushProviderSettings,
+  pushSubscriptions, pushNotificationPreferences, pushNotificationEvents, pushNotificationDeliveries,
+  pushNotificationBroadcasts, pushProviderSettings,
 } from './push-notifications';
+export { conversationNotificationMutes } from './social';
 
 // A filtered table push still compares the database's global sequence list.
 export const communityChatMessagesChangeSequence = pgSequence('community_chat_messages_change_sequence_seq');

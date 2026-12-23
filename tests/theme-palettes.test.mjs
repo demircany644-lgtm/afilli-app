@@ -30,7 +30,10 @@ test('five color choices preserve the exact requested names and swatches', () =>
 test('every selectable color survives persistence with sound preferences intact', () => {
   for (const [theme] of expected) {
     const prefs = { theme, sound: false, volume: 0.09 };
-    assert.deepEqual(parsePrefs(serializePrefs(prefs)), prefs);
+    const restored = parsePrefs(serializePrefs(prefs));
+    assert.equal(restored.theme, prefs.theme);
+    assert.equal(restored.sound, prefs.sound);
+    assert.equal(restored.volume, prefs.volume);
   }
 });
 test('classic and lava remain compatible; unknown themes cannot unlock ocean', () => {
@@ -79,6 +82,19 @@ test('switching palettes cannot change social brands or account presence colors'
     const current = getThemeTokens(id).social;
     for (const key of ['igYellow', 'igOrange', 'igPink', 'igPurple', 'igBlue', 'online', 'offline', 'typing']) {
       assert.equal(current[key], original[key]);
+    }
+  }
+});
+
+test('both modes resolve readable colors while preserving the original five theme identities', () => {
+  for (const [id] of expected) {
+    for (const mode of ['light', 'dark']) {
+      const tokens = getThemeTokens(id, mode);
+      readable(tokens.light.foreground, tokens.light.background, `${id}/${mode} body`);
+      readable(tokens.light.cardForeground, tokens.light.card, `${id}/${mode} card`);
+      readable(tokens.light.mutedForeground, tokens.light.card, `${id}/${mode} secondary text`);
+      readable(tokens.light.primaryForeground, tokens.light.primary, `${id}/${mode} filled button`);
+      assert.equal(tokens.mode, mode);
     }
   }
 });

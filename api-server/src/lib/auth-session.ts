@@ -17,12 +17,14 @@ export const authenticatedAccessMode = (req: Request) => (req as AuthRequest).af
 export const authenticatedRestriction = (req: Request) => (req as AuthRequest).afilliRestriction ?? null;
 const cookieName = 'afilli_session';
 export function isAppealRouteAllowed(method: string, path: string) {
-  if (method === 'GET' && ['/api/auth/session', '/api/account-appeals/config', '/api/account-appeals/me', '/api/book-notifications', '/api/push/config'].includes(path)) return true;
+  if (method === 'GET' && ['/api/auth/session', '/api/account-appeals/config', '/api/account-appeals/me', '/api/book-notifications', '/api/push/config', '/api/push/preferences'].includes(path)) return true;
+  if (method === 'PUT' && path === '/api/push/preferences') return true;
   if (method === 'POST' && path === '/api/push/subscriptions') return true;
   if (method === 'DELETE' && /^\/api\/push\/subscriptions\/[0-9a-f-]{36}$/i.test(path)) return true;
   if (method === 'POST' && ['/api/auth/logout', '/api/account-appeals/verify', '/api/account-appeals/free'].includes(path)) return true;
   if (method === 'PATCH' && path === '/api/book-notifications/read-all') return true;
-  return method === 'PATCH' && /^\/api\/book-notifications\/[0-9a-f-]{36}$/i.test(path);
+  if (['PATCH', 'DELETE'].includes(method)) return /^\/api\/book-notifications\/[0-9a-f-]{36}$/i.test(path);
+  return false;
 }
 export function isContactRouteAllowed(method: string, path: string) {
   if (method === 'GET' && ['/api/auth/session', '/api/prohibited-image-contact/me'].includes(path)) return true;

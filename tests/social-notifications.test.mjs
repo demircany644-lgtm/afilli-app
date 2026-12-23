@@ -5,7 +5,7 @@ import { nativeNotificationResponsePath } from '../lib/native-push-routing.ts';
 
 const mobile = new URL('../', import.meta.url);
 const root = new URL('../../', import.meta.url);
-const web = new URL('../../afilli-web/', import.meta.url);
+const web = new URL('../afilli-web/', import.meta.url);
 const [social, profiles, readerInteractions, inbox, mobileScreen, webHome, mobilePush, webPush, mobileBulletin, webBulletin, webHandoff, pushBuilder, nativePushRouting, nativeRoot] = await Promise.all([
   readFile(new URL('api-server/src/lib/social.ts', root), 'utf8'),
   readFile(new URL('api-server/src/routes/profiles.ts', root), 'utf8'),
@@ -31,6 +31,7 @@ test('follow and chapter-like events have idempotent server producers and inbox 
   assert.match(inbox, /n\.kind='follow'[\s\S]*n\.event_key LIKE 'follow:'/);
   assert.match(inbox, /n\.kind='book_like' AND n\.chapter_id IS NOT NULL/);
   assert.match(inbox, /json_build_object\('id',u\.id,'nickname',u\.nickname,'avatar',u\.avatar\)/);
+  assert.match(inbox, /n\.kind='message'[\s\S]*direct_message_blocks/);
 });
 
 test('mobile and web show actor photos and use the same unread-count endpoint', () => {
@@ -43,6 +44,8 @@ test('mobile and web show actor photos and use the same unread-count endpoint', 
   assert.match(webHome, /\/oku\/\$\{bookId\}\/\$\{encodeURIComponent\(notification\.chapterId\)\}/);
   assert.match(webPush, /Bu tarayıcı push bildirimlerini desteklemiyor/);
   assert.match(mobilePush, /Uzaktan bildirimler Expo Go önizlemesinde kullanılamaz/);
+  assert.match(mobileScreen, /message: \{ icon: 'message-circle', label: 'Yeni özel mesaj' \}/);
+  assert.match(webHome, /notification\.kind === 'message'/);
 });
 
 test('book promotion decisions open the exact promotion status on web and in the mobile web handoff', () => {

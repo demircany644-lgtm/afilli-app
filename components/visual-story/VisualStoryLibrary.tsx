@@ -21,7 +21,10 @@ import type { LocalImage } from '@/lib/writer-store';
 export function VisualStoryLibrary() {
   const colors = useColors();
   const queryClient = useQueryClient();
-  const access = useGetVisualStoryAccess({ query: { queryKey: getGetVisualStoryAccessQueryKey(), staleTime: 5_000 } });
+  const access = useGetVisualStoryAccess({ query: {
+    queryKey: getGetVisualStoryAccessQueryKey(), staleTime: 0, refetchInterval: 5_000,
+    refetchIntervalInBackground: false, refetchOnWindowFocus: true,
+  } });
   const stories = useGetMyVisualStories({ query: { queryKey: getGetMyVisualStoriesQueryKey(), staleTime: 5_000 } });
   const sharedPayments = useGetMyCommunityChatPaymentRequests({ purpose: 'visual_story' }, {
     query: { queryKey: getGetMyCommunityChatPaymentRequestsQueryKey({ purpose: 'visual_story' }), staleTime: 5_000 },

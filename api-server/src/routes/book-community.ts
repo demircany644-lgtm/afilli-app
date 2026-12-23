@@ -4,7 +4,7 @@ import { SetBookSubscriptionBody, SubscribeSavedBooksBody, SetWriterCommentReact
 import { route, requirePerson, parse, uuid, viewer, transaction, fail } from '../lib/community';
 import { commentNode, commentScope, commentPage, commentPath, editComment, deleteComment } from '../lib/book-comments';
 import { publicBook } from '../lib/book-access';
-import { bookNotifications, readAllBookNotifications, readBookNotification } from '../lib/book-notifications';
+import { bookNotifications, deleteBookNotification, readAllBookNotifications, readBookNotification } from '../lib/book-notifications';
 import { authenticatedAccessMode } from '../lib/auth-session';
 import { assertCanCommunicate } from '../lib/account-restrictions';
 import {
@@ -105,6 +105,11 @@ router.patch('/book-notifications/read-all', route(async (req, res) => {
 router.patch('/book-notifications/:id', route(async (req, res) => {
   const actor = await requirePerson(req), appealOnly = authenticatedAccessMode(req) === 'appeal';
   await readBookNotification(actor.id, uuid(req.params.id), appealOnly);
+  res.status(204).end();
+}));
+router.delete('/book-notifications/:id', route(async (req, res) => {
+  const actor = await requirePerson(req), appealOnly = authenticatedAccessMode(req) === 'appeal';
+  await deleteBookNotification(actor.id, uuid(req.params.id), appealOnly);
   res.status(204).end();
 }));
 export default router;

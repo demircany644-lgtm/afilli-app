@@ -1,4 +1,6 @@
 import app from "./app";
+import { createServer } from 'node:http';
+import { attachThemeSocketServer } from './lib/theme-realtime';
 import { logger } from "./lib/logger";
 import { bootstrapAdministrator } from './lib/admin-bootstrap';
 import { getWriterCleanupHealth, recordWriterCleanupAlertTransition } from './lib/writer-cleanup-health';
@@ -93,12 +95,13 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-app.listen(port, (err) => {
-  if (err) {
-    logger.error({ err }, "Error listening on port");
-    process.exit(1);
-  }
-
+const httpServer = createServer(app);
+attachThemeSocketServer(httpServer);
+httpServer.once('error', (err) => {
+  logger.error({ err }, "Error listening on port");
+  process.exit(1);
+});
+httpServer.listen(port, () => {
   logger.info({ port }, "Server listening");
   void processPushNotificationQueue();
   const pushNotificationTimer = setInterval(() => void processPushNotificationQueue(), 10_000);

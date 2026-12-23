@@ -3379,14 +3379,362 @@ export const GetAccountSessionResponse = zod.object({
 })
 
 
+export const getUserThemeResponseColorsPrimaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseColorsSecondaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseColorsBackgroundRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseColorsCardRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseColorsTextRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseColorsBorderRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseColorsSuccessRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseColorsTabActiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseColorsTabInactiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const getUserThemeResponseVersionMin = 0;
+
+
+
+export const GetUserThemeResponse = zod.object({
+  "themeId": zod.enum(['classic', 'lava', 'matSiyah', 'koyuLila', 'acikBordo', 'natural', 'kirikBeyaz']),
+  "mode": zod.enum(['light', 'dark']),
+  "colors": zod.object({
+  "primary": zod.string().regex(getUserThemeResponseColorsPrimaryRegExp),
+  "secondary": zod.string().regex(getUserThemeResponseColorsSecondaryRegExp),
+  "background": zod.string().regex(getUserThemeResponseColorsBackgroundRegExp),
+  "surface": zod.string().regex(getUserThemeResponseColorsSurfaceRegExp),
+  "card": zod.string().regex(getUserThemeResponseColorsCardRegExp),
+  "text": zod.string().regex(getUserThemeResponseColorsTextRegExp),
+  "muted": zod.string().regex(getUserThemeResponseColorsMutedRegExp),
+  "border": zod.string().regex(getUserThemeResponseColorsBorderRegExp),
+  "success": zod.string().regex(getUserThemeResponseColorsSuccessRegExp),
+  "tabActive": zod.string().regex(getUserThemeResponseColorsTabActiveRegExp),
+  "tabInactive": zod.string().regex(getUserThemeResponseColorsTabInactiveRegExp)
+}),
+  "version": zod.int().min(getUserThemeResponseVersionMin),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const updateUserThemeBodyColorsPrimaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyColorsSecondaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyColorsBackgroundRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyColorsCardRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyColorsTextRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyColorsBorderRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyColorsSuccessRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyColorsTabActiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyColorsTabInactiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeBodyExpectedVersionMin = 0;
+
+
+
+export const UpdateUserThemeBody = zod.object({
+  "themeId": zod.enum(['classic', 'lava', 'matSiyah', 'koyuLila', 'acikBordo', 'natural', 'kirikBeyaz']),
+  "mode": zod.enum(['light', 'dark']),
+  "colors": zod.object({
+  "primary": zod.string().regex(updateUserThemeBodyColorsPrimaryRegExp),
+  "secondary": zod.string().regex(updateUserThemeBodyColorsSecondaryRegExp),
+  "background": zod.string().regex(updateUserThemeBodyColorsBackgroundRegExp),
+  "surface": zod.string().regex(updateUserThemeBodyColorsSurfaceRegExp),
+  "card": zod.string().regex(updateUserThemeBodyColorsCardRegExp),
+  "text": zod.string().regex(updateUserThemeBodyColorsTextRegExp),
+  "muted": zod.string().regex(updateUserThemeBodyColorsMutedRegExp),
+  "border": zod.string().regex(updateUserThemeBodyColorsBorderRegExp),
+  "success": zod.string().regex(updateUserThemeBodyColorsSuccessRegExp),
+  "tabActive": zod.string().regex(updateUserThemeBodyColorsTabActiveRegExp),
+  "tabInactive": zod.string().regex(updateUserThemeBodyColorsTabInactiveRegExp)
+}),
+  "expectedVersion": zod.int().min(updateUserThemeBodyExpectedVersionMin)
+})
+
+export const updateUserThemeResponseColorsPrimaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseColorsSecondaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseColorsBackgroundRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseColorsCardRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseColorsTextRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseColorsBorderRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseColorsSuccessRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseColorsTabActiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseColorsTabInactiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeResponseVersionMin = 0;
+
+
+
+export const UpdateUserThemeResponse = zod.object({
+  "themeId": zod.enum(['classic', 'lava', 'matSiyah', 'koyuLila', 'acikBordo', 'natural', 'kirikBeyaz']),
+  "mode": zod.enum(['light', 'dark']),
+  "colors": zod.object({
+  "primary": zod.string().regex(updateUserThemeResponseColorsPrimaryRegExp),
+  "secondary": zod.string().regex(updateUserThemeResponseColorsSecondaryRegExp),
+  "background": zod.string().regex(updateUserThemeResponseColorsBackgroundRegExp),
+  "surface": zod.string().regex(updateUserThemeResponseColorsSurfaceRegExp),
+  "card": zod.string().regex(updateUserThemeResponseColorsCardRegExp),
+  "text": zod.string().regex(updateUserThemeResponseColorsTextRegExp),
+  "muted": zod.string().regex(updateUserThemeResponseColorsMutedRegExp),
+  "border": zod.string().regex(updateUserThemeResponseColorsBorderRegExp),
+  "success": zod.string().regex(updateUserThemeResponseColorsSuccessRegExp),
+  "tabActive": zod.string().regex(updateUserThemeResponseColorsTabActiveRegExp),
+  "tabInactive": zod.string().regex(updateUserThemeResponseColorsTabInactiveRegExp)
+}),
+  "version": zod.int().min(updateUserThemeResponseVersionMin),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const updateUserThemeModeBodyExpectedVersionMin = 0;
+
+
+
+export const UpdateUserThemeModeBody = zod.object({
+  "mode": zod.enum(['light', 'dark']),
+  "expectedVersion": zod.int().min(updateUserThemeModeBodyExpectedVersionMin)
+})
+
+export const updateUserThemeModeResponseColorsPrimaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseColorsSecondaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseColorsBackgroundRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseColorsCardRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseColorsTextRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseColorsBorderRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseColorsSuccessRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseColorsTabActiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseColorsTabInactiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeModeResponseVersionMin = 0;
+
+
+
+export const UpdateUserThemeModeResponse = zod.object({
+  "themeId": zod.enum(['classic', 'lava', 'matSiyah', 'koyuLila', 'acikBordo', 'natural', 'kirikBeyaz']),
+  "mode": zod.enum(['light', 'dark']),
+  "colors": zod.object({
+  "primary": zod.string().regex(updateUserThemeModeResponseColorsPrimaryRegExp),
+  "secondary": zod.string().regex(updateUserThemeModeResponseColorsSecondaryRegExp),
+  "background": zod.string().regex(updateUserThemeModeResponseColorsBackgroundRegExp),
+  "surface": zod.string().regex(updateUserThemeModeResponseColorsSurfaceRegExp),
+  "card": zod.string().regex(updateUserThemeModeResponseColorsCardRegExp),
+  "text": zod.string().regex(updateUserThemeModeResponseColorsTextRegExp),
+  "muted": zod.string().regex(updateUserThemeModeResponseColorsMutedRegExp),
+  "border": zod.string().regex(updateUserThemeModeResponseColorsBorderRegExp),
+  "success": zod.string().regex(updateUserThemeModeResponseColorsSuccessRegExp),
+  "tabActive": zod.string().regex(updateUserThemeModeResponseColorsTabActiveRegExp),
+  "tabInactive": zod.string().regex(updateUserThemeModeResponseColorsTabInactiveRegExp)
+}),
+  "version": zod.int().min(updateUserThemeModeResponseVersionMin),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const updateUserThemeColorsBodyColorsPrimaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyColorsSecondaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyColorsBackgroundRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyColorsCardRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyColorsTextRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyColorsBorderRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyColorsSuccessRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyColorsTabActiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyColorsTabInactiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsBodyExpectedVersionMin = 0;
+
+
+
+export const UpdateUserThemeColorsBody = zod.object({
+  "colors": zod.object({
+  "primary": zod.string().regex(updateUserThemeColorsBodyColorsPrimaryRegExp),
+  "secondary": zod.string().regex(updateUserThemeColorsBodyColorsSecondaryRegExp),
+  "background": zod.string().regex(updateUserThemeColorsBodyColorsBackgroundRegExp),
+  "surface": zod.string().regex(updateUserThemeColorsBodyColorsSurfaceRegExp),
+  "card": zod.string().regex(updateUserThemeColorsBodyColorsCardRegExp),
+  "text": zod.string().regex(updateUserThemeColorsBodyColorsTextRegExp),
+  "muted": zod.string().regex(updateUserThemeColorsBodyColorsMutedRegExp),
+  "border": zod.string().regex(updateUserThemeColorsBodyColorsBorderRegExp),
+  "success": zod.string().regex(updateUserThemeColorsBodyColorsSuccessRegExp),
+  "tabActive": zod.string().regex(updateUserThemeColorsBodyColorsTabActiveRegExp),
+  "tabInactive": zod.string().regex(updateUserThemeColorsBodyColorsTabInactiveRegExp)
+}),
+  "expectedVersion": zod.int().min(updateUserThemeColorsBodyExpectedVersionMin)
+})
+
+export const updateUserThemeColorsResponseColorsPrimaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseColorsSecondaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseColorsBackgroundRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseColorsCardRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseColorsTextRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseColorsBorderRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseColorsSuccessRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseColorsTabActiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseColorsTabInactiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const updateUserThemeColorsResponseVersionMin = 0;
+
+
+
+export const UpdateUserThemeColorsResponse = zod.object({
+  "themeId": zod.enum(['classic', 'lava', 'matSiyah', 'koyuLila', 'acikBordo', 'natural', 'kirikBeyaz']),
+  "mode": zod.enum(['light', 'dark']),
+  "colors": zod.object({
+  "primary": zod.string().regex(updateUserThemeColorsResponseColorsPrimaryRegExp),
+  "secondary": zod.string().regex(updateUserThemeColorsResponseColorsSecondaryRegExp),
+  "background": zod.string().regex(updateUserThemeColorsResponseColorsBackgroundRegExp),
+  "surface": zod.string().regex(updateUserThemeColorsResponseColorsSurfaceRegExp),
+  "card": zod.string().regex(updateUserThemeColorsResponseColorsCardRegExp),
+  "text": zod.string().regex(updateUserThemeColorsResponseColorsTextRegExp),
+  "muted": zod.string().regex(updateUserThemeColorsResponseColorsMutedRegExp),
+  "border": zod.string().regex(updateUserThemeColorsResponseColorsBorderRegExp),
+  "success": zod.string().regex(updateUserThemeColorsResponseColorsSuccessRegExp),
+  "tabActive": zod.string().regex(updateUserThemeColorsResponseColorsTabActiveRegExp),
+  "tabInactive": zod.string().regex(updateUserThemeColorsResponseColorsTabInactiveRegExp)
+}),
+  "version": zod.int().min(updateUserThemeColorsResponseVersionMin),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const getAvailableUserThemesResponseItemsItemSwatchRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+
+
+export const GetAvailableUserThemesResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.enum(['classic', 'lava', 'matSiyah', 'koyuLila', 'acikBordo', 'natural', 'kirikBeyaz']),
+  "label": zod.string(),
+  "swatch": zod.string().regex(getAvailableUserThemesResponseItemsItemSwatchRegExp),
+  "defaultMode": zod.enum(['light', 'dark'])
+}))
+})
+
+
+export const syncUserThemeBodyColorsPrimaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyColorsSecondaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyColorsBackgroundRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyColorsCardRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyColorsTextRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyColorsBorderRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyColorsSuccessRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyColorsTabActiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyColorsTabInactiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeBodyExpectedVersionMin = 0;
+
+
+
+export const SyncUserThemeBody = zod.object({
+  "themeId": zod.enum(['classic', 'lava', 'matSiyah', 'koyuLila', 'acikBordo', 'natural', 'kirikBeyaz']),
+  "mode": zod.enum(['light', 'dark']),
+  "colors": zod.object({
+  "primary": zod.string().regex(syncUserThemeBodyColorsPrimaryRegExp),
+  "secondary": zod.string().regex(syncUserThemeBodyColorsSecondaryRegExp),
+  "background": zod.string().regex(syncUserThemeBodyColorsBackgroundRegExp),
+  "surface": zod.string().regex(syncUserThemeBodyColorsSurfaceRegExp),
+  "card": zod.string().regex(syncUserThemeBodyColorsCardRegExp),
+  "text": zod.string().regex(syncUserThemeBodyColorsTextRegExp),
+  "muted": zod.string().regex(syncUserThemeBodyColorsMutedRegExp),
+  "border": zod.string().regex(syncUserThemeBodyColorsBorderRegExp),
+  "success": zod.string().regex(syncUserThemeBodyColorsSuccessRegExp),
+  "tabActive": zod.string().regex(syncUserThemeBodyColorsTabActiveRegExp),
+  "tabInactive": zod.string().regex(syncUserThemeBodyColorsTabInactiveRegExp)
+}),
+  "expectedVersion": zod.int().min(syncUserThemeBodyExpectedVersionMin)
+})
+
+export const syncUserThemeResponseColorsPrimaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseColorsSecondaryRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseColorsBackgroundRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseColorsSurfaceRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseColorsCardRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseColorsTextRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseColorsMutedRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseColorsBorderRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseColorsSuccessRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseColorsTabActiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseColorsTabInactiveRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const syncUserThemeResponseVersionMin = 0;
+
+
+
+export const SyncUserThemeResponse = zod.object({
+  "themeId": zod.enum(['classic', 'lava', 'matSiyah', 'koyuLila', 'acikBordo', 'natural', 'kirikBeyaz']),
+  "mode": zod.enum(['light', 'dark']),
+  "colors": zod.object({
+  "primary": zod.string().regex(syncUserThemeResponseColorsPrimaryRegExp),
+  "secondary": zod.string().regex(syncUserThemeResponseColorsSecondaryRegExp),
+  "background": zod.string().regex(syncUserThemeResponseColorsBackgroundRegExp),
+  "surface": zod.string().regex(syncUserThemeResponseColorsSurfaceRegExp),
+  "card": zod.string().regex(syncUserThemeResponseColorsCardRegExp),
+  "text": zod.string().regex(syncUserThemeResponseColorsTextRegExp),
+  "muted": zod.string().regex(syncUserThemeResponseColorsMutedRegExp),
+  "border": zod.string().regex(syncUserThemeResponseColorsBorderRegExp),
+  "success": zod.string().regex(syncUserThemeResponseColorsSuccessRegExp),
+  "tabActive": zod.string().regex(syncUserThemeResponseColorsTabActiveRegExp),
+  "tabInactive": zod.string().regex(syncUserThemeResponseColorsTabInactiveRegExp)
+}),
+  "version": zod.int().min(syncUserThemeResponseVersionMin),
+  "updatedAt": zod.coerce.date()
+})
+
+
 export const GetPushNotificationConfigResponse = zod.object({
   "webPushPublicKey": zod.string().nullable(),
   "expoProjectId": zod.string().nullable()
 })
 
 
+export const GetPushNotificationPreferencesResponse = zod.object({
+  "allPushEnabled": zod.boolean(),
+  "booksEnabled": zod.boolean(),
+  "chaptersEnabled": zod.boolean(),
+  "commentsEnabled": zod.boolean(),
+  "likesEnabled": zod.boolean(),
+  "followsEnabled": zod.boolean(),
+  "messagesEnabled": zod.boolean(),
+  "systemEnabled": zod.boolean(),
+  "soundEnabled": zod.boolean(),
+  "showMessageContent": zod.boolean()
+})
+
+
+export const UpdatePushNotificationPreferencesBody = zod.object({
+  "allPushEnabled": zod.boolean(),
+  "booksEnabled": zod.boolean(),
+  "chaptersEnabled": zod.boolean(),
+  "commentsEnabled": zod.boolean(),
+  "likesEnabled": zod.boolean(),
+  "followsEnabled": zod.boolean(),
+  "messagesEnabled": zod.boolean(),
+  "systemEnabled": zod.boolean(),
+  "soundEnabled": zod.boolean(),
+  "showMessageContent": zod.boolean()
+})
+
+export const UpdatePushNotificationPreferencesResponse = zod.object({
+  "allPushEnabled": zod.boolean(),
+  "booksEnabled": zod.boolean(),
+  "chaptersEnabled": zod.boolean(),
+  "commentsEnabled": zod.boolean(),
+  "likesEnabled": zod.boolean(),
+  "followsEnabled": zod.boolean(),
+  "messagesEnabled": zod.boolean(),
+  "systemEnabled": zod.boolean(),
+  "soundEnabled": zod.boolean(),
+  "showMessageContent": zod.boolean()
+})
+
+
+export const SendPushTestNotificationResponse = zod.void()
+
+
 export const registerPushSubscriptionBodyDeviceSecretMin = 64;
 export const registerPushSubscriptionBodyDeviceSecretMax = 128;
+
+export const registerPushSubscriptionBodyDeviceNameMax = 120;
 
 export const registerPushSubscriptionBodyExpoPushTokenMin = 20;
 export const registerPushSubscriptionBodyExpoPushTokenMax = 255;
@@ -3405,6 +3753,8 @@ export const RegisterPushSubscriptionBody = zod.object({
   "deviceId": zod.uuid(),
   "deviceSecret": zod.string().min(registerPushSubscriptionBodyDeviceSecretMin).max(registerPushSubscriptionBodyDeviceSecretMax),
   "platform": zod.enum(['web', 'expo']),
+  "deviceName": zod.string().max(registerPushSubscriptionBodyDeviceNameMax).optional(),
+  "deviceType": zod.enum(['browser', 'mobile', 'tablet']).optional(),
   "expoPushToken": zod.string().min(registerPushSubscriptionBodyExpoPushTokenMin).max(registerPushSubscriptionBodyExpoPushTokenMax).optional(),
   "endpoint": zod.url().max(registerPushSubscriptionBodyEndpointMax).optional(),
   "keys": zod.object({
@@ -3414,6 +3764,22 @@ export const RegisterPushSubscriptionBody = zod.object({
 })
 
 export const RegisterPushSubscriptionResponse = zod.void()
+
+
+export const getPushSubscriptionStatusBodyDeviceSecretMin = 64;
+export const getPushSubscriptionStatusBodyDeviceSecretMax = 128;
+
+
+
+export const GetPushSubscriptionStatusBody = zod.object({
+  "deviceId": zod.uuid(),
+  "deviceSecret": zod.string().min(getPushSubscriptionStatusBodyDeviceSecretMin).max(getPushSubscriptionStatusBodyDeviceSecretMax)
+})
+
+export const GetPushSubscriptionStatusResponse = zod.object({
+  "registered": zod.boolean(),
+  "enabled": zod.boolean()
+})
 
 
 export const RemovePushSubscriptionParams = zod.object({
@@ -8204,6 +8570,24 @@ export const GetAdminAfilliBotDiagnosticsResponse = zod.object({
 })
 
 
+export const createAdminNotificationBroadcastBodyTitleMax = 100;
+
+export const createAdminNotificationBroadcastBodyBodyMax = 500;
+
+
+
+export const CreateAdminNotificationBroadcastBody = zod.object({
+  "requestId": zod.uuid(),
+  "title": zod.string().min(1).max(createAdminNotificationBroadcastBodyTitleMax),
+  "body": zod.string().min(1).max(createAdminNotificationBroadcastBodyBodyMax)
+})
+
+export const CreateAdminNotificationBroadcastResponse = zod.object({
+  "id": zod.uuid(),
+  "status": zod.enum(['queued'])
+})
+
+
 export const getConversationsResponsePeerStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getConversationsResponsePeerStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getConversationsResponsePeerUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
@@ -8245,7 +8629,8 @@ export const GetConversationsResponseItem = zod.object({
   "peerOnline": zod.boolean(),
   "peerLastSeen": zod.string().nullable(),
   "blockedByMe": zod.boolean(),
-  "blockedMe": zod.boolean()
+  "blockedMe": zod.boolean(),
+  "pushMuted": zod.boolean().optional()
 })
 export const GetConversationsResponse = zod.array(GetConversationsResponseItem)
 
@@ -8295,7 +8680,8 @@ export const StartConversationResponse = zod.object({
   "peerOnline": zod.boolean(),
   "peerLastSeen": zod.string().nullable(),
   "blockedByMe": zod.boolean(),
-  "blockedMe": zod.boolean()
+  "blockedMe": zod.boolean(),
+  "pushMuted": zod.boolean().optional()
 })
 
 
@@ -8371,7 +8757,8 @@ export const GetConversationResponse = zod.object({
   "peerOnline": zod.boolean(),
   "peerLastSeen": zod.string().nullable(),
   "blockedByMe": zod.boolean(),
-  "blockedMe": zod.boolean()
+  "blockedMe": zod.boolean(),
+  "pushMuted": zod.boolean().optional()
 })
 
 
@@ -8431,7 +8818,21 @@ export const SetConversationBlockResponse = zod.object({
   "peerOnline": zod.boolean(),
   "peerLastSeen": zod.string().nullable(),
   "blockedByMe": zod.boolean(),
-  "blockedMe": zod.boolean()
+  "blockedMe": zod.boolean(),
+  "pushMuted": zod.boolean().optional()
+})
+
+
+export const SetConversationPushMuteParams = zod.object({
+  "id": zod.string()
+})
+
+export const SetConversationPushMuteBody = zod.object({
+  "muted": zod.boolean()
+})
+
+export const SetConversationPushMuteResponse = zod.object({
+  "muted": zod.boolean()
 })
 
 
@@ -9713,7 +10114,7 @@ export const SetConversationTypingResponse = zod.void()
 
 
 export const GetSocialNotificationsResponseItem = zod.object({
-  "kind": zod.enum(['chapter', 'book_like', 'book_comment', 'comment_reply', 'follow', 'video_like', 'video_comment', 'premium_status', 'profile_product', 'book_promotion', 'store_order', 'account_appeal', 'writer_badge', 'admin_publication', 'visual_story_like', 'visual_story_comment', 'visual_story_reply', 'visual_story_payment', 'visual_story_request']),
+  "kind": zod.enum(['book_published', 'chapter', 'message', 'book_like', 'book_comment', 'comment_reply', 'follow', 'video_like', 'video_comment', 'premium_status', 'profile_product', 'book_promotion', 'store_order', 'account_appeal', 'writer_badge', 'admin_publication', 'admin_broadcast', 'visual_story_like', 'visual_story_comment', 'visual_story_reply', 'visual_story_payment', 'visual_story_request']),
   "commentId": zod.string().nullable(),
   "chapterId": zod.string().nullable(),
   "applicationId": zod.string().nullable(),
@@ -14412,7 +14813,7 @@ export const GetBookNotificationsQueryParams = zod.object({
 
 export const GetBookNotificationsResponse = zod.object({
   "items": zod.array(zod.object({
-  "kind": zod.enum(['chapter', 'book_like', 'book_comment', 'comment_reply', 'follow', 'video_like', 'video_comment', 'premium_status', 'profile_product', 'book_promotion', 'store_order', 'account_appeal', 'writer_badge', 'admin_publication', 'visual_story_like', 'visual_story_comment', 'visual_story_reply', 'visual_story_payment', 'visual_story_request']),
+  "kind": zod.enum(['book_published', 'chapter', 'message', 'book_like', 'book_comment', 'comment_reply', 'follow', 'video_like', 'video_comment', 'premium_status', 'profile_product', 'book_promotion', 'store_order', 'account_appeal', 'writer_badge', 'admin_publication', 'admin_broadcast', 'visual_story_like', 'visual_story_comment', 'visual_story_reply', 'visual_story_payment', 'visual_story_request']),
   "commentId": zod.string().nullable(),
   "chapterId": zod.string().nullable(),
   "applicationId": zod.string().nullable(),
@@ -14446,6 +14847,13 @@ export const ReadBookNotificationParams = zod.object({
 })
 
 export const ReadBookNotificationResponse = zod.void()
+
+
+export const DeleteBookNotificationParams = zod.object({
+  "id": zod.string()
+})
+
+export const DeleteBookNotificationResponse = zod.void()
 
 
 /**

@@ -8,9 +8,11 @@ type SocialEventRow = {
   threadId: string | null; bookId: string | null; videoId: string | null; bulletinId: string | null;
   commentId: string | null; chapterId: string | null; visualStoryBookId: string | null;
   visualStoryChapterId: string | null; notificationBody: string | null; createdAt: Date;
+  categoryEnabled?: boolean; soundEnabled?: boolean;
 };
 type DirectMessageEventRow = {
   id: string; threadId: string; recipientId: string; actorName: string; createdAt: Date;
+  messageBody?: string | null; pushAllowed?: boolean; soundEnabled?: boolean;
 };
 type DeliveryRow = {
   id: string; attempts: number; platform: 'web' | 'expo'; endpoint: string | null;
@@ -36,6 +38,7 @@ function validUserId(value: string | null) {
 export function buildSocialPushNotification(row: SocialEventRow) {
   const name = row.actorName || 'Bir Afilli kullanıcısı';
   const notificationId = encodeURIComponent(row.id);
+  let notificationTitle = 'Afilli';
   let mobileTarget = '/(tabs)/saved';
   let webTarget = '/';
   if (row.kind === 'book_promotion' && validId(row.bookId)) {
@@ -83,10 +86,27 @@ export function buildSocialPushNotification(row: SocialEventRow) {
     webTarget,
     mobilePath: `/(tabs)/saved?pushNotificationId=${notificationId}&pushTarget=${encodeURIComponent(mobileTarget)}`,
     webPath: `/?notifications=1&pushNotificationId=${notificationId}&pushTarget=${encodeURIComponent(webTarget)}`,
+    channelId: `${row.kind === 'chapter' ? 'chapters'
+      : ['book_published', 'book_promotion', 'book_like', 'video_like', 'visual_story_like'].includes(row.kind) ? 'books'
+        : ['book_comment', 'comment_reply', 'video_comment', 'visual_story_comment', 'visual_story_reply'].includes(row.kind) ? 'comments'
+          : row.kind === 'follow' ? 'followers' : 'system'}${row.soundEnabled ? '-sound' : ''}`,
+    pushSound: row.soundEnabled ? 'enabled' : 'disabled',
   };
 
   let body = 'Afilli hesabında yeni bir bildirim var.';
   switch (row.kind) {
+    case 'admin_broadcast': {
+      const separator = row.notificationBody?.indexOf(' — ') ?? -1;
+      if (separator >= 0) {
+        notificationTitle = row.notificationBody!.slice(0, separator).slice(0, 100);
+        body = row.notificationBody!.slice(separator + 3);
+      } else {
+        notificationTitle = 'Afilli duyurusu';
+        body = row.notificationBody ?? body;
+      }
+      break;
+    }
+    case 'book_published': body = `${name}, yeni bir kitap yayınladı.`; break;
     case 'chapter': body = `${name}, takip ettiğin kitaba yeni bölüm ekledi.`; break;
     case 'book_like': body = `${name}, kitabını beğendi.`; break;
     case 'book_comment': body = `${name}, kitabına yorum yaptı.`; break;
@@ -109,17 +129,22 @@ export function buildSocialPushNotification(row: SocialEventRow) {
     default:
       if (row.notificationBody?.toLocaleLowerCase('tr').includes('cüzdan')) body = 'Cüzdan hareketinle ilgili yeni bir bildirim var.';
   }
-  return { title: 'Afilli', body: body.slice(0, 180), data };
+  return { title: notificationTitle, body: body.slice(0, 180), data };
 }
 
 export function buildDirectMessagePushNotification(row: DirectMessageEventRow) {
   return {
     title: 'Yeni özel mesaj',
-    body: `${row.actorName || 'Bir kullanıcı'} sana özel mesaj gönderdi.`,
+    body: row.messageBody
+      ? `${row.actorName || 'Bir kullanıcı'}: ${row.messageBody}`.slice(0, 180)
+      : `${row.actorName || 'Bir kullanıcı'} sana özel mesaj gönderdi.`,
     data: {
       sourceType: 'direct_message',
       sourceId: row.id,
       threadId: row.threadId,
+      messageContent: row.messageBody ? 'shown' : 'hidden',
+      channelId: row.soundEnabled ? 'messages-sound' : 'messages',
+      pushSound: row.soundEnabled ? 'enabled' : 'disabled',
       mobilePath: `/chat/${validId(row.threadId)}`,
       webPath: `/mesajlar/${validId(row.threadId)}`,
     },
@@ -132,18 +157,30 @@ async function enqueueSocialEvents() {
       n.thread_id AS "threadId",n.book_id AS "bookId",n.video_id AS "videoId",
       n.bulletin_id AS "bulletinId",n.comment_id AS "commentId",n.chapter_id AS "chapterId",
       n.visual_story_book_id AS "visualStoryBookId",n.visual_story_chapter_id AS "visualStoryChapterId",
-      n.notification_body AS "notificationBody",n.created_at AS "createdAt"
+      n.notification_body AS "notificationBody",n.created_at AS "createdAt",
+      CASE
+        WHEN n.kind IN ('book_published','book_promotion') THEN coalesce(p.books_enabled,true)
+        WHEN n.kind='chapter' THEN coalesce(p.chapters_enabled,true)
+        WHEN n.kind IN ('book_like','video_like','visual_story_like') THEN coalesce(p.likes_enabled,true)
+        WHEN n.kind IN ('book_comment','comment_reply','video_comment','visual_story_comment','visual_story_reply') THEN coalesce(p.comments_enabled,true)
+        WHEN n.kind='follow' THEN coalesce(p.follows_enabled,true)
+        ELSE coalesce(p.system_enabled,true)
+      END AND coalesce(p.all_push_enabled,true) AS "categoryEnabled",
+      coalesce(p.sound_enabled,false) AS "soundEnabled"
     FROM social_notifications n
     LEFT JOIN community_users u ON u.id=n.actor_id
+    LEFT JOIN push_notification_preferences p ON p.user_id=n.recipient_id
     WHERE n.created_at >= now()-interval '7 days'
+      AND n.kind<>'message'
       AND EXISTS (SELECT 1 FROM push_subscriptions s
-        WHERE s.owner_id=n.recipient_id AND s.revoked_at IS NULL AND s.created_at<=n.created_at)
+        WHERE s.owner_id=n.recipient_id AND s.notifications_enabled
+          AND s.revoked_at IS NULL AND s.created_at<=n.created_at)
       AND NOT EXISTS (SELECT 1 FROM push_notification_events e
         WHERE e.recipient_id=n.recipient_id AND e.event_key='social:'||n.event_key)
     ORDER BY n.created_at,n.id LIMIT 250`);
   for (let i = 0; i < result.rows.length; i += 10) {
     await Promise.all(result.rows.slice(i, i + 10).map(async (row) => {
-      const eligible = await isBookNotificationPushEligible(row.recipientId, row.id);
+      const eligible = row.categoryEnabled === true && await isBookNotificationPushEligible(row.recipientId, row.id);
       const notice = buildSocialPushNotification(row);
       await pool.query(`INSERT INTO push_notification_events
         (recipient_id,event_key,title,body,data,is_eligible,created_at,expires_at)
@@ -157,15 +194,27 @@ async function enqueueSocialEvents() {
 async function enqueueDirectMessageEvents() {
   const result = await pool.query<DirectMessageEventRow>(`SELECT m.id,m.thread_id AS "threadId",
       CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END AS "recipientId",
-      coalesce(sender.nickname,'') AS "actorName",m.created_at AS "createdAt"
+      coalesce(sender.nickname,'') AS "actorName",m.created_at AS "createdAt",
+      CASE WHEN coalesce(p.show_message_content,false) AND m.photo_id IS NULL AND m.gif IS NULL
+        AND nullif(trim(m.body),'') IS NOT NULL THEN left(trim(m.body),140) END AS "messageBody",
+      (coalesce(p.all_push_enabled,true) AND coalesce(p.messages_enabled,true)
+        AND NOT EXISTS (SELECT 1 FROM conversation_push_mutes mute
+          WHERE mute.conversation_id=m.thread_id
+            AND mute.user_id=CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END)) AS "pushAllowed",
+      coalesce(p.sound_enabled,false) AS "soundEnabled"
     FROM direct_messages m
     JOIN conversations c ON c.id=m.thread_id
     JOIN community_users sender ON sender.id=m.sender_id
+    LEFT JOIN push_notification_preferences p
+      ON p.user_id=CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END
     WHERE m.created_at >= now()-interval '7 days' AND m.deleted_at IS NULL
       AND m.sender_id IN (c.user_low,c.user_high)
+      AND NOT EXISTS (SELECT 1 FROM direct_message_blocks b WHERE
+        (b.blocker_id=CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END AND b.blocked_id=m.sender_id)
+        OR (b.blocker_id=m.sender_id AND b.blocked_id=CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END))
       AND EXISTS (SELECT 1 FROM push_subscriptions s
         WHERE s.owner_id=CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END
-          AND s.revoked_at IS NULL AND s.created_at<=m.created_at)
+          AND s.notifications_enabled AND s.revoked_at IS NULL AND s.created_at<=m.created_at)
       AND NOT EXISTS (SELECT 1 FROM push_notification_events e
         WHERE e.recipient_id=CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END
           AND e.event_key='dm:'||m.id::text)
@@ -173,17 +222,63 @@ async function enqueueDirectMessageEvents() {
   for (const row of result.rows) {
     const notice = buildDirectMessagePushNotification(row);
     await pool.query(`INSERT INTO push_notification_events
-      (recipient_id,event_key,title,body,data,created_at,expires_at)
-      VALUES($1,$2,$3,$4,$5::jsonb,$6,$6+interval '${EVENT_RETENTION_DAYS} days')
+      (recipient_id,event_key,title,body,data,is_eligible,created_at,expires_at)
+      VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$7+interval '${EVENT_RETENTION_DAYS} days')
       ON CONFLICT(recipient_id,event_key) DO NOTHING`,
-    [row.recipientId, `dm:${row.id}`, notice.title, notice.body, JSON.stringify(notice.data), row.createdAt]);
+    [row.recipientId, `dm:${row.id}`, notice.title, notice.body, JSON.stringify(notice.data), row.pushAllowed !== false, row.createdAt]);
+  }
+}
+
+async function enqueueAdminNotificationBroadcastBatch() {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const job = (await client.query<{
+      id: string; createdBy: string; title: string; body: string;
+      cursorUserId: string | null; maxUserId: string;
+    }>(`SELECT id,created_by AS "createdBy",title,body,cursor_user_id AS "cursorUserId",max_user_id AS "maxUserId"
+      FROM push_notification_broadcasts WHERE status IN ('pending','processing')
+      ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`)).rows[0];
+    if (!job) {
+      await client.query('COMMIT');
+      return;
+    }
+    const recipients = (await client.query<{ id: string }>(`SELECT a.user_id AS id
+      FROM afilli_auth_accounts a JOIN community_users u ON u.id=a.user_id
+      WHERE NOT a.disabled AND a.user_id<>$1 AND a.user_id<=$2
+        AND ($3::text IS NULL OR a.user_id>$3)
+      ORDER BY a.user_id LIMIT 250`, [job.createdBy, job.maxUserId, job.cursorUserId])).rows;
+    if (!recipients.length) {
+      await client.query(`UPDATE push_notification_broadcasts
+        SET status='complete',completed_at=now() WHERE id=$1`, [job.id]);
+      await client.query('COMMIT');
+      return;
+    }
+    const recipientIds = recipients.map(({ id }) => id);
+    const notificationBody = `${job.title} — ${job.body}`.slice(0, 600);
+    await client.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,notification_body)
+      SELECT recipient_id,$1,'admin_broadcast','admin-broadcast:'||$2::text,$3
+      FROM unnest($4::text[]) AS recipients(recipient_id)
+      ON CONFLICT(recipient_id,event_key) DO NOTHING`,
+    [job.createdBy, job.id, notificationBody, recipientIds]);
+    const lastId = recipients.at(-1)!.id;
+    const complete = recipients.length < 250;
+    await client.query(`UPDATE push_notification_broadcasts SET cursor_user_id=$2,
+      recipient_count=recipient_count+$3,status=$4,completed_at=CASE WHEN $4='complete' THEN now() ELSE NULL END
+      WHERE id=$1`, [job.id, lastId, recipients.length, complete ? 'complete' : 'processing']);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
   }
 }
 
 async function fanOutEvents() {
   await pool.query(`INSERT INTO push_notification_deliveries(event_id,subscription_id)
     SELECT e.id,s.id FROM push_notification_events e
-    JOIN push_subscriptions s ON s.owner_id=e.recipient_id AND s.revoked_at IS NULL
+    JOIN push_subscriptions s ON s.owner_id=e.recipient_id AND s.notifications_enabled AND s.revoked_at IS NULL
       AND s.created_at<=e.created_at
     WHERE e.expires_at>now() AND e.is_eligible
     ON CONFLICT(event_id,subscription_id) DO NOTHING`);
@@ -199,7 +294,7 @@ async function claimDeliveries(limit: number) {
       JOIN push_subscriptions s ON s.id=d.subscription_id
       WHERE d.status IN ('pending','sending') AND d.next_attempt_at<=now()
         AND (d.lease_until IS NULL OR d.lease_until<now()) AND e.expires_at>now()
-        AND s.revoked_at IS NULL AND s.owner_id=e.recipient_id
+        AND s.notifications_enabled AND s.revoked_at IS NULL AND s.owner_id=e.recipient_id
       ORDER BY d.next_attempt_at,d.created_at
       LIMIT $1 FOR UPDATE OF d SKIP LOCKED
     )
@@ -264,8 +359,8 @@ export async function sendExpo(delivery: DeliveryRow) {
       data: delivery.data,
       ttl: Math.max(60, Math.floor((delivery.expiresAt.getTime() - Date.now()) / 1000)),
       priority: 'default',
-      channelId: 'afilli-updates',
-      sound: null,
+      channelId: delivery.data.channelId || 'system',
+      sound: delivery.data.pushSound === 'enabled' ? 'default' : null,
     }),
     signal: AbortSignal.timeout(10_000),
   });
@@ -292,16 +387,59 @@ async function sendWeb(delivery: DeliveryRow) {
     body: delivery.body,
     tag: `afilli-${delivery.id}`,
     data: { url: delivery.data.webPath || '/' },
+    silent: delivery.data.pushSound !== 'enabled',
   }), { TTL: Math.max(60, Math.floor((delivery.expiresAt.getTime() - Date.now()) / 1000)) });
 }
 
 async function sendDelivery(delivery: DeliveryRow) {
+  const subscription = await pool.query(`SELECT 1 FROM push_notification_deliveries d
+    JOIN push_subscriptions s ON s.id=d.subscription_id
+    WHERE d.id=$1 AND d.status='sending' AND d.lease_until>now()
+      AND s.notifications_enabled AND s.revoked_at IS NULL`, [delivery.id]);
+  if (!subscription.rowCount) {
+    await pool.query(`UPDATE push_notification_deliveries
+      SET status='delivered',sent_at=now(),lease_until=NULL,last_error=NULL WHERE id=$1 AND status='sending'`, [delivery.id]);
+    return;
+  }
+  if (delivery.data.sourceType === 'social_notification') {
+    const current = await pool.query<{ allowed: boolean; read: boolean }>(`SELECT n.read,
+        coalesce(p.all_push_enabled,true) AND CASE
+          WHEN n.kind IN ('book_published','book_promotion') THEN coalesce(p.books_enabled,true)
+          WHEN n.kind='chapter' THEN coalesce(p.chapters_enabled,true)
+          WHEN n.kind IN ('book_like','video_like','visual_story_like') THEN coalesce(p.likes_enabled,true)
+          WHEN n.kind IN ('book_comment','comment_reply','video_comment','visual_story_comment','visual_story_reply') THEN coalesce(p.comments_enabled,true)
+          WHEN n.kind='follow' THEN coalesce(p.follows_enabled,true)
+          WHEN n.kind='message' THEN coalesce(p.messages_enabled,true)
+          ELSE coalesce(p.system_enabled,true)
+        END AS allowed
+      FROM social_notifications n
+      LEFT JOIN push_notification_preferences p ON p.user_id=n.recipient_id
+      WHERE n.id=$1 AND n.recipient_id=$2`, [delivery.data.sourceId, delivery.recipientId]);
+    if (!current.rowCount || current.rows[0].read || !current.rows[0].allowed
+      || !await isBookNotificationPushEligible(delivery.recipientId, delivery.data.sourceId)) {
+      await pool.query(`UPDATE push_notification_deliveries
+        SET status='delivered',sent_at=now(),lease_until=NULL,last_error=NULL WHERE id=$1 AND status='sending'`, [delivery.id]);
+      return;
+    }
+  }
   if (delivery.data.sourceType === 'direct_message') {
-    const read = await pool.query(`SELECT 1 FROM direct_messages
-      WHERE id=$1 AND deleted_at IS NULL AND read_at IS NULL`, [delivery.data.sourceId]);
+    const read = await pool.query(`SELECT 1 FROM direct_messages m
+      JOIN conversations c ON c.id=m.thread_id
+      LEFT JOIN push_notification_preferences p
+        ON p.user_id=CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END
+      WHERE m.id=$1 AND m.deleted_at IS NULL AND m.read_at IS NULL
+        AND coalesce(p.all_push_enabled,true) AND coalesce(p.messages_enabled,true)
+        AND ($2::boolean=false OR coalesce(p.show_message_content,false))
+        AND NOT EXISTS (SELECT 1 FROM direct_message_blocks b WHERE
+          (b.blocker_id=CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END AND b.blocked_id=m.sender_id)
+          OR (b.blocker_id=m.sender_id AND b.blocked_id=CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END))
+        AND NOT EXISTS (SELECT 1 FROM conversation_push_mutes mute
+          WHERE mute.conversation_id=m.thread_id
+            AND mute.user_id=CASE WHEN c.user_low=m.sender_id THEN c.user_high ELSE c.user_low END)`,
+    [delivery.data.sourceId, delivery.data.messageContent === 'shown']);
     if (!read.rowCount) {
       await pool.query(`UPDATE push_notification_deliveries
-        SET status='delivered',sent_at=now(),lease_until=NULL,last_error=NULL WHERE id=$1`, [delivery.id]);
+        SET status='delivered',sent_at=now(),lease_until=NULL,last_error=NULL WHERE id=$1 AND status='sending'`, [delivery.id]);
       return;
     }
   }
@@ -338,6 +476,7 @@ export async function processPushNotificationQueue() {
   if (processing) return;
   processing = true;
   try {
+    await enqueueAdminNotificationBroadcastBatch();
     await enqueueSocialEvents();
     await enqueueDirectMessageEvents();
     await fanOutEvents();

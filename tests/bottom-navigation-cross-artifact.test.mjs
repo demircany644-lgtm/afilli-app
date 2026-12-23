@@ -6,14 +6,14 @@ import vm from 'node:vm';
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { getBottomNavigationLayout } from '../lib/bottom-navigation.ts';
-import { isShellTabActive } from '../../afilli-web/src/lib/navigation.ts';
+import { isShellTabActive } from '../afilli-web/src/lib/navigation.ts';
 
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const webShellSource = readFileSync(
-  new URL('../../afilli-web/src/components/shell.tsx', import.meta.url),
+  new URL('../afilli-web/src/components/shell.tsx', import.meta.url),
   'utf8',
 );
 const nativeNavigationSource = readFileSync(
@@ -21,7 +21,7 @@ const nativeNavigationSource = readFileSync(
   'utf8',
 );
 const webStyles = readFileSync(
-  new URL('../../afilli-web/src/index.css', import.meta.url),
+  new URL('../afilli-web/src/index.css', import.meta.url),
   'utf8',
 );
 

@@ -257,7 +257,7 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
         </Pressable> : null}
         {focus ? <Pressable testID="writer-focus-exit" onPress={() => { tap(); setFocus(false); }} accessibilityRole="button" accessibilityLabel="Tam ekrandan çık" hitSlop={4} style={ws.focusBtn}><Feather name="minimize-2" size={18} color={W.ink} /></Pressable> : null}
       </View>
-      <KeyboardAwareScrollViewCompat contentContainerStyle={{ paddingBottom: focus ? 12 : 60 }} bottomOffset={20} keyboardShouldPersistTaps="handled"
+      <KeyboardAwareScrollViewCompat style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 16 }} bottomOffset={20} keyboardShouldPersistTaps="handled"
         onScrollReady={receiveScroll} onContentSizeChange={() => { if (focus) scrollRef.current?.scrollTo({ y: 0, animated: false }); }}>
         {api.storageError ? <Banner icon="hard-drive" tone="err" title="Cihaza kaydedilemedi" text={api.storageError}><Btn label="Yeniden dene" ghost onPress={() => void api.persistNow().catch(() => undefined)} /></Banner> : null}
         {api.localConflict ? (
@@ -313,27 +313,37 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
           night={night} setNight={setNight} focus={focus} setFocus={setFocus} toast={toast} onChromeHeight={setEditorChromeH} />
 
         {!focus ? (
-          <View style={ws.actions}>
+          <>
             {problems.length ? (
-              <View style={ws.problems} accessibilityRole="alert">
+              <View style={[ws.problems, { marginHorizontal: 16, marginTop: 16 }]} accessibilityRole="alert">
                 {problems.map((p) => <View key={p.key} style={ws.prob}><Feather name="alert-circle" size={14} color={W.danger} /><Text style={ws.probText}>{p.text}</Text></View>)}
               </View>
             ) : null}
-            <Btn label="Taslak Kaydet" icon="save" ghost testID="writer-save" busy={busy === 'save'} disabled={!!busy && busy !== 'save'} onPress={() => void saveDraft()} />
-            <Pressable testID="writer-publish" accessibilityRole="button" accessibilityLabel={published ? 'Güncellemeyi yayınla' : 'Yayınla'} disabled={!!busy}
-              onPress={() => { tap(); void publish(); }} style={({ pressed }) => [ws.publish, { opacity: busy && busy !== 'publish' ? 0.5 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
-              {busy === 'publish' ? <ActivityIndicator color={W.ink} /> : <Feather name="send" size={19} color={W.ink} />}
-              <Text style={ws.publishText}>{published ? 'Güncellemeyi Yayınla' : 'Yayınla'}</Text>
-            </Pressable>
-            <Text style={ws.hint}>{published ? 'Kaydettiğin değişiklikler yalnızca sende görünür; okurlar "Güncellemeyi Yayınla" deyince yeni hâli görür. Beğeni ve yorumlar silinmez.'
-              : 'Taslaklar yalnızca sende, Kitaplarım > Taslaklar bölümünde görünür.'}</Text>
-            <View style={ws.row}>
-              {published ? <Btn label="Oku" icon="book-open" ghost onPress={() => router.push({ pathname: '/authored-book/[id]', params: { id } })} style={{ flex: 1 }} /> : null}
-              {published ? <Btn label="Yayından Kaldır" icon="eye-off" ghost testID="writer-unpublish" disabled={!!locked} onPress={() => setConfirm('unpublish')} style={{ flex: 1 }} /> : null}
-            </View>
-          </View>
+            {published ? <View style={[ws.row, { marginHorizontal: 16, marginTop: 12 }]}>
+              <Btn label="Oku" icon="book-open" ghost onPress={() => router.push({ pathname: '/authored-book/[id]', params: { id } })} style={{ flex: 1 }} />
+              <Btn label="Yayından Kaldır" icon="eye-off" ghost testID="writer-unpublish" disabled={!!locked} onPress={() => setConfirm('unpublish')} style={{ flex: 1 }} />
+            </View> : null}
+          </>
         ) : null}
       </KeyboardAwareScrollViewCompat>
+      {!focus ? (
+        <View style={ws.actionBar} testID="writer-action-bar">
+          <View style={ws.actionRow}>
+            <Btn label="Taslak Kaydet" icon="save" ghost testID="writer-save" busy={busy === 'save'}
+              disabled={!!busy && busy !== 'save'} onPress={() => void saveDraft()} style={ws.actionButton} />
+            <Pressable testID="writer-publish" accessibilityRole="button"
+              accessibilityLabel={published ? 'Güncellemeyi yayınla' : 'Yayınla'}
+              accessibilityState={{ busy: busy === 'publish', disabled: !!busy }}
+              disabled={!!busy} onPress={() => { tap(); void publish(); }}
+              style={({ pressed }) => [ws.publish, ws.actionButton, { opacity: busy && busy !== 'publish' ? 0.5 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+              {busy === 'publish' ? <ActivityIndicator color={W.ink} /> : <Feather name="send" size={17} color={W.ink} />}
+              <Text style={ws.publishText}>{published ? 'Güncelle' : 'Yayınla'}</Text>
+            </Pressable>
+          </View>
+          <Text style={ws.hint}>{published ? 'Kaydettiğin değişiklikler yalnızca sende görünür; okurlar "Güncellemeyi Yayınla" deyince yeni hâli görür. Beğeni ve yorumlar silinmez.'
+            : 'Taslaklar yalnızca sende, Kitaplarım > Taslaklar bölümünde görünür.'}</Text>
+        </View>
+      ) : null}
       <Toast msg={toastMsg} />
       <Confirm visible={confirm === 'unpublish'} title="Yayından kaldırılsın mı?" confirm="Kaldır" busy={busy === 'unpublish'} onCancel={() => setConfirm(null)} onConfirm={() => void doConfirm()}
         text="Kitap okurlardan gizlenir. Metnin, beğeniler ve yorumlar silinmez; istediğinde yeniden yayınlayabilirsin." />
@@ -380,13 +390,15 @@ const useWsStyles = makeStyles((t) => {
   shelfBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 26, borderRadius: 8, borderWidth: 1, borderColor: W.line, backgroundColor: W.paper },
   pubPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: W.input },
   pubText: { fontFamily: F.semi, fontSize: 10.5, color: W.ink },
-  actions: { marginHorizontal: 16, marginTop: 20, gap: 10 },
+  actionBar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 8, backgroundColor: W.cream, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: W.line },
+  actionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  actionButton: { flex: 1, minWidth: 0, minHeight: 52, height: 52, paddingHorizontal: 7, borderRadius: 14 },
   problems: { gap: 6, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: W.danger, backgroundColor: W.paper },
   prob: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   probText: { fontFamily: F.med, fontSize: 13, color: W.danger },
-  publish: { height: 58, borderRadius: 16, backgroundColor: W.gold, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, shadowColor: W.deep, shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
-  publishText: { fontFamily: F.serifBold, fontSize: 19, color: W.ink },
-  hint: { fontFamily: F.body, fontSize: 12, lineHeight: 17, color: W.muted, textAlign: 'center' },
+  publish: { borderRadius: 14, backgroundColor: W.gold, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, shadowColor: W.deep, shadowOpacity: 0.16, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  publishText: { fontFamily: F.serifBold, fontSize: 15, color: W.ink },
+  hint: { fontFamily: F.body, fontSize: 11, lineHeight: 15, color: W.muted, textAlign: 'center' },
   shareBook: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, marginBottom: 12, borderRadius: 14, borderWidth: 1, borderColor: W.line, backgroundColor: W.cream },
   shareCover: { width: 58, height: 82, borderRadius: 7, backgroundColor: W.input },
   shareBookCopy: { flex: 1, gap: 5 },

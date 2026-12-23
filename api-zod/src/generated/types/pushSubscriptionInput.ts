@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { PushSubscriptionInputDeviceType } from './pushSubscriptionInputDeviceType';
 import type { PushSubscriptionInputKeys } from './pushSubscriptionInputKeys';
 import type { PushSubscriptionInputPlatform } from './pushSubscriptionInputPlatform';
 
@@ -16,6 +17,9 @@ export interface PushSubscriptionInput {
      */
   deviceSecret: string;
   platform: PushSubscriptionInputPlatform;
+  /** @maxLength 120 */
+  deviceName?: string;
+  deviceType?: PushSubscriptionInputDeviceType;
   /**
      * @minLength 20
      * @maxLength 255

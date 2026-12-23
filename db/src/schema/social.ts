@@ -55,6 +55,12 @@ export const conversationInboxHides = pgTable('conversation_inbox_hides', {
   hiddenAt: timestamp('hidden_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.conversationId, t.userId] }),
   index('conversation_inbox_hides_user').on(t.userId, t.hiddenAt)]);
+export const conversationNotificationMutes = pgTable('conversation_push_mutes', {
+  conversationId: uuid('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  mutedAt: timestamp('muted_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.conversationId, t.userId] }),
+  index('conversation_push_mutes_user').on(t.userId, t.mutedAt)]);
 export const directMessageBlocks = pgTable('direct_message_blocks', {
   blockerId: text('blocker_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
   blockedId: text('blocked_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),

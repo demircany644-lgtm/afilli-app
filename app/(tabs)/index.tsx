@@ -286,7 +286,7 @@ function HomeContent() {
   const queryClient = useQueryClient();
   const { ready, userId } = useCommunity();
   const notifications = useGetBookNotifications(undefined, {
-    query: { enabled: ready && !!userId, queryKey: scoped(getGetBookNotificationsQueryKey(), userId), refetchInterval: 15000 },
+    query: { enabled: ready && !!userId, queryKey: scoped(getGetBookNotificationsQueryKey(), userId), refetchInterval: 5_000, refetchIntervalInBackground: false },
     request: actorRequest(userId),
   });
   const hasUnreadNotifications = !!userId && (notifications.data?.unreadCount ?? 0) > 0;

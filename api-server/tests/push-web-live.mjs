@@ -81,6 +81,10 @@ try {
   const page = await context.newPage();
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
+  const inboxEventKey = `follow:${actorId}:${tag}:inbox`;
+  const inboxNotification = await pool.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key)
+    VALUES($1,$2,'follow',$3) RETURNING id`, [recipientId, actorId, inboxEventKey]);
+  const inboxNotificationId = inboxNotification.rows[0].id;
   await page.goto(origin.origin, { waitUntil: 'domcontentloaded', timeout: 30_000 });
   const browserSession = await page.evaluate(async () => {
     const response = await fetch('/api/auth/session', { credentials: 'include' });
@@ -92,6 +96,28 @@ try {
   }
   checks++;
   await page.getByTestId('button-home-notifications').click();
+  const inboxBadge = page.getByTestId('badge-home-notifications');
+  await inboxBadge.waitFor({ state: 'visible', timeout: 15_000 });
+  const unreadDot = page.getByTestId(`notification-unread-dot-${inboxNotificationId}`);
+  await unreadDot.waitFor({ state: 'visible', timeout: 15_000 });
+  await page.route('**/api/book-notifications/read-all', route => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'synthetic test outage' }),
+  }));
+  await page.getByTestId('button-mark-all-notifications-read').click();
+  await page.waitForTimeout(250);
+  assert.equal(await inboxBadge.isVisible(), true, 'A failed read-all request must leave the unread badge visible.');
+  assert.equal(await unreadDot.isVisible(), true, 'A failed read-all request must leave the notification unread.');
+  await page.unroute('**/api/book-notifications/read-all');
+  const readAllResponse = page.waitForResponse(response =>
+    response.url().includes('/api/book-notifications/read-all') && response.request().method() === 'PATCH');
+  await page.getByTestId('button-mark-all-notifications-read').click();
+  assert.equal((await readAllResponse).status(), 204);
+  await inboxBadge.waitFor({ state: 'hidden', timeout: 10_000 });
+  const markedRead = await pool.query('SELECT read FROM social_notifications WHERE id=$1', [inboxNotificationId]);
+  assert.equal(markedRead.rows[0]?.read, true, 'Read-all must persist the server state.');
+  checks += 5;
   await page.getByTestId('button-enable-push').waitFor({ state: 'visible', timeout: 20_000 });
   await page.getByTestId('button-enable-push').click();
   await page.waitForTimeout(5_000);
@@ -111,7 +137,7 @@ try {
     assert.equal(registered.rows[0]?.count, 1, 'The browser UI must register one owned Web Push subscription.');
     checks++;
 
-    const eventKey = `follow:${actorId}:${tag}`;
+    const eventKey = `follow:${actorId}:${tag}:live-push`;
     await pool.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key)
       VALUES($1,$2,'follow',$3)`, [recipientId, actorId, eventKey]);
     await processPushNotificationQueue();

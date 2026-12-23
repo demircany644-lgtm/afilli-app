@@ -60,6 +60,12 @@ try {
   const [a, b, c] = sessions.map(s => s.token);
   await api('/direct-message-blocks', null, 'GET', undefined, 401);
   const thread = (await api('/conversations', a, 'POST', { peerId: users[1] })).id;
+  await api(`/conversations/${thread}/push-mute`, a, 'PUT', { muted: true });
+  assert.equal((await api('/conversations', a)).find(item => item.id === thread)?.pushMuted, true);
+  assert.equal((await api('/conversations', b)).find(item => item.id === thread)?.pushMuted, false,
+    'conversation push mute belongs only to the user who selected it');
+  await api(`/conversations/${thread}/push-mute`, a, 'PUT', { muted: false });
+  assert.equal((await api('/conversations', a)).find(item => item.id === thread)?.pushMuted, false);
   await api(`/direct-message-blocks/${users[0]}`, a, 'PUT', { blocked: true }, 400);
   const blockedPeer = await api(`/direct-message-blocks/${users[2]}`, a, 'PUT', { blocked: true });
   assert.deepEqual(blockedPeer, { peerId: users[2], blockedByMe: true, blockedMe: false }); checks++;
@@ -90,7 +96,9 @@ try {
     until(() => sb.events.some(e => e.threadId === thread && e.kind === 'message'))]);
   assert.equal(sc.events.filter(e => e.threadId === thread).length, 0);
   assert.ok(!JSON.stringify(sb.events).includes(input.body)); // hints contain no private content
-  assert.equal((await api('/book-notifications', b)).unreadCount, 0);
+  const messageInbox = await api('/book-notifications', b);
+  assert.equal(messageInbox.unreadCount, 1);
+  assert.equal(messageInbox.items.find(item => item.kind === 'message')?.threadId, thread);
   assert.equal((await api('/conversations', b)).find(t => t.id === thread).unreadCount, 1);
   const historyBeforeBlockChanges = (await api(`/conversations/${thread}/messages`, a)).items.map(message => message.id);
   await api(`/direct-message-blocks/${users[1]}`, a, 'PUT', { blocked: true });
@@ -181,6 +189,7 @@ try {
   await api(`/conversations/${thread}/read`, c, 'PUT', {}, 404);
   await api(`/conversations/${thread}/read`, b, 'PUT', { throughSequence: after }, 204);
   assert.equal((await api('/conversations', b)).find(t => t.id === thread).unreadCount, 0);
+  assert.equal((await api('/book-notifications', b)).items.find(item => item.kind === 'message')?.read, true);
   // A deleted quote keeps only an unavailable marker, not a copy of deleted text.
   const concurrentTarget = await api(`/conversations/${thread}/messages`, a, 'POST', {
     clientId: randomUUID(), body: 'Concurrent reaction target',

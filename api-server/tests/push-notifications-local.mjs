@@ -57,9 +57,14 @@ assert.equal(bookNotice.body.includes(privateText), false, 'push copy never incl
 const followNotice = buildEvent('follow');
 assert.equal(followNotice.data.mobileTarget, '/people/writer_9');
 assert.equal(followNotice.data.webTarget, '/profil/writer_9');
+const broadcastNotice = buildEvent('admin_broadcast', { notificationBody: 'Kitap duyurusu — Yeni bölüm yayımlandı.' });
+assert.equal(broadcastNotice.title, 'Kitap duyurusu');
+assert.equal(broadcastNotice.body, 'Yeni bölüm yayımlandı.');
+assert.equal(broadcastNotice.data.channelId, 'system');
 
 const notificationCases = [
   ['chapter', 'Yazar, takip ettiğin kitaba yeni bölüm ekledi.'],
+  ['book_published', 'Yazar, yeni bir kitap yayınladı.'],
   ['book_like', 'Yazar, kitabını beğendi.'],
   ['book_comment', 'Yazar, kitabına yorum yaptı.'],
   ['comment_reply', 'Yazar, yorumuna yanıt verdi.'],
@@ -108,6 +113,12 @@ assert.equal(message.body.includes(privateText), false);
 assert.equal(message.data.mobilePath, `/chat/${message.data.threadId}`);
 assert.equal(message.data.webPath, `/mesajlar/${message.data.threadId}`);
 assert.equal(message.data.sourceType, 'direct_message');
+const optedInMessage = buildDirectMessagePushNotification({
+  id: randomUUID(), threadId: randomUUID(), recipientId: 'reader', actorName: 'Yazar',
+  messageBody: privateText, soundEnabled: true, createdAt: new Date(),
+});
+assert.equal(optedInMessage.body, `Yazar: ${privateText}`);
+assert.equal(optedInMessage.data.channelId, 'messages-sound');
 assert.equal(safeNativePushPath(bookNotice.data.mobilePath), bookNotice.data.mobilePath);
 assert.equal(safeNativePushPath(message.data.mobilePath), message.data.mobilePath);
 assert.equal(safeNativePushPath('/people/writer_9'), '/people/writer_9');
@@ -159,7 +170,7 @@ try {
 }
 assert.equal(expoRequest.url, 'https://exp.host/--/api/v2/push/send');
 assert.equal(expoRequest.body.to, expoDelivery.expoPushToken);
-assert.equal(expoRequest.body.channelId, 'afilli-updates');
+assert.equal(expoRequest.body.channelId, 'system');
 assert.equal(expoRequest.body.data.mobilePath, '/people/writer_9');
 assert.ok(expoRequest.body.ttl >= 60);
 try {
@@ -195,8 +206,10 @@ assert.doesNotMatch(pushRoute, /if\s*\(!process\.env\.EXPO_PROJECT_ID\)/,
   'server registration does not block a valid client token when the public project ID is absent');
 assert.match(authContext, /pauseNativePush\(owner\)/);
 assert.match(authContext, /logoutAccount\(pushIdentity \?\? undefined, transport\)/);
-assert.match(webProfile, /unregisterWebPushSubscription\(\)/);
+assert.match(webProfile, /unregisterWebPushSubscription\(\{\s*bestEffort:\s*true\s*\}\)/);
 assert.match(pushQueue, /statusCode === 404 \|\| statusCode === 410/);
+assert.match(pushQueue, /conversation_push_mutes/);
+assert.match(pushQueue, /coalesce\(p\.all_push_enabled,true\) AND coalesce\(p\.messages_enabled,true\)/);
 assert.match(pushQueue, /SET revoked_at=now\(\)/);
 assert.match(pushQueue, /ON CONFLICT\(event_id,subscription_id\) DO NOTHING/);
 const handlers = new Map();
@@ -214,12 +227,13 @@ const worker = {
 runInNewContext(workerSource, { self: worker, URL, Promise });
 let pushCompletion;
 handlers.get('push')({
-  data: { json: () => ({ title: 'Afilli', body: 'Test', data: { url: '/kitap/example' } }) },
+  data: { json: () => ({ title: 'Afilli', body: 'Test', silent: true, data: { url: '/kitap/example' } }) },
   waitUntil: (promise) => { pushCompletion = promise; },
 });
 await pushCompletion;
 assert.equal(shown[0].title, 'Afilli');
 assert.equal(shown[0].options.data.url, '/kitap/example');
+assert.equal(shown[0].options.silent, true);
 
 let clickCompletion;
 handlers.get('notificationclick')({

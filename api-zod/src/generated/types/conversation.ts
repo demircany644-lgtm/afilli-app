@@ -20,4 +20,5 @@ export interface Conversation {
   peerLastSeen: string | null;
   blockedByMe: boolean;
   blockedMe: boolean;
+  pushMuted?: boolean;
 }

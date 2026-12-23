@@ -11,7 +11,7 @@ const androidWebPremium = readFileSync(new URL('../app/android-web-premium.tsx',
 const webPurchase = readFileSync(new URL('../app/web-purchase.tsx', import.meta.url), 'utf8');
 const home = readFileSync(new URL('../app/(tabs)/index.tsx', import.meta.url), 'utf8');
 const authMail = readFileSync(new URL('../../api-server/src/lib/auth-mail.ts', import.meta.url), 'utf8');
-const webPremium = readFileSync(new URL('../../afilli-web/src/pages/premium.tsx', import.meta.url), 'utf8');
+const webPremium = readFileSync(new URL('../afilli-web/src/pages/premium.tsx', import.meta.url), 'utf8');
 
 test('Android signup skips email codes and legacy sign-in still supports verification without payment info', () => {
   for (const [name, src] of [['sign-up.tsx', signUp], ['sign-in.tsx', signIn]]) {

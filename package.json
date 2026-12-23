@@ -15,7 +15,14 @@
     "test:web-purchase": "node --test tests/web-purchase.test.mjs",
     "test:profile-purchase-accessibility": "node --test tests/profile-purchase-accessibility.test.mjs",
     "test:admin-quote-card-analytics": "node --test tests/admin-quote-card-analytics.test.mjs",
+    "test:writer-publish-actions": "node --test tests/writer-publish-actions.test.mjs",
+    "test:writer-theme-contrast": "node --test tests/writer-theme-contrast.test.mjs",
+    "test:theme": "node --test tests/appearance-prefs.test.mjs tests/theme-palettes.test.mjs tests/theme-settings.test.mjs tests/bottom-navigation-visual.test.mjs",
+    "test:push": "node --test tests/notification-push-controls.test.mjs tests/notifications-read-all-ui.test.mjs",
+    "test:notification-push-controls": "node --test tests/notifications-read-all-ui.test.mjs tests/notification-push-controls.test.mjs",
+    "test:visual-story-live-settings": "node --test tests/visual-story-live-settings.test.mjs",
     "test:bottom-navigation": "node --test tests/bottom-navigation.test.mjs tests/bottom-navigation-visual.test.mjs tests/bottom-navigation-render.test.mjs tests/bottom-navigation-cross-artifact.test.mjs",
+    "test:android-edge-to-edge": "node --test tests/android-edge-to-edge.test.mjs",
     "typecheck:libs": "tsc --build tsconfig.libs.json",
     "check:install": "pnpm install --frozen-lockfile"
   },
@@ -71,6 +78,7 @@
     "zod-validation-error": "^5.0.0"
   },
   "dependencies": {
+    "@workspace/afilli-theme": "workspace:*",
     "@workspace/reader-core": "workspace:*",
     "expo-asset": "~58.0.20",
     "expo-audio": "~58.0.12",
@@ -82,7 +90,8 @@
     "expo-notifications": "~58.1.11",
     "expo-sharing": "~58.0.24",
     "expo-video": "~58.0.14",
-    "react-native-webview": "14.0.1"
+    "react-native-webview": "14.0.1",
+    "socket.io-client": "^4.8.4"
   },
   "packageManager": "pnpm@10.26.1"
 }

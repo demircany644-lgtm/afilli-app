@@ -36,6 +36,7 @@ import type {
   AccountPreferencesInput,
   AccountRegistration,
   AccountSession,
+  AccountThemeSettings,
   AccountUser,
   AccountWebHandoff,
   AccountWebHandoffInput,
@@ -72,6 +73,8 @@ import type {
   AdminHistoryPage,
   AdminKlipyDiagnosticPage,
   AdminModerationUpdate,
+  AdminNotificationBroadcastInput,
+  AdminNotificationBroadcastQueued,
   AdminOverview,
   AdminPremiumApplication,
   AdminPremiumApplicationPage,
@@ -200,6 +203,7 @@ import type {
   CommunityPerson,
   CommunityProfileInput,
   Conversation,
+  ConversationPushMuteResponse,
   CopyWriterBookInput,
   DeletedWriterSummary,
   DirectMessage,
@@ -331,8 +335,11 @@ import type {
   ProhibitedImageUploadInput,
   ProhibitedImageUploadStatus,
   PushNotificationConfig,
+  PushNotificationPreferences,
   PushSubscriptionInput,
   PushSubscriptionRemovalInput,
+  PushSubscriptionStatus,
+  PushSubscriptionStatusInput,
   ReaderApplauseInput,
   ReaderBookRating,
   ReaderBookRatingInput,
@@ -354,6 +361,7 @@ import type {
   SearchAdminTaskAssigneesParams,
   SearchAdminTreasuryRecipientsParams,
   SetConversationBlockInput,
+  SetConversationPushMuteInput,
   ShareParagraphBulletinInput,
   ShareParagraphBulletinResult,
   SocialNotification,
@@ -373,6 +381,10 @@ import type {
   TranslateTextBatchInput,
   TranslateTextBatchOutput,
   TypingInput,
+  UserThemeCatalog,
+  UserThemeColorsInput,
+  UserThemeModeInput,
+  UserThemeWriteInput,
   VideoCommentInput,
   VideoCommentPage,
   VideoCommentResult,
@@ -12713,6 +12725,524 @@ export function useGetAccountSession<TData = Awaited<ReturnType<typeof getAccoun
 
 
 
+export const getGetUserThemeUrl = () => {
+
+
+
+
+  return `/api/user/theme`
+}
+
+export const getUserTheme = async ( options?: Parameters<typeof customFetch>[1]): Promise<AccountThemeSettings> => {
+
+  return customFetch<AccountThemeSettings>(getGetUserThemeUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetUserThemeQueryKey = () => {
+    return [
+    `/api/user/theme`
+    ] as const;
+    }
+
+
+export const getGetUserThemeQueryOptions = <TData = Awaited<ReturnType<typeof getUserTheme>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserTheme>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetUserThemeQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUserTheme>>> = ({ signal }) => getUserTheme({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUserTheme>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetUserThemeQueryResult = NonNullable<Awaited<ReturnType<typeof getUserTheme>>>
+export type GetUserThemeQueryError = ErrorType<void>
+
+
+export function useGetUserTheme<TData = Awaited<ReturnType<typeof getUserTheme>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserTheme>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserTheme>>,
+          TError,
+          Awaited<ReturnType<typeof getUserTheme>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetUserTheme<TData = Awaited<ReturnType<typeof getUserTheme>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserTheme>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserTheme>>,
+          TError,
+          Awaited<ReturnType<typeof getUserTheme>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetUserTheme<TData = Awaited<ReturnType<typeof getUserTheme>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserTheme>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetUserTheme<TData = Awaited<ReturnType<typeof getUserTheme>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserTheme>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetUserThemeQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateUserThemeUrl = () => {
+
+
+
+
+  return `/api/user/theme`
+}
+
+export const updateUserTheme = async (userThemeWriteInput: UserThemeWriteInput, options?: Parameters<typeof customFetch>[1]): Promise<AccountThemeSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AccountThemeSettings>(getUpdateUserThemeUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(userThemeWriteInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateUserThemeMutationKey = () => ['updateUserTheme'] as const;
+
+export const getUpdateUserThemeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUserTheme>>, TError,UpdateUserThemeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateUserTheme>>, TError,UpdateUserThemeMutationVariables, TContext> => {
+
+const mutationKey = getUpdateUserThemeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateUserTheme>>, UpdateUserThemeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateUserTheme(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateUserThemeMutationResult = NonNullable<Awaited<ReturnType<typeof updateUserTheme>>>
+    export type UpdateUserThemeMutationBody = BodyType<UserThemeWriteInput>
+    export type UpdateUserThemeMutationError = ErrorType<void>
+    export type UpdateUserThemeMutationVariables = {data: BodyType<UserThemeWriteInput>}
+
+    export const useUpdateUserTheme = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUserTheme>>, TError,UpdateUserThemeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateUserTheme>>,
+        TError,
+        UpdateUserThemeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateUserThemeMutationOptions(options), queryClient);
+    }
+
+export const getUpdateUserThemeModeUrl = () => {
+
+
+
+
+  return `/api/user/theme/mode`
+}
+
+export const updateUserThemeMode = async (userThemeModeInput: UserThemeModeInput, options?: Parameters<typeof customFetch>[1]): Promise<AccountThemeSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AccountThemeSettings>(getUpdateUserThemeModeUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(userThemeModeInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateUserThemeModeMutationKey = () => ['updateUserThemeMode'] as const;
+
+export const getUpdateUserThemeModeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUserThemeMode>>, TError,UpdateUserThemeModeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateUserThemeMode>>, TError,UpdateUserThemeModeMutationVariables, TContext> => {
+
+const mutationKey = getUpdateUserThemeModeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateUserThemeMode>>, UpdateUserThemeModeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateUserThemeMode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateUserThemeModeMutationResult = NonNullable<Awaited<ReturnType<typeof updateUserThemeMode>>>
+    export type UpdateUserThemeModeMutationBody = BodyType<UserThemeModeInput>
+    export type UpdateUserThemeModeMutationError = ErrorType<void>
+    export type UpdateUserThemeModeMutationVariables = {data: BodyType<UserThemeModeInput>}
+
+    export const useUpdateUserThemeMode = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUserThemeMode>>, TError,UpdateUserThemeModeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateUserThemeMode>>,
+        TError,
+        UpdateUserThemeModeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateUserThemeModeMutationOptions(options), queryClient);
+    }
+
+export const getUpdateUserThemeColorsUrl = () => {
+
+
+
+
+  return `/api/user/theme/colors`
+}
+
+export const updateUserThemeColors = async (userThemeColorsInput: UserThemeColorsInput, options?: Parameters<typeof customFetch>[1]): Promise<AccountThemeSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AccountThemeSettings>(getUpdateUserThemeColorsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(userThemeColorsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateUserThemeColorsMutationKey = () => ['updateUserThemeColors'] as const;
+
+export const getUpdateUserThemeColorsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUserThemeColors>>, TError,UpdateUserThemeColorsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateUserThemeColors>>, TError,UpdateUserThemeColorsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateUserThemeColorsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateUserThemeColors>>, UpdateUserThemeColorsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateUserThemeColors(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateUserThemeColorsMutationResult = NonNullable<Awaited<ReturnType<typeof updateUserThemeColors>>>
+    export type UpdateUserThemeColorsMutationBody = BodyType<UserThemeColorsInput>
+    export type UpdateUserThemeColorsMutationError = ErrorType<void>
+    export type UpdateUserThemeColorsMutationVariables = {data: BodyType<UserThemeColorsInput>}
+
+    export const useUpdateUserThemeColors = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateUserThemeColors>>, TError,UpdateUserThemeColorsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateUserThemeColors>>,
+        TError,
+        UpdateUserThemeColorsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateUserThemeColorsMutationOptions(options), queryClient);
+    }
+
+export const getGetAvailableUserThemesUrl = () => {
+
+
+
+
+  return `/api/user/theme/available`
+}
+
+export const getAvailableUserThemes = async ( options?: Parameters<typeof customFetch>[1]): Promise<UserThemeCatalog> => {
+
+  return customFetch<UserThemeCatalog>(getGetAvailableUserThemesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAvailableUserThemesQueryKey = () => {
+    return [
+    `/api/user/theme/available`
+    ] as const;
+    }
+
+
+export const getGetAvailableUserThemesQueryOptions = <TData = Awaited<ReturnType<typeof getAvailableUserThemes>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAvailableUserThemes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAvailableUserThemesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAvailableUserThemes>>> = ({ signal }) => getAvailableUserThemes({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAvailableUserThemes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAvailableUserThemesQueryResult = NonNullable<Awaited<ReturnType<typeof getAvailableUserThemes>>>
+export type GetAvailableUserThemesQueryError = ErrorType<void>
+
+
+export function useGetAvailableUserThemes<TData = Awaited<ReturnType<typeof getAvailableUserThemes>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAvailableUserThemes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAvailableUserThemes>>,
+          TError,
+          Awaited<ReturnType<typeof getAvailableUserThemes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAvailableUserThemes<TData = Awaited<ReturnType<typeof getAvailableUserThemes>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAvailableUserThemes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAvailableUserThemes>>,
+          TError,
+          Awaited<ReturnType<typeof getAvailableUserThemes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAvailableUserThemes<TData = Awaited<ReturnType<typeof getAvailableUserThemes>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAvailableUserThemes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAvailableUserThemes<TData = Awaited<ReturnType<typeof getAvailableUserThemes>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAvailableUserThemes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAvailableUserThemesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSyncUserThemeUrl = () => {
+
+
+
+
+  return `/api/user/theme/sync`
+}
+
+export const syncUserTheme = async (userThemeWriteInput: UserThemeWriteInput, options?: Parameters<typeof customFetch>[1]): Promise<AccountThemeSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AccountThemeSettings>(getSyncUserThemeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(userThemeWriteInput)
+  }
+);}
+
+
+
+
+
+export const getSyncUserThemeMutationKey = () => ['syncUserTheme'] as const;
+
+export const getSyncUserThemeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncUserTheme>>, TError,SyncUserThemeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncUserTheme>>, TError,SyncUserThemeMutationVariables, TContext> => {
+
+const mutationKey = getSyncUserThemeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncUserTheme>>, SyncUserThemeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  syncUserTheme(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncUserThemeMutationResult = NonNullable<Awaited<ReturnType<typeof syncUserTheme>>>
+    export type SyncUserThemeMutationBody = BodyType<UserThemeWriteInput>
+    export type SyncUserThemeMutationError = ErrorType<void>
+    export type SyncUserThemeMutationVariables = {data: BodyType<UserThemeWriteInput>}
+
+    export const useSyncUserTheme = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncUserTheme>>, TError,SyncUserThemeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof syncUserTheme>>,
+        TError,
+        SyncUserThemeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSyncUserThemeMutationOptions(options), queryClient);
+    }
+
 export const getGetPushNotificationConfigUrl = () => {
 
 
@@ -12808,6 +13338,251 @@ export function useGetPushNotificationConfig<TData = Awaited<ReturnType<typeof g
 
 
 
+export const getGetPushNotificationPreferencesUrl = () => {
+
+
+
+
+  return `/api/push/preferences`
+}
+
+export const getPushNotificationPreferences = async ( options?: Parameters<typeof customFetch>[1]): Promise<PushNotificationPreferences> => {
+
+  return customFetch<PushNotificationPreferences>(getGetPushNotificationPreferencesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPushNotificationPreferencesQueryKey = () => {
+    return [
+    `/api/push/preferences`
+    ] as const;
+    }
+
+
+export const getGetPushNotificationPreferencesQueryOptions = <TData = Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPushNotificationPreferencesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPushNotificationPreferences>>> = ({ signal }) => getPushNotificationPreferences({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPushNotificationPreferencesQueryResult = NonNullable<Awaited<ReturnType<typeof getPushNotificationPreferences>>>
+export type GetPushNotificationPreferencesQueryError = ErrorType<unknown>
+
+
+export function useGetPushNotificationPreferences<TData = Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPushNotificationPreferences>>,
+          TError,
+          Awaited<ReturnType<typeof getPushNotificationPreferences>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPushNotificationPreferences<TData = Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPushNotificationPreferences>>,
+          TError,
+          Awaited<ReturnType<typeof getPushNotificationPreferences>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPushNotificationPreferences<TData = Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPushNotificationPreferences<TData = Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPushNotificationPreferences>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPushNotificationPreferencesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdatePushNotificationPreferencesUrl = () => {
+
+
+
+
+  return `/api/push/preferences`
+}
+
+export const updatePushNotificationPreferences = async (pushNotificationPreferences: PushNotificationPreferences, options?: Parameters<typeof customFetch>[1]): Promise<PushNotificationPreferences> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PushNotificationPreferences>(getUpdatePushNotificationPreferencesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(pushNotificationPreferences)
+  }
+);}
+
+
+
+
+
+export const getUpdatePushNotificationPreferencesMutationKey = () => ['updatePushNotificationPreferences'] as const;
+
+export const getUpdatePushNotificationPreferencesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePushNotificationPreferences>>, TError,UpdatePushNotificationPreferencesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePushNotificationPreferences>>, TError,UpdatePushNotificationPreferencesMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePushNotificationPreferencesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePushNotificationPreferences>>, UpdatePushNotificationPreferencesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updatePushNotificationPreferences(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePushNotificationPreferencesMutationResult = NonNullable<Awaited<ReturnType<typeof updatePushNotificationPreferences>>>
+    export type UpdatePushNotificationPreferencesMutationBody = BodyType<PushNotificationPreferences>
+    export type UpdatePushNotificationPreferencesMutationError = ErrorType<unknown>
+    export type UpdatePushNotificationPreferencesMutationVariables = {data: BodyType<PushNotificationPreferences>}
+
+    export const useUpdatePushNotificationPreferences = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePushNotificationPreferences>>, TError,UpdatePushNotificationPreferencesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updatePushNotificationPreferences>>,
+        TError,
+        UpdatePushNotificationPreferencesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePushNotificationPreferencesMutationOptions(options), queryClient);
+    }
+
+export const getSendPushTestNotificationUrl = () => {
+
+
+
+
+  return `/api/push/test`
+}
+
+export const sendPushTestNotification = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getSendPushTestNotificationUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSendPushTestNotificationMutationKey = () => ['sendPushTestNotification'] as const;
+
+export const getSendPushTestNotificationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendPushTestNotification>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendPushTestNotification>>, TError,void, TContext> => {
+
+const mutationKey = getSendPushTestNotificationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendPushTestNotification>>, void> = () => {
+
+
+          return  sendPushTestNotification(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendPushTestNotificationMutationResult = NonNullable<Awaited<ReturnType<typeof sendPushTestNotification>>>
+
+    export type SendPushTestNotificationMutationError = ErrorType<unknown>
+
+
+    export const useSendPushTestNotification = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendPushTestNotification>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendPushTestNotification>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getSendPushTestNotificationMutationOptions(options), queryClient);
+    }
+
 export const getRegisterPushSubscriptionUrl = () => {
 
 
@@ -12888,6 +13663,88 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRegisterPushSubscriptionMutationOptions(options), queryClient);
+    }
+
+export const getGetPushSubscriptionStatusUrl = () => {
+
+
+
+
+  return `/api/push/subscriptions/status`
+}
+
+export const getPushSubscriptionStatus = async (pushSubscriptionStatusInput: PushSubscriptionStatusInput, options?: Parameters<typeof customFetch>[1]): Promise<PushSubscriptionStatus> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PushSubscriptionStatus>(getGetPushSubscriptionStatusUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(pushSubscriptionStatusInput)
+  }
+);}
+
+
+
+
+
+export const getGetPushSubscriptionStatusMutationKey = () => ['getPushSubscriptionStatus'] as const;
+
+export const getGetPushSubscriptionStatusMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getPushSubscriptionStatus>>, TError,GetPushSubscriptionStatusMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof getPushSubscriptionStatus>>, TError,GetPushSubscriptionStatusMutationVariables, TContext> => {
+
+const mutationKey = getGetPushSubscriptionStatusMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof getPushSubscriptionStatus>>, GetPushSubscriptionStatusMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  getPushSubscriptionStatus(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GetPushSubscriptionStatusMutationResult = NonNullable<Awaited<ReturnType<typeof getPushSubscriptionStatus>>>
+    export type GetPushSubscriptionStatusMutationBody = BodyType<PushSubscriptionStatusInput>
+    export type GetPushSubscriptionStatusMutationError = ErrorType<void>
+    export type GetPushSubscriptionStatusMutationVariables = {data: BodyType<PushSubscriptionStatusInput>}
+
+    export const useGetPushSubscriptionStatus = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getPushSubscriptionStatus>>, TError,GetPushSubscriptionStatusMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof getPushSubscriptionStatus>>,
+        TError,
+        GetPushSubscriptionStatusMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGetPushSubscriptionStatusMutationOptions(options), queryClient);
     }
 
 export const getRemovePushSubscriptionUrl = (deviceId: string,) => {
@@ -23002,6 +23859,88 @@ export function useGetAdminAfilliBotDiagnostics<TData = Awaited<ReturnType<typeo
 
 
 
+export const getCreateAdminNotificationBroadcastUrl = () => {
+
+
+
+
+  return `/api/admin/notifications/broadcast`
+}
+
+export const createAdminNotificationBroadcast = async (adminNotificationBroadcastInput: AdminNotificationBroadcastInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminNotificationBroadcastQueued> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminNotificationBroadcastQueued>(getCreateAdminNotificationBroadcastUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminNotificationBroadcastInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminNotificationBroadcastMutationKey = () => ['createAdminNotificationBroadcast'] as const;
+
+export const getCreateAdminNotificationBroadcastMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminNotificationBroadcast>>, TError,CreateAdminNotificationBroadcastMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminNotificationBroadcast>>, TError,CreateAdminNotificationBroadcastMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdminNotificationBroadcastMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminNotificationBroadcast>>, CreateAdminNotificationBroadcastMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminNotificationBroadcast(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminNotificationBroadcastMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminNotificationBroadcast>>>
+    export type CreateAdminNotificationBroadcastMutationBody = BodyType<AdminNotificationBroadcastInput>
+    export type CreateAdminNotificationBroadcastMutationError = ErrorType<void>
+    export type CreateAdminNotificationBroadcastMutationVariables = {data: BodyType<AdminNotificationBroadcastInput>}
+
+    export const useCreateAdminNotificationBroadcast = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminNotificationBroadcast>>, TError,CreateAdminNotificationBroadcastMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminNotificationBroadcast>>,
+        TError,
+        CreateAdminNotificationBroadcastMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdminNotificationBroadcastMutationOptions(options), queryClient);
+    }
+
 export const getGetConversationsUrl = () => {
 
 
@@ -23601,6 +24540,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSetConversationBlockMutationOptions(options), queryClient);
+    }
+
+export const getSetConversationPushMuteUrl = (id: string,) => {
+
+
+
+
+  return `/api/conversations/${id}/push-mute`
+}
+
+export const setConversationPushMute = async (id: string,
+    setConversationPushMuteInput: SetConversationPushMuteInput, options?: Parameters<typeof customFetch>[1]): Promise<ConversationPushMuteResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ConversationPushMuteResponse>(getSetConversationPushMuteUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setConversationPushMuteInput)
+  }
+);}
+
+
+
+
+
+export const getSetConversationPushMuteMutationKey = () => ['setConversationPushMute'] as const;
+
+export const getSetConversationPushMuteMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setConversationPushMute>>, TError,SetConversationPushMuteMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setConversationPushMute>>, TError,SetConversationPushMuteMutationVariables, TContext> => {
+
+const mutationKey = getSetConversationPushMuteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setConversationPushMute>>, SetConversationPushMuteMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setConversationPushMute(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetConversationPushMuteMutationResult = NonNullable<Awaited<ReturnType<typeof setConversationPushMute>>>
+    export type SetConversationPushMuteMutationBody = BodyType<SetConversationPushMuteInput>
+    export type SetConversationPushMuteMutationError = ErrorType<void>
+    export type SetConversationPushMuteMutationVariables = {id: string;data: BodyType<SetConversationPushMuteInput>}
+
+    export const useSetConversationPushMute = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setConversationPushMute>>, TError,SetConversationPushMuteMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setConversationPushMute>>,
+        TError,
+        SetConversationPushMuteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetConversationPushMuteMutationOptions(options), queryClient);
     }
 
 export const getGetConversationMessagesUrl = (id: string,
@@ -34176,6 +35198,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getReadBookNotificationMutationOptions(options), queryClient);
+    }
+
+export const getDeleteBookNotificationUrl = (id: string,) => {
+
+
+
+
+  return `/api/book-notifications/${id}`
+}
+
+export const deleteBookNotification = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteBookNotificationUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteBookNotificationMutationKey = () => ['deleteBookNotification'] as const;
+
+export const getDeleteBookNotificationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBookNotification>>, TError,DeleteBookNotificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteBookNotification>>, TError,DeleteBookNotificationMutationVariables, TContext> => {
+
+const mutationKey = getDeleteBookNotificationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteBookNotification>>, DeleteBookNotificationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteBookNotification(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteBookNotificationMutationResult = NonNullable<Awaited<ReturnType<typeof deleteBookNotification>>>
+
+    export type DeleteBookNotificationMutationError = ErrorType<unknown>
+    export type DeleteBookNotificationMutationVariables = {id: string}
+
+    export const useDeleteBookNotification = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBookNotification>>, TError,DeleteBookNotificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteBookNotification>>,
+        TError,
+        DeleteBookNotificationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteBookNotificationMutationOptions(options), queryClient);
     }
 
 export const getSubscribeSavedBooksUrl = () => {

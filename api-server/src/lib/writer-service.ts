@@ -332,11 +332,26 @@ async function notifyReaders(db: Transaction, row: WriterRow, before: WriterDocu
       [row.id, chapter.id]);
     if (!fresh.rowCount || row.moderation_hidden) continue;
     await db.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,book_id,chapter_id)
-      SELECT user_id,$2,'chapter',$3,$1,$4 FROM book_subscriptions WHERE book_id=$1 AND user_id<>$2
+      SELECT readers.reader_id,$2,'chapter',$3,$1,$4
+      FROM (
+        SELECT user_id AS reader_id FROM book_subscriptions WHERE book_id=$1
+        UNION
+        SELECT reader_id FROM book_reads WHERE book_id=$1
+      ) readers
+      WHERE readers.reader_id<>$2
       AND EXISTS(SELECT 1 FROM authored_books WHERE id=$1 AND admin_removed_at IS NULL
         AND (removal_scheduled_at IS NULL OR removal_scheduled_at>clock_timestamp()))
       ON CONFLICT(recipient_id,event_key) DO NOTHING`, [row.id, row.author_id, `chapter:${row.id}:${chapter.id}`, chapter.id]);
   }
+}
+async function notifyBookFollowers(db: Transaction, row: WriterRow) {
+  if (row.moderation_hidden) return;
+  await db.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,book_id)
+    SELECT f.follower_id,$2,'book_published',$3,$1
+    FROM profile_follows f
+    WHERE f.followed_id=$2 AND f.follower_id<>$2
+    ON CONFLICT(recipient_id,event_key) DO NOTHING`,
+  [row.id, row.author_id, `book-published:${row.id}`]);
 }
 export async function publishWriter(db: Transaction, id: string, owner: string, input: WriterPublicationInput) {
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`writer-book:${id}`]);
@@ -401,6 +416,7 @@ export async function publishWriter(db: Transaction, id: string, owner: string, 
   if (snapshot) await syncMediaRefs(db, id, owner, 'published', snapshot);
   await syncMediaRefs(db, id, owner, 'supporter', supporterSnapshot ?? { ...document, cover: null, chapters: [] });
   if (published && snapshot) await notifyReaders(db, row, before, snapshot);
+  if (published && !previouslyPublished) await notifyBookFollowers(db, row);
   const display = published && snapshot ? snapshot : document;
   await db.query(`UPDATE authored_books SET writer_data=$2,published_data=$3,supporter_data=$4,publication=$5,writer_revision=writer_revision+1,
     title=$6,body=$7,cover=$8,genre=$9,

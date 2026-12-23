@@ -1,4 +1,5 @@
 import { Router, type IRouter } from 'express';
+import { createHash } from 'node:crypto';
 import { pool } from '@workspace/db';
 import { ChangeAdminBookPublicationBody, GetAdminBookPublicationResponse, ChangeAdminBookPublicationResponse, GetAdminBookRemovalHealthResponse,
   UpdateAdminAccountBody, UpdateAdminContentBody, UpdateAdminSettingsBody,
@@ -33,6 +34,7 @@ import {
   DecideAdminWriterBookReviewBody, DecideAdminWriterBookReviewResponse,
   GetAdminWriterBookReviewsQueryParams, GetAdminWriterBookReviewsResponse,
 } from '@workspace/api-zod';
+import { CreateAdminNotificationBroadcastBody, CreateAdminNotificationBroadcastResponse } from '@workspace/api-zod';
 import { decideAdminWriterBookReview, getAdminWriterBookReviews } from '../lib/writer-new-features';
 import {
   restoreBulletinPostingPermission,
@@ -40,6 +42,37 @@ import {
 } from '../lib/bulletin-moderation';
 
 const router: IRouter = Router();
+router.post('/admin/notifications/broadcast', route(async (req, res) => {
+  const input = parse(CreateAdminNotificationBroadcastBody, req.body);
+  const title = input.title.trim().replace(/\s+/g, ' ');
+  const body = input.body.trim().replace(/\s+/g, ' ');
+  if (!title || !body) return fail(400, 'Duyuru başlığı ve metni boş olamaz.');
+  const payloadHash = createHash('sha256').update(JSON.stringify([title, body])).digest('hex');
+  const result = await adminWrite(req, false, async (db, actor) => {
+    const existing = await db.query<{ id: string; payloadHash: string }>(
+      `SELECT id,payload_hash AS "payloadHash" FROM push_notification_broadcasts
+        WHERE created_by=$1 AND request_id=$2`, [actor.id, input.requestId]);
+    if (existing.rows[0]) {
+      if (existing.rows[0].payloadHash !== payloadHash) return fail(409, 'Bu istek kimliği farklı bir duyuruyla daha önce kullanılmış.');
+      return { id: existing.rows[0].id };
+    }
+    const rate = await db.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM push_notification_broadcasts
+        WHERE created_by=$1 AND created_at>now()-interval '1 hour'`, [actor.id]);
+    if (rate.rows[0].count >= 20) return fail(429, 'Bir saatte en fazla 20 duyuru kuyruğa alınabilir.');
+    const snapshot = await db.query<{ maxUserId: string }>(`SELECT coalesce(max(a.user_id),$1) AS "maxUserId"
+      FROM afilli_auth_accounts a JOIN community_users u ON u.id=a.user_id WHERE NOT a.disabled`, [actor.id]);
+    const inserted = await db.query<{ id: string }>(`INSERT INTO push_notification_broadcasts
+        (request_id,payload_hash,created_by,title,body,max_user_id)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+    [input.requestId, payloadHash, actor.id, title, body, snapshot.rows[0].maxUserId]);
+    const id = inserted.rows[0].id;
+    await audit(db, actor.id, 'admin_notification_broadcast_queued', 'push_notification_broadcast',
+      id, `Duyuru kuyruğa alındı: ${title.slice(0, 80)}`, { title, requestId: input.requestId });
+    return { id };
+  });
+  res.status(202).json(CreateAdminNotificationBroadcastResponse.parse({ id: result.id, status: 'queued' }));
+}));
 router.get('/admin/writer-book-reviews', route(async (req, res) => {
   await adminActor(req);
   const query = parse(GetAdminWriterBookReviewsQueryParams, req.query);

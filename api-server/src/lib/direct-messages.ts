@@ -74,6 +74,7 @@ export async function threads(actor: string, id: string | null = null): Promise<
     coalesce(u.online_visible AND (CASE WHEN c.user_low=u.id THEN c.low_typing_until ELSE c.high_typing_until END)>now(),false) AS "peerTyping",
     coalesce(u.online_visible AND u.presence_active AND u.last_seen>now()-interval '60 seconds',false) AS "peerOnline",
     CASE WHEN u.online_visible THEN u.last_seen ELSE NULL END AS "peerLastSeen",
+    EXISTS(SELECT 1 FROM conversation_push_mutes m WHERE m.conversation_id=c.id AND m.user_id=$1) AS "pushMuted",
     EXISTS(SELECT 1 FROM direct_message_blocks b WHERE b.blocker_id=$1 AND b.blocked_id=u.id) AS "blockedByMe",
     EXISTS(SELECT 1 FROM direct_message_blocks b WHERE b.blocker_id=u.id AND b.blocked_id=$1) AS "blockedMe"
     FROM conversations c JOIN community_users u ON u.id=CASE WHEN c.user_low=$1 THEN c.user_high ELSE c.user_low END

@@ -98,7 +98,7 @@ test('native Android and iOS chat keep the handoff in-app and route Back to its 
 
 test('native WebView retry requests a newly issued one-time code', () => {
   const nativeRoute = readFileSync(new URL('../app/android-web-chat.tsx', import.meta.url), 'utf8');
-  const webHandoff = readFileSync(new URL('../../afilli-web/src/pages/web-handoff.tsx', import.meta.url), 'utf8');
+  const webHandoff = readFileSync(new URL('../afilli-web/src/pages/web-handoff.tsx', import.meta.url), 'utf8');
   assert.match(webHandoff, /nativeBridge\.postMessage\('afilli:retry-web-handoff'\)/);
   assert.match(nativeRoute, /event\.nativeEvent\.data === 'afilli:retry-web-handoff'\)[\s\S]*?requestFreshHandoff\(\)/);
   assert.match(nativeRoute, /new URL\(event\.nativeEvent\.url\)\.origin !== CHAT_ORIGIN/);
