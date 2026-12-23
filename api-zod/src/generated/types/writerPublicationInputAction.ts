@@ -13,5 +13,6 @@ export const WriterPublicationInputAction = {
   publish: 'publish',
   unpublish: 'unpublish',
   publishChapter: 'publishChapter',
+  supporterChapter: 'supporterChapter',
   draftChapter: 'draftChapter',
 } as const;

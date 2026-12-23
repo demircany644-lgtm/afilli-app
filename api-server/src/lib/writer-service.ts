@@ -6,19 +6,27 @@ import { publicBook } from './book-access';
 import { commentTree, publicCommentCount } from './book-comment-query';
 import { writerBadgesSql } from './writer-achievements';
 import { purchasedWriterBadgesSql } from './wallet-queries';
-import { premiumNameAvailabilitySql } from './premium-features';
+import { hasVerifiedWebIbanPremiumMembership, premiumNameAvailabilitySql } from './premium-features';
 import { staffIdentitySql } from './staff-styling';
 import { notifyAdminPublication } from './admin-publication-notifications';
 import { notifyBookRecommendations } from './book-recommendation-events';
-import { coverUrl, deltaMediaIds, legacyDocument, mediaIds, normalizeDocument, plain, validatePublication, writerBook, type WriterRow } from './writer-document';
+import { audioIds, coverUrl, deltaMediaIds, legacyDocument, mediaIds, normalizeDocument, plain, validateBookDocument, validatePublication, writerBook, writerMediaIds, type WriterRow } from './writer-document';
 import { writerObject } from './bulletin-storage';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from './prohibited-images';
 import { isFirstPublicRelease } from './writer-publication-share';
 
 type Db = Transaction | typeof pool;
 export async function writerRow(id: string, db: Db = pool, lock = false): Promise<WriterRow> {
-  const result = await db.query<WriterRow>(`SELECT b.*,${publicBook()} AS public_visible,(b.writer_data IS NULL AND EXISTS(SELECT 1 FROM bulletins WHERE book_id=b.id)) AS legacy_public
-    FROM authored_books b WHERE b.id=$1 AND b.deleted_at IS NULL ${lock ? 'FOR UPDATE OF b' : ''}`, [id]);
+  const result = await db.query<WriterRow>(`SELECT b.*,${publicBook()} AS public_visible,
+      (b.writer_data IS NULL AND EXISTS(SELECT 1 FROM bulletins WHERE book_id=b.id)) AS legacy_public,
+      coalesce(review.status,'not_requested') AS review_status,review.revision AS review_revision,review.note AS review_note,
+      series.id AS series_id,series.title AS series_title
+    FROM authored_books b
+    LEFT JOIN LATERAL (SELECT r.status,r.revision,r.note FROM writer_book_reviews r
+      WHERE r.book_id=b.id ORDER BY r.requested_at DESC,r.id DESC LIMIT 1) review ON true
+    LEFT JOIN writer_book_series_books series_book ON series_book.book_id=b.id
+    LEFT JOIN writer_book_series series ON series.id=series_book.series_id
+    WHERE b.id=$1 AND b.deleted_at IS NULL ${lock ? 'FOR UPDATE OF b' : ''}`, [id]);
   return result.rows[0] ?? fail(404, 'Kitap bulunamadı.');
 }
 export async function ownWriter(id: string, owner: string, db: Db = pool, lock = false) {
@@ -27,10 +35,10 @@ export async function ownWriter(id: string, owner: string, db: Db = pool, lock =
   return row;
 }
 export function isPublished(row: WriterRow) { return row.publication === 'published' || row.legacy_public; }
-export async function syncMediaRefs(db: Transaction, bookId: string, owner: string, version: 'draft' | 'published', doc: WriterDocument) {
-  const ids = mediaIds(doc);
+export async function syncMediaRefs(db: Transaction, bookId: string, owner: string, version: 'draft' | 'published' | 'supporter', doc: WriterDocument) {
+  const ids = writerMediaIds(doc), imageIds = new Set(mediaIds(doc)), audioIdsSet = new Set(audioIds(doc));
   if (ids.length) {
-    const result = await db.query<{ id: string }>('SELECT id FROM writer_uploads WHERE owner_id=$1 AND ready AND deleting_at IS NULL AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE', [owner, ids]);
+    const result = await db.query<{ id: string; content_type: string }>('SELECT id,content_type FROM writer_uploads WHERE owner_id=$1 AND ready AND deleting_at IS NULL AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE', [owner, ids]);
     if (result.rowCount !== ids.length) return fail(403, 'Görsel yüklemesi tamamlanmadı veya bu görsel sana ait değil.');
     const alreadyReferenced = await db.query<{ media_id: string }>(
       'SELECT media_id FROM writer_media_refs WHERE book_id=$1 AND version=$2 AND media_id=ANY($3::uuid[])', [bookId, version, ids],
@@ -38,9 +46,14 @@ export async function syncMediaRefs(db: Transaction, bookId: string, owner: stri
     const existing = new Set(alreadyReferenced.rows.map(row => row.media_id));
     for (const id of ids) {
       if (existing.has(id)) continue;
-      const [image] = await writerObject(`${id}/image`).download();
-      const hit = await checkAndRecordProhibitedImage(owner, 'book', image);
-      if (hit) prohibitedImageFailure(hit.id);
+      const contentType = result.rows.find(row => row.id === id)?.content_type;
+      if (imageIds.has(id) && contentType?.startsWith('image/')) {
+        const [image] = await writerObject(`${id}/image`).download();
+        const hit = await checkAndRecordProhibitedImage(owner, 'book', image);
+        if (hit) prohibitedImageFailure(hit.id);
+      } else if (!audioIdsSet.has(id) || !contentType?.startsWith('audio/')) {
+        return fail(400, 'Dosya türü bu bölüm alanıyla eşleşmiyor.');
+      }
     }
     await db.query('UPDATE writer_uploads SET orphaned_at=NULL WHERE id=ANY($1::uuid[]) AND orphaned_at IS NOT NULL', [ids]);
   }
@@ -53,7 +66,7 @@ async function syncDeltaMediaRefs(db: Transaction, row: WriterRow, owner: string
   const { next: nextIds, removed } = deltaMediaIds(row.writer_data!, document, delta.upserts.map(ch => ch.id), delta.deletedChapterIds);
   // Same upload-row locks and checks as full saves, before modifying any refs.
   if (nextIds.length) {
-    const uploads = await db.query('SELECT id FROM writer_uploads WHERE owner_id=$1 AND ready AND deleting_at IS NULL AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE', [owner, nextIds]);
+    const uploads = await db.query<{ id: string; content_type: string }>('SELECT id,content_type FROM writer_uploads WHERE owner_id=$1 AND ready AND deleting_at IS NULL AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE', [owner, nextIds]);
     if (uploads.rowCount !== nextIds.length) return fail(403, 'Görsel yüklemesi tamamlanmadı veya bu görsel sana ait değil.');
     const alreadyReferenced = await db.query<{ media_id: string }>(
       `SELECT media_id FROM writer_media_refs WHERE book_id=$1 AND version='draft' AND media_id=ANY($2::uuid[])`,
@@ -62,9 +75,14 @@ async function syncDeltaMediaRefs(db: Transaction, row: WriterRow, owner: string
     const existing = new Set(alreadyReferenced.rows.map(item => item.media_id));
     for (const mediaId of nextIds) {
       if (existing.has(mediaId)) continue;
-      const [image] = await writerObject(`${mediaId}/image`).download();
-      const hit = await checkAndRecordProhibitedImage(owner, 'book', image);
-      if (hit) prohibitedImageFailure(hit.id);
+      const contentType = uploads.rows.find(item => item.id === mediaId)?.content_type;
+      if (mediaIds(document).includes(mediaId) && contentType?.startsWith('image/')) {
+        const [image] = await writerObject(`${mediaId}/image`).download();
+        const hit = await checkAndRecordProhibitedImage(owner, 'book', image);
+        if (hit) prohibitedImageFailure(hit.id);
+      } else if (!audioIds(document).includes(mediaId) || !contentType?.startsWith('audio/')) {
+        return fail(400, 'Dosya türü bu bölüm alanıyla eşleşmiyor.');
+      }
     }
     await db.query('UPDATE writer_uploads SET orphaned_at=NULL WHERE id=ANY($1::uuid[]) AND orphaned_at IS NOT NULL', [nextIds]);
   }
@@ -221,8 +239,15 @@ export async function librarySummaries(owner: string): Promise<WriterSummary[]> 
     CASE WHEN b.writer_data IS NULL THEN greatest(1,ceil(length(b.body)::numeric/50000))::int ELSE jsonb_array_length(b.writer_data->'chapters') END AS "chapterCount",
     (SELECT count(*)::int FROM book_reads r WHERE r.book_id=b.id) AS "readCount",
     (SELECT count(*)::int FROM writer_likes l WHERE l.book_id=b.id) AS "likeCount",
-    b.writer_revision AS revision,b.writer_updated_at AS saved_at,b.source_platform AS "sourcePlatform"
-    FROM authored_books b WHERE b.author_id=$1 AND b.deleted_at IS NULL ORDER BY b.writer_updated_at DESC NULLS LAST,b.id DESC`, [owner]);
+    b.writer_revision AS revision,b.writer_updated_at AS saved_at,b.source_platform AS "sourcePlatform",
+    coalesce(review.status,'not_requested') AS "reviewStatus",review.revision AS "reviewRevision",review.note AS "reviewNote",
+    series.id AS "seriesId",series.title AS "seriesTitle"
+    FROM authored_books b
+    LEFT JOIN LATERAL (SELECT r.status,r.revision,r.note FROM writer_book_reviews r
+      WHERE r.book_id=b.id ORDER BY r.requested_at DESC,r.id DESC LIMIT 1) review ON true
+    LEFT JOIN writer_book_series_books series_book ON series_book.book_id=b.id
+    LEFT JOIN writer_book_series series ON series.id=series_book.series_id
+    WHERE b.author_id=$1 AND b.deleted_at IS NULL ORDER BY b.writer_updated_at DESC NULLS LAST,b.id DESC`, [owner]);
   return rows.rows.map(({ cover_ref, saved_at, ...row }) => ({ ...row, coverUrl: coverUrl(cover_ref), updatedAt: saved_at?.toISOString() ?? null }));
 }
 export async function deletedLibrarySummaries(owner: string): Promise<DeletedWriterSummary[]> {
@@ -238,8 +263,14 @@ export async function deletedLibrarySummaries(owner: string): Promise<DeletedWri
     CASE WHEN b.writer_data IS NULL THEN greatest(1,ceil(length(b.body)::numeric/50000))::int ELSE jsonb_array_length(b.writer_data->'chapters') END AS "chapterCount",
     (SELECT count(*)::int FROM book_reads r WHERE r.book_id=b.id) AS "readCount",
     (SELECT count(*)::int FROM writer_likes l WHERE l.book_id=b.id) AS "likeCount",
-    b.writer_revision AS revision,b.writer_updated_at AS saved_at,b.source_platform AS "sourcePlatform",b.deleted_at AS "deletedAt"
+    b.writer_revision AS revision,b.writer_updated_at AS saved_at,b.source_platform AS "sourcePlatform",
+    coalesce(review.status,'not_requested') AS "reviewStatus",review.revision AS "reviewRevision",review.note AS "reviewNote",
+    series.id AS "seriesId",series.title AS "seriesTitle",b.deleted_at AS "deletedAt"
     FROM authored_books b JOIN writer_book_deletions d ON d.book_id=b.id AND d.owner_id=b.author_id
+    LEFT JOIN LATERAL (SELECT r.status,r.revision,r.note FROM writer_book_reviews r
+      WHERE r.book_id=b.id ORDER BY r.requested_at DESC,r.id DESC LIMIT 1) review ON true
+    LEFT JOIN writer_book_series_books series_book ON series_book.book_id=b.id
+    LEFT JOIN writer_book_series series ON series.id=series_book.series_id
     WHERE b.author_id=$1 AND b.deleted_at IS NOT NULL ORDER BY b.deleted_at DESC,b.id DESC`, [owner]);
   return rows.rows.map(({ cover_ref, saved_at, ...row }) => ({
     ...row, coverUrl: coverUrl(cover_ref), updatedAt: saved_at?.toISOString() ?? null,
@@ -314,22 +345,38 @@ export async function publishWriter(db: Transaction, id: string, owner: string, 
   const document = structuredClone(row.writer_data ?? legacyDocument(row));
   const before = row.published_data ?? (row.legacy_public ? legacyDocument(row) : null);
   let snapshot = before ? structuredClone(before) : null;
+  let supporterSnapshot = row.supporter_data ? structuredClone(row.supporter_data) : null;
   const previouslyPublished = isPublished(row);
   let published = previouslyPublished;
   if (input.action === 'publish') {
     const chosen = document.chapters.filter(ch => ch.status === 'published');
-    const selected = chosen.length ? chosen : document.chapters;
+    const hasSupporterChapters = document.chapters.some(ch => ch.status === 'supporter');
+    const selected = chosen.length || hasSupporterChapters ? chosen : document.chapters;
     snapshot = { ...document, chapters: selected.map(ch => ({ ...ch, status: 'published' })) };
     validatePublication(snapshot);
     document.chapters.forEach(ch => { if (snapshot!.chapters.some(pub => pub.id === ch.id)) ch.status = 'published'; });
+    const supporterChapters = document.chapters.filter(ch => ch.status === 'supporter');
+    supporterSnapshot = document.supporterMode && supporterChapters.length
+      ? { ...document, chapters: supporterChapters.map(ch => ({ ...ch, status: 'supporter' })) }
+      : null;
     published = true;
   } else if (input.action === 'unpublish') {
     published = false;
   } else {
     const chapter = document.chapters.find(ch => ch.id === input.chapterId);
     if (!chapter) return fail(404, 'Bölüm bulunamadı.');
-    chapter.status = input.action === 'publishChapter' ? 'published' : 'draft';
-    if (input.action === 'publishChapter') validatePublication({ ...document, chapters: [chapter] });
+    if (input.action === 'supporterChapter' && (!previouslyPublished || !document.supporterMode)) {
+      return fail(409, 'Destekçi bölümü için kitabı yayınla ve destekçi modunu aç.');
+    }
+    chapter.status = input.action === 'publishChapter' ? 'published'
+      : input.action === 'supporterChapter' ? 'supporter' : 'draft';
+    if (input.action === 'publishChapter') {
+      validatePublication({ ...document, chapters: [chapter] });
+      if (!previouslyPublished) {
+        snapshot = { ...document, chapters: [{ ...chapter, status: 'published' }] };
+        published = true;
+      }
+    }
     if (published && snapshot) {
       if (chapter.status === 'published') {
         const publishedIds = new Set([...snapshot.chapters.map(ch => ch.id), chapter.id]);
@@ -339,27 +386,41 @@ export async function publishWriter(db: Transaction, id: string, owner: string, 
         }) };
         // Chapter publication does not implicitly publish edited book metadata.
       } else snapshot.chapters = snapshot.chapters.filter(ch => ch.id !== chapter.id);
-      if (!snapshot.chapters.length) published = false;
+      if (!snapshot.chapters.length) return fail(409, 'Kitabı herkese açık tutmak için en az bir bölümü herkese açık bırak.');
+    }
+    if (published) {
+      const supporterChapters = document.chapters.filter(ch => ch.status === 'supporter');
+      supporterSnapshot = supporterChapters.length && document.supporterMode
+        ? { ...(row.published_data ?? document), supporterMode: true,
+          chapters: supporterChapters.map(ch => ({ ...ch, status: 'supporter' })) }
+        : null;
     }
   }
   await syncMediaRefs(db, id, owner, 'draft', document);
-  if (published && snapshot && input.action === 'publishChapter') validatePublication(snapshot);
+  if (published && snapshot) validatePublication(snapshot);
   if (snapshot) await syncMediaRefs(db, id, owner, 'published', snapshot);
+  await syncMediaRefs(db, id, owner, 'supporter', supporterSnapshot ?? { ...document, cover: null, chapters: [] });
   if (published && snapshot) await notifyReaders(db, row, before, snapshot);
   const display = published && snapshot ? snapshot : document;
-  await db.query(`UPDATE authored_books SET writer_data=$2,published_data=$3,publication=$4,writer_revision=writer_revision+1,
-    title=$5,body=$6,cover=$7,genre=$8,
-    publication_first_at=CASE WHEN $4='published' THEN coalesce(publication_first_at,published_at,now()) ELSE coalesce(publication_first_at,published_at) END,
+  await db.query(`UPDATE authored_books SET writer_data=$2,published_data=$3,supporter_data=$4,publication=$5,writer_revision=writer_revision+1,
+    title=$6,body=$7,cover=$8,genre=$9,
+    publication_first_at=CASE WHEN $5='published' THEN coalesce(publication_first_at,published_at,now()) ELSE coalesce(publication_first_at,published_at) END,
     publication_total_seconds=publication_total_seconds+
-      CASE WHEN $9::boolean AND $4='draft' AND admin_removed_at IS NULL
+      CASE WHEN $10::boolean AND $5='draft' AND admin_removed_at IS NULL
         THEN greatest(0,floor(extract(epoch FROM least(now(),coalesce(removal_scheduled_at,now()))-coalesce(publication_cycle_at,published_at,now()))))::int ELSE 0 END,
-    publication_cycle_at=CASE WHEN $4='published' AND admin_removed_at IS NULL
-      THEN CASE WHEN $9::boolean THEN coalesce(publication_cycle_at,published_at,now()) ELSE now() END ELSE NULL END,
-    published_at=CASE WHEN $4='published' AND admin_removed_at IS NULL
-      THEN CASE WHEN $9::boolean THEN coalesce(published_at,now()) ELSE now() END ELSE published_at END,
+    publication_cycle_at=CASE WHEN $5='published' AND admin_removed_at IS NULL
+      THEN CASE WHEN $10::boolean THEN coalesce(publication_cycle_at,published_at,now()) ELSE now() END ELSE NULL END,
+    published_at=CASE WHEN $5='published' AND admin_removed_at IS NULL
+      THEN CASE WHEN $10::boolean THEN coalesce(published_at,now()) ELSE now() END ELSE published_at END,
     writer_updated_at=now(),last_save_id=NULL,last_save_hash=NULL WHERE id=$1`,
-  [id, document, snapshot, published ? 'published' : 'draft', display.title, display.chapters.map(ch => plain(ch.html)).join('\n\n'),
-    coverUrl(display.cover), display.genres.join(' · ') || null, previouslyPublished]);
+  [id, document, snapshot, supporterSnapshot, published ? 'published' : 'draft', display.title,
+    display.chapters.map(ch => plain(ch.html)).join('\n\n'), coverUrl(display.cover), display.genres.join(' · ') || null,
+    previouslyPublished]);
+  if (['publish', 'publishChapter'].includes(input.action)
+    && row.review_status === 'approved' && row.review_revision === row.writer_revision) {
+    await db.query(`UPDATE writer_book_reviews SET revision=$2
+      WHERE book_id=$1 AND status='approved' AND revision=$3`, [id, row.writer_revision + 1, row.writer_revision]);
+  }
   const released = await writerRow(id, db);
   const firstPublication = isFirstPublicRelease({
     action: input.action,
@@ -383,15 +444,20 @@ export async function authoredBook(id: string, viewer: string | null, db: Db = p
   // A public reader link always means the released snapshot, including for its
   // author. Private previews explicitly use the authenticated writer endpoint.
   const doc = published ? row.published_data ?? legacyDocument(row) : row.writer_data ?? legacyDocument(row);
+  const supporterAccess = own || (!!viewer && published && await hasVerifiedWebIbanPremiumMembership(viewer, db));
+  const supporterChapters = supporterAccess && published ? row.supporter_data?.chapters ?? [] : [];
+  const chapters = [...doc.chapters, ...supporterChapters.filter(ch => !doc.chapters.some(pub => pub.id === ch.id))];
   const author = (await db.query('SELECT id,nickname,avatar FROM community_users WHERE id=$1', [row.author_id])).rows[0];
   const counts = (await db.query<{ read_count: number; like_count: number; comment_count: number; liked: boolean }>(`WITH RECURSIVE ${commentTree('$1', '$3')} SELECT
     (SELECT count(*)::int FROM book_reads WHERE book_id=$1) AS read_count,
     (SELECT count(*)::int FROM writer_likes WHERE book_id=$1) AS like_count,
     (SELECT count(*)::int FROM writer_comments c JOIN visible_comment_nodes n ON n.id=c.id) AS comment_count,
-    EXISTS(SELECT 1 FROM writer_likes WHERE book_id=$1 AND user_id=$2) AS liked`, [id, viewer, doc.chapters.map(c => c.id)])).rows[0];
-  return { id, title: doc.title, body: doc.chapters.map(ch => plain(ch.html)).join('\n\n'), author, cover: doc.cover, coverUrl: coverUrl(doc.cover),
+    EXISTS(SELECT 1 FROM writer_likes WHERE book_id=$1 AND user_id=$2) AS liked`, [id, viewer, chapters.map(c => c.id)])).rows[0];
+  return { id, title: doc.title, body: chapters.map(ch => plain(ch.html)).join('\n\n'), author, cover: doc.cover, coverUrl: coverUrl(doc.cover),
     description: doc.description, genres: doc.genres, ageRating: doc.ageRating, language: doc.language, completion: doc.completion,
-    published, chapters: doc.chapters, characters: doc.characters ?? [], locations: doc.locations ?? [],
+    published, chapters, characters: doc.characters ?? [], locations: doc.locations ?? [], themes: doc.themes ?? [],
+    supporterMode: (doc.supporterMode ?? false) || !!row.supporter_data, supporterAccess,
+    seriesId: row.series_id, seriesTitle: row.series_title,
     publishedAt: row.published_at?.toISOString() ?? null, readCount: counts.read_count,
     likeCount: counts.like_count, commentCount: counts.comment_count, liked: counts.liked, canEdit: own };
 }

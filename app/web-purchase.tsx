@@ -180,6 +180,14 @@ export default function WebPurchaseScreen() {
               catch { return false; }
             }}
             onOpenWindow={() => {}}
+            onMessage={(event: { nativeEvent: { data: string; url: string } }) => {
+              try {
+                if (new URL(event.nativeEvent.url).origin !== origin) return;
+              } catch {
+                return;
+              }
+              if (event.nativeEvent.data === 'afilli:retry-web-handoff') retry();
+            }}
             onLoadEnd={() => setPageLoaded(true)}
             onHttpError={(event: { nativeEvent: { statusCode: number } }) => {
               if (event.nativeEvent.statusCode >= 500) setError('Web sayfasına şu anda ulaşılamıyor. Yeniden deneyebilirsin.');

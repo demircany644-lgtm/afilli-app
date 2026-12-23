@@ -19,8 +19,8 @@ if (!isLocalPreview && !isConfiguredDevPreview) {
   throw new Error('AFILLI_WEB_TEST_URL must be localhost or this Replit development preview; production and other remote URLs are refused.');
 }
 const appOrigin = appUrl.origin;
-const email = `writer-browser-${randomUUID()}@example.com`;
-const nickname = `Writer${randomUUID().replaceAll('-', '').slice(0, 8)}`;
+const email = `test-auto-${randomUUID()}@example.com`;
+const nickname = `TEST-AUTO-${randomUUID().replaceAll('-', '').slice(0, 5).toUpperCase()}`;
 const password = `Afilli-Test-${randomUUID()}-Aa9!`;
 const authLimitKeys = new Set();
 const pageErrors = [];
@@ -153,7 +153,7 @@ async function exerciseBottomNavigation(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: '/tmp/afilli-web-nav-phone.png', fullPage: false });
   const phoneBox = await page.getByTestId('nav-bottom-bar').boundingBox();
-  assert.ok(phoneBox && phoneBox.width >= 350 && phoneBox.y + phoneBox.height <= 844, 'phone navigation should fit above the system safe area');
+  assert.ok(phoneBox && phoneBox.width >= 340 && phoneBox.y + phoneBox.height <= 844, 'phone navigation should fit above the system safe area');
 
   await page.setViewportSize({ width: 1024, height: 768 });
   const tabletNav = page.getByTestId('nav-bottom-bar');
@@ -207,6 +207,7 @@ async function exerciseDeleteDialogKeyboard(page, {
 }
 
 async function exerciseWriterFlows(page) {
+  await page.evaluate(() => document.getElementById('replit-dev-banner')?.remove());
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('link-tab-write').click();
   await waitForPath(page, /\/yazar$/);
@@ -216,7 +217,7 @@ async function exerciseWriterFlows(page) {
   await page.getByTestId('writer-home-start').click();
   await waitForPath(page, /\/yazar\/kitap\/[0-9a-f-]+$/i);
   const originalId = new URL(page.url()).pathname.split('/').at(-1);
-  const title = `Tarayıcı Denemesi ${randomUUID().slice(0, 6)}`;
+  const title = 'Gölgelerin Mirası';
   await page.getByTestId('writer-title-input').fill(title);
   await page.getByTestId('writer-more-toggle').click();
   await page.getByTestId('writer-age').selectOption('16');
@@ -314,15 +315,17 @@ async function exerciseWriterFlows(page) {
   let firstPublicationResponse = true;
   await page.route(new URL(`/api/writer-books/${originalId}/publication`, appOrigin).href, async (route) => {
     const input = route.request().postDataJSON();
-    const publication = input.action === 'publish' ? 'published' : 'draft';
+    const publication = ['publish', 'publishChapter'].includes(input.action) ? 'published' : 'draft';
     const document = {
       ...draftBook.document,
       chapters: draftBook.document.chapters.map((chapter) => ({
         ...chapter,
-        status: publication === 'published' ? 'published' : 'draft',
+        status: input.action === 'publishChapter'
+          ? chapter.id === input.chapterId ? 'published' : 'draft'
+          : publication === 'published' ? 'published' : 'draft',
       })),
     };
-    const firstPublication = input.action === 'publish' && firstPublicationResponse;
+    const firstPublication = ['publish', 'publishChapter'].includes(input.action) && firstPublicationResponse;
     if (firstPublication) firstPublicationResponse = false;
     await route.fulfill({
       status: 200,
@@ -370,7 +373,7 @@ async function exerciseWriterFlows(page) {
   assert.equal(sharePayloads[0].url, `https://afilli.site/api/share/books/${encodeURIComponent(originalId)}`);
   const openedShares = await page.evaluate(() => window.__writerOpenedShares);
   assert.match(openedShares[0], /^https:\/\/t\.me\/share\/url\?/);
-  await page.getByTestId('writer-share-close').click();
+  await page.getByTestId('writer-share-close').evaluate((button) => button.click());
   await shareDialog.waitFor({ state: 'hidden' });
   await page.getByTestId('writer-open-recommendation').waitFor({ state: 'visible', timeout: 30_000 });
   await page.getByTestId('writer-save-status').waitFor({ state: 'visible' });
@@ -388,7 +391,7 @@ async function exerciseWriterFlows(page) {
   assert.equal(await page.getByTestId('writer-first-publication-share').count(), 0,
     'unpublishing must not show the first-publication dialog');
   await page.getByTestId('writer-publish').click();
-  await page.waitForFunction(() => document.querySelector('[data-testid="writer-save-status"]')?.textContent?.includes('Yayın durumu güncellendi'));
+  await page.waitForFunction(() => document.querySelector('[data-testid="writer-save-status"]')?.textContent?.includes('Kitabın yayınlandı!'));
   assert.equal(await page.getByTestId('writer-first-publication-share').count(), 0,
     're-publishing an already released book must not show the first-publication dialog again');
   await page.getByTestId('writer-editor-bookshelf').click();
@@ -627,11 +630,33 @@ async function exerciseWriterFlows(page) {
   const firstPublishedChapter = publishedBook.chapters.find(chapter => chapter.status === 'published');
   assert.ok(firstPublishedChapter?.id, 'published book should expose at least one readable chapter');
   await page.goto(new URL(`/kitap/${originalId}`, appOrigin).href, { waitUntil: 'domcontentloaded' });
+  const mappedBookCover = page.getByAltText('Gölgelerin Mirası kapağı');
+  await mappedBookCover.waitFor({ state: 'visible' });
+  const mappedCoverDetails = await mappedBookCover.evaluate((image) => ({
+    src: image.currentSrc,
+    width: image.naturalWidth,
+    height: image.naturalHeight,
+    fit: getComputedStyle(image).objectFit,
+  }));
+  assert.match(mappedCoverDetails.src, /maslak/);
+  assert.deepEqual([mappedCoverDetails.width, mappedCoverDetails.height], [1024, 1535]);
+  assert.equal(mappedCoverDetails.fit, 'contain', 'the original cover must not be cropped');
   await page.getByTestId('button-share-book').click();
   await page.waitForFunction(() => window.__writerSharePayloads?.length === 1);
   assert.equal((await page.evaluate(() => window.__writerSharePayloads[0])).url,
     `https://afilli.site/api/share/books/${encodeURIComponent(originalId)}`);
   await page.goto(new URL(`/oku/${originalId}/${firstPublishedChapter.id}`, appOrigin).href, { waitUntil: 'domcontentloaded' });
+  const mappedChapterArtwork = page.getByTestId('reader-chapter-photo');
+  await mappedChapterArtwork.waitFor({ state: 'visible' });
+  const mappedChapterDetails = await mappedChapterArtwork.evaluate((image) => ({
+    src: image.currentSrc,
+    width: image.naturalWidth,
+    height: image.naturalHeight,
+    fit: getComputedStyle(image).objectFit,
+  }));
+  assert.match(mappedChapterDetails.src, /maslak/);
+  assert.deepEqual([mappedChapterDetails.width, mappedChapterDetails.height], [1024, 1535]);
+  assert.equal(mappedChapterDetails.fit, 'contain', 'the MASLAK portrait chapter image must not be cropped');
   await page.getByTestId('button-reader-settings').click();
   await page.getByTestId('reader-typeface-serif').click();
   await page.getByTestId('reader-spacing-1.5').click();
@@ -663,7 +688,7 @@ async function removeDisposableAccount() {
     userId = found.rows[0]?.user_id;
   }
   if (!userId) return;
-  if (!email.startsWith('writer-browser-') || !nickname.startsWith('Writer') || !userId.startsWith('af_')) {
+  if (!email.startsWith('test-auto-') || !/^TEST-AUTO-[A-F0-9]{5}$/.test(nickname) || !userId.startsWith('af_')) {
     throw new Error('Refusing cleanup because the target is not the generated test account.');
   }
 

@@ -613,6 +613,7 @@ export const PremiumAccountSource = {
   free: 'free',
   paid: 'paid',
   coin: 'coin',
+  share_reward: 'share_reward',
 } as const;
 
 export type CoinPremiumPassPrice = typeof CoinPremiumPassPrice[keyof typeof CoinPremiumPassPrice];
@@ -1320,6 +1321,7 @@ export type WriterChapterStatus = typeof WriterChapterStatus[keyof typeof Writer
 export const WriterChapterStatus = {
   draft: 'draft',
   published: 'published',
+  supporter: 'supporter',
 } as const;
 
 export interface WriterChapter {
@@ -1334,6 +1336,11 @@ export interface WriterChapter {
      */
   image?: string | null;
   status: WriterChapterStatus;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  music?: string | null;
 }
 
 export interface WriterEntity {
@@ -1367,6 +1374,13 @@ export interface AuthoredBook {
   chapters?: WriterChapter[];
   characters?: WriterEntity[];
   locations?: WriterEntity[];
+  themes: string[];
+  supporterMode: boolean;
+  supporterAccess: boolean;
+  /** @nullable */
+  seriesId: string | null;
+  /** @nullable */
+  seriesTitle: string | null;
   /** @nullable */
   publishedAt?: string | null;
   readCount?: number;
@@ -4696,6 +4710,31 @@ export interface BulletinUploadInput {
   size: number;
 }
 
+export type WriterUploadInputContentType = typeof WriterUploadInputContentType[keyof typeof WriterUploadInputContentType];
+
+
+export const WriterUploadInputContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+  'audio/mpeg': 'audio/mpeg',
+  'audio/mp4': 'audio/mp4',
+  'audio/aac': 'audio/aac',
+  'audio/wav': 'audio/wav',
+  'audio/ogg': 'audio/ogg',
+  'audio/webm': 'audio/webm',
+  'audio/3gpp': 'audio/3gpp',
+} as const;
+
+export interface WriterUploadInput {
+  contentType: WriterUploadInputContentType;
+  /**
+     * @minimum 1
+     * @maximum 20971520
+     */
+  size: number;
+}
+
 export interface AfilliBotMessageInput {
   clientId: string;
   /**
@@ -5579,6 +5618,13 @@ export interface WriterDocument {
   characters?: WriterEntity[];
   /** @maxItems 200 */
   locations?: WriterEntity[];
+  /**
+     * @maxItems 10
+     * @items.minLength 1
+     * @items.maxLength 40
+     */
+  themes?: string[];
+  supporterMode?: boolean;
 }
 
 export type WriterBookPublication = typeof WriterBookPublication[keyof typeof WriterBookPublication];
@@ -5587,6 +5633,16 @@ export type WriterBookPublication = typeof WriterBookPublication[keyof typeof Wr
 export const WriterBookPublication = {
   draft: 'draft',
   published: 'published',
+} as const;
+
+export type WriterBookReviewStatus = typeof WriterBookReviewStatus[keyof typeof WriterBookReviewStatus];
+
+
+export const WriterBookReviewStatus = {
+  not_requested: 'not_requested',
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
 } as const;
 
 /**
@@ -5606,12 +5662,197 @@ export interface WriterBook {
   document: WriterDocument;
   revision: number;
   publication: WriterBookPublication;
+  reviewStatus: WriterBookReviewStatus;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  reviewRevision: number | null;
+  /** @nullable */
+  reviewNote: string | null;
   /** @nullable */
   publishedAt: string | null;
   /** @nullable */
   updatedAt: string | null;
   /** @nullable */
   sourcePlatform: WriterBookSourcePlatform;
+  /** @nullable */
+  seriesId: string | null;
+  /** @nullable */
+  seriesTitle: string | null;
+}
+
+export interface WriterSeries {
+  id: string;
+  title: string;
+  bookIds: string[];
+  createdAt: string;
+}
+
+export interface WriterSeriesInput {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  title: string;
+}
+
+export interface WriterBookSeriesInput {
+  /** @nullable */
+  seriesId: string | null;
+}
+
+export interface WriterBookSeriesAssignment {
+  bookId: string;
+  /** @nullable */
+  seriesId: string | null;
+}
+
+export interface WriterBookReview {
+  id: string;
+  bookId: string;
+  authorId: string;
+  authorName: string;
+  title: string;
+  revision: number;
+  status: WriterBookReviewStatus;
+  copyrightConsentAt: string;
+  requestedAt: string;
+  /** @nullable */
+  reviewedAt: string | null;
+  /** @nullable */
+  reviewerName: string | null;
+  /** @nullable */
+  note: string | null;
+  document: WriterDocument;
+}
+
+export interface WriterBookReviewPage {
+  items: WriterBookReview[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export interface WriterBookReviewInput {
+  copyrightAccepted: boolean;
+}
+
+export type WriterBookReviewDecisionInputDecision = typeof WriterBookReviewDecisionInputDecision[keyof typeof WriterBookReviewDecisionInputDecision];
+
+
+export const WriterBookReviewDecisionInputDecision = {
+  approve: 'approve',
+  reject: 'reject',
+} as const;
+
+export interface WriterBookReviewDecisionInput {
+  decision: WriterBookReviewDecisionInputDecision;
+  /**
+     * @minLength 3
+     * @maxLength 500
+     */
+  note?: string;
+}
+
+export type WriterShareIntentInputPlatform = typeof WriterShareIntentInputPlatform[keyof typeof WriterShareIntentInputPlatform];
+
+
+export const WriterShareIntentInputPlatform = {
+  instagram: 'instagram',
+  tiktok: 'tiktok',
+} as const;
+
+export interface WriterShareIntentInput {
+  intentId: string;
+  platform: WriterShareIntentInputPlatform;
+  /** @nullable */
+  chapterId: string | null;
+}
+
+export interface WriterShareIntentResult {
+  monthStart: string;
+  shareCount: number;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  rank: number | null;
+  /** True means the share sheet was opened; it does not confirm an external post. */
+  countsAsShareIntent: boolean;
+}
+
+export type WriterShareRankingResponseRewardDurationDays = typeof WriterShareRankingResponseRewardDurationDays[keyof typeof WriterShareRankingResponseRewardDurationDays];
+
+
+export const WriterShareRankingResponseRewardDurationDays = {
+  NUMBER_7: 7,
+} as const;
+
+export interface WriterShareRankingItem {
+  rank: number;
+  authorId: string;
+  authorName: string;
+  shareCount: number;
+  isCurrentUser: boolean;
+}
+
+export interface WriterShareRewardWinner {
+  /**
+     * @minimum 1
+     * @maximum 3
+     */
+  rank: number;
+  authorId: string;
+  authorName: string;
+  shareCount: number;
+}
+
+export interface WriterShareRankingResponse {
+  monthStart: string;
+  monthEnd: string;
+  /** @maxItems 10 */
+  items: WriterShareRankingItem[];
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  ownRank: number | null;
+  ownShareCount: number;
+  /** @maxItems 3 */
+  rewardWinners: WriterShareRewardWinner[];
+  rewardDurationDays: WriterShareRankingResponseRewardDurationDays;
+  rewardWindowOpen: boolean;
+  ownRewardActive: boolean;
+}
+
+export type WriterImportInputContentType = typeof WriterImportInputContentType[keyof typeof WriterImportInputContentType];
+
+
+export const WriterImportInputContentType = {
+  'text/plain': 'text/plain',
+  'application/pdf': 'application/pdf',
+  'application/vndopenxmlformats-officedocumentwordprocessingmldocument': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+} as const;
+
+export interface WriterImportInput {
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  fileName: string;
+  contentType: WriterImportInputContentType;
+  /**
+     * @minLength 1
+     * @maxLength 12000000
+     */
+  contentBase64: string;
+}
+
+export interface WriterImportResult {
+  /** @maxLength 500000 */
+  text: string;
+  characterCount: number;
 }
 
 export type WriterPublicationResult = WriterBook & {
@@ -5638,6 +5879,16 @@ export const WriterSummarySourcePlatform = {
   app: 'app',
 } as const;
 
+export type WriterSummaryReviewStatus = typeof WriterSummaryReviewStatus[keyof typeof WriterSummaryReviewStatus];
+
+
+export const WriterSummaryReviewStatus = {
+  not_requested: 'not_requested',
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
 export interface WriterSummary {
   id: string;
   localId: string;
@@ -5653,6 +5904,18 @@ export interface WriterSummary {
   updatedAt: string | null;
   /** @nullable */
   sourcePlatform: WriterSummarySourcePlatform;
+  reviewStatus: WriterSummaryReviewStatus;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  reviewRevision: number | null;
+  /** @nullable */
+  reviewNote: string | null;
+  /** @nullable */
+  seriesId: string | null;
+  /** @nullable */
+  seriesTitle: string | null;
 }
 
 export type DeletedWriterSummary = WriterSummary & {
@@ -5805,6 +6068,7 @@ export const WriterPublicationInputAction = {
   publish: 'publish',
   unpublish: 'unpublish',
   publishChapter: 'publishChapter',
+  supporterChapter: 'supporterChapter',
   draftChapter: 'draftChapter',
 } as const;
 
@@ -6443,6 +6707,33 @@ export interface AdminOverview {
   bulletins: number;
   comments: number;
   hiddenContent: number;
+}
+
+export interface AdminQuoteCardAnalyticsDay {
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  date: string;
+  /** @minimum 0 */
+  posts: number;
+}
+
+export type AdminQuoteCardAnalyticsDays = typeof AdminQuoteCardAnalyticsDays[keyof typeof AdminQuoteCardAnalyticsDays];
+
+
+export const AdminQuoteCardAnalyticsDays = {
+  NUMBER_7: 7,
+  NUMBER_30: 30,
+  NUMBER_90: 90,
+} as const;
+
+export interface AdminQuoteCardAnalytics {
+  days: AdminQuoteCardAnalyticsDays;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  from: string;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  through: string;
+  /** @minimum 0 */
+  totalPosts: number;
+  daily: AdminQuoteCardAnalyticsDay[];
 }
 
 export interface AdminPremiumApplication {
@@ -7544,6 +7835,19 @@ export type GetBookCardsParams = {
 ids: string;
 };
 
+export type GetAdminQuoteCardAnalyticsParams = {
+days?: GetAdminQuoteCardAnalyticsDays;
+};
+
+export type GetAdminQuoteCardAnalyticsDays = typeof GetAdminQuoteCardAnalyticsDays[keyof typeof GetAdminQuoteCardAnalyticsDays];
+
+
+export const GetAdminQuoteCardAnalyticsDays = {
+  NUMBER_7: 7,
+  NUMBER_30: 30,
+  NUMBER_90: 90,
+} as const;
+
 export type GetAdminPremiumApplicationsParams = {
 /**
  * @minimum 0
@@ -7817,6 +8121,24 @@ export type RequestBulletinUpload200 = {
   id: string;
   uploadURL: string;
 };
+
+export type GetAdminWriterBookReviewsParams = {
+status?: GetAdminWriterBookReviewsStatus;
+/**
+ * @minimum 0
+ */
+offset?: number;
+};
+
+export type GetAdminWriterBookReviewsStatus = typeof GetAdminWriterBookReviewsStatus[keyof typeof GetAdminWriterBookReviewsStatus];
+
+
+export const GetAdminWriterBookReviewsStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+  all: 'all',
+} as const;
 
 export type GetVisualStoriesParams = {
 /**

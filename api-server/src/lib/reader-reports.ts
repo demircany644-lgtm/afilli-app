@@ -24,7 +24,7 @@ async function reportRecord(id: string, db: Db = pool) {
 export async function reportComment(db: Transaction, actor: string, id: string, input: ReaderReportInput) {
   const book = (await db.query<{ book_id: string }>('SELECT book_id FROM writer_comment_nodes WHERE id=$1', [id])).rows[0];
   if (!book) return fail(404, 'Yorum bulunamadı.');
-  const scope = await commentScope(book.book_id, db, true), node = await commentNode(id, actor, db, scope);
+  const scope = await commentScope(book.book_id, db, true, actor), node = await commentNode(id, actor, db, scope);
   if (node.deleted) return fail(404, 'Bu yorum artık yok.');
   if (node.author.id === actor) return fail(400, 'Kendi yorumunu şikâyet etmek yerine düzenleyebilir veya silebilirsin.');
   const old = (await db.query<{ id: string }>('SELECT id FROM reader_reports WHERE comment_id=$1 AND reporter_id=$2', [id, actor])).rows[0];

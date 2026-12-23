@@ -16,7 +16,7 @@ import {
   premiumAccount, refreshPremiumEntitlement, notifyPremiumStatus, applicationRecord,
 } from '../lib/premium';
 import { PREMIUM_FEATURES, isPremiumFeatureId,
-  grantPremiumFeatures, notifyPremiumFeatureRequest } from '../lib/premium-features';
+  grantPremiumFeatures, notifyPremiumFeatureRequest, writerShareRewardPremiumSql } from '../lib/premium-features';
 import { billingEnabled } from '../lib/billing';
 import { coinPremiumActiveSql } from '../lib/coin-premium-shared';
 
@@ -148,7 +148,7 @@ router.post('/premium/feature-requests', route(async (req, res) => {
     const existing = await pool.query(`SELECT 1 FROM premium_feature_entitlements
       WHERE user_id=$1 AND feature_id=$2 AND (source='free' OR EXISTS(
         SELECT 1 FROM premium_memberships m WHERE m.user_id=$1 AND m.status='active'
-          AND (m.source='free' OR m.expires_at>now())) OR ${coinPremiumActiveSql('$1')})`,
+          AND (m.source='free' OR m.expires_at>now())) OR ${coinPremiumActiveSql('$1')} OR ${writerShareRewardPremiumSql('$1')})`,
     [actor.id, featureId]);
     if (existing.rowCount) return fail(409, 'Bu özellik zaten hesabında tanımlı. Abonelikler sayfasından açıp kapatabilirsin.');
   }
@@ -174,7 +174,7 @@ router.post('/premium/feature-requests', route(async (req, res) => {
       FROM premium_memberships m JOIN premium_applications a ON a.id=m.application_id
       WHERE m.user_id=$1 AND m.source='paid' AND m.status='active' AND m.expires_at>now()
       LIMIT 1 FOR UPDATE OF m`, [actor.id])).rows[0];
-    const activeCoinPass = await db.query(`SELECT 1 WHERE ${coinPremiumActiveSql('$1')}`, [actor.id]);
+    const activeCoinPass = await db.query(`SELECT 1 WHERE ${coinPremiumActiveSql('$1')} OR ${writerShareRewardPremiumSql('$1')}`, [actor.id]);
     if (activePaid || activeCoinPass.rowCount) return fail(409, 'Aktif Premium üyeliğin zaten bu özelliklere erişiyor. İstek yerine özelliği açıp kapatabilirsin.');
     const packageChoice = selected;
     if (!packageChoice) return fail(400, 'Talep için güncel bir Premium planı seç.');
@@ -208,15 +208,18 @@ router.put('/premium/feature-entitlements/:featureId', route(async (req, res) =>
       SET enabled=$3,updated_at=clock_timestamp()
       WHERE e.user_id=$1 AND e.feature_id=$2
         AND (e.source='free' OR EXISTS(SELECT 1 FROM premium_memberships m WHERE m.user_id=e.user_id
-          AND m.status='active' AND (m.source='free' OR m.expires_at>now())) OR ${coinPremiumActiveSql('e.user_id')})
+          AND m.status='active' AND (m.source='free' OR m.expires_at>now())) OR ${coinPremiumActiveSql('e.user_id')}
+          OR ${writerShareRewardPremiumSql('e.user_id')})
       RETURNING e.feature_id AS "featureId",e.source,e.enabled,e.granted_at AS "grantedAt"`,
     [actor.id, featureId, input.enabled])).rows[0];
     if (existing) return existing;
     const membership = (await db.query<{ source: 'free' | 'paid' }>(`SELECT source FROM premium_memberships
       WHERE user_id=$1 AND status='active' AND (source='free' OR expires_at>now()) FOR UPDATE`, [actor.id])).rows[0];
-    const coinPass = !membership && !!(await db.query(`SELECT 1 FROM coin_premium_passes
+      const coinPass = !membership && !!(await db.query(`SELECT 1 FROM coin_premium_passes
       WHERE user_id=$1 AND status='active' AND expires_at>now() FOR UPDATE`, [actor.id])).rowCount;
-    if (!membership && !coinPass) return fail(403, 'Bu özellik şu anda hesabında kullanılabilir değil.');
+    const shareReward = !membership && !coinPass && !!(await db.query(
+      `SELECT 1 WHERE ${writerShareRewardPremiumSql('$1')}`, [actor.id])).rowCount;
+    if (!membership && !coinPass && !shareReward) return fail(403, 'Bu özellik şu anda hesabında kullanılabilir değil.');
     return (await db.query<{ featureId: PremiumFeatureId; source: 'free' | 'paid'; enabled: boolean; grantedAt: Date }>(`INSERT INTO premium_feature_entitlements
       (user_id,feature_id,request_id,source,enabled,granted_at,updated_at)
       VALUES($1,$2,NULL,$3,$4,clock_timestamp(),clock_timestamp())
@@ -239,7 +242,7 @@ router.post('/premium/applications', route(async (req, res) => {
       await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`premium-application:${actor.id}`]);
       const active = await db.query(`SELECT 1 FROM premium_memberships WHERE user_id=$1 AND status='active'
         AND (source='free' OR expires_at>now()) FOR UPDATE`, [actor.id]);
-      const coinPassActive = await db.query(`SELECT 1 WHERE ${coinPremiumActiveSql('$1')}`, [actor.id]);
+      const coinPassActive = await db.query(`SELECT 1 WHERE ${coinPremiumActiveSql('$1')} OR ${writerShareRewardPremiumSql('$1')}`, [actor.id]);
       if (active.rowCount || coinPassActive.rowCount) return fail(409, 'Zaten etkin bir Afilli Premium üyeliğin var.');
       const pending = await db.query(`SELECT 1 FROM premium_applications WHERE user_id=$1
         AND status IN ('pending','paid_approved') FOR UPDATE`, [actor.id]);
@@ -268,7 +271,7 @@ router.post('/premium/applications', route(async (req, res) => {
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`premium-application:${actor.id}`]);
     const active = await db.query(`SELECT 1 FROM premium_memberships WHERE user_id=$1 AND status='active'
       AND (source='free' OR expires_at>now()) FOR UPDATE`, [actor.id]);
-    const coinPassActive = await db.query(`SELECT 1 WHERE ${coinPremiumActiveSql('$1')}`, [actor.id]);
+    const coinPassActive = await db.query(`SELECT 1 WHERE ${coinPremiumActiveSql('$1')} OR ${writerShareRewardPremiumSql('$1')}`, [actor.id]);
     if (active.rowCount || coinPassActive.rowCount) return fail(409, 'Zaten etkin bir Afilli Premium üyeliğin var.');
     const pending = await db.query(`SELECT 1 FROM premium_applications WHERE user_id=$1
       AND status IN ('pending','paid_approved') FOR UPDATE`, [actor.id]);

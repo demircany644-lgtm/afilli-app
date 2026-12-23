@@ -117,7 +117,7 @@ export function ChapterList({ api, activeId, onSelect, onAdd, onPublication, act
             <>
               <SheetRow icon="edit-3" label="Düzenle" testID="chapter-edit" onPress={() => { onSelect(menu.id); setRename({ id: menu.id, title: menu.title }); setMenu(null); }} />
               {pub ? <SheetRow icon="eye-off" label="Taslağa Al" testID="chapter-draft" disabled={!!actionsLocked} onPress={() => { onPublication(menu, 'draftChapter'); setMenu(null); }} />
-                : <SheetRow icon="send" label={bookPublic ? 'Yayınla' : 'Yayınlanacak olarak seç'} testID="chapter-publish" disabled={!!actionsLocked} onPress={() => { onPublication(menu, 'publishChapter'); setMenu(null); }} />}
+                : <SheetRow icon="send" label={bookPublic ? 'Yayınla' : 'Kitabı ve bölümü yayımla'} testID="chapter-publish" disabled={!!actionsLocked} onPress={() => { onPublication(menu, 'publishChapter'); setMenu(null); }} />}
               {actionsLocked ? <Text style={cl.lock}>{actionsLocked}</Text> : null}
               <SheetRow icon="arrow-up" label="Yukarı taşı" testID="chapter-up" disabled={i <= 0} onPress={() => { move(i, i - 1); setMenu(null); }} />
               <SheetRow icon="arrow-down" label="Aşağı taşı" testID="chapter-down" disabled={i >= chapters.length - 1} onPress={() => { move(i, i + 1); setMenu(null); }} />

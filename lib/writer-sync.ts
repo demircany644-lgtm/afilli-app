@@ -1,10 +1,16 @@
 import { randomUUID } from 'expo-crypto';
-import { saveWriterBook, patchWriterBook, getWriterBook, changeWriterPublication, deleteWriterBook, type WriterBook, type WriterPublicationInputAction } from '@workspace/api-client-react';
+import { saveWriterBook, patchWriterBook, getWriterBook, changeWriterPublication, deleteWriterBook, type WriterBook, type WriterPublicationInputAction,
+  type WriterSaveInput, type WriterDeltaInput, type WriterSaveAck, type WriterPublicationInput, type WriterPublicationResult } from '@workspace/api-client-react';
 import { chapterDelta, fingerprintDocument, isDirty, readRecord, removeRecord, updateRecord, newRecord, newStamp, backupAndReplace, WriterDeletedError, type WriterRecord } from '@/lib/writer-store';
 import { apiError, OFFLINE } from '@/components/bulletins/common';
 
 const actor = (owner: string) => ({ headers: { 'X-Afilli-Actor': owner } });
 export type PushResult = 'saved' | 'clean' | 'conflict' | 'offline' | 'error' | 'stale';
+export type WriterMutationTransport = {
+  save: (id: string, data: WriterSaveInput) => Promise<WriterBook>;
+  patch: (id: string, data: WriterDeltaInput) => Promise<WriterSaveAck>;
+  publication: (id: string, data: WriterPublicationInput) => Promise<WriterPublicationResult>;
+};
 
 function status(e: unknown): number | undefined { return (e as { status?: number } | null)?.status; }
 export function isOffline(e: unknown) {
@@ -25,7 +31,7 @@ function absorb(r: WriterRecord, book: WriterBook): WriterRecord {
  * One durable cloud save step. Pending {saveId, baseRevision, snapshot} is persisted
  * BEFORE the request; the same pending is retried after offline/reload (idempotent).
  */
-export async function pushBook(owner: string, id: string, live: () => boolean): Promise<PushResult> {
+export async function pushBook(owner: string, id: string, live: () => boolean, transport?: WriterMutationTransport): Promise<PushResult> {
   if (owner === 'guest') return 'clean';
   if (!live()) return 'stale';
   const prepared = await updateRecord(owner, id, async (r) => {
@@ -41,12 +47,13 @@ export async function pushBook(owner: string, id: string, live: () => boolean): 
   if (!p) return 'clean';
   if (!live()) return 'stale';
   try {
-    const book = p.delta
-      ? await patchWriterBook(id, p.delta, actor(owner))
-      : await saveWriterBook(id, {
+    const saveInput: WriterSaveInput = {
         document: p.snapshot, expectedRevision: p.baseRevision, saveId: p.saveId,
         localId: prepared.localId.slice(0, 200), ...(p.baseRevision === 0 ? { sourcePlatform: 'app' as const } : {}),
-      }, actor(owner));
+      };
+    const book = p.delta
+      ? await (transport ? transport.patch(id, p.delta) : patchWriterBook(id, p.delta, actor(owner)))
+      : await (transport ? transport.save(id, saveInput) : saveWriterBook(id, saveInput, actor(owner)));
     if (book.id !== id || ('saveId' in book && book.saveId !== p.saveId)) throw new Error('Kayıt yanıtı doğrulanamadı.');
     const syncBase = await fingerprintDocument(p.snapshot, book.revision);
     await updateRecord(owner, id, (r) => {
@@ -105,12 +112,13 @@ export async function resolveConflict(owner: string, id: string): Promise<string
   return copyId;
 }
 
-export async function publicationAction(owner: string, id: string, action: WriterPublicationInputAction, chapterId?: string) {
+export async function publicationAction(owner: string, id: string, action: WriterPublicationInputAction, chapterId?: string, transport?: WriterMutationTransport) {
   const r = await readRecord(owner, id);
   if (!r) throw new Error('Kitap bulunamadı.');
   if (r.conflict) throw new Error('Önce sürüm çakışmasını çöz.');
   if (r.pending || isDirty(r)) throw new Error('Değişiklikler henüz buluta kaydedilmedi.');
-  const book = await changeWriterPublication(id, { expectedRevision: r.baseRevision, action, ...(chapterId ? { chapterId } : {}) }, actor(owner));
+  const input: WriterPublicationInput = { expectedRevision: r.baseRevision, action, ...(chapterId ? { chapterId } : {}) };
+  const book = await (transport ? transport.publication(id, input) : changeWriterPublication(id, input, actor(owner)));
   await updateRecord(owner, id, async (cur) => {
     if (!cur || cur.baseRevision !== r.baseRevision || cur.pending) return null;
     const next = absorb(cur, book);

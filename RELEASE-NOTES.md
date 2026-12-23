@@ -1,3 +1,8 @@
+# 1.2.15 (Android version code 22)
+
+- Android kaynakları 1.2.15 / 22 sürümü için hazırlandı; `com.afilli.app` ve mevcut Expo proje kimliği korundu.
+- Bu hazırlık imzalı AAB üretmez ve Google Play'e gönderim yapmaz.
+
 # 1.2.14 (Android version code 21)
 
 - Alt menüdeki okunmamış özel mesaj sayısı yeni mesajlarla birlikte güncel kalır.

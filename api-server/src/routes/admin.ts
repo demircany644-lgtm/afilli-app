@@ -24,16 +24,39 @@ import { revenueCatConfig } from '../lib/revenuecat-premium';
 import { grantPremiumFeatures, notifyPremiumFeatureRequest } from '../lib/premium-features';
 import { billingEnabled } from '../lib/billing';
 import { coinPremiumActiveSql } from '../lib/coin-premium-shared';
+import { writerShareRewardPremiumSql } from '../lib/premium-features';
 import { isPlatformOwner } from '../lib/platform-owner';
 import { canAssignRole, canManageRole } from '../lib/role-policy';
 import { identityEvent } from '../lib/direct-events';
 import { notifyCommunityChat } from '../lib/community-chat-events';
+import {
+  DecideAdminWriterBookReviewBody, DecideAdminWriterBookReviewResponse,
+  GetAdminWriterBookReviewsQueryParams, GetAdminWriterBookReviewsResponse,
+} from '@workspace/api-zod';
+import { decideAdminWriterBookReview, getAdminWriterBookReviews } from '../lib/writer-new-features';
 import {
   restoreBulletinPostingPermission,
   revokeBulletinPostingPermission,
 } from '../lib/bulletin-moderation';
 
 const router: IRouter = Router();
+router.get('/admin/writer-book-reviews', route(async (req, res) => {
+  await adminActor(req);
+  const query = parse(GetAdminWriterBookReviewsQueryParams, req.query);
+  res.json(GetAdminWriterBookReviewsResponse.parse(await getAdminWriterBookReviews(
+    query.status ?? 'pending', query.offset ?? 0,
+  )));
+}));
+router.post('/admin/writer-book-reviews/:id/decision', route(async (req, res) => {
+  const id = uuid(req.params.id), input = parse(DecideAdminWriterBookReviewBody, req.body);
+  const review = await adminWrite(req, false, async (db, actor) => {
+    const result = await decideAdminWriterBookReview(id, actor.id, input.decision, input.note, db);
+    await audit(db, actor.id, `writer_book_review_${input.decision}`, 'writer_book_review', id,
+      input.note ?? `Book review ${input.decision}`, { bookId: result.bookId, revision: result.revision });
+    return result;
+  });
+  res.json(DecideAdminWriterBookReviewResponse.parse(review));
+}));
 router.get('/admin/overview', route(async (req, res) => {
   const actor = await taskActor(req);
   if (actor.role === 'operator') {
@@ -120,7 +143,8 @@ router.post('/admin/premium-feature-requests/:id/decision', route(async (req, re
       status = 'approved';
     } else {
       const activePaid = await db.query(`SELECT 1 WHERE EXISTS(SELECT 1 FROM premium_memberships WHERE user_id=$1
-        AND source='paid' AND status='active' AND expires_at>now()) OR ${coinPremiumActiveSql('$1')}`,
+        AND source='paid' AND status='active' AND expires_at>now()) OR ${coinPremiumActiveSql('$1')}
+        OR ${writerShareRewardPremiumSql('$1')}`,
       [request.userId]);
       if (activePaid.rowCount) {
         await grantPremiumFeatures(db, request.userId, id, request.featureIds, 'paid', actor.id);

@@ -863,6 +863,16 @@ paths:
       operationId: getAdminOverview
       responses:
         "200": { description: Authorized administration overview, content: { application/json: { schema: { $ref: "#/components/schemas/AdminOverview" } } } }
+  /admin/analytics/quote-card-events:
+    get:
+      operationId: getAdminQuoteCardAnalytics
+      parameters:
+        - { name: days, in: query, schema: { type: integer, enum: [7, 30, 90], default: 30 } }
+      responses:
+        "200": { description: Privacy-safe aggregate Android quote-card totals for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminQuoteCardAnalytics" } } } }
+        "400": { description: Invalid report time range }
+        "401": { description: Sign-in required }
+        "403": { description: Administrator access required }
   /admin/premium-applications:
     get:
       operationId: getAdminPremiumApplications
@@ -2439,6 +2449,75 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/WriterPublicationInput" } } }
       responses:
         "200": { description: Author-controlled publication and first-release indicator, content: { application/json: { schema: { $ref: "#/components/schemas/WriterPublicationResult" } } } }
+  /writer-series:
+    get:
+      operationId: getWriterSeries
+      responses:
+        "200": { description: The author's series and their books, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/WriterSeries" } } } } }
+    post:
+      operationId: createWriterSeries
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WriterSeriesInput" } } }
+      responses:
+        "201": { description: Created author-owned series, content: { application/json: { schema: { $ref: "#/components/schemas/WriterSeries" } } } }
+  /writer-books/{id}/series:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: setWriterBookSeries
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WriterBookSeriesInput" } } }
+      responses:
+        "200": { description: Book's series assignment, content: { application/json: { schema: { $ref: "#/components/schemas/WriterBookSeriesAssignment" } } } }
+  /writer-books/{id}/review:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: requestWriterBookReview
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WriterBookReviewInput" } } }
+      responses:
+        "200": { description: Immutable review submission for the current book revision, content: { application/json: { schema: { $ref: "#/components/schemas/WriterBookReview" } } } }
+  /admin/writer-book-reviews:
+    get:
+      operationId: getAdminWriterBookReviews
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, all], default: pending } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200": { description: Review queue, content: { application/json: { schema: { $ref: "#/components/schemas/WriterBookReviewPage" } } } }
+  /admin/writer-book-reviews/{id}/decision:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: decideAdminWriterBookReview
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WriterBookReviewDecisionInput" } } }
+      responses:
+        "200": { description: Recorded administrator decision, content: { application/json: { schema: { $ref: "#/components/schemas/WriterBookReview" } } } }
+  /writer-books/{id}/share-intents:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: recordWriterShareIntent
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WriterShareIntentInput" } } }
+      responses:
+        "200": { description: Recorded user-initiated share-sheet opening, content: { application/json: { schema: { $ref: "#/components/schemas/WriterShareIntentResult" } } } }
+  /writer-share-ranking:
+    get:
+      operationId: getWriterShareRanking
+      responses:
+        "200": { description: Current month's share-sheet intent ranking and previous month's reward result, content: { application/json: { schema: { $ref: "#/components/schemas/WriterShareRankingResponse" } } } }
+  /writer-import:
+    post:
+      operationId: importWriterDocument
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WriterImportInput" } } }
+      responses:
+        "200": { description: Extracted plain text; uploaded file content is not retained, content: { application/json: { schema: { $ref: "#/components/schemas/WriterImportResult" } } } }
   /share/books/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -2759,7 +2838,7 @@ paths:
       operationId: requestWriterUpload
       requestBody:
         required: true
-        content: { application/json: { schema: { $ref: "#/components/schemas/BulletinUploadInput" } } }
+        content: { application/json: { schema: { $ref: "#/components/schemas/WriterUploadInput" } } }
       responses:
         "200": { description: Private direct upload, content: { application/json: { schema: { $ref: "#/components/schemas/WriterUpload" } } } }
   /writer-uploads/{id}/reservations/{reservationId}:
@@ -2781,13 +2860,26 @@ paths:
     post:
       operationId: completeWriterUpload
       responses:
-        "200": { description: Validated immutable image, content: { application/json: { schema: { $ref: "#/components/schemas/WriterImage" } } } }
+        "200": { description: Validated immutable writer media, content: { application/json: { schema: { $ref: "#/components/schemas/WriterImage" } } } }
   /writer-media/{id}/access:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
       operationId: getWriterImageAccess
       responses:
         "200": { description: Short-lived private display access, content: { application/json: { schema: { $ref: "#/components/schemas/WriterImage" } } } }
+  /writer-audio/{id}/access:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getWriterAudioAccess
+      responses:
+        "200": { description: Authorized short-lived playback URL, content: { application/json: { schema: { $ref: "#/components/schemas/WriterImage" } } } }
+  /writer-audio/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: streamWriterAudio
+      responses:
+        "200": { description: Authorized chapter audio, content: { audio/mpeg: { schema: { type: string, format: binary } }, application/octet-stream: { schema: { type: string, format: binary } } } }
+        "206": { description: Partial audio response for seeking }
   /writer-spelling:
     post:
       operationId: checkWriterSpelling
@@ -3253,7 +3345,7 @@ components:
       required: [active, source, expiresAt, application, preferences, coinPass]
       properties:
         active: { type: boolean }
-        source: { type: string, enum: [free, paid, coin], nullable: true }
+        source: { type: string, enum: [free, paid, coin, share_reward], nullable: true }
         expiresAt: { type: string, format: date-time, nullable: true }
         application: { allOf: [{ $ref: "#/components/schemas/PremiumApplication" }], nullable: true }
         preferences: { $ref: "#/components/schemas/PremiumPreferences" }
@@ -5475,6 +5567,12 @@ components:
       properties:
         contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
         size: { type: integer, minimum: 1, maximum: 10485760 }
+    WriterUploadInput:
+      type: object
+      required: [contentType, size]
+      properties:
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp, audio/mpeg, audio/mp4, audio/aac, audio/wav, audio/ogg, audio/webm, audio/3gpp] }
+        size: { type: integer, minimum: 1, maximum: 20971520 }
     AfilliBotMessageInput:
       type: object
       required: [clientId, content]
@@ -6033,7 +6131,7 @@ components:
         expiresAt: { type: string, format: date-time, nullable: true }
     AuthoredBook:
       type: object
-      required: [id, title, body, author]
+      required: [id, title, body, author, themes, supporterMode, supporterAccess, seriesId, seriesTitle]
       properties:
         id: { type: string }
         title: { type: string }
@@ -6050,6 +6148,11 @@ components:
         chapters: { type: array, items: { $ref: "#/components/schemas/WriterChapter" } }
         characters: { type: array, items: { $ref: "#/components/schemas/WriterEntity" } }
         locations: { type: array, items: { $ref: "#/components/schemas/WriterEntity" } }
+        themes: { type: array, items: { type: string } }
+        supporterMode: { type: boolean }
+        supporterAccess: { type: boolean }
+        seriesId: { type: string, format: uuid, nullable: true }
+        seriesTitle: { type: string, nullable: true }
         publishedAt: { type: string, nullable: true }
         readCount: { type: integer }
         likeCount: { type: integer }
@@ -6064,7 +6167,8 @@ components:
         title: { type: string, maxLength: 150 }
         html: { type: string, maxLength: 600000 }
         image: { type: ["string", "null"], maxLength: 80 }
-        status: { type: string, enum: [draft, published] }
+        status: { type: string, enum: [draft, published, supporter] }
+        music: { type: ["string", "null"], maxLength: 80 }
     WriterDocument:
       type: object
       required: [title, description, genres, ageRating, language, completion, cover, chapters]
@@ -6083,6 +6187,8 @@ components:
         chapters: { type: array, items: { $ref: "#/components/schemas/WriterChapter" } }
         characters: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/WriterEntity" } }
         locations: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/WriterEntity" } }
+        themes: { type: array, maxItems: 10, items: { type: string, minLength: 1, maxLength: 40 } }
+        supporterMode: { type: boolean, default: false }
     WriterEntity:
       type: object
       additionalProperties: false
@@ -6094,16 +6200,144 @@ components:
         desc: { type: string, maxLength: 500 }
     WriterBook:
       type: object
-      required: [id, localId, document, revision, publication, publishedAt, updatedAt, sourcePlatform]
+      required: [id, localId, document, revision, publication, publishedAt, updatedAt, sourcePlatform, reviewStatus, reviewRevision, reviewNote, seriesId, seriesTitle]
       properties:
         id: { type: string }
         localId: { type: string }
         document: { $ref: "#/components/schemas/WriterDocument" }
         revision: { type: integer }
         publication: { type: string, enum: [draft, published] }
+        reviewStatus: { type: string, enum: [not_requested, pending, approved, rejected] }
+        reviewRevision: { type: ["integer", "null"], minimum: 0 }
+        reviewNote: { type: ["string", "null"] }
         publishedAt: { type: string, nullable: true }
         updatedAt: { type: string, nullable: true }
         sourcePlatform: { type: string, enum: [web, app], nullable: true }
+        seriesId: { type: ["string", "null"], format: uuid }
+        seriesTitle: { type: ["string", "null"] }
+    WriterSeries:
+      type: object
+      required: [id, title, bookIds, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        bookIds: { type: array, items: { type: string, format: uuid } }
+        createdAt: { type: string, format: date-time }
+    WriterSeriesInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 80 }
+    WriterBookSeriesInput:
+      type: object
+      required: [seriesId]
+      properties:
+        seriesId: { type: ["string", "null"], format: uuid }
+    WriterBookSeriesAssignment:
+      type: object
+      required: [bookId, seriesId]
+      properties:
+        bookId: { type: string, format: uuid }
+        seriesId: { type: ["string", "null"], format: uuid }
+    WriterBookReview:
+      type: object
+      required: [id, bookId, authorId, authorName, title, revision, status, copyrightConsentAt, requestedAt, reviewedAt, reviewerName, note, document]
+      properties:
+        id: { type: string, format: uuid }
+        bookId: { type: string, format: uuid }
+        authorId: { type: string }
+        authorName: { type: string }
+        title: { type: string }
+        revision: { type: integer }
+        status: { type: string, enum: [pending, approved, rejected] }
+        copyrightConsentAt: { type: string, format: date-time }
+        requestedAt: { type: string, format: date-time }
+        reviewedAt: { type: ["string", "null"], format: date-time }
+        reviewerName: { type: ["string", "null"] }
+        note: { type: ["string", "null"] }
+        document: { $ref: "#/components/schemas/WriterDocument" }
+    WriterBookReviewPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WriterBookReview" } }
+        total: { type: integer }
+        nextOffset: { type: ["integer", "null"] }
+    WriterBookReviewInput:
+      type: object
+      required: [copyrightAccepted]
+      properties:
+        copyrightAccepted: { type: boolean }
+    WriterBookReviewDecisionInput:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [approve, reject] }
+        note: { type: string, minLength: 3, maxLength: 500 }
+    WriterShareIntentInput:
+      type: object
+      required: [intentId, platform, chapterId]
+      properties:
+        intentId: { type: string, format: uuid }
+        platform: { type: string, enum: [instagram, tiktok] }
+        chapterId: { type: ["string", "null"], format: uuid }
+    WriterShareIntentResult:
+      type: object
+      required: [monthStart, shareCount, rank, countsAsShareIntent]
+      properties:
+        monthStart: { type: string, format: date }
+        shareCount: { type: integer }
+        rank: { type: ["integer", "null"], minimum: 1 }
+        countsAsShareIntent: { type: boolean, description: True means the share sheet was opened; it does not confirm an external post. }
+    WriterShareRankingResponse:
+      type: object
+      required: [monthStart, monthEnd, items, ownRank, ownShareCount, rewardWinners, rewardDurationDays, rewardWindowOpen, ownRewardActive]
+      properties:
+        monthStart: { type: string, format: date }
+        monthEnd: { type: string, format: date }
+        items:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/WriterShareRankingItem" }
+        ownRank: { type: ["integer", "null"], minimum: 1 }
+        ownShareCount: { type: integer }
+        rewardWinners:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/WriterShareRewardWinner" }
+        rewardDurationDays: { type: integer, enum: [7] }
+        rewardWindowOpen: { type: boolean }
+        ownRewardActive: { type: boolean }
+    WriterShareRankingItem:
+      type: object
+      required: [rank, authorId, authorName, shareCount, isCurrentUser]
+      properties:
+        rank: { type: integer }
+        authorId: { type: string }
+        authorName: { type: string }
+        shareCount: { type: integer }
+        isCurrentUser: { type: boolean }
+    WriterShareRewardWinner:
+      type: object
+      required: [rank, authorId, authorName, shareCount]
+      properties:
+        rank: { type: integer, minimum: 1, maximum: 3 }
+        authorId: { type: string }
+        authorName: { type: string }
+        shareCount: { type: integer }
+    WriterImportInput:
+      type: object
+      required: [fileName, contentType, contentBase64]
+      properties:
+        fileName: { type: string, minLength: 1, maxLength: 180 }
+        contentType: { type: string, enum: [text/plain, application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document] }
+        contentBase64: { type: string, minLength: 1, maxLength: 12000000 }
+    WriterImportResult:
+      type: object
+      required: [text, characterCount]
+      properties:
+        text: { type: string, maxLength: 500000 }
+        characterCount: { type: integer }
     WriterPublicationResult:
       allOf:
         - $ref: "#/components/schemas/WriterBook"
@@ -6113,7 +6347,7 @@ components:
             firstPublication: { type: boolean, description: True only for the first successful public release of this book }
     WriterSummary:
       type: object
-      required: [id, localId, title, coverUrl, publication, chapterCount, readCount, likeCount, revision, updatedAt, sourcePlatform]
+      required: [id, localId, title, coverUrl, publication, chapterCount, readCount, likeCount, revision, updatedAt, sourcePlatform, reviewStatus, reviewRevision, reviewNote, seriesId, seriesTitle]
       properties:
         id: { type: string }
         localId: { type: string }
@@ -6126,6 +6360,11 @@ components:
         revision: { type: integer }
         updatedAt: { type: string, nullable: true }
         sourcePlatform: { type: string, enum: [web, app], nullable: true }
+        reviewStatus: { type: string, enum: [not_requested, pending, approved, rejected] }
+        reviewRevision: { type: ["integer", "null"], minimum: 0 }
+        reviewNote: { type: ["string", "null"] }
+        seriesId: { type: ["string", "null"], format: uuid }
+        seriesTitle: { type: ["string", "null"] }
     DeletedWriterSummary:
       allOf:
         - $ref: "#/components/schemas/WriterSummary"
@@ -6206,7 +6445,7 @@ components:
       required: [expectedRevision, action]
       properties:
         expectedRevision: { type: integer, minimum: 0 }
-        action: { type: string, enum: [publish, unpublish, publishChapter, draftChapter] }
+        action: { type: string, enum: [publish, unpublish, publishChapter, supporterChapter, draftChapter] }
         chapterId: { type: string, format: uuid }
     WriterPreset:
       type: object
@@ -6668,6 +6907,23 @@ components:
         bulletins: { type: integer }
         comments: { type: integer }
         hiddenContent: { type: integer }
+    AdminQuoteCardAnalyticsDay:
+      type: object
+      required: [date, posts]
+      properties:
+        date: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+        posts: { type: integer, minimum: 0 }
+    AdminQuoteCardAnalytics:
+      type: object
+      required: [days, from, through, totalPosts, daily]
+      properties:
+        days: { type: integer, enum: [7, 30, 90] }
+        from: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+        through: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+        totalPosts: { type: integer, minimum: 0 }
+        daily:
+          type: array
+          items: { $ref: "#/components/schemas/AdminQuoteCardAnalyticsDay" }
     AdminPremiumApplication:
       type: object
       required: [id, userId, nickname, email, packageIdentifier, productIdentifier, planName, status, createdAt]

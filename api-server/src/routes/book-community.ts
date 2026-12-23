@@ -45,7 +45,8 @@ router.delete('/writer-comments/:id', route(async (req, res) => {
 }));
 router.get('/authored-books/:id/comment-threads', route(async (req, res) => {
   const query = parse(GetBookCommentThreadsQueryParams, req.query);
-  res.json(await commentPage(await commentScope(uuid(req.params.id)), viewer(req), null, query.cursor, query));
+  const who = viewer(req);
+  res.json(await commentPage(await commentScope(uuid(req.params.id), pool, false, who), who, null, query.cursor, query));
 }));
 router.get('/writer-comments/:id/path', route(async (req, res) => {
   res.json(await commentPath(uuid(req.params.id), viewer(req)));
@@ -54,14 +55,15 @@ router.get('/writer-comments/:id/replies', route(async (req, res) => {
   const id = uuid(req.params.id);
   const node = await commentNode(id, viewer(req));
   const book = (await pool.query<{ book_id: string }>('SELECT book_id FROM writer_comment_nodes WHERE id=$1', [node.id])).rows[0];
-  res.json(await commentPage(await commentScope(book.book_id), viewer(req), id, req.query.cursor));
+  const who = viewer(req);
+  res.json(await commentPage(await commentScope(book.book_id, pool, false, who), who, id, req.query.cursor));
 }));
 router.put('/writer-comments/:id/reaction', route(async (req, res) => {
   const actor = await requirePerson(req), id = uuid(req.params.id), input = parse(SetWriterCommentReactionBody, req.body);
   res.json(await transaction(async db => {
     const book = (await db.query<{ book_id: string }>('SELECT book_id FROM writer_comment_nodes WHERE id=$1', [id])).rows[0];
     if (!book) return fail(404, 'Yorum bulunamadı.');
-    const scope = await commentScope(book.book_id, db, true), node = await commentNode(id, actor.id, db, scope);
+    const scope = await commentScope(book.book_id, db, true, actor.id), node = await commentNode(id, actor.id, db, scope);
     if (node.deleted) return fail(404, 'Kaldırılmış yoruma tepki verilemez.');
     const locked = await db.query('SELECT id FROM writer_comments WHERE id=$1 AND NOT moderation_hidden FOR UPDATE', [id]);
     if (!locked.rowCount) return fail(404, 'Yorum artık erişilemiyor.');

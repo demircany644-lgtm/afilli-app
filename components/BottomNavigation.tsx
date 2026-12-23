@@ -1,13 +1,12 @@
-import React from 'react';
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Keyboard, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 import { router, usePathname, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import { tap } from '@/components/ui';
-import { getBottomNavigationLabel, getBottomNavigationLayout, getBottomNavigationTab, type MainNavigationTab } from '@/lib/bottom-navigation';
+import { BOTTOM_NAV_COLORS, BOTTOM_NAV_DIMENSIONS, getBottomNavigationLabel, getBottomNavigationLayout, getBottomNavigationTab, type MainNavigationTab } from '@/lib/bottom-navigation';
 import { useDirectMessages } from '@/context/DirectMessagesContext';
 
 type NavItem = {
@@ -15,19 +14,19 @@ type NavItem = {
   path: Href;
   label: string;
   testID: string;
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  activeIcon: keyof typeof MaterialCommunityIcons.glyphMap;
+  icon: keyof typeof Feather.glyphMap;
 };
 
 const ITEMS: NavItem[] = [
-  { tab: 'home', path: '/', label: 'Ana Sayfa', testID: 'tab-index', icon: 'home-outline', activeIcon: 'home' },
-  { tab: 'library', path: '/library', label: 'Kitaplarım', testID: 'tab-library', icon: 'bookshelf', activeIcon: 'bookshelf' },
-  { tab: 'write', path: '/write', label: 'Kitap Yaz', testID: 'tab-write', icon: 'feather', activeIcon: 'feather' },
-  { tab: 'messages', path: '/messages', label: 'Mesajlar', testID: 'tab-messages', icon: 'message-outline', activeIcon: 'message' },
-  { tab: 'profile', path: '/profile', label: 'Profilim', testID: 'tab-profile', icon: 'account-outline', activeIcon: 'account' },
+  { tab: 'home', path: '/', label: 'Ana Sayfa', testID: 'tab-index', icon: 'home' },
+  { tab: 'library', path: '/library', label: 'Kitaplarım', testID: 'tab-library', icon: 'book-open' },
+  { tab: 'write', path: '/write', label: 'Kitap Yaz', testID: 'tab-write', icon: 'feather' },
+  { tab: 'messages', path: '/messages', label: 'Mesajlar', testID: 'tab-messages', icon: 'message-circle' },
+  { tab: 'profile', path: '/profile', label: 'Profilim', testID: 'tab-profile', icon: 'user' },
 ];
 
 export function BottomNavigation() {
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const { width, fontScale } = useWindowDimensions();
@@ -35,20 +34,39 @@ export function BottomNavigation() {
   const { conversations } = useDirectMessages();
   const unreadMessages = conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0);
   const bottom = Platform.OS === 'web' ? 34 : insets.bottom;
-  const barWidth = Math.min(Math.max(0, width - 36), width >= 680 ? 368 : 344);
   const layout = getBottomNavigationLayout(width, fontScale, bottom);
+  const barWidth = layout.barWidth;
   const wrapLabels = layout.wrapLabels;
   const hasUnreadMessages = unreadMessages > 0;
 
+  useEffect(() => {
+    if (Platform.OS === 'web') return undefined;
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSubscription = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSubscription = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
+
+  if (Platform.OS !== 'web' && pathname === '/write' && keyboardVisible) return null;
+
   return (
-    <View testID="bottom-navigation" style={[styles.container, { paddingBottom: bottom + 12 }]}>
-      <View testID="bottom-navigation-bar" style={[styles.bar, { width: barWidth, height: layout.barHeight }]}>
+    <View testID="bottom-navigation" style={[styles.container, { paddingBottom: bottom + BOTTOM_NAV_DIMENSIONS.bottomOffset }]}>
+      <View
+        testID="bottom-navigation-bar"
+        accessibilityRole="tablist"
+        accessibilityLabel="Alt menü"
+        style={[styles.bar, { width: barWidth, height: layout.barHeight }]}
+      >
         <View pointerEvents="none" style={styles.blurLayer}>
           <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
         </View>
-        {ITEMS.map((item, index) => {
+        {ITEMS.map((item) => {
           const active = activeTab === item.tab;
-          const isWrite = index === 2;
+          const isWrite = item.tab === 'write';
           const label = getBottomNavigationLabel(item.tab, fontScale, width);
           return (
             <Pressable
@@ -61,28 +79,26 @@ export function BottomNavigation() {
               style={({ pressed }) => [
                 styles.item,
                 active && !isWrite && styles.activeItem,
+                active && styles.activePosition,
                 isWrite && styles.writeItem,
-                { opacity: pressed ? 0.88 : 1 },
+                { height: layout.itemHeight, opacity: pressed ? 0.82 : 1 },
               ]}
             >
               {isWrite ? (
                 <>
-                  <LinearGradient
+                  <View
                     testID="bottom-navigation-write-circle"
-                    colors={['#22c55e', '#15803d']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
                     style={styles.writeCircle}
                   >
-                    <MaterialCommunityIcons name="pencil" size={18} color="#ffffff" />
-                  </LinearGradient>
+                    <Feather name={item.icon} size={BOTTOM_NAV_DIMENSIONS.writeIconSize} color={BOTTOM_NAV_COLORS.white} strokeWidth={active ? 2.3 : 1.85} />
+                  </View>
                   <Text testID="tab-label-write" allowFontScaling numberOfLines={wrapLabels ? 2 : 1} ellipsizeMode="clip"
-                    style={[styles.label, styles.writeLabel]}>{label}</Text>
+                    style={[styles.label, styles.writeLabel, { lineHeight: layout.writeLabelLineHeight }]}>{label}</Text>
                 </>
               ) : (
                 <>
                   <View style={styles.icon}>
-                    <MaterialCommunityIcons name={active ? item.activeIcon : item.icon} size={17} color={active ? '#4ade80' : '#8e98aa'} />
+                    <Feather name={item.icon} size={BOTTOM_NAV_DIMENSIONS.iconSize} color={active ? BOTTOM_NAV_COLORS.active : BOTTOM_NAV_COLORS.inactive} strokeWidth={active ? 2.3 : 1.85} />
                     {item.tab === 'messages' && hasUnreadMessages && (
                       <View testID="messages-unread-dot" style={styles.badge}>
                         <Text style={styles.badgeText}>{unreadMessages > 99 ? '99+' : unreadMessages}</Text>
@@ -90,7 +106,7 @@ export function BottomNavigation() {
                     )}
                   </View>
                   <Text testID={`tab-label-${item.tab}`} allowFontScaling numberOfLines={wrapLabels ? 2 : 1} ellipsizeMode="clip"
-                    style={[styles.label, active && styles.activeLabel]}>{label}</Text>
+                    style={[styles.label, active && styles.activeLabel, { lineHeight: layout.labelLineHeight }]}>{label}</Text>
                 </>
               )}
             </Pressable>
@@ -107,34 +123,44 @@ const styles = StyleSheet.create({
     paddingTop: 7, justifyContent: 'flex-end',
   },
   bar: {
-    height: 54, flexDirection: 'row', alignItems: 'center', overflow: 'visible',
-    borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'transparent',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.52, shadowRadius: 14, elevation: 10,
+    height: BOTTOM_NAV_DIMENSIONS.barHeight, flexDirection: 'row', alignItems: 'center', overflow: 'visible',
+    paddingHorizontal: BOTTOM_NAV_DIMENSIONS.paddingHorizontal, borderTopLeftRadius: BOTTOM_NAV_DIMENSIONS.barTopRadius, borderTopRightRadius: BOTTOM_NAV_DIMENSIONS.barTopRadius,
+    borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderWidth: 1,
+    borderColor: BOTTOM_NAV_COLORS.glassBorder, backgroundColor: BOTTOM_NAV_COLORS.glassBackground,
+    shadowColor: BOTTOM_NAV_COLORS.shadow, shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.08, shadowRadius: 11, elevation: 3,
   },
   blurLayer: {
     position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
-    borderRadius: 999, overflow: 'hidden', backgroundColor: 'rgba(18,22,30,0.90)',
+    borderTopLeftRadius: BOTTOM_NAV_DIMENSIONS.barTopRadius, borderTopRightRadius: BOTTOM_NAV_DIMENSIONS.barTopRadius,
+    borderBottomLeftRadius: 0, borderBottomRightRadius: 0,
+    overflow: 'hidden', backgroundColor: BOTTOM_NAV_COLORS.glassBackground,
   },
   item: {
-    position: 'relative', flex: 1, minWidth: 0, height: 42, marginHorizontal: 1,
-    borderRadius: 999, justifyContent: 'center', alignItems: 'center', gap: 2,
+    position: 'relative', flex: 1, minWidth: 0, height: BOTTOM_NAV_DIMENSIONS.itemMinHeight,
+    marginHorizontal: BOTTOM_NAV_DIMENSIONS.itemMarginHorizontal,
+    paddingHorizontal: BOTTOM_NAV_DIMENSIONS.itemPaddingHorizontal,
+    borderRadius: BOTTOM_NAV_DIMENSIONS.itemRadius, justifyContent: 'center', alignItems: 'center', gap: BOTTOM_NAV_DIMENSIONS.itemGap,
   },
-  activeItem: { backgroundColor: 'rgba(22,163,74,0.15)' },
+  activeItem: { backgroundColor: BOTTOM_NAV_COLORS.activeBackground },
+  activePosition: { transform: [{ translateY: BOTTOM_NAV_DIMENSIONS.activePositionOffsetY }] },
   icon: { position: 'relative', width: 20, height: 19, alignItems: 'center', justifyContent: 'center' },
-  label: { alignSelf: 'stretch', flexShrink: 1, fontSize: 9, lineHeight: 12, textAlign: 'center', color: '#8e98aa', fontFamily: 'Inter_700Bold' },
-  activeLabel: { color: '#4ade80' },
+  label: { alignSelf: 'stretch', flexShrink: 1, fontSize: BOTTOM_NAV_DIMENSIONS.labelFontSize, textAlign: 'center', color: BOTTOM_NAV_COLORS.inactive, fontFamily: 'Inter_700Bold' },
+  activeLabel: { color: BOTTOM_NAV_COLORS.active },
   writeItem: { zIndex: 1, justifyContent: 'center', gap: 0, overflow: 'visible' },
-  writeLabel: { marginTop: -7, color: '#86efac', fontSize: 8.5, lineHeight: 11, fontFamily: 'Inter_700Bold' },
+  writeLabel: { marginTop: BOTTOM_NAV_DIMENSIONS.writeLabelOffsetY, color: BOTTOM_NAV_COLORS.writeLabel, fontSize: BOTTOM_NAV_DIMENSIONS.writeLabelFontSize, fontFamily: 'Inter_700Bold' },
   writeCircle: {
-    width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: '#0b0d11',
-    alignItems: 'center', justifyContent: 'center', transform: [{ translateY: -7 }],
-    shadowColor: 'rgba(22,163,74,0.48)', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 1, shadowRadius: 8, elevation: 8,
+    width: BOTTOM_NAV_DIMENSIONS.writeButtonSize, height: BOTTOM_NAV_DIMENSIONS.writeButtonSize,
+    borderRadius: BOTTOM_NAV_DIMENSIONS.writeButtonSize / 2, borderWidth: BOTTOM_NAV_DIMENSIONS.writeButtonBorderWidth,
+    borderColor: BOTTOM_NAV_COLORS.writeBorder, backgroundColor: BOTTOM_NAV_COLORS.writeButton,
+    alignItems: 'center', justifyContent: 'center', transform: [{ translateY: BOTTOM_NAV_DIMENSIONS.writeButtonOffsetY }],
+    shadowColor: BOTTOM_NAV_COLORS.writeShadow, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 1, shadowRadius: 8, elevation: 8,
   },
   badge: {
-    position: 'absolute', top: -2, right: -5, minWidth: 14, height: 14, paddingHorizontal: 3,
-    borderRadius: 999, backgroundColor: '#ef4444', borderWidth: 1.5, borderColor: '#12161e',
+    position: 'absolute', top: BOTTOM_NAV_DIMENSIONS.unreadBadgeTop, right: BOTTOM_NAV_DIMENSIONS.unreadBadgeRight,
+    minWidth: BOTTOM_NAV_DIMENSIONS.unreadBadgeSize, height: BOTTOM_NAV_DIMENSIONS.unreadBadgeSize,
+    paddingHorizontal: BOTTOM_NAV_DIMENSIONS.unreadBadgePaddingHorizontal,
+    borderRadius: 999, backgroundColor: BOTTOM_NAV_COLORS.unread, borderWidth: 1.5, borderColor: BOTTOM_NAV_COLORS.unreadBorder,
     alignItems: 'center', justifyContent: 'center',
   },
-  badgeText: { color: '#ffffff', fontFamily: 'Inter_700Bold', fontSize: 8.5, lineHeight: 10 },
+  badgeText: { color: BOTTOM_NAV_COLORS.white, fontFamily: 'Inter_700Bold', fontSize: BOTTOM_NAV_DIMENSIONS.unreadBadgeFontSize, lineHeight: 10 },
 });

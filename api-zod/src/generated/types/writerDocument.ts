@@ -32,4 +32,11 @@ export interface WriterDocument {
   characters?: WriterEntity[];
   /** @maxItems 200 */
   locations?: WriterEntity[];
+  /**
+     * @maxItems 10
+     * @items.minLength 1
+     * @items.maxLength 40
+     */
+  themes?: string[];
+  supporterMode?: boolean;
 }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -149,11 +149,7 @@ export default function Notifications() {
         await readBookNotification(n.id, actorRequest(userId));
         if (!alive()) return;
         refresh();
-        if (n.bookId) {
-          router.push({ pathname: '/web-purchase', params: { kind: 'book_promotion', bookId: n.bookId } });
-        } else {
-          router.push('/(tabs)/write');
-        }
+        Alert.alert('Kitap tanıtımı kararı', n.body, [{ text: 'Tamam' }]);
       } catch (e) {
         if (alive()) setOpenErr(apiError(e, 'Kitap tanıtım bildirimi doğrulanamadı.'));
       }
@@ -208,18 +204,35 @@ export default function Notifications() {
     const key = `${userId}:${notificationId}`;
     if (handledPush.current === key) return;
     handledPush.current = key;
+    const target = safeNativePushPath(pushParams.pushTarget);
     const found = items.find((item) => item.id === notificationId);
     if (found) {
+      if (found.kind === 'book_promotion'
+        && target?.startsWith('/web-purchase?kind=book_promotion&bookId=')) {
+        void (async () => {
+          try {
+            if (!found.read) await readBookNotification(notificationId, actorRequest(userId));
+            if (!alive()) return;
+            refresh();
+            router.replace(target as never);
+          } catch (error) {
+            if (alive()) setOpenErr(apiError(error, 'Kitap tanıtım bildirimi doğrulanamadı.'));
+          }
+        })();
+        return;
+      }
       void open(found);
       return;
     }
-    const target = safeNativePushPath(pushParams.pushTarget);
     void (async () => {
       try {
         await readBookNotification(notificationId, actorRequest(userId));
         if (!alive()) return;
         refresh();
-        if (target && target !== '/(tabs)/saved') router.push(target as never);
+        if (target && target !== '/(tabs)/saved') {
+          if (target.startsWith('/web-purchase?kind=book_promotion&bookId=')) router.replace(target as never);
+          else router.push(target as never);
+        }
       } catch (error) {
         if (alive()) {
           refresh();

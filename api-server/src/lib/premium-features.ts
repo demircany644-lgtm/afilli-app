@@ -80,10 +80,40 @@ export const isPremiumFeatureId = (value: unknown): value is PremiumFeatureId =>
 
 type Db = PoolClient | typeof pool;
 
+export function writerShareRewardPremiumSql(userIdExpression: string) {
+  return `EXISTS (
+    WITH bounds AS (
+      SELECT (date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')::date-interval '1 month')::date AS month_start,
+        date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC') AS current_month_start
+    ), totals AS (
+      SELECT e.user_id,count(*)::int AS share_count,min(e.created_at) AS first_share
+      FROM writer_share_intents e,bounds
+      WHERE e.month_start=bounds.month_start GROUP BY e.user_id
+    ), ranked AS (
+      SELECT t.user_id,row_number() OVER(
+        ORDER BY t.share_count DESC,t.first_share ASC,t.user_id ASC)::int AS rank FROM totals t
+    )
+    SELECT 1 FROM ranked,bounds
+    WHERE ranked.user_id=${userIdExpression} AND ranked.rank<=3
+      AND (clock_timestamp() AT TIME ZONE 'UTC') < bounds.current_month_start+interval '7 days'
+  )`;
+}
+
+export async function hasVerifiedWebIbanPremiumMembership(userId: string, db: Db = pool): Promise<boolean> {
+  const result = await db.query(`SELECT 1 FROM premium_memberships m
+    JOIN premium_applications a ON a.id=m.application_id AND a.user_id=m.user_id
+    WHERE m.user_id=$1 AND m.source='paid' AND m.status='active' AND m.revoked_at IS NULL
+      AND m.verified_at IS NOT NULL AND m.expires_at>clock_timestamp() AND a.status='active'
+      AND m.product_id IS NULL AND m.product_identifier IS NULL
+      AND m.store_transaction_id IS NULL AND m.store_original_transaction_id IS NULL
+    LIMIT 1`, [userId]);
+  return !!result.rowCount;
+}
+
 export async function activePremiumMembership(userId: string, db: Db = pool) {
   return !!(await db.query(`SELECT 1 WHERE EXISTS(SELECT 1 FROM premium_memberships
     WHERE user_id=$1 AND status='active' AND (source='free' OR expires_at>now()))
-    OR ${coinPremiumActiveSql('$1')}`, [userId])).rowCount;
+    OR ${coinPremiumActiveSql('$1')} OR ${writerShareRewardPremiumSql('$1')}`, [userId])).rowCount;
 }
 
 export async function hasPremiumFeatureAccess(userId: string, featureId: PremiumFeatureId, db: Db = pool) {
@@ -92,7 +122,7 @@ export async function hasPremiumFeatureAccess(userId: string, featureId: Premium
     EXISTS(SELECT 1 FROM premium_feature_entitlements e WHERE e.user_id=$1 AND e.feature_id=$2
       AND e.source='free' AND e.enabled) OR
     ((EXISTS(SELECT 1 FROM premium_memberships m WHERE m.user_id=$1 AND m.status='active'
-      AND (m.source='free' OR m.expires_at>now())) OR ${coinPremiumActiveSql('$1')})
+      AND (m.source='free' OR m.expires_at>now())) OR ${coinPremiumActiveSql('$1')} OR ${writerShareRewardPremiumSql('$1')})
      AND NOT EXISTS(SELECT 1 FROM premium_feature_entitlements e WHERE e.user_id=$1 AND e.feature_id=$2
        AND NOT e.enabled)) AS allowed`, [userId, featureId]);
   return !!result.rows[0]?.allowed;

@@ -5,6 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { accounts as clerkClient } from './helpers/accounts.mjs';
 import sharp from 'sharp';
 import { writerObject } from '../src/lib/bulletin-storage.ts';
+import { activePremiumMembership, writerShareRewardPremiumSql } from '../src/lib/premium-features.ts';
+import { authoredBook } from '../src/lib/writer-service.ts';
 import { plain, cleanHtml, legacyDocument } from '../src/lib/writer-document.ts';
 
 const requireDb = createRequire(new URL('../../db/package.json', import.meta.url));
@@ -29,8 +31,11 @@ const save = (who, id, document, expectedRevision, saveId = randomUUID(), expect
   api(who, `/writer-books/${id}`, 'PUT', {
     document, expectedRevision, saveId, localId: 'check-' + id, ...(sourcePlatform ? { sourcePlatform } : {}),
   }, expected);
-const publish = (who, book, action = 'publish', chapterId, expected = 200) =>
-  api(who, `/writer-books/${book.id}/publication`, 'POST', { expectedRevision: book.revision, action, ...(chapterId ? { chapterId } : {}) }, expected);
+async function publish(who, book, action = 'publish', chapterId, expected = 200) {
+  return api(who, `/writer-books/${book.id}/publication`, 'POST', {
+    expectedRevision: book.revision, action, ...(chapterId ? { chapterId } : {}),
+  }, expected);
+}
 async function upload(who, bytes) {
   const image = await api(who, '/writer-uploads', 'POST', { contentType: 'image/png', size: bytes.length }); images.push(image.id);
   assert.equal((await fetch(image.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: bytes })).status, 200);
@@ -98,7 +103,185 @@ try {
   await save(a, id, { ...payload, description: 'Çakışan içerik' }, book.revision - 1, key, 409);
   await save(a, id, { ...payload, description: 'Cihaz B eski sürüm' }, book.revision - 1, randomUUID(), 409);
   assert.equal((await api(a, `/writer-books/${id}`)).document.description, 'Cihaz A');
-  console.log('PASS private drafts, exact chapter limit, owner/actor gates, durable revision CAS and idempotent saves');
+   console.log('PASS private drafts, exact chapter limit, owner/actor gates, durable revision CAS and idempotent saves');
+
+   const directBook = await save(a, randomUUID(), { ...doc(), cover: 'preset:forest' }, 0);
+   await api(b, `/writer-books/${directBook.id}/publication`, 'POST', {
+     expectedRevision: directBook.revision, action: 'publish',
+   }, 404);
+   const directRelease = await api(a, `/writer-books/${directBook.id}/publication`, 'POST', {
+     expectedRevision: directBook.revision, action: 'publish',
+   });
+   assert.equal(directRelease.publication, 'published', 'a valid book publishes without requesting administrator approval');
+   assert.ok(directRelease.publishedAt);
+   assert.ok((await api(null, '/published-books')).some(item => item.id === directBook.id));
+   assert.equal((await api(null, `/authored-books/${directBook.id}`)).chapters.length, 1);
+
+   const chapterFirstDoc = { ...doc(), cover: 'preset:forest' };
+   const chapterFirstId = chapterFirstDoc.chapters[0].id;
+   const chapterFirstBook = await save(a, randomUUID(), chapterFirstDoc, 0);
+   await api(b, `/writer-books/${chapterFirstBook.id}/publication`, 'POST', {
+     expectedRevision: chapterFirstBook.revision, action: 'publishChapter', chapterId: chapterFirstId,
+   }, 404);
+   const chapterFirstRelease = await api(a, `/writer-books/${chapterFirstBook.id}/publication`, 'POST', {
+     expectedRevision: chapterFirstBook.revision, action: 'publishChapter', chapterId: chapterFirstId,
+   });
+   assert.equal(chapterFirstRelease.publication, 'published', 'publishing the first chapter also opens the book to readers');
+   assert.equal(chapterFirstRelease.firstPublication, true);
+   assert.ok(chapterFirstRelease.publishedAt);
+   assert.ok((await api(null, '/published-books')).some(item => item.id === chapterFirstBook.id));
+   const chapterFirstReader = await api(null, `/authored-books/${chapterFirstBook.id}`);
+   assert.deepEqual(chapterFirstReader.chapters.map(item => item.id), [chapterFirstId]);
+   assert.equal(chapterFirstReader.chapters[0].status, 'published');
+
+   const reviewAdmin = await actor('Kitap İnceleme Yöneticisi');
+   await api(reviewAdmin, '/my-profile');
+   await pool.query("UPDATE afilli_auth_accounts SET role='admin' WHERE user_id=$1", [reviewAdmin.id]);
+   const reviewBook = await save(a, randomUUID(), { ...doc(), cover: 'preset:forest' }, 0);
+   const review = await api(a, `/writer-books/${reviewBook.id}/review`, 'POST', { copyrightAccepted: true });
+   assert.equal(review.status, 'pending');
+   assert.equal(review.revision, reviewBook.revision);
+   await api(b, '/admin/writer-book-reviews?status=pending', 'GET', undefined, 403);
+   const queued = await api(reviewAdmin, '/admin/writer-book-reviews?status=pending');
+   assert.ok(queued.items.some(item => item.id === review.id), 'authorized administrator sees the submitted revision');
+   await api(reviewAdmin, `/admin/writer-book-reviews/${review.id}/decision`, 'POST', { decision: 'reject' }, 400);
+    const pendingReviewRelease = await api(a, `/writer-books/${reviewBook.id}/publication`, 'POST', {
+      expectedRevision: reviewBook.revision, action: 'publish',
+    });
+    assert.equal(pendingReviewRelease.publication, 'published', 'a pending optional review does not block publication');
+   const approved = await api(reviewAdmin, `/admin/writer-book-reviews/${review.id}/decision`, 'POST', { decision: 'approve' });
+   assert.equal(approved.status, 'approved');
+    console.log('PASS optional administrator review, direct book/chapter publication, ownership checks and publication timestamps');
+    const supporter = await actor('Web IBAN Destekçisi');
+    const storeMember = await actor('Mağaza Üyesi');
+    const previousWinner = await actor('Geçen Ay Paylaşımcısı');
+    await Promise.all([supporter, storeMember, previousWinner].map(who => api(who, '/my-profile')));
+    const publicChapter = chapter('<p>Herkese açık bölüm.</p>');
+    publicChapter.status = 'published';
+    const supporterChapter = chapter('<p>Yalnızca doğrulanmış Web IBAN üyelerine açık bölüm.</p>');
+    supporterChapter.status = 'supporter';
+    const supporterDoc = { ...doc(), cover: 'preset:forest', supporterMode: true, chapters: [publicChapter, supporterChapter] };
+    let supporterBook = await save(a, randomUUID(), supporterDoc, 0);
+    supporterBook = await publish(a, supporterBook);
+    const supportRead = async (who) => api(who, `/authored-books/${supporterBook.id}`);
+    const authorView = await supportRead(a);
+    const publicView = await supportRead(null);
+    const nonMemberView = await supportRead(supporter);
+    assert.ok(authorView.chapters.some(item => item.id === supporterChapter.id), 'the author can read their own supporter chapter');
+    assert.ok(!publicView.chapters.some(item => item.id === supporterChapter.id), 'public readers cannot read supporter chapters');
+    assert.ok(!nonMemberView.chapters.some(item => item.id === supporterChapter.id), 'regular accounts cannot read supporter chapters');
+
+    const addMembership = async (who, storeOrigin = false) => {
+      const applicationId = randomUUID();
+      await pool.query('DELETE FROM premium_memberships WHERE user_id=$1', [who.id]);
+      await pool.query(`INSERT INTO premium_applications(id,user_id,plan_name,status,created_at)
+        VALUES($1,$2,'Test membership','active',clock_timestamp())`, [applicationId, who.id]);
+      await pool.query(`INSERT INTO premium_memberships(user_id,application_id,source,status,expires_at,verified_at,
+          product_id,product_identifier,store_transaction_id,store_original_transaction_id)
+        VALUES($1,$2,'paid','active',clock_timestamp()+interval '10 days',clock_timestamp(),$3,$4,$5,$6)`,
+      [who.id, applicationId, storeOrigin ? 'store-product' : null, storeOrigin ? 'store-product-id' : null,
+        storeOrigin ? `store-tx-${who.id}` : null, storeOrigin ? `store-original-${who.id}` : null]);
+    };
+    await addMembership(supporter);
+    await addMembership(storeMember, true);
+    const verifiedWebView = await supportRead(supporter);
+    const storeView = await supportRead(storeMember);
+    assert.ok(verifiedWebView.chapters.some(item => item.id === supporterChapter.id), 'verified Web IBAN Premium membership unlocks supporter chapters');
+    assert.ok(!storeView.chapters.some(item => item.id === supporterChapter.id), 'store-origin Premium does not unlock Web IBAN supporter chapters');
+
+    const shareIds = [randomUUID(), randomUUID()];
+    const firstShare = await api(a, `/writer-books/${supporterBook.id}/share-intents`, 'POST',
+      { intentId: shareIds[0], platform: 'instagram', chapterId: null });
+    assert.equal(firstShare.shareCount, 1);
+    assert.equal(firstShare.rank, 1);
+    assert.equal(firstShare.countsAsShareIntent, true);
+    const replayedShare = await api(a, `/writer-books/${supporterBook.id}/share-intents`, 'POST',
+      { intentId: shareIds[0], platform: 'instagram', chapterId: null });
+    assert.equal(replayedShare.shareCount, 1, 'retrying the same intent must not double-count it');
+    await api(a, `/writer-books/${supporterBook.id}/share-intents`, 'POST',
+      { intentId: shareIds[0], platform: 'tiktok', chapterId: null }, 409);
+    await api(a, `/writer-books/${supporterBook.id}/share-intents`, 'POST',
+      { intentId: randomUUID(), platform: 'telegram', chapterId: null }, 400);
+    await api(a, `/writer-books/${supporterBook.id}/share-intents`, 'POST',
+      { intentId: shareIds[1], platform: 'tiktok', chapterId: null });
+    const currentRanking = await api(a, '/writer-share-ranking');
+    assert.equal(currentRanking.ownRank, 1);
+    assert.equal(currentRanking.ownShareCount, 2);
+    assert.equal(currentRanking.rewardDurationDays, 7);
+    assert.equal(new Date(currentRanking.monthStart).getUTCDate(), 1);
+
+    const priorMonth = (await pool.query(`SELECT (date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')::date-interval '1 month')::date AS month_start`)).rows[0].month_start;
+    for (const [who, count] of [[a, 4], [supporter, 3], [storeMember, 2], [previousWinner, 1]]) {
+      for (let index = 0; index < count; index++) {
+        await pool.query(`INSERT INTO writer_share_intents(user_id,book_id,chapter_id,intent_id,platform,month_start,created_at)
+          VALUES($1,$2,NULL,$3,'instagram',$4,$5)`,
+        [who.id, supporterBook.id, randomUUID(), priorMonth, new Date(Date.now() + index)]);
+      }
+    }
+    const priorRanking = await api(a, '/writer-share-ranking');
+    assert.deepEqual(priorRanking.rewardWinners.map(item => item.authorId), [a.id, supporter.id, storeMember.id]);
+    assert.equal(priorRanking.rewardDurationDays, 7);
+
+    const rewardSchema = `writer_reward_clock_${randomUUID().replaceAll('-', '')}`;
+    const quotedRewardSchema = `"${rewardSchema}"`;
+    const rewardDb = await pool.connect();
+    try {
+      await rewardDb.query(`CREATE SCHEMA ${quotedRewardSchema}`);
+      await rewardDb.query(`CREATE TABLE ${quotedRewardSchema}.writer_reward_test_clock (
+        singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+        instant timestamptz NOT NULL
+      )`);
+      await rewardDb.query(`INSERT INTO ${quotedRewardSchema}.writer_reward_test_clock(singleton,instant)
+        VALUES(true,'2026-08-01T00:00:00.000Z')`);
+      await rewardDb.query(`CREATE FUNCTION ${quotedRewardSchema}.clock_timestamp() RETURNS timestamptz
+        LANGUAGE sql STABLE AS $$
+          SELECT instant FROM ${quotedRewardSchema}.writer_reward_test_clock WHERE singleton
+        $$`);
+      await rewardDb.query(`CREATE TABLE ${quotedRewardSchema}.writer_share_intents (
+        user_id text NOT NULL, month_start date NOT NULL, created_at timestamptz NOT NULL
+      )`);
+      await rewardDb.query(`SET search_path TO ${quotedRewardSchema},pg_catalog,public`);
+
+      const rewardMonthStart = '2026-07-01';
+      for (const [who, count] of [[a, 4], [supporter, 3], [storeMember, 2], [previousWinner, 1]]) {
+        for (let index = 0; index < count; index++) {
+          await rewardDb.query(`INSERT INTO writer_share_intents(user_id,month_start,created_at)
+            VALUES($1,$2,$3)`,
+          [who.id, rewardMonthStart, new Date(Date.UTC(2026, 6, 1, 0, 0, index))]);
+        }
+      }
+
+      const rewardActive = async who => (await rewardDb.query(
+        `SELECT ${writerShareRewardPremiumSql('$1')} AS active`, [who.id],
+      )).rows[0].active;
+      assert.equal(await rewardActive(a), true, 'the previous month’s first-place winner receives Premium at the UTC window start');
+      assert.equal(await activePremiumMembership(a.id, rewardDb), true,
+        'share-reward Premium counts as active Premium during the reward window');
+      assert.equal(await rewardActive(supporter), true, 'the previous month’s second-place winner receives Premium');
+      assert.equal(await rewardActive(storeMember), true, 'the previous month’s third-place winner receives Premium');
+      assert.equal(await rewardActive(previousWinner), false, 'the previous month’s fourth-place author receives no reward');
+
+      const rewardedReader = await authoredBook(supporterBook.id, storeMember.id, rewardDb);
+      assert.ok(!rewardedReader.chapters.some(item => item.id === supporterChapter.id),
+        'share-reward Premium does not grant access to supporter chapters');
+
+      await rewardDb.query(`UPDATE writer_reward_test_clock SET instant='2026-08-07T23:59:59.999Z' WHERE singleton`);
+      assert.equal(await rewardActive(a), true, 'the reward remains active through the final millisecond of day seven');
+      await rewardDb.query(`UPDATE writer_reward_test_clock SET instant='2026-08-08T00:00:00.000Z' WHERE singleton`);
+      for (const who of [a, supporter, storeMember, previousWinner]) {
+        assert.equal(await rewardActive(who), false, 'the reward expires exactly at the seven-day UTC boundary');
+      }
+      assert.equal(await activePremiumMembership(a.id, rewardDb), false,
+        'share-reward Premium no longer counts as active at the exact expiry instant');
+
+    } finally {
+      await rewardDb.query('RESET search_path').catch(() => {});
+      await pool.query(`DROP SCHEMA IF EXISTS ${quotedRewardSchema} CASCADE`);
+      rewardDb.release();
+    }
+    console.log('PASS Web IBAN supporter access, excluded store memberships, idempotent share intents and monthly top-three rewards');
+    console.log('PASS deterministic seven-day UTC Premium reward window and supporter-chapter access boundary');
+   console.log('PASS optional review queue, publication without approval and revision-bound review decisions');
 
   const deltaId = randomUUID(), deltaDoc = { ...doc(), cover: 'preset:forest',
     chapters: Array.from({ length: 100 }, (_, i) => ({ ...chapter('<p>' + 'x'.repeat(40_000) + '</p>'), title: `Bölüm ${i}` })) };
@@ -248,7 +431,8 @@ try {
    }
   await api(b, `/bulletins/${post.id}/like`, 'PUT', { liked: true });
   await api(b, `/bulletins/${post.id}/comments`, 'POST', { body: 'Bülten yorumu korunmalı' }, 201);
-  assert.equal((await api(b, '/social-notifications')).filter(row => row.bookId === id).length, 1);
+   const inboxAfterLike = await api(a, '/social-notifications');
+    assert.equal(inboxAfterLike.filter(row => row.bookId === id).length, 2);
   const second = chapter('<p>İkinci bölüm, ayrı yayın.</p>'); second.title = 'İkinci bölüm';
   book = await save(a, id, { ...book.document, chapters: [second, ...book.document.chapters] }, book.revision);
   book = await publish(a, book, 'publishChapter', second.id);
@@ -256,7 +440,7 @@ try {
   assert.equal(read.title, publicBefore.title);
   assert.deepEqual(read.chapters.map(ch => ch.id), [second.id, document.chapters[0].id]);
   assert.equal(read.chapters[1].html, publicBefore.chapters[0].html);
-  assert.equal((await api(b, '/social-notifications')).filter(row => row.bookId === id).length, 2);
+  assert.equal((await api(a, '/social-notifications')).filter(row => row.bookId === id).length, 2);
   book = await publish(a, book, 'draftChapter', document.chapters[0].id);
   assert.equal((await api(null, `/authored-books/${id}/comments`)).length, 0);
   assert.equal((await api(a, `/authored-books/${id}/comments`)).length, 1);
@@ -267,7 +451,8 @@ try {
   assert.equal(feed.items.find(row => row.id === post.id).book, null);
   book = await publish(a, book);
   read = await api(b, `/authored-books/${id}`);
-  assert.equal(read.likeCount, 1); assert.equal(read.commentCount, 1);
+   assert.equal(read.likeCount, 1);
+   assert.equal(read.commentCount, 0, 'comments on a chapter removed from the public release stay hidden from readers');
   const beforeStaleDelete = await api(a, `/writer-books/${id}`);
   await api(a, `/writer-books/${id}`, 'DELETE', { expectedRevision: book.revision - 1 }, 409);
   const afterStaleDelete = await api(a, `/writer-books/${id}`);

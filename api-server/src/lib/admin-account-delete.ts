@@ -106,6 +106,7 @@ export async function cleanDeletedAccountMedia(
     if (kind === 'writer') {
       await writerObject(`${id}/source`).delete({ ignoreNotFound: true });
       await writerObject(`${id}/image`).delete({ ignoreNotFound: true });
+      await writerObject(`${id}/audio`).delete({ ignoreNotFound: true });
     } else if (kind === 'profiles') {
       await Promise.all([
         profileObject(id).delete({ ignoreNotFound: true }),

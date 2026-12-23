@@ -1,7 +1,7 @@
-# Afilli 1.2.14 — inceleme dalı
+# Afilli 1.2.15 — inceleme dalı
 
-Bu dal mevcut main (3e4038b6ba9e30b4441938b64d054de96b071cfc) üzerine hazırlandı. Ana dal ve canlı uygulama değiştirilmedi.
-Android paket kimliği ve mevcut Expo proje bağlantısı korundu. Sürüm kodu 21.
+Bu dal mevcut main (be5b6483ee9ede85c0790f187ff0fe5bf94266fa) üzerine hazırlandı. Ana dal ve canlı uygulama değiştirilmedi.
+Android paket kimliği ve mevcut Expo proje bağlantısı korundu. Sürüm kodu 22.
 
 ## Kontroller
 - pnpm sürümü: pnpm@10.26.1

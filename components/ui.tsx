@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { useColors } from '@/hooks/useColors';
 import type { Book } from '@/data/catalog';
 import { LavaBackdrop } from '@/components/theme/LavaBackdrop';
+import { getBookCoverArtwork } from '@/data/bookArtwork';
 
 export const F = { script: 'GreatVibes_400Regular', serif: 'PlayfairDisplay_600SemiBold', serifBold: 'PlayfairDisplay_700Bold', body: 'Inter_400Regular', med: 'Inter_500Medium', semi: 'Inter_600SemiBold' };
 
@@ -21,7 +22,11 @@ const MOTIF: Record<Book['motif'], keyof typeof MaterialCommunityIcons.glyphMap>
 export function Cover({ book, w, h }: { book: Book; w: number; h: number }) {
   const small = w < 70;
   if (book.cover) {
-    return <Image source={book.cover} style={{ width: w, height: h, borderRadius: 3 }} resizeMode="cover" />;
+    return <Image source={book.cover} style={{ width: w, height: h, borderRadius: 3 }} resizeMode={book.coverFit ?? 'cover'} />;
+  }
+  const artwork = getBookCoverArtwork(book.title);
+  if (artwork) {
+    return <Image source={artwork} style={{ width: w, height: h, borderRadius: 3, backgroundColor: '#120B0D' }} resizeMode="contain" />;
   }
   return (
     <LinearGradient colors={book.palette} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={[s.cover, { width: w, height: h }]}>

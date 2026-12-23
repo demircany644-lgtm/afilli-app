@@ -80,6 +80,7 @@ import type {
   AdminPremiumFeatureRequestPage,
   AdminProhibitedImageAttemptPage,
   AdminProhibitedImageCollection,
+  AdminQuoteCardAnalytics,
   AdminRetiredStoreAccessPage,
   AdminStoreOrderDecisionInput,
   AdminStoreOrderDecisionResult,
@@ -232,6 +233,7 @@ import type {
   GetAdminPremiumApplicationsParams,
   GetAdminPremiumFeatureRequestsParams,
   GetAdminProhibitedImageAttemptsParams,
+  GetAdminQuoteCardAnalyticsParams,
   GetAdminRetiredStoreAccessParams,
   GetAdminStoreOrdersParams,
   GetAdminTasksParams,
@@ -246,6 +248,7 @@ import type {
   GetAdminWalletLedgerParams,
   GetAdminWalletTransfersParams,
   GetAdminWalletsParams,
+  GetAdminWriterBookReviewsParams,
   GetAfilliBotHistoryParams,
   GetBookCardsParams,
   GetBookCommentThreadsParams,
@@ -441,12 +444,20 @@ import type {
   WalletTransferInput,
   WalletTransferRecipientLookupInput,
   WriterBook,
+  WriterBookReview,
+  WriterBookReviewDecisionInput,
+  WriterBookReviewInput,
+  WriterBookReviewPage,
+  WriterBookSeriesAssignment,
+  WriterBookSeriesInput,
   WriterComment,
   WriterCommentEditInput,
   WriterCommentInput,
   WriterCommentPage,
   WriterDeltaInput,
   WriterImage,
+  WriterImportInput,
+  WriterImportResult,
   WriterLikeInput,
   WriterPopularityHistoryResponse,
   WriterPreset,
@@ -455,10 +466,16 @@ import type {
   WriterRevisionInput,
   WriterSaveAck,
   WriterSaveInput,
+  WriterSeries,
+  WriterSeriesInput,
+  WriterShareIntentInput,
+  WriterShareIntentResult,
+  WriterShareRankingResponse,
   WriterSpellingInput,
   WriterSpellingIssue,
   WriterSummary,
   WriterUpload,
+  WriterUploadInput,
   WriterVoiceInput,
   WriterVoiceStatus
 } from './api.schemas';
@@ -10325,6 +10342,108 @@ export function useGetAdminOverview<TData = Awaited<ReturnType<typeof getAdminOv
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetAdminOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminQuoteCardAnalyticsUrl = (params?: GetAdminQuoteCardAnalyticsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/analytics/quote-card-events?${stringifiedParams}` : `/api/admin/analytics/quote-card-events`
+}
+
+export const getAdminQuoteCardAnalytics = async (params?: GetAdminQuoteCardAnalyticsParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminQuoteCardAnalytics> => {
+
+  return customFetch<AdminQuoteCardAnalytics>(getGetAdminQuoteCardAnalyticsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminQuoteCardAnalyticsQueryKey = (params?: GetAdminQuoteCardAnalyticsParams,) => {
+    return [
+    `/api/admin/analytics/quote-card-events`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminQuoteCardAnalyticsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError = ErrorType<void>>(params?: GetAdminQuoteCardAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminQuoteCardAnalyticsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>> = ({ signal }) => getAdminQuoteCardAnalytics(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminQuoteCardAnalyticsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>>
+export type GetAdminQuoteCardAnalyticsQueryError = ErrorType<void>
+
+
+export function useGetAdminQuoteCardAnalytics<TData = Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError = ErrorType<void>>(
+ params: undefined |  GetAdminQuoteCardAnalyticsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminQuoteCardAnalytics<TData = Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError = ErrorType<void>>(
+ params?: GetAdminQuoteCardAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminQuoteCardAnalytics<TData = Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError = ErrorType<void>>(
+ params?: GetAdminQuoteCardAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminQuoteCardAnalytics<TData = Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError = ErrorType<void>>(
+ params?: GetAdminQuoteCardAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminQuoteCardAnalytics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminQuoteCardAnalyticsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -27891,6 +28010,794 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getChangeWriterPublicationMutationOptions(options), queryClient);
     }
 
+export const getGetWriterSeriesUrl = () => {
+
+
+
+
+  return `/api/writer-series`
+}
+
+export const getWriterSeries = async ( options?: Parameters<typeof customFetch>[1]): Promise<WriterSeries[]> => {
+
+  return customFetch<WriterSeries[]>(getGetWriterSeriesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWriterSeriesQueryKey = () => {
+    return [
+    `/api/writer-series`
+    ] as const;
+    }
+
+
+export const getGetWriterSeriesQueryOptions = <TData = Awaited<ReturnType<typeof getWriterSeries>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterSeries>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWriterSeriesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWriterSeries>>> = ({ signal }) => getWriterSeries({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWriterSeries>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetWriterSeriesQueryResult = NonNullable<Awaited<ReturnType<typeof getWriterSeries>>>
+export type GetWriterSeriesQueryError = ErrorType<unknown>
+
+
+export function useGetWriterSeries<TData = Awaited<ReturnType<typeof getWriterSeries>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterSeries>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWriterSeries>>,
+          TError,
+          Awaited<ReturnType<typeof getWriterSeries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWriterSeries<TData = Awaited<ReturnType<typeof getWriterSeries>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterSeries>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWriterSeries>>,
+          TError,
+          Awaited<ReturnType<typeof getWriterSeries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWriterSeries<TData = Awaited<ReturnType<typeof getWriterSeries>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterSeries>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetWriterSeries<TData = Awaited<ReturnType<typeof getWriterSeries>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterSeries>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetWriterSeriesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateWriterSeriesUrl = () => {
+
+
+
+
+  return `/api/writer-series`
+}
+
+export const createWriterSeries = async (writerSeriesInput: WriterSeriesInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterSeries> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WriterSeries>(getCreateWriterSeriesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(writerSeriesInput)
+  }
+);}
+
+
+
+
+
+export const getCreateWriterSeriesMutationKey = () => ['createWriterSeries'] as const;
+
+export const getCreateWriterSeriesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWriterSeries>>, TError,CreateWriterSeriesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createWriterSeries>>, TError,CreateWriterSeriesMutationVariables, TContext> => {
+
+const mutationKey = getCreateWriterSeriesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createWriterSeries>>, CreateWriterSeriesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createWriterSeries(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateWriterSeriesMutationResult = NonNullable<Awaited<ReturnType<typeof createWriterSeries>>>
+    export type CreateWriterSeriesMutationBody = BodyType<WriterSeriesInput>
+    export type CreateWriterSeriesMutationError = ErrorType<unknown>
+    export type CreateWriterSeriesMutationVariables = {data: BodyType<WriterSeriesInput>}
+
+    export const useCreateWriterSeries = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWriterSeries>>, TError,CreateWriterSeriesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createWriterSeries>>,
+        TError,
+        CreateWriterSeriesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateWriterSeriesMutationOptions(options), queryClient);
+    }
+
+export const getSetWriterBookSeriesUrl = (id: string,) => {
+
+
+
+
+  return `/api/writer-books/${id}/series`
+}
+
+export const setWriterBookSeries = async (id: string,
+    writerBookSeriesInput: WriterBookSeriesInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterBookSeriesAssignment> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WriterBookSeriesAssignment>(getSetWriterBookSeriesUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(writerBookSeriesInput)
+  }
+);}
+
+
+
+
+
+export const getSetWriterBookSeriesMutationKey = () => ['setWriterBookSeries'] as const;
+
+export const getSetWriterBookSeriesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setWriterBookSeries>>, TError,SetWriterBookSeriesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setWriterBookSeries>>, TError,SetWriterBookSeriesMutationVariables, TContext> => {
+
+const mutationKey = getSetWriterBookSeriesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setWriterBookSeries>>, SetWriterBookSeriesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setWriterBookSeries(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetWriterBookSeriesMutationResult = NonNullable<Awaited<ReturnType<typeof setWriterBookSeries>>>
+    export type SetWriterBookSeriesMutationBody = BodyType<WriterBookSeriesInput>
+    export type SetWriterBookSeriesMutationError = ErrorType<unknown>
+    export type SetWriterBookSeriesMutationVariables = {id: string;data: BodyType<WriterBookSeriesInput>}
+
+    export const useSetWriterBookSeries = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setWriterBookSeries>>, TError,SetWriterBookSeriesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setWriterBookSeries>>,
+        TError,
+        SetWriterBookSeriesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetWriterBookSeriesMutationOptions(options), queryClient);
+    }
+
+export const getRequestWriterBookReviewUrl = (id: string,) => {
+
+
+
+
+  return `/api/writer-books/${id}/review`
+}
+
+export const requestWriterBookReview = async (id: string,
+    writerBookReviewInput: WriterBookReviewInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterBookReview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WriterBookReview>(getRequestWriterBookReviewUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(writerBookReviewInput)
+  }
+);}
+
+
+
+
+
+export const getRequestWriterBookReviewMutationKey = () => ['requestWriterBookReview'] as const;
+
+export const getRequestWriterBookReviewMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestWriterBookReview>>, TError,RequestWriterBookReviewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestWriterBookReview>>, TError,RequestWriterBookReviewMutationVariables, TContext> => {
+
+const mutationKey = getRequestWriterBookReviewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestWriterBookReview>>, RequestWriterBookReviewMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestWriterBookReview(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestWriterBookReviewMutationResult = NonNullable<Awaited<ReturnType<typeof requestWriterBookReview>>>
+    export type RequestWriterBookReviewMutationBody = BodyType<WriterBookReviewInput>
+    export type RequestWriterBookReviewMutationError = ErrorType<unknown>
+    export type RequestWriterBookReviewMutationVariables = {id: string;data: BodyType<WriterBookReviewInput>}
+
+    export const useRequestWriterBookReview = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestWriterBookReview>>, TError,RequestWriterBookReviewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestWriterBookReview>>,
+        TError,
+        RequestWriterBookReviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestWriterBookReviewMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminWriterBookReviewsUrl = (params?: GetAdminWriterBookReviewsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/writer-book-reviews?${stringifiedParams}` : `/api/admin/writer-book-reviews`
+}
+
+export const getAdminWriterBookReviews = async (params?: GetAdminWriterBookReviewsParams, options?: Parameters<typeof customFetch>[1]): Promise<WriterBookReviewPage> => {
+
+  return customFetch<WriterBookReviewPage>(getGetAdminWriterBookReviewsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminWriterBookReviewsQueryKey = (params?: GetAdminWriterBookReviewsParams,) => {
+    return [
+    `/api/admin/writer-book-reviews`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminWriterBookReviewsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError = ErrorType<unknown>>(params?: GetAdminWriterBookReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminWriterBookReviewsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminWriterBookReviews>>> = ({ signal }) => getAdminWriterBookReviews(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminWriterBookReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminWriterBookReviews>>>
+export type GetAdminWriterBookReviewsQueryError = ErrorType<unknown>
+
+
+export function useGetAdminWriterBookReviews<TData = Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetAdminWriterBookReviewsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminWriterBookReviews>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminWriterBookReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminWriterBookReviews<TData = Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError = ErrorType<unknown>>(
+ params?: GetAdminWriterBookReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminWriterBookReviews>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminWriterBookReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminWriterBookReviews<TData = Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError = ErrorType<unknown>>(
+ params?: GetAdminWriterBookReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminWriterBookReviews<TData = Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError = ErrorType<unknown>>(
+ params?: GetAdminWriterBookReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminWriterBookReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminWriterBookReviewsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDecideAdminWriterBookReviewUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/writer-book-reviews/${id}/decision`
+}
+
+export const decideAdminWriterBookReview = async (id: string,
+    writerBookReviewDecisionInput: WriterBookReviewDecisionInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterBookReview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WriterBookReview>(getDecideAdminWriterBookReviewUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(writerBookReviewDecisionInput)
+  }
+);}
+
+
+
+
+
+export const getDecideAdminWriterBookReviewMutationKey = () => ['decideAdminWriterBookReview'] as const;
+
+export const getDecideAdminWriterBookReviewMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideAdminWriterBookReview>>, TError,DecideAdminWriterBookReviewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof decideAdminWriterBookReview>>, TError,DecideAdminWriterBookReviewMutationVariables, TContext> => {
+
+const mutationKey = getDecideAdminWriterBookReviewMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decideAdminWriterBookReview>>, DecideAdminWriterBookReviewMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decideAdminWriterBookReview(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecideAdminWriterBookReviewMutationResult = NonNullable<Awaited<ReturnType<typeof decideAdminWriterBookReview>>>
+    export type DecideAdminWriterBookReviewMutationBody = BodyType<WriterBookReviewDecisionInput>
+    export type DecideAdminWriterBookReviewMutationError = ErrorType<unknown>
+    export type DecideAdminWriterBookReviewMutationVariables = {id: string;data: BodyType<WriterBookReviewDecisionInput>}
+
+    export const useDecideAdminWriterBookReview = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideAdminWriterBookReview>>, TError,DecideAdminWriterBookReviewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decideAdminWriterBookReview>>,
+        TError,
+        DecideAdminWriterBookReviewMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecideAdminWriterBookReviewMutationOptions(options), queryClient);
+    }
+
+export const getRecordWriterShareIntentUrl = (id: string,) => {
+
+
+
+
+  return `/api/writer-books/${id}/share-intents`
+}
+
+export const recordWriterShareIntent = async (id: string,
+    writerShareIntentInput: WriterShareIntentInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterShareIntentResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WriterShareIntentResult>(getRecordWriterShareIntentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(writerShareIntentInput)
+  }
+);}
+
+
+
+
+
+export const getRecordWriterShareIntentMutationKey = () => ['recordWriterShareIntent'] as const;
+
+export const getRecordWriterShareIntentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordWriterShareIntent>>, TError,RecordWriterShareIntentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordWriterShareIntent>>, TError,RecordWriterShareIntentMutationVariables, TContext> => {
+
+const mutationKey = getRecordWriterShareIntentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordWriterShareIntent>>, RecordWriterShareIntentMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  recordWriterShareIntent(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordWriterShareIntentMutationResult = NonNullable<Awaited<ReturnType<typeof recordWriterShareIntent>>>
+    export type RecordWriterShareIntentMutationBody = BodyType<WriterShareIntentInput>
+    export type RecordWriterShareIntentMutationError = ErrorType<unknown>
+    export type RecordWriterShareIntentMutationVariables = {id: string;data: BodyType<WriterShareIntentInput>}
+
+    export const useRecordWriterShareIntent = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordWriterShareIntent>>, TError,RecordWriterShareIntentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof recordWriterShareIntent>>,
+        TError,
+        RecordWriterShareIntentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordWriterShareIntentMutationOptions(options), queryClient);
+    }
+
+export const getGetWriterShareRankingUrl = () => {
+
+
+
+
+  return `/api/writer-share-ranking`
+}
+
+export const getWriterShareRanking = async ( options?: Parameters<typeof customFetch>[1]): Promise<WriterShareRankingResponse> => {
+
+  return customFetch<WriterShareRankingResponse>(getGetWriterShareRankingUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWriterShareRankingQueryKey = () => {
+    return [
+    `/api/writer-share-ranking`
+    ] as const;
+    }
+
+
+export const getGetWriterShareRankingQueryOptions = <TData = Awaited<ReturnType<typeof getWriterShareRanking>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterShareRanking>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWriterShareRankingQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWriterShareRanking>>> = ({ signal }) => getWriterShareRanking({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWriterShareRanking>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetWriterShareRankingQueryResult = NonNullable<Awaited<ReturnType<typeof getWriterShareRanking>>>
+export type GetWriterShareRankingQueryError = ErrorType<unknown>
+
+
+export function useGetWriterShareRanking<TData = Awaited<ReturnType<typeof getWriterShareRanking>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterShareRanking>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWriterShareRanking>>,
+          TError,
+          Awaited<ReturnType<typeof getWriterShareRanking>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWriterShareRanking<TData = Awaited<ReturnType<typeof getWriterShareRanking>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterShareRanking>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWriterShareRanking>>,
+          TError,
+          Awaited<ReturnType<typeof getWriterShareRanking>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWriterShareRanking<TData = Awaited<ReturnType<typeof getWriterShareRanking>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterShareRanking>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetWriterShareRanking<TData = Awaited<ReturnType<typeof getWriterShareRanking>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterShareRanking>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetWriterShareRankingQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getImportWriterDocumentUrl = () => {
+
+
+
+
+  return `/api/writer-import`
+}
+
+export const importWriterDocument = async (writerImportInput: WriterImportInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterImportResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WriterImportResult>(getImportWriterDocumentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(writerImportInput)
+  }
+);}
+
+
+
+
+
+export const getImportWriterDocumentMutationKey = () => ['importWriterDocument'] as const;
+
+export const getImportWriterDocumentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importWriterDocument>>, TError,ImportWriterDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importWriterDocument>>, TError,ImportWriterDocumentMutationVariables, TContext> => {
+
+const mutationKey = getImportWriterDocumentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importWriterDocument>>, ImportWriterDocumentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  importWriterDocument(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportWriterDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof importWriterDocument>>>
+    export type ImportWriterDocumentMutationBody = BodyType<WriterImportInput>
+    export type ImportWriterDocumentMutationError = ErrorType<unknown>
+    export type ImportWriterDocumentMutationVariables = {data: BodyType<WriterImportInput>}
+
+    export const useImportWriterDocument = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importWriterDocument>>, TError,ImportWriterDocumentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof importWriterDocument>>,
+        TError,
+        ImportWriterDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportWriterDocumentMutationOptions(options), queryClient);
+    }
+
 export const getGetPublishedBookSharePreviewUrl = (id: string,) => {
 
 
@@ -32118,7 +33025,7 @@ export const getRequestWriterUploadUrl = () => {
   return `/api/writer-uploads`
 }
 
-export const requestWriterUpload = async (bulletinUploadInput: BulletinUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterUpload> => {
+export const requestWriterUpload = async (writerUploadInput: WriterUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<WriterUpload> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -32139,7 +33046,7 @@ return customFetch<WriterUpload>(getRequestWriterUploadUrl(),
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(bulletinUploadInput)
+    body: JSON.stringify(writerUploadInput)
   }
 );}
 
@@ -32177,9 +33084,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type RequestWriterUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestWriterUpload>>>
-    export type RequestWriterUploadMutationBody = BodyType<BulletinUploadInput>
+    export type RequestWriterUploadMutationBody = BodyType<WriterUploadInput>
     export type RequestWriterUploadMutationError = ErrorType<unknown>
-    export type RequestWriterUploadMutationVariables = {data: BodyType<BulletinUploadInput>}
+    export type RequestWriterUploadMutationVariables = {data: BodyType<WriterUploadInput>}
 
     export const useRequestWriterUpload = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestWriterUpload>>, TError,RequestWriterUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -32489,6 +33396,196 @@ export function useGetWriterImageAccess<TData = Awaited<ReturnType<typeof getWri
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetWriterImageAccessQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetWriterAudioAccessUrl = (id: string,) => {
+
+
+
+
+  return `/api/writer-audio/${id}/access`
+}
+
+export const getWriterAudioAccess = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<WriterImage> => {
+
+  return customFetch<WriterImage>(getGetWriterAudioAccessUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWriterAudioAccessQueryKey = (id: string,) => {
+    return [
+    `/api/writer-audio/${id}/access`
+    ] as const;
+    }
+
+
+export const getGetWriterAudioAccessQueryOptions = <TData = Awaited<ReturnType<typeof getWriterAudioAccess>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterAudioAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWriterAudioAccessQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWriterAudioAccess>>> = ({ signal }) => getWriterAudioAccess(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWriterAudioAccess>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetWriterAudioAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getWriterAudioAccess>>>
+export type GetWriterAudioAccessQueryError = ErrorType<unknown>
+
+
+export function useGetWriterAudioAccess<TData = Awaited<ReturnType<typeof getWriterAudioAccess>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterAudioAccess>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWriterAudioAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getWriterAudioAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWriterAudioAccess<TData = Awaited<ReturnType<typeof getWriterAudioAccess>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterAudioAccess>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWriterAudioAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getWriterAudioAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWriterAudioAccess<TData = Awaited<ReturnType<typeof getWriterAudioAccess>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterAudioAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetWriterAudioAccess<TData = Awaited<ReturnType<typeof getWriterAudioAccess>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWriterAudioAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetWriterAudioAccessQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStreamWriterAudioUrl = (id: string,) => {
+
+
+
+
+  return `/api/writer-audio/${id}`
+}
+
+export const streamWriterAudio = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob | void> => {
+
+  return customFetch<Blob | void>(getStreamWriterAudioUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getStreamWriterAudioQueryKey = (id: string,) => {
+    return [
+    `/api/writer-audio/${id}`
+    ] as const;
+    }
+
+
+export const getStreamWriterAudioQueryOptions = <TData = Awaited<ReturnType<typeof streamWriterAudio>>, TError = ErrorType<unknown>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof streamWriterAudio>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getStreamWriterAudioQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof streamWriterAudio>>> = ({ signal }) => streamWriterAudio(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof streamWriterAudio>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type StreamWriterAudioQueryResult = NonNullable<Awaited<ReturnType<typeof streamWriterAudio>>>
+export type StreamWriterAudioQueryError = ErrorType<unknown>
+
+
+export function useStreamWriterAudio<TData = Awaited<ReturnType<typeof streamWriterAudio>>, TError = ErrorType<unknown>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof streamWriterAudio>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof streamWriterAudio>>,
+          TError,
+          Awaited<ReturnType<typeof streamWriterAudio>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useStreamWriterAudio<TData = Awaited<ReturnType<typeof streamWriterAudio>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof streamWriterAudio>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof streamWriterAudio>>,
+          TError,
+          Awaited<ReturnType<typeof streamWriterAudio>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useStreamWriterAudio<TData = Awaited<ReturnType<typeof streamWriterAudio>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof streamWriterAudio>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useStreamWriterAudio<TData = Awaited<ReturnType<typeof streamWriterAudio>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof streamWriterAudio>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getStreamWriterAudioQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

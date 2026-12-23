@@ -88,6 +88,49 @@ try {
   await pool.query("UPDATE afilli_auth_codes SET expires_at=now()-interval '2 minutes' WHERE purpose='web_session_handoff' AND code_hash=$1", [hash(expiredHandoff.data.code)]);
   const expiredExchange = await api('/auth/web-handoff/exchange', { code: expiredHandoff.data.code }, null, 401);
   assert.equal(expiredExchange.response.headers.get('set-cookie'), null); tests++;
+  const lostResponseHandoff = await api('/auth/web-handoff', {}, token, 201);
+  const discardedExchangeResponse = await fetch(`${base}/auth/web-handoff/exchange`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Afilli-Client': 'web' },
+    body: JSON.stringify({ code: lostResponseHandoff.data.code }),
+  });
+  assert.equal(discardedExchangeResponse.status, 200);
+  // The browser did not receive/store the one-time response cookie.
+  const lostResponseRetry = await api('/auth/web-handoff/exchange', { code: lostResponseHandoff.data.code }, null, 401);
+  assert.equal(lostResponseRetry.response.headers.get('set-cookie'), null);
+  const replacementHandoff = await api('/auth/web-handoff', {}, token, 201);
+  assert.match(replacementHandoff.data.code, /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(replacementHandoff.data.code, lostResponseHandoff.data.code);
+  const replacementExchange = await api('/auth/web-handoff/exchange', { code: replacementHandoff.data.code }, null, 200, 'POST', { 'X-Afilli-Client': 'web' });
+  assert.equal(replacementExchange.data.user.id, userId);
+  assert.equal(replacementExchange.data.token, undefined);
+  const replacementCookie = replacementExchange.response.headers.get('set-cookie')?.split(';')[0];
+  assert.match(replacementExchange.response.headers.get('set-cookie') ?? '', /HttpOnly/);
+  const replacementSessionToken = replacementCookie?.split('=')[1];
+  assert.ok(replacementSessionToken);
+  const replacementCodeSource = (await pool.query(
+    "SELECT source_session_hash FROM afilli_auth_codes WHERE purpose='web_session_handoff' AND code_hash=$1",
+    [hash(replacementHandoff.data.code)],
+  )).rows[0];
+  assert.equal(replacementCodeSource.source_session_hash, hash(token));
+  const replacementSessionRow = (await pool.query(
+    'SELECT user_id,parent_session_hash FROM afilli_auth_sessions WHERE token_hash=$1',
+    [hash(replacementSessionToken)],
+  )).rows[0];
+  assert.equal(replacementSessionRow.user_id, userId);
+  assert.equal(replacementSessionRow.parent_session_hash, hash(token));
+  const replacementSession = await fetch(`${base}/auth/session`, { headers: { Cookie: replacementCookie ?? '' } });
+  assert.equal(replacementSession.status, 200);
+  assert.equal((await replacementSession.json()).user.id, userId);
+  await api('/auth/web-handoff/exchange', { code: lostResponseHandoff.data.code }, null, 401);
+  tests++;
+  const recoveredLogin = await api('/auth/login', { email, password }, null, 200, 'POST', { 'X-Afilli-Client': 'web' });
+  assert.equal(recoveredLogin.data.token, undefined);
+  const recoveredCookie = recoveredLogin.response.headers.get('set-cookie')?.split(';')[0];
+  assert.match(recoveredLogin.response.headers.get('set-cookie') ?? '', /HttpOnly/);
+  const recoveredSession = await fetch(`${base}/auth/session`, { headers: { Cookie: recoveredCookie ?? '' } });
+  assert.equal((await recoveredSession.json()).user.id, userId);
+  tests++;
   await api('/my-profile', undefined, token, 401, 'GET', { 'X-Afilli-Actor': 'different_account' });
   await api('/social-settings', { instagramUrl: 'https://www.instagram.com/afilli/' }, token, 403, 'PUT'); tests++;
   const waitingHandoff = await api('/auth/web-handoff', {}, signed.token, 201);

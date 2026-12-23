@@ -12,6 +12,7 @@ import writerMediaRouter from './writer-media';
 import writerToolsRouter from './writer-tools';
 import authRouter from './auth';
 import adminRouter from './admin';
+import adminAnalyticsRouter from './admin-analytics';
 import premiumRouter from './premium';
 import storeOrdersRouter from './store-orders';
 import storeProductsRouter from './store-products';
@@ -43,6 +44,7 @@ router.use(pushNotificationsRouter);
 
 router.use(authRouter);
 router.use(adminRouter);
+router.use(adminAnalyticsRouter);
 router.use(adminVisualStoriesRouter);
 router.use(adminWalletRouter);
 router.use(adminTreasuryRouter);

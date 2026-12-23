@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WriterBookPublication } from './writerBookPublication';
+import type { WriterBookReviewStatus } from './writerBookReviewStatus';
 import type { WriterBookSourcePlatform } from './writerBookSourcePlatform';
 import type { WriterDocument } from './writerDocument';
 
@@ -15,10 +16,22 @@ export interface WriterBook {
   document: WriterDocument;
   revision: number;
   publication: WriterBookPublication;
+  reviewStatus: WriterBookReviewStatus;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  reviewRevision: number | null;
+  /** @nullable */
+  reviewNote: string | null;
   /** @nullable */
   publishedAt: string | null;
   /** @nullable */
   updatedAt: string | null;
   /** @nullable */
   sourcePlatform: WriterBookSourcePlatform;
+  /** @nullable */
+  seriesId: string | null;
+  /** @nullable */
+  seriesTitle: string | null;
 }

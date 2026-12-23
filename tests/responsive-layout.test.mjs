@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { getAdminMenuColumnCount, getResponsiveContentFrame, TABLET_CONTENT_MAX_WIDTH } from '../lib/responsive-layout.ts';
+import { getBottomNavigationLayout } from '../lib/bottom-navigation.ts';
 
 const require = createRequire(import.meta.url);
 const withAndroidRotatableLayout = require('../plugins/with-android-rotatable-layout.js');
@@ -94,7 +95,9 @@ test('the root navigator applies a tablet frame without constraining immersive r
 
 test('the navigation bar centers on tablets and keeps its full phone width', () => {
   const source = readFileSync(new URL('../components/BottomNavigation.tsx', import.meta.url), 'utf8');
-  assert.match(source, /width >= 680 \? 368 : 344/);
+  assert.match(source, /const barWidth = layout\.barWidth/);
+  assert.equal(getBottomNavigationLayout(390, 1, 24).barWidth, 344);
+  assert.equal(getBottomNavigationLayout(1280, 1, 24).barWidth, 980);
   assert.match(source, /alignSelf:\s*'center'/);
   assert.match(source, /getBottomNavigationLabel\(item\.tab,\s*fontScale,\s*width\)/);
   assert.match(source, /router\.navigate\(item\.path\)/);

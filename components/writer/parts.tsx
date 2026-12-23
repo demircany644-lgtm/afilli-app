@@ -14,7 +14,21 @@ import { writerMediaId } from '@/lib/writer-text';
 const WRITER_CACHE = new Map<string, ReturnType<typeof buildWriter>>();
 function buildWriter(t: ThemeTokens) {
   const b = t.magazine;
-  return { ...b, ink: b.text, paper: b.card, cream: b.background, soft: t.isDark ? b.input : '#EADFC9', line: t.isDark ? b.border : '#E3D3B5', deep: '#2B1D12', ok: '#5B7B4A', night: '#211810' };
+  return {
+    ...b,
+    ink: '#1A1A1A',
+    paper: '#FFFFFF',
+    cream: '#F9F6EC',
+    soft: '#EEF3E0',
+    input: '#E9EED6',
+    line: '#D9D5C5',
+    border: '#7A7A6A',
+    muted: '#6E6A5E',
+    gold: '#7AA33E',
+    deep: '#0E9F6E',
+    ok: '#22C55E',
+    night: '#211810',
+  };
 }
 /** Writer palette derived from the active theme (cached per theme). */
 export function writerPalette(t: ThemeTokens) {

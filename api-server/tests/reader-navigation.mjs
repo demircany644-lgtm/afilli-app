@@ -228,6 +228,9 @@ if (process.argv.includes('--prepare-fixture')) {
       return value;
     };
     const saved = await call('', 'PUT', { document, expectedRevision: 0, saveId: randomUUID(), localId: bookId });
+    const review = await call('/review', 'POST', { copyrightAccepted: true });
+    await pool.query(`UPDATE writer_book_reviews SET status='approved',reviewer_id=$2,reviewed_at=clock_timestamp()
+      WHERE id=$1 AND status='pending'`, [review.id, user.id]);
     await call('/publication', 'POST', { expectedRevision: saved.revision, action: 'publish' });
     const file = `generated-artifacts/writer-management-${randomUUID()}.json`;
     await writeFile(new URL('../../../' + file, import.meta.url), JSON.stringify({ userId: user.id, email, password, bookId, chapterIds: chapters.map(c => c.id) }));

@@ -8,6 +8,7 @@ import { socialNotify } from './social';
 import { readerContext, assertReaderParagraph } from './reader-interactions';
 import { readerAction } from './reader-spam';
 import { premiumNameAvailabilitySql } from './premium-features';
+import { hasVerifiedWebIbanPremiumMembership } from './premium-features';
 import { staffIdentitySql } from './staff-styling';
 
 type Db = Transaction | typeof pool;
@@ -23,10 +24,20 @@ export function bookCursor(value: unknown) {
     || new Date(date).toISOString() !== date.replace(/(\.\d{3})\d+Z$/, '$1Z')) return fail(400, 'Geçersiz sayfa.');
   return { date, id: uuid(id) };
 }
-export async function commentScope(id: string, db: Db = pool, lock = false): Promise<Scope> {
+export async function commentScope(id: string, db: Db = pool, lock = false, viewerId: string | null = null): Promise<Scope> {
   const row = await writerRow(id, db, lock);
   if (!row.public_visible) return fail(404, 'Yayınlanmış kitap bulunamadı.');
-  return { id, author: row.author_id, chapters: (row.published_data ?? legacyDocument(row)).chapters.map(c => c.id) };
+  const published = row.published_data ?? legacyDocument(row);
+  const own = row.author_id === viewerId;
+  const supporterAccess = own
+    || (!!viewerId && await hasVerifiedWebIbanPremiumMembership(viewerId, db));
+  const supporter = supporterAccess ? row.supporter_data?.chapters ?? [] : [];
+  const ownDraft = own ? row.writer_data?.chapters ?? [] : [];
+  return { id, author: row.author_id, chapters: [...new Set([
+    ...published.chapters.map(ch => ch.id),
+    ...supporter.map(ch => ch.id),
+    ...ownDraft.map(ch => ch.id),
+  ])] };
 }
 async function nodes(scope: Scope, who: string | null, where: string, extra: unknown[], db: Db) {
   const identity = staffIdentitySql('u.id', '$3');
@@ -59,7 +70,7 @@ export async function commentNode(id: string, who: string | null, db: Db = pool,
   if (!scope) {
     const book = (await db.query<{ book_id: string }>('SELECT book_id FROM writer_comment_nodes WHERE id=$1', [id])).rows[0];
     if (!book) return fail(404, 'Yorum bulunamadı.');
-    scope = await commentScope(book.book_id, db);
+    scope = await commentScope(book.book_id, db, false, who);
   }
   const node = (await nodes(scope, who, 'n.id=$4', [id], db))[0] ?? fail(404, 'Yorum bulunamadı veya artık erişilemiyor.');
   return publicNode(node);
@@ -92,7 +103,7 @@ export async function commentPage(scope: Scope, who: string | null, parent: stri
 export async function commentPath(id: string, who: string | null) {
   const context = (await pool.query<{ book_id: string }>('SELECT book_id FROM writer_comment_nodes WHERE id=$1', [id])).rows[0];
   if (!context) return fail(404, 'Yorum bulunamadı.');
-  const scope = await commentScope(context.book_id);
+  const scope = await commentScope(context.book_id, pool, false, who);
   await commentNode(id, who, pool, scope);
   const path = (await pool.query<{ id: string }>(`WITH RECURSIVE ancestors AS (
     SELECT id,parent_id,0 AS depth FROM writer_comment_nodes WHERE id=$1 UNION ALL
@@ -103,7 +114,7 @@ export async function commentPath(id: string, who: string | null) {
 export async function addComment(db: Transaction, book: string, actor: string, input: WriterCommentInput) {
   const body = input.body.trim();
   if (!body) return fail(400, 'Yorumunu yaz.');
-  const scope = await commentScope(book, db, true);
+  const scope = await commentScope(book, db, true, actor);
   let requestedChapter = input.chapterId ?? null;
   if (input.paragraphId) {
     const target = (await db.query<{ chapter_id: string }>('SELECT chapter_id FROM reader_paragraphs WHERE id=$1 AND book_id=$2',
@@ -135,7 +146,7 @@ export async function addComment(db: Transaction, book: string, actor: string, i
   if (chapter && !scope.chapters.includes(chapter)) return fail(404, 'Bu bölüm henüz yayında değil.');
   if (paragraph) {
     if (!chapter) return fail(400, 'Paragrafın bölümü eksik.');
-    await assertReaderParagraph(db, await readerContext(book, chapter, db), paragraph, !!input.parentId);
+    await assertReaderParagraph(db, await readerContext(book, chapter, db, false, actor), paragraph, !!input.parentId);
   }
   await readerAction(db, actor, 'comment:' + body);
   const row = (await db.query<{ id: string }>(`INSERT INTO writer_comments(book_id,author_id,client_id,chapter_id,parent_id,body)
@@ -150,7 +161,7 @@ export async function addComment(db: Transaction, book: string, actor: string, i
 async function ownedComment(db: Transaction, id: string, actor: string) {
   const record = (await db.query<{ book_id: string }>('SELECT book_id FROM writer_comment_nodes WHERE id=$1', [id])).rows[0];
   if (!record) return fail(404, 'Yorum bulunamadı.');
-  const scope = await commentScope(record.book_id, db, true);
+  const scope = await commentScope(record.book_id, db, true, actor);
   const node = await commentNode(id, actor, db, scope);
   if (node.deleted) return fail(404, 'Yorum artık bulunmuyor.');
   if (node.author.id !== actor) return fail(403, 'Yalnızca kendi yorumunu değiştirebilirsin.');

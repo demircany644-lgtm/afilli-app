@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WriterSummaryPublication } from './writerSummaryPublication';
+import type { WriterSummaryReviewStatus } from './writerSummaryReviewStatus';
 import type { WriterSummarySourcePlatform } from './writerSummarySourcePlatform';
 
 export interface WriterSummary {
@@ -23,4 +24,16 @@ export interface WriterSummary {
   updatedAt: string | null;
   /** @nullable */
   sourcePlatform: WriterSummarySourcePlatform;
+  reviewStatus: WriterSummaryReviewStatus;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  reviewRevision: number | null;
+  /** @nullable */
+  reviewNote: string | null;
+  /** @nullable */
+  seriesId: string | null;
+  /** @nullable */
+  seriesTitle: string | null;
 }

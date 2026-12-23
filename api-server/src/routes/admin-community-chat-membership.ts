@@ -294,9 +294,29 @@ async function addBookPromotionDecisionNotice(
   bookId: string | null,
   decision: 'approved' | 'rejected',
 ) {
-  const message = decision === 'approved'
-    ? 'Kitap tanıtımı talebin onaylandı. Tanıtım süresi başladı.'
-    : 'Kitap tanıtımı talebin reddedildi.';
+  const request = (await db.query<{
+    bookTitle: string;
+    durationDays: number;
+    amountKurus: number | null;
+    requestedAt: Date;
+  }>(`SELECT bpr.book_title AS "bookTitle",bpr.duration_days AS "durationDays",
+      p.amount_kurus AS "amountKurus",bpr.requested_at AS "requestedAt"
+    FROM book_promotion_requests bpr
+    LEFT JOIN community_chat_payment_requests p ON p.id=bpr.payment_request_id
+    WHERE bpr.payment_request_id=$1 AND bpr.author_id=$2`,
+  [paymentRequestId, userId])).rows[0];
+  if (!request) throw new Error('The book promotion decision request snapshot is missing.');
+  const requestedAt = new Intl.DateTimeFormat('tr-TR', {
+    dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul',
+  }).format(new Date(request.requestedAt));
+  const amount = request.amountKurus == null ? '' : ` · ${new Intl.NumberFormat('tr-TR', {
+    style: 'currency', currency: 'TRY',
+  }).format(Number(request.amountKurus) / 100)}`;
+  const outcome = decision === 'approved'
+    ? 'onaylandı ve tanıtım süresi başladı'
+    : 'reddedildi';
+  const message = `“${request.bookTitle}” kitabı için ${requestedAt} tarihinde oluşturduğun `
+    + `${request.durationDays} günlük ücretli tanıtım talebin${amount} ${outcome}.`;
   await db.query(`INSERT INTO social_notifications(
       recipient_id,actor_id,kind,event_key,book_id,notification_body)
     VALUES($1,$1,'book_promotion',$2,$3,$4)

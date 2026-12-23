@@ -26,9 +26,14 @@ const initialRelease = {
 
 test('only an eligible first public release receives the one-time share flag', () => {
   assert.equal(isFirstPublicRelease(initialRelease), true);
+  assert.equal(isFirstPublicRelease({ ...initialRelease, action: 'publishChapter' }), true);
+  assert.equal(isFirstPublicRelease({
+    ...initialRelease, action: 'publishChapter', previouslyPublished: true,
+  }), false, 'later chapter releases do not repeat the first-publication share prompt');
   for (const changed of [
     { action: 'unpublish' },
-    { action: 'publishChapter' },
+    { action: 'supporterChapter' },
+    { action: 'draftChapter' },
     { previouslyPublished: true },
     { publicationFirstAt: new Date() },
     { publishedAt: new Date() },
@@ -88,8 +93,10 @@ test('both clients show sharing only after the first publish response and keep a
   const exactCongrats = 'Tebrikler! Kitabın başarıyla yayınlandı. Şimdi kitabını sosyal medyada paylaşarak daha fazla okuyucuya ulaşabilirsin.';
   assert.ok(web.includes(exactCongrats));
   assert.ok(mobile.includes(exactCongrats));
-  assert.match(web, /action === 'publish' && result\.firstPublication && result\.document\.cover/);
+  assert.match(web, /if \(result\.firstPublication && result\.document\.cover\)/);
   assert.match(mobile, /result\.firstPublication && result\.document\.cover/);
+  assert.match(web, /action === 'publishChapter'/);
+  assert.match(mobile, /const result = await api\.act\(action, ch\.id\)/);
   for (const destination of ['instagram', 'tiktok', 'telegram']) {
     assert.ok(web.includes(`writer-share-${destination}`), `web ${destination} option`);
     assert.ok(mobile.includes(`writer-share-${destination}`), `mobile ${destination} option`);

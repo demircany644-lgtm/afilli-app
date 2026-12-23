@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
@@ -10,6 +10,7 @@ import { useCreateAccountWebHandoff } from '@workspace/api-client-react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/useTheme';
 import { getHomePalette } from '@/lib/homeLuxuryPalette';
+import { buildNativeChatHandoffUrl } from '@/lib/native-chat-handoff';
 
 function resolveChatOrigin() {
   const domain = (process.env.EXPO_PUBLIC_DOMAIN ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
@@ -27,11 +28,31 @@ export default function AndroidWebChatScreen() {
   const [handoffUrl, setHandoffUrl] = useState<string | null>(null);
   const [pageLoaded, setPageLoaded] = useState(false);
   const [error, setError] = useState('');
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const retryPending = useRef(false);
   const createHandoff = useCreateAccountWebHandoff({
     request: { headers: { 'X-Afilli-Client': 'native' } },
   });
   const { mutateAsync } = createHandoff;
+  const requestFreshHandoff = useCallback(() => {
+    if (retryPending.current) return;
+    retryPending.current = true;
+    setError('');
+    setNeedsSignIn(false);
+    setHandoffUrl(null);
+    setPageLoaded(false);
+    setAttempt((value) => value + 1);
+  }, []);
+  const openSignIn = useCallback(() => {
+    router.replace({
+      pathname: '/sign-in',
+      params: {
+        returnTo: from === 'messages' ? '/android-web-chat?from=messages' : '/android-web-chat',
+        reauthenticate: '1',
+      },
+    });
+  }, [from]);
 
   const goBack = useCallback(() => {
     if (from === 'messages') {
@@ -59,31 +80,36 @@ export default function AndroidWebChatScreen() {
   useEffect(() => {
     if (!isLoaded) return;
     if (!userId) {
-      router.replace('/sign-in');
+      openSignIn();
       return;
     }
     let active = true;
     setHandoffUrl(null);
     setPageLoaded(false);
     setError('');
+    setNeedsSignIn(false);
     void mutateAsync({ data: {} }).then(
       ({ code }) => {
-        if (active) setHandoffUrl(`${CHAT_ORIGIN}/auth/web-handoff${from === 'messages' ? '?destination=messages' : ''}#handoff=${encodeURIComponent(code)}`);
+        retryPending.current = false;
+        if (active) setHandoffUrl(buildNativeChatHandoffUrl(CHAT_ORIGIN, code, from));
       },
       (reason: unknown) => {
+        retryPending.current = false;
         if (!active) return;
         const status = reason && typeof reason === 'object' && 'status' in reason
           ? Number((reason as { status?: unknown }).status)
           : 0;
         if (status === 401 || status === 403) {
-          setError('Oturumun doğrulanamadı. Yeniden deneyebilir veya tekrar giriş yapabilirsin.');
+          setNeedsSignIn(true);
+          setError('Oturumun doğrulanamadı. Giriş yapınca sohbet yeniden açılacak.');
         } else {
+          setNeedsSignIn(false);
           setError('Sohbet bağlantısı kurulamadı. Bağlantını kontrol edip yeniden dene.');
         }
       },
     );
     return () => { active = false; };
-  }, [isLoaded, userId, attempt, mutateAsync, from]);
+  }, [isLoaded, userId, attempt, mutateAsync, from, openSignIn]);
 
   if (Platform.OS === 'web') {
     return <Redirect href="/community-chat" />;
@@ -128,12 +154,16 @@ export default function AndroidWebChatScreen() {
             onOpenWindow={() => {}}
             onLoadEnd={() => setPageLoaded(true)}
             onMessage={(event) => {
-              if (event.nativeEvent.data !== 'afilli:navigate-profile') return;
               try {
                 if (new URL(event.nativeEvent.url).origin !== CHAT_ORIGIN) return;
               } catch {
                 return;
               }
+              if (event.nativeEvent.data === 'afilli:retry-web-handoff') {
+                requestFreshHandoff();
+                return;
+              }
+              if (event.nativeEvent.data !== 'afilli:navigate-profile') return;
               router.replace('/profile');
             }}
             onHttpError={(event) => {
@@ -154,15 +184,27 @@ export default function AndroidWebChatScreen() {
             <>
               <Text style={[styles.statusTitle, { color: palette.cream }]}>Sohbet açılamadı</Text>
               <Text style={[styles.statusText, { color: palette.creamMuted }]}>{error}</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Sohbeti yeniden dene"
-                testID="button-retry-android-web-chat"
-                onPress={() => { setError(''); setHandoffUrl(null); setPageLoaded(false); setAttempt((value) => value + 1); }}
-                style={({ pressed }) => [styles.retry, { backgroundColor: palette.gold, opacity: pressed ? 0.75 : 1 }]}
-              >
-                <Text style={[styles.retryText, { color: palette.background }]}>Yeniden dene</Text>
-              </Pressable>
+              {needsSignIn ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Giriş yap ve sohbete dön"
+                  testID="button-sign-in-android-web-chat"
+                  onPress={openSignIn}
+                  style={({ pressed }) => [styles.retry, { backgroundColor: palette.gold, opacity: pressed ? 0.75 : 1 }]}
+                >
+                  <Text style={[styles.retryText, { color: palette.background }]}>Giriş yap</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Sohbeti yeniden dene"
+                  testID="button-retry-android-web-chat"
+                  onPress={requestFreshHandoff}
+                  style={({ pressed }) => [styles.retry, { backgroundColor: palette.gold, opacity: pressed ? 0.75 : 1 }]}
+                >
+                  <Text style={[styles.retryText, { color: palette.background }]}>Yeniden dene</Text>
+                </Pressable>
+              )}
               <Pressable accessibilityRole="button" accessibilityLabel={from === 'messages' ? 'Mesajlara dön' : 'Geri dön'}
                 testID="button-back-to-messages" onPress={goBack} style={styles.back}>
                 <Feather name="arrow-left" size={16} color={palette.creamMuted} />

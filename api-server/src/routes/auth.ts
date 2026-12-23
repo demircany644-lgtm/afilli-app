@@ -131,7 +131,7 @@ router.post('/auth/web-handoff/exchange', route(async (req, res) => {
          AND used_at IS NULL AND expires_at>now()
        FOR UPDATE`, [digest(code)],
     )).rows[0];
-    if (!handoff) return fail(401, 'Bu bağlantı geçersiz veya süresi dolmuş. Uygulamadan yeniden aç.');
+    if (!handoff) return fail(401, 'Bu güvenli bağlantı geçersiz, süresi dolmuş veya tamamlanmış olabilir. Hesabınla giriş yap ya da uygulamadan yeni bağlantı aç.');
     if (!handoff.source_session_hash) return fail(401, 'Bu bağlantının uygulama oturumu sona erdi. Sohbeti uygulamadan yeniden aç.');
     const sourceSession = (await client.query<{ user_id: string }>(
       `SELECT user_id FROM afilli_auth_sessions

@@ -47,6 +47,15 @@ export function cleanHtml(html: string) {
 }
 export function normalizeDocument(doc: WriterDocument): WriterDocument {
   if (new Set(doc.genres).size !== doc.genres.length) return fail(400, 'Aynı türü birden fazla seçme.');
+  const themes = doc.themes ?? [];
+  if (themes.length > 10 || themes.some(theme => !theme.trim() || theme.trim().length > 40)
+    || new Set(themes.map(theme => theme.trim().toLocaleLowerCase('tr-TR'))).size !== themes.length) {
+    return fail(400, 'En fazla 10 farklı tema kullan. Her tema 1–40 karakter olmalı.');
+  }
+  const supporterMode = doc.supporterMode ?? false;
+  if (!supporterMode && doc.chapters.some(chapter => chapter.status === 'supporter')) {
+    return fail(400, 'Destekçi bölümlerini herkese aç veya taslağa alıp sonra destekçi modunu kapat.');
+  }
   const entities = (items: WriterEntity[] | undefined) => {
     const list = items ?? [];
     if (list.length > 200 || new Set(list.map(item => item.id)).size !== list.length
@@ -61,10 +70,16 @@ export function normalizeDocument(doc: WriterDocument): WriterDocument {
     if (image !== null && !/^\/api\/writer-media\/[0-9a-f-]{36}$/i.test(image)) {
       return fail(400, 'Bölüm fotoğrafını görsel ekleme düğmesinden yükle.');
     }
+    const music = ch.music ?? null;
+    if (music !== null && !/^\/api\/writer-audio\/[0-9a-f-]{36}$/i.test(music)) {
+      return fail(400, 'Bölüm müziğini ses dosyası seçicisinden ekle.');
+    }
+    if (ch.status === 'supporter' && !supporterMode) return fail(400, 'Destekçi bölümü için önce destekçi modunu aç.');
     if (plain(html).length > 50_000) return fail(400, 'Bir bölüm en fazla 50.000 karakter olabilir. Yazın cihazında korunuyor.');
-    return { ...ch, html, image };
+    return { ...ch, html, image, music };
   });
-  return { ...doc, characters: entities(doc.characters), locations: entities(doc.locations), chapters };
+  return { ...doc, themes: themes.map(theme => theme.trim()), supporterMode,
+    characters: entities(doc.characters), locations: entities(doc.locations), chapters };
 }
 export function mediaIds(doc: WriterDocument) {
   const cover = /^\/api\/writer-media\/([0-9a-f-]{36})$/i.exec(doc.cover ?? '')?.[1];
@@ -74,26 +89,42 @@ export function mediaIds(doc: WriterDocument) {
   ]);
   return [...new Set([...(cover ? [cover] : []), ...images])];
 }
+export function audioIds(doc: WriterDocument) {
+  return [...new Set(doc.chapters.flatMap(chapter => {
+    const id = /^\/api\/writer-audio\/([0-9a-f-]{36})$/i.exec(chapter.music ?? '')?.[1];
+    return id ? [id] : [];
+  }))];
+}
+export function writerMediaIds(doc: WriterDocument) {
+  return [...new Set([...mediaIds(doc), ...audioIds(doc)])];
+}
 export function deltaMediaIds(previous: WriterDocument, document: WriterDocument, changedIds: string[], deletedIds: string[]) {
   const changed = new Set(changedIds), affected = new Set([...changed, ...deletedIds]);
-  const next = mediaIds({ ...document, chapters: document.chapters.filter(ch => changed.has(ch.id)) });
-  const before = mediaIds({ ...previous, chapters: previous.chapters.filter(ch => affected.has(ch.id)) });
+  const next = writerMediaIds({ ...document, chapters: document.chapters.filter(ch => changed.has(ch.id)) });
+  const before = writerMediaIds({ ...previous, chapters: previous.chapters.filter(ch => affected.has(ch.id)) });
   const candidates = before.filter(id => !next.includes(id));
   // Image removal is uncommon. Only then scan untouched chapters to preserve
   // images shared with another chapter (or the cover).
-  const remaining = candidates.length ? new Set(mediaIds(document)) : new Set<string>();
+  const remaining = candidates.length ? new Set(writerMediaIds(document)) : new Set<string>();
   return { next, removed: candidates.filter(id => !remaining.has(id)) };
 }
-export function validatePublication(doc: WriterDocument) {
+export function validateBookDocument(doc: WriterDocument) {
   if (!doc.cover) return fail(400, 'Önce kapak fotoğrafı yükle. Kapak yükle.');
   if (doc.title.trim().length < 2 || doc.title.trim().length > 100) return fail(400, 'Kitap adı yaz. Adı 2–100 karakter olmalı.');
   if (!doc.genres.length || doc.genres.length > 3) return fail(400, 'En az 1, en fazla 3 tür seç.');
-  if (!doc.chapters.length || doc.chapters.some(ch => !plain(ch.html).trim())) return fail(400, 'Bölümünü yaz. Yayınlanacak bölümler boş olamaz.');
+  if (!doc.chapters.length || doc.chapters.some(ch => !plain(ch.html).trim())) return fail(400, 'Yayınlamadan önce bölümlerin metnini tamamla.');
+}
+export function validatePublication(doc: WriterDocument) {
+  validateBookDocument(doc);
+  const publicChapters = doc.chapters.filter(ch => ch.status === 'published');
+  if (!publicChapters.length) return fail(400, 'En az bir herkese açık bölüm gerekli.');
 }
 export type WriterRow = {
   id: string; author_id: string; local_id: string; title: string; body: string; cover: string | null; genre: string | null;
   source_platform: 'web' | 'app' | null; deleted_at: Date | null;
-  writer_data: WriterDocument | null; published_data: WriterDocument | null; writer_revision: number;
+  writer_data: WriterDocument | null; published_data: WriterDocument | null; supporter_data: WriterDocument | null; writer_revision: number;
+  review_status: 'not_requested' | 'pending' | 'approved' | 'rejected'; review_revision: number | null; review_note: string | null;
+  series_id: string | null; series_title: string | null;
   publication: 'draft' | 'published'; legacy_public: boolean; published_at: Date | null; writer_updated_at: Date | null;
   publication_first_at: Date | null;
   last_save_id: string | null; last_save_hash: string | null;
@@ -113,11 +144,14 @@ export function legacyDocument(row: WriterRow): WriterDocument {
   }
   if (!parts.length) parts.push('');
   return { title: row.title, description: '', genres: [], ageRating: 'all', language: 'Türkçe', completion: 'ongoing',
-    cover: row.cover, chapters: parts.map((body, i): WriterChapter => ({ id: legacyId(row.id, i), title: `Bölüm ${i + 1}`, html: `<p>${escapeText(body).replaceAll('\n', '<br>')}</p>`, image: null, status: row.legacy_public ? 'published' : 'draft' })) };
+    cover: row.cover, themes: [], supporterMode: false,
+    chapters: parts.map((body, i): WriterChapter => ({ id: legacyId(row.id, i), title: `Bölüm ${i + 1}`, html: `<p>${escapeText(body).replaceAll('\n', '<br>')}</p>`, image: null, music: null, status: row.legacy_public ? 'published' : 'draft' })) };
 }
 export function writerBook(row: WriterRow): WriterBook {
   return { id: row.id, localId: row.local_id, document: row.writer_data ?? legacyDocument(row), revision: row.writer_revision,
     publication: row.publication === 'published' || row.legacy_public ? 'published' : 'draft',
+    reviewStatus: row.review_status ?? 'not_requested', reviewRevision: row.review_revision ?? null,
+    reviewNote: row.review_note ?? null, seriesId: row.series_id ?? null, seriesTitle: row.series_title ?? null,
     publishedAt: row.published_at?.toISOString() ?? null, updatedAt: row.writer_updated_at?.toISOString() ?? null,
     sourcePlatform: row.source_platform ?? null };
 }

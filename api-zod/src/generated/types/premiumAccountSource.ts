@@ -16,4 +16,5 @@ export const PremiumAccountSource = {
   free: 'free',
   paid: 'paid',
   coin: 'coin',
+  share_reward: 'share_reward',
 } as const;

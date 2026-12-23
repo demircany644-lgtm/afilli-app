@@ -1,35 +1,36 @@
 import { HOME_COVERS } from '@/data/homeCovers';
+import { getBookCoverArtwork } from '@/data/bookArtwork';
 
 export type Book = {
   id: string; title: string; author: string; alias: string; genre: string;
   rating: number; likes: string; comments: number; reads: string;
   palette: [string, string]; ink: string; motif: 'crest' | 'snow' | 'compass' | 'manor' | 'moon' | 'feather';
-  blurb: string; cover?: number; sample?: boolean; chapters: { title: string; ago: string; body: string }[];
+  blurb: string; cover?: number; coverFit?: 'contain' | 'cover'; sample?: boolean; chapters: { title: string; ago: string; body: string }[];
 };
 
 const p = (t: string) => t;
 
 export const BOOKS: Book[] = [
-  { id: 'golgelerin-mirasi', title: 'Gölgelerin Mirası', author: 'Deniz Karaca', alias: 'kalemgezer', genre: 'Fantastik', rating: 4.9, likes: '2,1B', comments: 512, reads: '12,4B', palette: ['#1F2A22', '#0E1511'], ink: '#D9B56A', motif: 'crest',
+  { id: 'golgelerin-mirasi', title: 'Gölgelerin Mirası', author: 'Deniz Karaca', alias: 'kalemgezer', genre: 'Fantastik', rating: 4.9, likes: '2,1B', comments: 512, reads: '12,4B', palette: ['#1F2A22', '#0E1511'], ink: '#D9B56A', motif: 'crest', cover: getBookCoverArtwork('Gölgelerin Mirası'), coverFit: 'contain',
     blurb: 'Eski bir ormanın kalbinde mühürlü bir arma, unutulmuş bir hanedanın son varisini çağırıyor.',
     chapters: [
       { title: '24. Bölüm', ago: '3 dk önce', body: p('Ormanın kenarında fener ışığı titredi. Elif, armanın soğuk metaline dokunduğunda yaprakların arasından bir fısıltı yükseldi.\n\n"Geç kaldın," dedi ses. "Ama hiç gelmemekten iyidir."\n\nGeceyi bölen tek şey, uzaklardaki saat kulesinin yorgun çanıydı.') },
       { title: '23. Bölüm', ago: '2 gün önce', body: p('Kütüphanenin tozlu rafları arasında, mürekkebi solmuş bir harita buldu. Haritanın köşesinde aynı arma vardı.') },
     ] },
-  { id: 'kisin-son-mektubu', title: 'Kışın Son Mektubu', author: 'Melis Aydın', alias: 'mavimurekkep', genre: 'Roman', rating: 4.8, likes: '1,4B', comments: 328, reads: '8,9B', palette: ['#DCE4EA', '#8FA3B5'], ink: '#2E3B4A', motif: 'snow',
+  { id: 'kisin-son-mektubu', title: 'Kışın Son Mektubu', author: 'Melis Aydın', alias: 'mavimurekkep', genre: 'Roman', rating: 4.8, likes: '1,4B', comments: 328, reads: '8,9B', palette: ['#DCE4EA', '#8FA3B5'], ink: '#2E3B4A', motif: 'snow', cover: getBookCoverArtwork('Kışın Son Mektubu'), coverFit: 'contain',
     blurb: 'Karla örtülü bir kasabada, kırk yıl gecikmiş bir mektup iki ailenin kaderini yeniden yazıyor.',
     chapters: [
       { title: '12. Bölüm', ago: '1 sa önce', body: p('Zarfın üzerindeki pul, artık basılmayan bir yılı gösteriyordu. Nermin Hanım gözlüğünü düzeltti ve ilk satırı yüksek sesle okudu.') },
     ] },
-  { id: 'altin-pusula', title: 'Altın Pusula', author: 'Kaan Erdem', alias: 'yolgezer', genre: 'Macera', rating: 4.7, likes: '980', comments: 211, reads: '6,2B', palette: ['#E3C99A', '#A8763E'], ink: '#3B2416', motif: 'compass',
+  { id: 'altin-pusula', title: 'Altın Pusula', author: 'Kaan Erdem', alias: 'yolgezer', genre: 'Macera', rating: 4.7, likes: '980', comments: 211, reads: '6,2B', palette: ['#E3C99A', '#A8763E'], ink: '#3B2416', motif: 'compass', cover: getBookCoverArtwork('Altın Pusula'), coverFit: 'contain',
     blurb: 'Kuzeyi değil, kaybettiğin şeyi gösteren bir pusula. Ve onu arayan üç yabancı.',
     chapters: [
       { title: '7. Bölüm', ago: '5 sa önce', body: p('Pusulanın ibresi bir kez daha döndü, bu kez limana değil, eski çarşının dar sokaklarına.') },
     ] },
-  { id: 'sisli-konak', title: 'Sisli Konak', author: 'Ayla Tunç', alias: 'edebiyatperisi', genre: 'Gerilim', rating: 4.9, likes: '3,2B', comments: 604, reads: '15,1B', palette: ['#3A3640', '#15131A'], ink: '#CFC6B4', motif: 'manor',
+  { id: 'sisli-konak', title: 'Sisli Konak', author: 'Ayla Tunç', alias: 'edebiyatperisi', genre: 'Gerilim', rating: 4.9, likes: '3,2B', comments: 604, reads: '15,1B', palette: ['#3A3640', '#15131A'], ink: '#CFC6B4', motif: 'manor', cover: getBookCoverArtwork('Sisli Konak'), coverFit: 'contain',
     blurb: 'Boğaz kıyısındaki konakta her gece aynı saatte bir piyano çalıyor. Konakta piyano yok.',
     chapters: [ { title: '18. Bölüm', ago: 'dün', body: p('Merdivenin on üçüncü basamağı yine gıcırdadı. Oysa kimse yukarı çıkmıyordu.') } ] },
-  { id: 'ruya-kapani', title: 'Rüya Kapanı', author: 'Selin Oral', alias: 'hikayeci', genre: 'Hikaye', rating: 4.8, likes: '2,7B', comments: 290, reads: '9,7B', palette: ['#26344F', '#0F1626'], ink: '#E9CF8E', motif: 'moon',
+  { id: 'ruya-kapani', title: 'Rüya Kapanı', author: 'Selin Oral', alias: 'hikayeci', genre: 'Hikaye', rating: 4.8, likes: '2,7B', comments: 290, reads: '9,7B', palette: ['#26344F', '#0F1626'], ink: '#E9CF8E', motif: 'moon', cover: getBookCoverArtwork('Rüya Kapanı'), coverFit: 'contain',
     blurb: 'Rüyaları toplayan bir kız, bir gece kendi rüyasına yakalanır.',
     chapters: [ { title: '9. Bölüm', ago: '3 gün önce', body: p('Hilal, pencerenin pervazına bir şeker gibi oturmuştu.') } ] },
   { id: 'tas-ve-tuy', title: 'Taş ve Tüy', author: 'Emre Yalın', alias: 'masalci', genre: 'Şiir', rating: 4.6, likes: '1,8B', comments: 144, reads: '4,3B', palette: ['#D8CFC2', '#8C7F70'], ink: '#3B2416', motif: 'feather',

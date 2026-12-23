@@ -56,6 +56,18 @@ async function expectStatus(run, expectedStatus, message) {
   assert.fail(message);
 }
 
+async function approveCurrentRevision(actor, bookId) {
+  const response = await fetch(`${apiBase}/api/writer-books/${bookId}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${actor.token}`, 'X-Afilli-Actor': actor.id },
+    body: JSON.stringify({ copyrightAccepted: true }),
+  });
+  const review = await response.json();
+  assert.equal(response.status, 200, review?.error ?? String(response.status));
+  await pool.query(`UPDATE writer_book_reviews SET status='approved',reviewer_id=$2,reviewed_at=clock_timestamp()
+    WHERE id=$1 AND status='pending'`, [review.id, actor.id]);
+}
+
 async function cleanup() {
   const ownerIds = actors.map((actor) => actor.id);
   const ids = [...bookIds];
@@ -190,6 +202,7 @@ async function verify() {
     assert.equal(webLibrary.filter((book) => book.id === bookId).length, 1, 'web library must not duplicate the same book ID');
 
     // Publication state is also shared in both directions.
+    await approveCurrentRevision(author, bookId);
     const published = await asClient(author, 'app', (request) => changeWriterPublication(bookId, {
       expectedRevision: webUpdated.revision,
       action: 'publish',

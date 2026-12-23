@@ -9,12 +9,15 @@ import TestRenderer, { act } from 'react-test-renderer';
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const viewport = { width: 320, fontScale: 1 };
 
 const host = (name) => function Host({ children, ...props }) {
   return React.createElement(name, props, children);
 };
 const Icon = host('Icon');
 Icon.glyphMap = {};
+const routerCalls = [];
+const alertCalls = [];
 const theme = {
   magazine: {
     background: '#fff', card: '#eee', text: '#111', gold: '#a70',
@@ -25,17 +28,19 @@ const theme = {
 const mocks = {
   react: React,
   'react-native': {
-    Alert: { alert() {} },
+    Alert: { alert(...args) { alertCalls.push(args); } },
     Image: host('Image'),
     Pressable: host('Pressable'),
     StyleSheet: { create: (styles) => styles, absoluteFill: {}, hairlineWidth: 1 },
     Text: host('Text'),
     View: host('View'),
+    useWindowDimensions: () => viewport,
   },
+  '@/components/locale/LocalizedText': { LocalizedText: host('Text') },
   '@expo/vector-icons': { Feather: Icon, MaterialCommunityIcons: Icon },
   '@/hooks/useTheme': { makeStyles: (factory) => () => factory(theme), useTheme: () => theme },
   'expo-linear-gradient': { LinearGradient: host('LinearGradient') },
-  'expo-router': { router: { push() {} } },
+  'expo-router': { router: { push(route) { routerCalls.push(route); } } },
   '@/components/ui': { F: { semi: 'semi', serifBold: 'serifBold', med: 'medium', body: 'body' } },
   '@/components/bulletins/common': { mediaUrl: (value) => value },
   './kit': { GoldAvatar: host('GoldAvatar'), StatusLine: host('StatusLine') },
@@ -122,34 +127,66 @@ function purchaseCards(renderer) {
     && /^profile-purchase-(afilli-premium|vip-membership|writer-badge|master-writer-badge)$/.test(node.props.testID ?? ''));
 }
 
-test('Profile purchase cards expose Turkish VoiceOver labels in the expected order with live prices', async () => {
+test('Switch Access reaches all four owner purchase cards in product order with complete details', async () => {
   const renderer = await renderProfile(ownProfile());
   try {
     const cards = purchaseCards(renderer);
+    const expectedCards = [
+      { id: 'profile-purchase-afilli-premium', title: 'Afilli Premium Üyelik', status: '30 günlük üyelik', amount: 299 },
+      { id: 'profile-purchase-vip-membership', title: 'VIP Üyelik', status: '30 günlük sohbet üyeliği', amount: 245 },
+      { id: 'profile-purchase-writer-badge', title: 'Yazar Rozeti', status: 'Kalıcı profil rozeti', amount: 100 },
+      { id: 'profile-purchase-master-writer-badge', title: 'Usta Yazar Rozeti', status: 'Kalıcı profil rozeti', amount: 150 },
+    ];
     assert.deepEqual(cards.map((card) => card.props.testID), [
-      'profile-purchase-afilli-premium',
-      'profile-purchase-vip-membership',
-      'profile-purchase-writer-badge',
-      'profile-purchase-master-writer-badge',
+      ...expectedCards.map((card) => card.id),
     ]);
     assert.deepEqual(cards.map((card) => card.props.accessible), [true, true, true, true]);
     assert.deepEqual(cards.map((card) => card.props.accessibilityRole), ['button', 'button', 'button', 'button']);
     assert.deepEqual(cards.map((card) => card.props.accessibilityLanguage), ['tr-TR', 'tr-TR', 'tr-TR', 'tr-TR']);
-    assert.ok(cards[0].props.accessibilityLabel.includes('Afilli Premium Üyelik'));
-    assert.ok(cards[0].props.accessibilityLabel.includes('30 günlük üyelik'));
-    assert.ok(cards[0].props.accessibilityLabel.includes(expectedMoney(299)));
-    assert.ok(cards[1].props.accessibilityLabel.includes('30 günlük sohbet üyeliği'));
-    assert.ok(cards[1].props.accessibilityLabel.includes(expectedMoney(245)));
-    assert.ok(cards[2].props.accessibilityLabel.includes('Kalıcı profil rozeti'));
-    assert.ok(cards[2].props.accessibilityLabel.includes(expectedMoney(100)));
-    assert.ok(cards[3].props.accessibilityLabel.includes(expectedMoney(150)));
-    assert.ok(cards.every((card) => card.props.accessibilityLabel.includes('IBAN ve dekontla Web ödeme sayfasından satın al')));
+    for (const [index, expected] of expectedCards.entries()) {
+      const label = cards[index].props.accessibilityLabel;
+      assert.ok(label.startsWith(`${expected.title}.`), `Card ${index + 1} announces its product`);
+      assert.ok(label.includes(expected.status), `${expected.title} announces its status`);
+      assert.ok(label.includes(`Fiyat: ${expectedMoney(expected.amount)}`), `${expected.title} announces its price`);
+      assert.ok(label.includes('IBAN ve dekontla Web ödeme sayfasından satın al'), `${expected.title} announces its action`);
+    }
   } finally {
     await act(async () => renderer.unmount());
   }
 });
 
-test('VoiceOver purchase labels announce owned status and the correct available action', async () => {
+test('each unowned purchase card opens its matching Web IBAN checkout without starting a payment', async () => {
+  routerCalls.length = 0;
+  const renderer = await renderProfile(ownProfile());
+  const expectedProducts = [
+    'afilli_premium',
+    'vip_membership',
+    'writer_badge_writer',
+    'writer_badge_master',
+  ];
+
+  try {
+    const cards = purchaseCards(renderer);
+    assert.equal(cards.length, expectedProducts.length);
+
+    for (const [index, card] of cards.entries()) {
+      await act(async () => card.props.onPress());
+      assert.equal(routerCalls[index]?.pathname, '/web-purchase');
+      assert.equal(routerCalls[index]?.params?.kind, 'profile_product');
+      assert.equal(routerCalls[index]?.params?.product, expectedProducts[index]);
+    }
+
+    assert.equal(routerCalls.length, expectedProducts.length, 'each card should only navigate; no payment request is made here');
+    const checkoutSource = readFileSync(new URL('../app/web-purchase.tsx', import.meta.url), 'utf8');
+    for (const product of expectedProducts) {
+      assert.ok(checkoutSource.includes(`'${product}'`), `${product} must be accepted by the Web purchase route`);
+    }
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});
+
+test('Switch Access purchase labels announce owned status and the correct available action', async () => {
   const renderer = await renderProfile(ownProfile({
     premium: true,
     purchasedWriterBadges: ['writer', 'master'],
@@ -158,16 +195,46 @@ test('VoiceOver purchase labels announce owned status and the correct available 
   });
   try {
     const labels = purchaseCards(renderer).map((card) => card.props.accessibilityLabel);
-    assert.match(labels[0], /Afilli Premium Üyelik\. Hesabında etkin\. Yönet\./);
-    assert.match(labels[1], /VIP Üyelik\. Sohbet VIP etkin\. Yönet\./);
-    assert.match(labels[2], /Yazar Rozeti\. Hesabında var\. Etkin\./);
-    assert.match(labels[3], /Usta Yazar Rozeti\. Hesabında var\. Etkin\./);
+    assert.match(labels[0], /Afilli Premium Üyelik\. Hesabında etkin\. Fiyat: ₺299\. Yönet\./);
+    assert.match(labels[1], /VIP Üyelik\. Sohbet VIP etkin\. Fiyat: ₺245\. Yönet\./);
+    assert.match(labels[2], /Yazar Rozeti\. Hesabında var\. Fiyat: ₺100\. Etkin\./);
+    assert.match(labels[3], /Usta Yazar Rozeti\. Hesabında var\. Fiyat: ₺150\. Etkin\./);
   } finally {
     await act(async () => renderer.unmount());
   }
 });
 
-test('VoiceOver announces loading and failed price information instead of stale amounts', async () => {
+test('owned Premium and VIP cards open management while owned badges only report active access', async () => {
+  routerCalls.length = 0;
+  alertCalls.length = 0;
+  const renderer = await renderProfile(ownProfile({
+    premium: true,
+    purchasedWriterBadges: ['writer', 'master'],
+  }), {
+    purchaseInfo: { ...purchaseInfo, membership: { tier: 'vip' } },
+  });
+
+  try {
+    const cards = purchaseCards(renderer);
+    assert.equal(cards.length, 4);
+
+    for (const card of cards) {
+      await act(async () => card.props.onPress());
+    }
+
+    assert.deepEqual(routerCalls, ['/premium', '/premium']);
+    assert.deepEqual(alertCalls, [
+      ['Yazar Rozeti', 'Bu hak hesabında etkin.'],
+      ['Usta Yazar Rozeti', 'Bu hak hesabında etkin.'],
+    ]);
+    assert.ok(routerCalls.every((route) => route !== '/web-purchase'));
+    assert.equal(routerCalls.length, 2, 'owned cards must not open a purchase checkout');
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});
+
+test('Switch Access announces loading and failed price information instead of stale amounts', async () => {
   for (const props of [
     { purchaseInfo: null, loading: true },
     { purchaseInfo: null, failed: true },
@@ -187,12 +254,55 @@ test('VoiceOver announces loading and failed price information instead of stale 
   }
 });
 
-test('Other readers’ profiles do not expose purchase cards to VoiceOver', async () => {
+test('Other readers’ profiles do not expose purchase cards to Switch Access', async () => {
   const renderer = await renderProfile(ownProfile({ isMe: false }));
   try {
     assert.equal(purchaseCards(renderer).length, 0);
     assert.equal(renderer.root.findAllByProps({ testID: 'profile-purchase-options' }).length, 0);
   } finally {
+    await act(async () => renderer.unmount());
+  }
+});
+
+test('purchase cards wrap by viewport and keep visible product, status, and price text scalable', async () => {
+  const renderer = await renderProfile(ownProfile());
+  try {
+    for (const [width, fontScale, expectedBasis] of [
+      [320, 1, '100%'],
+      [390, 1, '48%'],
+      [390, 2, '100%'],
+      [600, 2, '31%'],
+      [768, 2, '23%'],
+    ]) {
+      viewport.width = width;
+      viewport.fontScale = fontScale;
+      await act(async () => renderer.update(React.createElement(ProfileHeader, {
+        profile: ownProfile(),
+        actions: null,
+        onBooks() {},
+        purchaseInfo,
+      })));
+
+      const cards = purchaseCards(renderer);
+      assert.equal(cards.length, 4);
+      for (const card of cards) {
+        const computedStyle = card.props.style({ pressed: false });
+        assert.ok(computedStyle.some((style) => style?.flexBasis === expectedBasis));
+        const texts = card.findAll((node) => node.type === 'Text');
+        assert.ok(texts.length >= 4);
+        assert.ok(texts.every((node) => node.props.allowFontScaling === true));
+        assert.ok(texts.every((node) => node.props.numberOfLines === undefined));
+      }
+      const visibleText = cards[0].findAll((node) => node.type === 'Text')
+        .map((node) => node.children.join(''))
+        .join(' ');
+      assert.match(visibleText, /Afilli Premium Üyelik/);
+      assert.match(visibleText, /30 günlük üyelik/);
+      assert.ok(visibleText.includes(expectedMoney(299)));
+    }
+  } finally {
+    viewport.width = 320;
+    viewport.fontScale = 1;
     await act(async () => renderer.unmount());
   }
 });

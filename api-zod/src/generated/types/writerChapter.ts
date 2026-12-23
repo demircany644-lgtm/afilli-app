@@ -19,4 +19,9 @@ export interface WriterChapter {
      */
   image?: string | null;
   status: WriterChapterStatus;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  music?: string | null;
 }

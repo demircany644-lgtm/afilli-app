@@ -20,6 +20,19 @@ let messageConversations = [];
 let bookNotificationUnreadCount = 0;
 let pathname = '/';
 let navigatedPath = null;
+const keyboardCallbacks = new Map();
+const keyboardMock = {
+  addListener(event, callback) {
+    const callbacks = keyboardCallbacks.get(event) ?? new Set();
+    callbacks.add(callback);
+    keyboardCallbacks.set(event, callbacks);
+    return {
+      remove() {
+        callbacks.delete(callback);
+      },
+    };
+  },
+};
 const host = (name) => function Host({ children, ...props }) {
   return React.createElement(name, props, children);
 };
@@ -58,11 +71,12 @@ const mocks = {
     Pressable: host('Pressable'),
     StyleSheet: { create: (styles) => styles },
     Platform: { OS: 'android' },
+    Keyboard: keyboardMock,
     useWindowDimensions: () => ({ width: viewport.width, fontScale: viewport.fontScale }),
   },
     'expo-blur': { BlurView: host('BlurView') },
     'expo-linear-gradient': { LinearGradient: host('LinearGradient') },
-  '@expo/vector-icons': { MaterialCommunityIcons: Icon },
+  '@expo/vector-icons': { Feather: Icon },
   'expo-router': { router: { navigate(path) { navigatedPath = path; } }, usePathname: () => pathname },
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 24 }) },
   '@/hooks/useColors': { useColors: () => palette },
@@ -147,13 +161,18 @@ test('the real bottom bar renders readable, actionable tabs from narrow phones t
         const bar = renderer.root.findByProps({ testID: 'bottom-navigation-bar' });
         const barStyles = styleObjects(bar.props.style);
         assert.ok(barStyles.some((style) => style.height === layout.barHeight));
-        assert.ok(barStyles.some((style) => style.borderRadius === 999));
-        assert.ok(barStyles.some((style) => style.width === Math.min(width - 36, width >= 680 ? 368 : 344)));
+        assert.ok(barStyles.some((style) => style.borderTopLeftRadius === 24 && style.borderTopRightRadius === 24));
+        assert.ok(barStyles.some((style) => style.width === Math.min(Math.max(0, width - 36), width >= 681 ? 980 : 344)));
+        assert.ok(barStyles.some((style) => style.paddingHorizontal === 8));
+        assert.equal(bar.props.accessibilityRole, 'tablist');
+        const homeItem = renderer.root.findByProps({ testID: 'tab-index' });
+        assert.ok(styleObjects(homeItem.props.style({ pressed: false })).some((style) => style.height === layout.itemHeight));
 
         const circle = renderer.root.findByProps({ testID: 'bottom-navigation-write-circle' });
         const circleStyles = styleObjects(circle.props.style);
         assert.ok(circleStyles.some((style) => style.width === 40 && style.height === 40));
         assert.ok(circleStyles.some((style) => style.borderColor === '#0b0d11'));
+        assert.ok(circleStyles.some((style) => style.backgroundColor === '#1A1A1A'));
 
         const buttonIDs = {
           home: 'tab-index',
@@ -204,7 +223,7 @@ test('the real bottom bar renders readable, actionable tabs from narrow phones t
   }
 });
 
-test('navigation uses the supplied navy and green dock on home and inner routes', async () => {
+test('the web-matched white dock and green active state persist across routes', async () => {
   viewport.width = 390;
   viewport.fontScale = 1;
   let renderer;
@@ -270,6 +289,28 @@ test('the messages tab shows message unread count, not notification count', asyn
   } finally {
     messageConversations = [];
     bookNotificationUnreadCount = 0;
+    pathname = '/';
+    await act(async () => renderer.unmount());
+  }
+});
+
+test('the writer dock hides with the keyboard and returns when it closes', async () => {
+  pathname = '/write';
+  let renderer;
+  await act(async () => { renderer = TestRenderer.create(React.createElement(BottomNavigation)); });
+  try {
+    const findDockRoots = () => renderer.root.findAllByType('View')
+      .filter((node) => node.props.testID === 'bottom-navigation');
+    assert.equal(findDockRoots().length, 1);
+    await act(async () => {
+      for (const callback of keyboardCallbacks.get('keyboardDidShow') ?? []) callback({});
+    });
+    assert.equal(findDockRoots().length, 0);
+    await act(async () => {
+      for (const callback of keyboardCallbacks.get('keyboardDidHide') ?? []) callback({});
+    });
+    assert.equal(findDockRoots().length, 1);
+  } finally {
     pathname = '/';
     await act(async () => renderer.unmount());
   }

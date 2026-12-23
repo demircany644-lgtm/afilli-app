@@ -1048,7 +1048,7 @@ export const VerifyAccountAppealPurchaseResponse = zod.object({
 
 export const GetMyPremiumResponse = zod.object({
   "active": zod.boolean(),
-  "source": zod.union([zod.literal('free'),zod.literal('paid'),zod.literal('coin'),zod.literal(null)]).nullable(),
+  "source": zod.union([zod.literal('free'),zod.literal('paid'),zod.literal('coin'),zod.literal('share_reward'),zod.literal(null)]).nullable(),
   "expiresAt": zod.coerce.date().nullable(),
   "application": zod.union([zod.object({
   "id": zod.uuid(),
@@ -1125,7 +1125,7 @@ export const VerifyPremiumPurchaseParams = zod.object({
 
 export const VerifyPremiumPurchaseResponse = zod.object({
   "active": zod.boolean(),
-  "source": zod.union([zod.literal('free'),zod.literal('paid'),zod.literal('coin'),zod.literal(null)]).nullable(),
+  "source": zod.union([zod.literal('free'),zod.literal('paid'),zod.literal('coin'),zod.literal('share_reward'),zod.literal(null)]).nullable(),
   "expiresAt": zod.coerce.date().nullable(),
   "application": zod.union([zod.object({
   "id": zod.uuid(),
@@ -1161,7 +1161,7 @@ export const VerifyPremiumPurchaseResponse = zod.object({
 
 export const RestorePremiumPurchaseResponse = zod.object({
   "active": zod.boolean(),
-  "source": zod.union([zod.literal('free'),zod.literal('paid'),zod.literal('coin'),zod.literal(null)]).nullable(),
+  "source": zod.union([zod.literal('free'),zod.literal('paid'),zod.literal('coin'),zod.literal('share_reward'),zod.literal(null)]).nullable(),
   "expiresAt": zod.coerce.date().nullable(),
   "application": zod.union([zod.object({
   "id": zod.uuid(),
@@ -2675,6 +2675,33 @@ export const GetAdminOverviewResponse = zod.object({
   "bulletins": zod.int(),
   "comments": zod.int(),
   "hiddenContent": zod.int()
+})
+
+
+export const getAdminQuoteCardAnalyticsQueryDaysDefault = 30;
+
+export const GetAdminQuoteCardAnalyticsQueryParams = zod.object({
+  "days": zod.union([zod.literal(7),zod.literal(30),zod.literal(90)]).default(getAdminQuoteCardAnalyticsQueryDaysDefault)
+})
+
+export const getAdminQuoteCardAnalyticsResponseFromRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const getAdminQuoteCardAnalyticsResponseThroughRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const getAdminQuoteCardAnalyticsResponseTotalPostsMin = 0;
+
+export const getAdminQuoteCardAnalyticsResponseDailyItemDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const getAdminQuoteCardAnalyticsResponseDailyItemPostsMin = 0;
+
+
+
+export const GetAdminQuoteCardAnalyticsResponse = zod.object({
+  "days": zod.union([zod.literal(7),zod.literal(30),zod.literal(90)]),
+  "from": zod.string().regex(getAdminQuoteCardAnalyticsResponseFromRegExp),
+  "through": zod.string().regex(getAdminQuoteCardAnalyticsResponseThroughRegExp),
+  "totalPosts": zod.int().min(getAdminQuoteCardAnalyticsResponseTotalPostsMin),
+  "daily": zod.array(zod.object({
+  "date": zod.string().regex(getAdminQuoteCardAnalyticsResponseDailyItemDateRegExp),
+  "posts": zod.int().min(getAdminQuoteCardAnalyticsResponseDailyItemPostsMin)
+}))
 })
 
 
@@ -4317,6 +4344,8 @@ export const getProfileContentResponseBulletinsItemBookOneChaptersItemHtmlMax = 
 
 export const getProfileContentResponseBulletinsItemBookOneChaptersItemImageMax = 80;
 
+export const getProfileContentResponseBulletinsItemBookOneChaptersItemMusicMax = 80;
+
 export const getProfileContentResponseBulletinsItemBookOneCharactersItemNameMax = 60;
 
 export const getProfileContentResponseBulletinsItemBookOneCharactersItemRoleMax = 60;
@@ -4444,7 +4473,8 @@ export const GetProfileContentResponse = zod.object({
   "title": zod.string().max(getProfileContentResponseBulletinsItemBookOneChaptersItemTitleMax),
   "html": zod.string().max(getProfileContentResponseBulletinsItemBookOneChaptersItemHtmlMax),
   "image": zod.string().max(getProfileContentResponseBulletinsItemBookOneChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(getProfileContentResponseBulletinsItemBookOneChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -4458,6 +4488,11 @@ export const GetProfileContentResponse = zod.object({
   "role": zod.string().max(getProfileContentResponseBulletinsItemBookOneLocationsItemRoleMax),
   "desc": zod.string().max(getProfileContentResponseBulletinsItemBookOneLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -9773,6 +9808,8 @@ export const getBulletinsResponseItemsItemBookOneChaptersItemHtmlMax = 600000;
 
 export const getBulletinsResponseItemsItemBookOneChaptersItemImageMax = 80;
 
+export const getBulletinsResponseItemsItemBookOneChaptersItemMusicMax = 80;
+
 export const getBulletinsResponseItemsItemBookOneCharactersItemNameMax = 60;
 
 export const getBulletinsResponseItemsItemBookOneCharactersItemRoleMax = 60;
@@ -9867,7 +9904,8 @@ export const GetBulletinsResponse = zod.object({
   "title": zod.string().max(getBulletinsResponseItemsItemBookOneChaptersItemTitleMax),
   "html": zod.string().max(getBulletinsResponseItemsItemBookOneChaptersItemHtmlMax),
   "image": zod.string().max(getBulletinsResponseItemsItemBookOneChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(getBulletinsResponseItemsItemBookOneChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -9881,6 +9919,11 @@ export const GetBulletinsResponse = zod.object({
   "role": zod.string().max(getBulletinsResponseItemsItemBookOneLocationsItemRoleMax),
   "desc": zod.string().max(getBulletinsResponseItemsItemBookOneLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -9956,6 +9999,8 @@ export const createBulletinResponseBookOneChaptersItemTitleMax = 150;
 export const createBulletinResponseBookOneChaptersItemHtmlMax = 600000;
 
 export const createBulletinResponseBookOneChaptersItemImageMax = 80;
+
+export const createBulletinResponseBookOneChaptersItemMusicMax = 80;
 
 export const createBulletinResponseBookOneCharactersItemNameMax = 60;
 
@@ -10050,7 +10095,8 @@ export const CreateBulletinResponse = zod.object({
   "title": zod.string().max(createBulletinResponseBookOneChaptersItemTitleMax),
   "html": zod.string().max(createBulletinResponseBookOneChaptersItemHtmlMax),
   "image": zod.string().max(createBulletinResponseBookOneChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(createBulletinResponseBookOneChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -10064,6 +10110,11 @@ export const CreateBulletinResponse = zod.object({
   "role": zod.string().max(createBulletinResponseBookOneLocationsItemRoleMax),
   "desc": zod.string().max(createBulletinResponseBookOneLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -10133,6 +10184,8 @@ export const shareParagraphBulletinResponseBulletinBookOneChaptersItemTitleMax =
 export const shareParagraphBulletinResponseBulletinBookOneChaptersItemHtmlMax = 600000;
 
 export const shareParagraphBulletinResponseBulletinBookOneChaptersItemImageMax = 80;
+
+export const shareParagraphBulletinResponseBulletinBookOneChaptersItemMusicMax = 80;
 
 export const shareParagraphBulletinResponseBulletinBookOneCharactersItemNameMax = 60;
 
@@ -10228,7 +10281,8 @@ export const ShareParagraphBulletinResponse = zod.object({
   "title": zod.string().max(shareParagraphBulletinResponseBulletinBookOneChaptersItemTitleMax),
   "html": zod.string().max(shareParagraphBulletinResponseBulletinBookOneChaptersItemHtmlMax),
   "image": zod.string().max(shareParagraphBulletinResponseBulletinBookOneChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(shareParagraphBulletinResponseBulletinBookOneChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -10242,6 +10296,11 @@ export const ShareParagraphBulletinResponse = zod.object({
   "role": zod.string().max(shareParagraphBulletinResponseBulletinBookOneLocationsItemRoleMax),
   "desc": zod.string().max(shareParagraphBulletinResponseBulletinBookOneLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -10301,6 +10360,8 @@ export const getBulletinResponseBookOneChaptersItemTitleMax = 150;
 export const getBulletinResponseBookOneChaptersItemHtmlMax = 600000;
 
 export const getBulletinResponseBookOneChaptersItemImageMax = 80;
+
+export const getBulletinResponseBookOneChaptersItemMusicMax = 80;
 
 export const getBulletinResponseBookOneCharactersItemNameMax = 60;
 
@@ -10395,7 +10456,8 @@ export const GetBulletinResponse = zod.object({
   "title": zod.string().max(getBulletinResponseBookOneChaptersItemTitleMax),
   "html": zod.string().max(getBulletinResponseBookOneChaptersItemHtmlMax),
   "image": zod.string().max(getBulletinResponseBookOneChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(getBulletinResponseBookOneChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -10409,6 +10471,11 @@ export const GetBulletinResponse = zod.object({
   "role": zod.string().max(getBulletinResponseBookOneLocationsItemRoleMax),
   "desc": zod.string().max(getBulletinResponseBookOneLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -10486,6 +10553,8 @@ export const updateBulletinResponseBookOneChaptersItemTitleMax = 150;
 export const updateBulletinResponseBookOneChaptersItemHtmlMax = 600000;
 
 export const updateBulletinResponseBookOneChaptersItemImageMax = 80;
+
+export const updateBulletinResponseBookOneChaptersItemMusicMax = 80;
 
 export const updateBulletinResponseBookOneCharactersItemNameMax = 60;
 
@@ -10580,7 +10649,8 @@ export const UpdateBulletinResponse = zod.object({
   "title": zod.string().max(updateBulletinResponseBookOneChaptersItemTitleMax),
   "html": zod.string().max(updateBulletinResponseBookOneChaptersItemHtmlMax),
   "image": zod.string().max(updateBulletinResponseBookOneChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(updateBulletinResponseBookOneChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -10594,6 +10664,11 @@ export const UpdateBulletinResponse = zod.object({
   "role": zod.string().max(updateBulletinResponseBookOneLocationsItemRoleMax),
   "desc": zod.string().max(updateBulletinResponseBookOneLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -10662,6 +10737,8 @@ export const setBulletinLikeResponseBookOneChaptersItemTitleMax = 150;
 export const setBulletinLikeResponseBookOneChaptersItemHtmlMax = 600000;
 
 export const setBulletinLikeResponseBookOneChaptersItemImageMax = 80;
+
+export const setBulletinLikeResponseBookOneChaptersItemMusicMax = 80;
 
 export const setBulletinLikeResponseBookOneCharactersItemNameMax = 60;
 
@@ -10756,7 +10833,8 @@ export const SetBulletinLikeResponse = zod.object({
   "title": zod.string().max(setBulletinLikeResponseBookOneChaptersItemTitleMax),
   "html": zod.string().max(setBulletinLikeResponseBookOneChaptersItemHtmlMax),
   "image": zod.string().max(setBulletinLikeResponseBookOneChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(setBulletinLikeResponseBookOneChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -10770,6 +10848,11 @@ export const SetBulletinLikeResponse = zod.object({
   "role": zod.string().max(setBulletinLikeResponseBookOneLocationsItemRoleMax),
   "desc": zod.string().max(setBulletinLikeResponseBookOneLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -11110,6 +11193,8 @@ export const getAuthoredBooksResponseChaptersItemHtmlMax = 600000;
 
 export const getAuthoredBooksResponseChaptersItemImageMax = 80;
 
+export const getAuthoredBooksResponseChaptersItemMusicMax = 80;
+
 export const getAuthoredBooksResponseCharactersItemNameMax = 60;
 
 export const getAuthoredBooksResponseCharactersItemRoleMax = 60;
@@ -11165,7 +11250,8 @@ export const GetAuthoredBooksResponseItem = zod.object({
   "title": zod.string().max(getAuthoredBooksResponseChaptersItemTitleMax),
   "html": zod.string().max(getAuthoredBooksResponseChaptersItemHtmlMax),
   "image": zod.string().max(getAuthoredBooksResponseChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(getAuthoredBooksResponseChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -11179,6 +11265,11 @@ export const GetAuthoredBooksResponseItem = zod.object({
   "role": zod.string().max(getAuthoredBooksResponseLocationsItemRoleMax),
   "desc": zod.string().max(getAuthoredBooksResponseLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -11212,6 +11303,8 @@ export const saveAuthoredBookResponseChaptersItemTitleMax = 150;
 export const saveAuthoredBookResponseChaptersItemHtmlMax = 600000;
 
 export const saveAuthoredBookResponseChaptersItemImageMax = 80;
+
+export const saveAuthoredBookResponseChaptersItemMusicMax = 80;
 
 export const saveAuthoredBookResponseCharactersItemNameMax = 60;
 
@@ -11268,7 +11361,8 @@ export const SaveAuthoredBookResponse = zod.object({
   "title": zod.string().max(saveAuthoredBookResponseChaptersItemTitleMax),
   "html": zod.string().max(saveAuthoredBookResponseChaptersItemHtmlMax),
   "image": zod.string().max(saveAuthoredBookResponseChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(saveAuthoredBookResponseChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -11282,6 +11376,11 @@ export const SaveAuthoredBookResponse = zod.object({
   "role": zod.string().max(saveAuthoredBookResponseLocationsItemRoleMax),
   "desc": zod.string().max(saveAuthoredBookResponseLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -11306,6 +11405,8 @@ export const getAuthoredBookResponseChaptersItemTitleMax = 150;
 export const getAuthoredBookResponseChaptersItemHtmlMax = 600000;
 
 export const getAuthoredBookResponseChaptersItemImageMax = 80;
+
+export const getAuthoredBookResponseChaptersItemMusicMax = 80;
 
 export const getAuthoredBookResponseCharactersItemNameMax = 60;
 
@@ -11362,7 +11463,8 @@ export const GetAuthoredBookResponse = zod.object({
   "title": zod.string().max(getAuthoredBookResponseChaptersItemTitleMax),
   "html": zod.string().max(getAuthoredBookResponseChaptersItemHtmlMax),
   "image": zod.string().max(getAuthoredBookResponseChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(getAuthoredBookResponseChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -11376,6 +11478,11 @@ export const GetAuthoredBookResponse = zod.object({
   "role": zod.string().max(getAuthoredBookResponseLocationsItemRoleMax),
   "desc": zod.string().max(getAuthoredBookResponseLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -11502,6 +11609,10 @@ export const GetBulletinMediaParams = zod.object({
 export const GetBulletinMediaResponse = zod.unknown()
 
 
+export const getWriterLibraryResponseReviewRevisionMin = 0;
+
+
+
 export const GetWriterLibraryResponseItem = zod.object({
   "id": zod.string(),
   "localId": zod.string(),
@@ -11513,9 +11624,18 @@ export const GetWriterLibraryResponseItem = zod.object({
   "likeCount": zod.int(),
   "revision": zod.int(),
   "updatedAt": zod.string().nullable(),
-  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable()
+  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable(),
+  "reviewStatus": zod.enum(['not_requested', 'pending', 'approved', 'rejected']),
+  "reviewRevision": zod.int().min(getWriterLibraryResponseReviewRevisionMin).nullable(),
+  "reviewNote": zod.string().nullable(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable()
 })
 export const GetWriterLibraryResponse = zod.array(GetWriterLibraryResponseItem)
+
+
+export const getDeletedWriterLibraryResponseOneReviewRevisionMin = 0;
+
 
 
 export const GetDeletedWriterLibraryResponseItem = zod.object({
@@ -11529,7 +11649,12 @@ export const GetDeletedWriterLibraryResponseItem = zod.object({
   "likeCount": zod.int(),
   "revision": zod.int(),
   "updatedAt": zod.string().nullable(),
-  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable()
+  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable(),
+  "reviewStatus": zod.enum(['not_requested', 'pending', 'approved', 'rejected']),
+  "reviewRevision": zod.int().min(getDeletedWriterLibraryResponseOneReviewRevisionMin).nullable(),
+  "reviewNote": zod.string().nullable(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable()
 }).and(zod.object({
   "deletedAt": zod.string()
 }))
@@ -11575,6 +11700,8 @@ export const getWriterBookResponseDocumentChaptersItemHtmlMax = 600000;
 
 export const getWriterBookResponseDocumentChaptersItemImageMax = 80;
 
+export const getWriterBookResponseDocumentChaptersItemMusicMax = 80;
+
 export const getWriterBookResponseDocumentCharactersItemNameMax = 60;
 
 export const getWriterBookResponseDocumentCharactersItemRoleMax = 60;
@@ -11590,6 +11717,13 @@ export const getWriterBookResponseDocumentLocationsItemRoleMax = 60;
 export const getWriterBookResponseDocumentLocationsItemDescMax = 500;
 
 export const getWriterBookResponseDocumentLocationsMax = 200;
+
+export const getWriterBookResponseDocumentThemesItemMax = 40;
+
+export const getWriterBookResponseDocumentThemesMax = 10;
+
+export const getWriterBookResponseDocumentSupporterModeDefault = false;
+export const getWriterBookResponseReviewRevisionMin = 0;
 
 
 
@@ -11609,7 +11743,8 @@ export const GetWriterBookResponse = zod.object({
   "title": zod.string().max(getWriterBookResponseDocumentChaptersItemTitleMax),
   "html": zod.string().max(getWriterBookResponseDocumentChaptersItemHtmlMax),
   "image": zod.string().max(getWriterBookResponseDocumentChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(getWriterBookResponseDocumentChaptersItemMusicMax).nullish()
 })),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -11622,13 +11757,20 @@ export const GetWriterBookResponse = zod.object({
   "name": zod.string().min(1).max(getWriterBookResponseDocumentLocationsItemNameMax),
   "role": zod.string().max(getWriterBookResponseDocumentLocationsItemRoleMax),
   "desc": zod.string().max(getWriterBookResponseDocumentLocationsItemDescMax)
-})).max(getWriterBookResponseDocumentLocationsMax).optional()
+})).max(getWriterBookResponseDocumentLocationsMax).optional(),
+  "themes": zod.array(zod.string().min(1).max(getWriterBookResponseDocumentThemesItemMax)).max(getWriterBookResponseDocumentThemesMax).optional(),
+  "supporterMode": zod.boolean().default(getWriterBookResponseDocumentSupporterModeDefault)
 }),
   "revision": zod.int(),
   "publication": zod.enum(['draft', 'published']),
+  "reviewStatus": zod.enum(['not_requested', 'pending', 'approved', 'rejected']),
+  "reviewRevision": zod.int().min(getWriterBookResponseReviewRevisionMin).nullable(),
+  "reviewNote": zod.string().nullable(),
   "publishedAt": zod.string().nullable(),
   "updatedAt": zod.string().nullable(),
-  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable()
+  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable()
 })
 
 
@@ -11651,6 +11793,8 @@ export const saveWriterBookBodyDocumentChaptersItemHtmlMax = 600000;
 
 export const saveWriterBookBodyDocumentChaptersItemImageMax = 80;
 
+export const saveWriterBookBodyDocumentChaptersItemMusicMax = 80;
+
 export const saveWriterBookBodyDocumentCharactersItemNameMax = 60;
 
 export const saveWriterBookBodyDocumentCharactersItemRoleMax = 60;
@@ -11667,6 +11811,11 @@ export const saveWriterBookBodyDocumentLocationsItemDescMax = 500;
 
 export const saveWriterBookBodyDocumentLocationsMax = 200;
 
+export const saveWriterBookBodyDocumentThemesItemMax = 40;
+
+export const saveWriterBookBodyDocumentThemesMax = 10;
+
+export const saveWriterBookBodyDocumentSupporterModeDefault = false;
 export const saveWriterBookBodyExpectedRevisionMin = 0;
 
 export const saveWriterBookBodyLocalIdMax = 200;
@@ -11687,7 +11836,8 @@ export const SaveWriterBookBody = zod.object({
   "title": zod.string().max(saveWriterBookBodyDocumentChaptersItemTitleMax),
   "html": zod.string().max(saveWriterBookBodyDocumentChaptersItemHtmlMax),
   "image": zod.string().max(saveWriterBookBodyDocumentChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(saveWriterBookBodyDocumentChaptersItemMusicMax).nullish()
 })),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -11700,7 +11850,9 @@ export const SaveWriterBookBody = zod.object({
   "name": zod.string().min(1).max(saveWriterBookBodyDocumentLocationsItemNameMax),
   "role": zod.string().max(saveWriterBookBodyDocumentLocationsItemRoleMax),
   "desc": zod.string().max(saveWriterBookBodyDocumentLocationsItemDescMax)
-})).max(saveWriterBookBodyDocumentLocationsMax).optional()
+})).max(saveWriterBookBodyDocumentLocationsMax).optional(),
+  "themes": zod.array(zod.string().min(1).max(saveWriterBookBodyDocumentThemesItemMax)).max(saveWriterBookBodyDocumentThemesMax).optional(),
+  "supporterMode": zod.boolean().default(saveWriterBookBodyDocumentSupporterModeDefault)
 }),
   "expectedRevision": zod.int().min(saveWriterBookBodyExpectedRevisionMin),
   "saveId": zod.uuid(),
@@ -11723,6 +11875,8 @@ export const saveWriterBookResponseDocumentChaptersItemHtmlMax = 600000;
 
 export const saveWriterBookResponseDocumentChaptersItemImageMax = 80;
 
+export const saveWriterBookResponseDocumentChaptersItemMusicMax = 80;
+
 export const saveWriterBookResponseDocumentCharactersItemNameMax = 60;
 
 export const saveWriterBookResponseDocumentCharactersItemRoleMax = 60;
@@ -11738,6 +11892,13 @@ export const saveWriterBookResponseDocumentLocationsItemRoleMax = 60;
 export const saveWriterBookResponseDocumentLocationsItemDescMax = 500;
 
 export const saveWriterBookResponseDocumentLocationsMax = 200;
+
+export const saveWriterBookResponseDocumentThemesItemMax = 40;
+
+export const saveWriterBookResponseDocumentThemesMax = 10;
+
+export const saveWriterBookResponseDocumentSupporterModeDefault = false;
+export const saveWriterBookResponseReviewRevisionMin = 0;
 
 
 
@@ -11757,7 +11918,8 @@ export const SaveWriterBookResponse = zod.object({
   "title": zod.string().max(saveWriterBookResponseDocumentChaptersItemTitleMax),
   "html": zod.string().max(saveWriterBookResponseDocumentChaptersItemHtmlMax),
   "image": zod.string().max(saveWriterBookResponseDocumentChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(saveWriterBookResponseDocumentChaptersItemMusicMax).nullish()
 })),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -11770,13 +11932,20 @@ export const SaveWriterBookResponse = zod.object({
   "name": zod.string().min(1).max(saveWriterBookResponseDocumentLocationsItemNameMax),
   "role": zod.string().max(saveWriterBookResponseDocumentLocationsItemRoleMax),
   "desc": zod.string().max(saveWriterBookResponseDocumentLocationsItemDescMax)
-})).max(saveWriterBookResponseDocumentLocationsMax).optional()
+})).max(saveWriterBookResponseDocumentLocationsMax).optional(),
+  "themes": zod.array(zod.string().min(1).max(saveWriterBookResponseDocumentThemesItemMax)).max(saveWriterBookResponseDocumentThemesMax).optional(),
+  "supporterMode": zod.boolean().default(saveWriterBookResponseDocumentSupporterModeDefault)
 }),
   "revision": zod.int(),
   "publication": zod.enum(['draft', 'published']),
+  "reviewStatus": zod.enum(['not_requested', 'pending', 'approved', 'rejected']),
+  "reviewRevision": zod.int().min(saveWriterBookResponseReviewRevisionMin).nullable(),
+  "reviewNote": zod.string().nullable(),
   "publishedAt": zod.string().nullable(),
   "updatedAt": zod.string().nullable(),
-  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable()
+  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable()
 })
 
 
@@ -11834,6 +12003,8 @@ export const patchWriterBookBodyUpsertsItemHtmlMax = 600000;
 
 export const patchWriterBookBodyUpsertsItemImageMax = 80;
 
+export const patchWriterBookBodyUpsertsItemMusicMax = 80;
+
 
 
 export const PatchWriterBookBody = zod.object({
@@ -11865,7 +12036,8 @@ export const PatchWriterBookBody = zod.object({
   "title": zod.string().max(patchWriterBookBodyUpsertsItemTitleMax),
   "html": zod.string().max(patchWriterBookBodyUpsertsItemHtmlMax),
   "image": zod.string().max(patchWriterBookBodyUpsertsItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(patchWriterBookBodyUpsertsItemMusicMax).nullish()
 })),
   "deletedChapterIds": zod.array(zod.uuid()),
   "chapterOrder": zod.array(zod.uuid()).optional().describe('Required for additions, deletions or reorder; exact final permutation of chapter IDs.')
@@ -11901,6 +12073,8 @@ export const restoreWriterBookResponseDocumentChaptersItemHtmlMax = 600000;
 
 export const restoreWriterBookResponseDocumentChaptersItemImageMax = 80;
 
+export const restoreWriterBookResponseDocumentChaptersItemMusicMax = 80;
+
 export const restoreWriterBookResponseDocumentCharactersItemNameMax = 60;
 
 export const restoreWriterBookResponseDocumentCharactersItemRoleMax = 60;
@@ -11916,6 +12090,13 @@ export const restoreWriterBookResponseDocumentLocationsItemRoleMax = 60;
 export const restoreWriterBookResponseDocumentLocationsItemDescMax = 500;
 
 export const restoreWriterBookResponseDocumentLocationsMax = 200;
+
+export const restoreWriterBookResponseDocumentThemesItemMax = 40;
+
+export const restoreWriterBookResponseDocumentThemesMax = 10;
+
+export const restoreWriterBookResponseDocumentSupporterModeDefault = false;
+export const restoreWriterBookResponseReviewRevisionMin = 0;
 
 
 
@@ -11935,7 +12116,8 @@ export const RestoreWriterBookResponse = zod.object({
   "title": zod.string().max(restoreWriterBookResponseDocumentChaptersItemTitleMax),
   "html": zod.string().max(restoreWriterBookResponseDocumentChaptersItemHtmlMax),
   "image": zod.string().max(restoreWriterBookResponseDocumentChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(restoreWriterBookResponseDocumentChaptersItemMusicMax).nullish()
 })),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -11948,13 +12130,20 @@ export const RestoreWriterBookResponse = zod.object({
   "name": zod.string().min(1).max(restoreWriterBookResponseDocumentLocationsItemNameMax),
   "role": zod.string().max(restoreWriterBookResponseDocumentLocationsItemRoleMax),
   "desc": zod.string().max(restoreWriterBookResponseDocumentLocationsItemDescMax)
-})).max(restoreWriterBookResponseDocumentLocationsMax).optional()
+})).max(restoreWriterBookResponseDocumentLocationsMax).optional(),
+  "themes": zod.array(zod.string().min(1).max(restoreWriterBookResponseDocumentThemesItemMax)).max(restoreWriterBookResponseDocumentThemesMax).optional(),
+  "supporterMode": zod.boolean().default(restoreWriterBookResponseDocumentSupporterModeDefault)
 }),
   "revision": zod.int(),
   "publication": zod.enum(['draft', 'published']),
+  "reviewStatus": zod.enum(['not_requested', 'pending', 'approved', 'rejected']),
+  "reviewRevision": zod.int().min(restoreWriterBookResponseReviewRevisionMin).nullable(),
+  "reviewNote": zod.string().nullable(),
   "publishedAt": zod.string().nullable(),
   "updatedAt": zod.string().nullable(),
-  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable()
+  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable()
 })
 
 
@@ -11985,6 +12174,8 @@ export const copyWriterBookResponseDocumentChaptersItemHtmlMax = 600000;
 
 export const copyWriterBookResponseDocumentChaptersItemImageMax = 80;
 
+export const copyWriterBookResponseDocumentChaptersItemMusicMax = 80;
+
 export const copyWriterBookResponseDocumentCharactersItemNameMax = 60;
 
 export const copyWriterBookResponseDocumentCharactersItemRoleMax = 60;
@@ -12000,6 +12191,13 @@ export const copyWriterBookResponseDocumentLocationsItemRoleMax = 60;
 export const copyWriterBookResponseDocumentLocationsItemDescMax = 500;
 
 export const copyWriterBookResponseDocumentLocationsMax = 200;
+
+export const copyWriterBookResponseDocumentThemesItemMax = 40;
+
+export const copyWriterBookResponseDocumentThemesMax = 10;
+
+export const copyWriterBookResponseDocumentSupporterModeDefault = false;
+export const copyWriterBookResponseReviewRevisionMin = 0;
 
 
 
@@ -12019,7 +12217,8 @@ export const CopyWriterBookResponse = zod.object({
   "title": zod.string().max(copyWriterBookResponseDocumentChaptersItemTitleMax),
   "html": zod.string().max(copyWriterBookResponseDocumentChaptersItemHtmlMax),
   "image": zod.string().max(copyWriterBookResponseDocumentChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(copyWriterBookResponseDocumentChaptersItemMusicMax).nullish()
 })),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -12032,13 +12231,20 @@ export const CopyWriterBookResponse = zod.object({
   "name": zod.string().min(1).max(copyWriterBookResponseDocumentLocationsItemNameMax),
   "role": zod.string().max(copyWriterBookResponseDocumentLocationsItemRoleMax),
   "desc": zod.string().max(copyWriterBookResponseDocumentLocationsItemDescMax)
-})).max(copyWriterBookResponseDocumentLocationsMax).optional()
+})).max(copyWriterBookResponseDocumentLocationsMax).optional(),
+  "themes": zod.array(zod.string().min(1).max(copyWriterBookResponseDocumentThemesItemMax)).max(copyWriterBookResponseDocumentThemesMax).optional(),
+  "supporterMode": zod.boolean().default(copyWriterBookResponseDocumentSupporterModeDefault)
 }),
   "revision": zod.int(),
   "publication": zod.enum(['draft', 'published']),
+  "reviewStatus": zod.enum(['not_requested', 'pending', 'approved', 'rejected']),
+  "reviewRevision": zod.int().min(copyWriterBookResponseReviewRevisionMin).nullable(),
+  "reviewNote": zod.string().nullable(),
   "publishedAt": zod.string().nullable(),
   "updatedAt": zod.string().nullable(),
-  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable()
+  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable()
 })
 
 
@@ -12052,7 +12258,7 @@ export const changeWriterPublicationBodyExpectedRevisionMin = 0;
 
 export const ChangeWriterPublicationBody = zod.object({
   "expectedRevision": zod.int().min(changeWriterPublicationBodyExpectedRevisionMin),
-  "action": zod.enum(['publish', 'unpublish', 'publishChapter', 'draftChapter']),
+  "action": zod.enum(['publish', 'unpublish', 'publishChapter', 'supporterChapter', 'draftChapter']),
   "chapterId": zod.uuid().optional()
 })
 
@@ -12071,6 +12277,8 @@ export const changeWriterPublicationResponseOneDocumentChaptersItemHtmlMax = 600
 
 export const changeWriterPublicationResponseOneDocumentChaptersItemImageMax = 80;
 
+export const changeWriterPublicationResponseOneDocumentChaptersItemMusicMax = 80;
+
 export const changeWriterPublicationResponseOneDocumentCharactersItemNameMax = 60;
 
 export const changeWriterPublicationResponseOneDocumentCharactersItemRoleMax = 60;
@@ -12086,6 +12294,13 @@ export const changeWriterPublicationResponseOneDocumentLocationsItemRoleMax = 60
 export const changeWriterPublicationResponseOneDocumentLocationsItemDescMax = 500;
 
 export const changeWriterPublicationResponseOneDocumentLocationsMax = 200;
+
+export const changeWriterPublicationResponseOneDocumentThemesItemMax = 40;
+
+export const changeWriterPublicationResponseOneDocumentThemesMax = 10;
+
+export const changeWriterPublicationResponseOneDocumentSupporterModeDefault = false;
+export const changeWriterPublicationResponseOneReviewRevisionMin = 0;
 
 
 
@@ -12105,7 +12320,8 @@ export const ChangeWriterPublicationResponse = zod.object({
   "title": zod.string().max(changeWriterPublicationResponseOneDocumentChaptersItemTitleMax),
   "html": zod.string().max(changeWriterPublicationResponseOneDocumentChaptersItemHtmlMax),
   "image": zod.string().max(changeWriterPublicationResponseOneDocumentChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(changeWriterPublicationResponseOneDocumentChaptersItemMusicMax).nullish()
 })),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -12118,16 +12334,433 @@ export const ChangeWriterPublicationResponse = zod.object({
   "name": zod.string().min(1).max(changeWriterPublicationResponseOneDocumentLocationsItemNameMax),
   "role": zod.string().max(changeWriterPublicationResponseOneDocumentLocationsItemRoleMax),
   "desc": zod.string().max(changeWriterPublicationResponseOneDocumentLocationsItemDescMax)
-})).max(changeWriterPublicationResponseOneDocumentLocationsMax).optional()
+})).max(changeWriterPublicationResponseOneDocumentLocationsMax).optional(),
+  "themes": zod.array(zod.string().min(1).max(changeWriterPublicationResponseOneDocumentThemesItemMax)).max(changeWriterPublicationResponseOneDocumentThemesMax).optional(),
+  "supporterMode": zod.boolean().default(changeWriterPublicationResponseOneDocumentSupporterModeDefault)
 }),
   "revision": zod.int(),
   "publication": zod.enum(['draft', 'published']),
+  "reviewStatus": zod.enum(['not_requested', 'pending', 'approved', 'rejected']),
+  "reviewRevision": zod.int().min(changeWriterPublicationResponseOneReviewRevisionMin).nullable(),
+  "reviewNote": zod.string().nullable(),
   "publishedAt": zod.string().nullable(),
   "updatedAt": zod.string().nullable(),
-  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable()
+  "sourcePlatform": zod.union([zod.literal('web'),zod.literal('app'),zod.literal(null)]).nullable(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable()
 }).and(zod.object({
   "firstPublication": zod.boolean().describe('True only for the first successful public release of this book')
 }))
+
+
+export const GetWriterSeriesResponseItem = zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "bookIds": zod.array(zod.uuid()),
+  "createdAt": zod.coerce.date()
+})
+export const GetWriterSeriesResponse = zod.array(GetWriterSeriesResponseItem)
+
+
+export const createWriterSeriesBodyTitleMax = 80;
+
+
+
+export const CreateWriterSeriesBody = zod.object({
+  "title": zod.string().min(1).max(createWriterSeriesBodyTitleMax)
+})
+
+export const CreateWriterSeriesResponse = zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "bookIds": zod.array(zod.uuid()),
+  "createdAt": zod.coerce.date()
+})
+
+
+export const SetWriterBookSeriesParams = zod.object({
+  "id": zod.string()
+})
+
+export const SetWriterBookSeriesBody = zod.object({
+  "seriesId": zod.uuid().nullable()
+})
+
+export const SetWriterBookSeriesResponse = zod.object({
+  "bookId": zod.uuid(),
+  "seriesId": zod.uuid().nullable()
+})
+
+
+export const RequestWriterBookReviewParams = zod.object({
+  "id": zod.string()
+})
+
+export const RequestWriterBookReviewBody = zod.object({
+  "copyrightAccepted": zod.boolean()
+})
+
+export const requestWriterBookReviewResponseDocumentTitleMax = 100;
+
+export const requestWriterBookReviewResponseDocumentDescriptionMax = 500;
+
+export const requestWriterBookReviewResponseDocumentGenresMax = 3;
+
+export const requestWriterBookReviewResponseDocumentLanguageMin = 2;
+export const requestWriterBookReviewResponseDocumentLanguageMax = 40;
+
+export const requestWriterBookReviewResponseDocumentChaptersItemTitleMax = 150;
+
+export const requestWriterBookReviewResponseDocumentChaptersItemHtmlMax = 600000;
+
+export const requestWriterBookReviewResponseDocumentChaptersItemImageMax = 80;
+
+export const requestWriterBookReviewResponseDocumentChaptersItemMusicMax = 80;
+
+export const requestWriterBookReviewResponseDocumentCharactersItemNameMax = 60;
+
+export const requestWriterBookReviewResponseDocumentCharactersItemRoleMax = 60;
+
+export const requestWriterBookReviewResponseDocumentCharactersItemDescMax = 500;
+
+export const requestWriterBookReviewResponseDocumentCharactersMax = 200;
+
+export const requestWriterBookReviewResponseDocumentLocationsItemNameMax = 60;
+
+export const requestWriterBookReviewResponseDocumentLocationsItemRoleMax = 60;
+
+export const requestWriterBookReviewResponseDocumentLocationsItemDescMax = 500;
+
+export const requestWriterBookReviewResponseDocumentLocationsMax = 200;
+
+export const requestWriterBookReviewResponseDocumentThemesItemMax = 40;
+
+export const requestWriterBookReviewResponseDocumentThemesMax = 10;
+
+export const requestWriterBookReviewResponseDocumentSupporterModeDefault = false;
+
+export const RequestWriterBookReviewResponse = zod.object({
+  "id": zod.uuid(),
+  "bookId": zod.uuid(),
+  "authorId": zod.string(),
+  "authorName": zod.string(),
+  "title": zod.string(),
+  "revision": zod.int(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "copyrightConsentAt": zod.coerce.date(),
+  "requestedAt": zod.coerce.date(),
+  "reviewedAt": zod.coerce.date().nullable(),
+  "reviewerName": zod.string().nullable(),
+  "note": zod.string().nullable(),
+  "document": zod.object({
+  "title": zod.string().max(requestWriterBookReviewResponseDocumentTitleMax),
+  "description": zod.string().max(requestWriterBookReviewResponseDocumentDescriptionMax),
+  "genres": zod.array(zod.enum(['Roman', 'Hikaye', 'Şiir', 'Fantastik', 'Bilim Kurgu', 'Korku', 'Aşk', 'Tarihi', 'Kişisel Gelişim', 'Polisiye', 'Gerilim', 'Gizem', 'Macera', 'Mizah', 'Dram', 'Romantik', 'Mafya', 'Yeraltı Dünyası', 'Distopya', 'Hayat Hikâyeleri', 'Gençlik', 'Çocuk', 'Masal', 'Deneme', 'Anı', 'Biyografi', 'Gezi', 'Felsefe', 'Psikoloji', 'Bilim', 'Sanat', 'Eğitim'])).max(requestWriterBookReviewResponseDocumentGenresMax),
+  "ageRating": zod.enum(['all', '13', '16', '18']),
+  "language": zod.string().min(requestWriterBookReviewResponseDocumentLanguageMin).max(requestWriterBookReviewResponseDocumentLanguageMax),
+  "completion": zod.enum(['ongoing', 'completed']),
+  "cover": zod.string().nullable(),
+  "chapters": zod.array(zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().max(requestWriterBookReviewResponseDocumentChaptersItemTitleMax),
+  "html": zod.string().max(requestWriterBookReviewResponseDocumentChaptersItemHtmlMax),
+  "image": zod.string().max(requestWriterBookReviewResponseDocumentChaptersItemImageMax).nullish(),
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(requestWriterBookReviewResponseDocumentChaptersItemMusicMax).nullish()
+})),
+  "characters": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().min(1).max(requestWriterBookReviewResponseDocumentCharactersItemNameMax),
+  "role": zod.string().max(requestWriterBookReviewResponseDocumentCharactersItemRoleMax),
+  "desc": zod.string().max(requestWriterBookReviewResponseDocumentCharactersItemDescMax)
+})).max(requestWriterBookReviewResponseDocumentCharactersMax).optional(),
+  "locations": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().min(1).max(requestWriterBookReviewResponseDocumentLocationsItemNameMax),
+  "role": zod.string().max(requestWriterBookReviewResponseDocumentLocationsItemRoleMax),
+  "desc": zod.string().max(requestWriterBookReviewResponseDocumentLocationsItemDescMax)
+})).max(requestWriterBookReviewResponseDocumentLocationsMax).optional(),
+  "themes": zod.array(zod.string().min(1).max(requestWriterBookReviewResponseDocumentThemesItemMax)).max(requestWriterBookReviewResponseDocumentThemesMax).optional(),
+  "supporterMode": zod.boolean().default(requestWriterBookReviewResponseDocumentSupporterModeDefault)
+})
+})
+
+
+export const getAdminWriterBookReviewsQueryStatusDefault = `pending`;
+export const getAdminWriterBookReviewsQueryOffsetDefault = 0;
+export const getAdminWriterBookReviewsQueryOffsetMin = 0;
+
+
+
+export const GetAdminWriterBookReviewsQueryParams = zod.object({
+  "status": zod.enum(['pending', 'approved', 'rejected', 'all']).default(getAdminWriterBookReviewsQueryStatusDefault),
+  "offset": zod.coerce.number().int().min(getAdminWriterBookReviewsQueryOffsetMin).default(getAdminWriterBookReviewsQueryOffsetDefault)
+})
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentTitleMax = 100;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentDescriptionMax = 500;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentGenresMax = 3;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentLanguageMin = 2;
+export const getAdminWriterBookReviewsResponseItemsItemDocumentLanguageMax = 40;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentChaptersItemTitleMax = 150;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentChaptersItemHtmlMax = 600000;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentChaptersItemImageMax = 80;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentChaptersItemMusicMax = 80;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentCharactersItemNameMax = 60;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentCharactersItemRoleMax = 60;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentCharactersItemDescMax = 500;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentCharactersMax = 200;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentLocationsItemNameMax = 60;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentLocationsItemRoleMax = 60;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentLocationsItemDescMax = 500;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentLocationsMax = 200;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentThemesItemMax = 40;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentThemesMax = 10;
+
+export const getAdminWriterBookReviewsResponseItemsItemDocumentSupporterModeDefault = false;
+
+export const GetAdminWriterBookReviewsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "bookId": zod.uuid(),
+  "authorId": zod.string(),
+  "authorName": zod.string(),
+  "title": zod.string(),
+  "revision": zod.int(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "copyrightConsentAt": zod.coerce.date(),
+  "requestedAt": zod.coerce.date(),
+  "reviewedAt": zod.coerce.date().nullable(),
+  "reviewerName": zod.string().nullable(),
+  "note": zod.string().nullable(),
+  "document": zod.object({
+  "title": zod.string().max(getAdminWriterBookReviewsResponseItemsItemDocumentTitleMax),
+  "description": zod.string().max(getAdminWriterBookReviewsResponseItemsItemDocumentDescriptionMax),
+  "genres": zod.array(zod.enum(['Roman', 'Hikaye', 'Şiir', 'Fantastik', 'Bilim Kurgu', 'Korku', 'Aşk', 'Tarihi', 'Kişisel Gelişim', 'Polisiye', 'Gerilim', 'Gizem', 'Macera', 'Mizah', 'Dram', 'Romantik', 'Mafya', 'Yeraltı Dünyası', 'Distopya', 'Hayat Hikâyeleri', 'Gençlik', 'Çocuk', 'Masal', 'Deneme', 'Anı', 'Biyografi', 'Gezi', 'Felsefe', 'Psikoloji', 'Bilim', 'Sanat', 'Eğitim'])).max(getAdminWriterBookReviewsResponseItemsItemDocumentGenresMax),
+  "ageRating": zod.enum(['all', '13', '16', '18']),
+  "language": zod.string().min(getAdminWriterBookReviewsResponseItemsItemDocumentLanguageMin).max(getAdminWriterBookReviewsResponseItemsItemDocumentLanguageMax),
+  "completion": zod.enum(['ongoing', 'completed']),
+  "cover": zod.string().nullable(),
+  "chapters": zod.array(zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().max(getAdminWriterBookReviewsResponseItemsItemDocumentChaptersItemTitleMax),
+  "html": zod.string().max(getAdminWriterBookReviewsResponseItemsItemDocumentChaptersItemHtmlMax),
+  "image": zod.string().max(getAdminWriterBookReviewsResponseItemsItemDocumentChaptersItemImageMax).nullish(),
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(getAdminWriterBookReviewsResponseItemsItemDocumentChaptersItemMusicMax).nullish()
+})),
+  "characters": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().min(1).max(getAdminWriterBookReviewsResponseItemsItemDocumentCharactersItemNameMax),
+  "role": zod.string().max(getAdminWriterBookReviewsResponseItemsItemDocumentCharactersItemRoleMax),
+  "desc": zod.string().max(getAdminWriterBookReviewsResponseItemsItemDocumentCharactersItemDescMax)
+})).max(getAdminWriterBookReviewsResponseItemsItemDocumentCharactersMax).optional(),
+  "locations": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().min(1).max(getAdminWriterBookReviewsResponseItemsItemDocumentLocationsItemNameMax),
+  "role": zod.string().max(getAdminWriterBookReviewsResponseItemsItemDocumentLocationsItemRoleMax),
+  "desc": zod.string().max(getAdminWriterBookReviewsResponseItemsItemDocumentLocationsItemDescMax)
+})).max(getAdminWriterBookReviewsResponseItemsItemDocumentLocationsMax).optional(),
+  "themes": zod.array(zod.string().min(1).max(getAdminWriterBookReviewsResponseItemsItemDocumentThemesItemMax)).max(getAdminWriterBookReviewsResponseItemsItemDocumentThemesMax).optional(),
+  "supporterMode": zod.boolean().default(getAdminWriterBookReviewsResponseItemsItemDocumentSupporterModeDefault)
+})
+})),
+  "total": zod.int(),
+  "nextOffset": zod.int().nullable()
+})
+
+
+export const DecideAdminWriterBookReviewParams = zod.object({
+  "id": zod.string()
+})
+
+export const decideAdminWriterBookReviewBodyNoteMin = 3;
+export const decideAdminWriterBookReviewBodyNoteMax = 500;
+
+
+
+export const DecideAdminWriterBookReviewBody = zod.object({
+  "decision": zod.enum(['approve', 'reject']),
+  "note": zod.string().min(decideAdminWriterBookReviewBodyNoteMin).max(decideAdminWriterBookReviewBodyNoteMax).optional()
+})
+
+export const decideAdminWriterBookReviewResponseDocumentTitleMax = 100;
+
+export const decideAdminWriterBookReviewResponseDocumentDescriptionMax = 500;
+
+export const decideAdminWriterBookReviewResponseDocumentGenresMax = 3;
+
+export const decideAdminWriterBookReviewResponseDocumentLanguageMin = 2;
+export const decideAdminWriterBookReviewResponseDocumentLanguageMax = 40;
+
+export const decideAdminWriterBookReviewResponseDocumentChaptersItemTitleMax = 150;
+
+export const decideAdminWriterBookReviewResponseDocumentChaptersItemHtmlMax = 600000;
+
+export const decideAdminWriterBookReviewResponseDocumentChaptersItemImageMax = 80;
+
+export const decideAdminWriterBookReviewResponseDocumentChaptersItemMusicMax = 80;
+
+export const decideAdminWriterBookReviewResponseDocumentCharactersItemNameMax = 60;
+
+export const decideAdminWriterBookReviewResponseDocumentCharactersItemRoleMax = 60;
+
+export const decideAdminWriterBookReviewResponseDocumentCharactersItemDescMax = 500;
+
+export const decideAdminWriterBookReviewResponseDocumentCharactersMax = 200;
+
+export const decideAdminWriterBookReviewResponseDocumentLocationsItemNameMax = 60;
+
+export const decideAdminWriterBookReviewResponseDocumentLocationsItemRoleMax = 60;
+
+export const decideAdminWriterBookReviewResponseDocumentLocationsItemDescMax = 500;
+
+export const decideAdminWriterBookReviewResponseDocumentLocationsMax = 200;
+
+export const decideAdminWriterBookReviewResponseDocumentThemesItemMax = 40;
+
+export const decideAdminWriterBookReviewResponseDocumentThemesMax = 10;
+
+export const decideAdminWriterBookReviewResponseDocumentSupporterModeDefault = false;
+
+export const DecideAdminWriterBookReviewResponse = zod.object({
+  "id": zod.uuid(),
+  "bookId": zod.uuid(),
+  "authorId": zod.string(),
+  "authorName": zod.string(),
+  "title": zod.string(),
+  "revision": zod.int(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "copyrightConsentAt": zod.coerce.date(),
+  "requestedAt": zod.coerce.date(),
+  "reviewedAt": zod.coerce.date().nullable(),
+  "reviewerName": zod.string().nullable(),
+  "note": zod.string().nullable(),
+  "document": zod.object({
+  "title": zod.string().max(decideAdminWriterBookReviewResponseDocumentTitleMax),
+  "description": zod.string().max(decideAdminWriterBookReviewResponseDocumentDescriptionMax),
+  "genres": zod.array(zod.enum(['Roman', 'Hikaye', 'Şiir', 'Fantastik', 'Bilim Kurgu', 'Korku', 'Aşk', 'Tarihi', 'Kişisel Gelişim', 'Polisiye', 'Gerilim', 'Gizem', 'Macera', 'Mizah', 'Dram', 'Romantik', 'Mafya', 'Yeraltı Dünyası', 'Distopya', 'Hayat Hikâyeleri', 'Gençlik', 'Çocuk', 'Masal', 'Deneme', 'Anı', 'Biyografi', 'Gezi', 'Felsefe', 'Psikoloji', 'Bilim', 'Sanat', 'Eğitim'])).max(decideAdminWriterBookReviewResponseDocumentGenresMax),
+  "ageRating": zod.enum(['all', '13', '16', '18']),
+  "language": zod.string().min(decideAdminWriterBookReviewResponseDocumentLanguageMin).max(decideAdminWriterBookReviewResponseDocumentLanguageMax),
+  "completion": zod.enum(['ongoing', 'completed']),
+  "cover": zod.string().nullable(),
+  "chapters": zod.array(zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().max(decideAdminWriterBookReviewResponseDocumentChaptersItemTitleMax),
+  "html": zod.string().max(decideAdminWriterBookReviewResponseDocumentChaptersItemHtmlMax),
+  "image": zod.string().max(decideAdminWriterBookReviewResponseDocumentChaptersItemImageMax).nullish(),
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(decideAdminWriterBookReviewResponseDocumentChaptersItemMusicMax).nullish()
+})),
+  "characters": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().min(1).max(decideAdminWriterBookReviewResponseDocumentCharactersItemNameMax),
+  "role": zod.string().max(decideAdminWriterBookReviewResponseDocumentCharactersItemRoleMax),
+  "desc": zod.string().max(decideAdminWriterBookReviewResponseDocumentCharactersItemDescMax)
+})).max(decideAdminWriterBookReviewResponseDocumentCharactersMax).optional(),
+  "locations": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().min(1).max(decideAdminWriterBookReviewResponseDocumentLocationsItemNameMax),
+  "role": zod.string().max(decideAdminWriterBookReviewResponseDocumentLocationsItemRoleMax),
+  "desc": zod.string().max(decideAdminWriterBookReviewResponseDocumentLocationsItemDescMax)
+})).max(decideAdminWriterBookReviewResponseDocumentLocationsMax).optional(),
+  "themes": zod.array(zod.string().min(1).max(decideAdminWriterBookReviewResponseDocumentThemesItemMax)).max(decideAdminWriterBookReviewResponseDocumentThemesMax).optional(),
+  "supporterMode": zod.boolean().default(decideAdminWriterBookReviewResponseDocumentSupporterModeDefault)
+})
+})
+
+
+export const RecordWriterShareIntentParams = zod.object({
+  "id": zod.string()
+})
+
+export const RecordWriterShareIntentBody = zod.object({
+  "intentId": zod.uuid(),
+  "platform": zod.enum(['instagram', 'tiktok']),
+  "chapterId": zod.uuid().nullable()
+})
+
+
+
+
+export const RecordWriterShareIntentResponse = zod.object({
+  "monthStart": zod.coerce.date(),
+  "shareCount": zod.int(),
+  "rank": zod.int().min(1).nullable(),
+  "countsAsShareIntent": zod.boolean().describe('True means the share sheet was opened; it does not confirm an external post.')
+})
+
+
+export const getWriterShareRankingResponseItemsMax = 10;
+
+
+export const getWriterShareRankingResponseRewardWinnersItemRankMax = 3;
+
+export const getWriterShareRankingResponseRewardWinnersMax = 3;
+
+
+
+export const GetWriterShareRankingResponse = zod.object({
+  "monthStart": zod.coerce.date(),
+  "monthEnd": zod.coerce.date(),
+  "items": zod.array(zod.object({
+  "rank": zod.int(),
+  "authorId": zod.string(),
+  "authorName": zod.string(),
+  "shareCount": zod.int(),
+  "isCurrentUser": zod.boolean()
+})).max(getWriterShareRankingResponseItemsMax),
+  "ownRank": zod.int().min(1).nullable(),
+  "ownShareCount": zod.int(),
+  "rewardWinners": zod.array(zod.object({
+  "rank": zod.int().min(1).max(getWriterShareRankingResponseRewardWinnersItemRankMax),
+  "authorId": zod.string(),
+  "authorName": zod.string(),
+  "shareCount": zod.int()
+})).max(getWriterShareRankingResponseRewardWinnersMax),
+  "rewardDurationDays": zod.literal(7),
+  "rewardWindowOpen": zod.boolean(),
+  "ownRewardActive": zod.boolean()
+})
+
+
+export const importWriterDocumentBodyFileNameMax = 180;
+
+export const importWriterDocumentBodyContentBase64Max = 12000000;
+
+
+
+export const ImportWriterDocumentBody = zod.object({
+  "fileName": zod.string().min(1).max(importWriterDocumentBodyFileNameMax),
+  "contentType": zod.enum(['text/plain', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']),
+  "contentBase64": zod.string().min(1).max(importWriterDocumentBodyContentBase64Max)
+})
+
+export const importWriterDocumentResponseTextMax = 500000;
+
+
+
+export const ImportWriterDocumentResponse = zod.object({
+  "text": zod.string().max(importWriterDocumentResponseTextMax),
+  "characterCount": zod.int()
+})
 
 
 export const GetPublishedBookSharePreviewParams = zod.object({
@@ -12148,6 +12781,8 @@ export const getPublishedBooksResponseChaptersItemTitleMax = 150;
 export const getPublishedBooksResponseChaptersItemHtmlMax = 600000;
 
 export const getPublishedBooksResponseChaptersItemImageMax = 80;
+
+export const getPublishedBooksResponseChaptersItemMusicMax = 80;
 
 export const getPublishedBooksResponseCharactersItemNameMax = 60;
 
@@ -12204,7 +12839,8 @@ export const GetPublishedBooksResponseItem = zod.object({
   "title": zod.string().max(getPublishedBooksResponseChaptersItemTitleMax),
   "html": zod.string().max(getPublishedBooksResponseChaptersItemHtmlMax),
   "image": zod.string().max(getPublishedBooksResponseChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(getPublishedBooksResponseChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -12218,6 +12854,11 @@ export const GetPublishedBooksResponseItem = zod.object({
   "role": zod.string().max(getPublishedBooksResponseLocationsItemRoleMax),
   "desc": zod.string().max(getPublishedBooksResponseLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
@@ -13542,12 +14183,12 @@ export const GetWriterPresetsResponseItem = zod.object({
 export const GetWriterPresetsResponse = zod.array(GetWriterPresetsResponseItem)
 
 
-export const requestWriterUploadBodySizeMax = 10485760;
+export const requestWriterUploadBodySizeMax = 20971520;
 
 
 
 export const RequestWriterUploadBody = zod.object({
-  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp']),
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/wav', 'audio/ogg', 'audio/webm', 'audio/3gpp']),
   "size": zod.int().min(1).max(requestWriterUploadBodySizeMax)
 })
 
@@ -13597,6 +14238,23 @@ export const GetWriterImageAccessResponse = zod.object({
   "id": zod.string(),
   "url": zod.string()
 })
+
+
+export const GetWriterAudioAccessParams = zod.object({
+  "id": zod.string()
+})
+
+export const GetWriterAudioAccessResponse = zod.object({
+  "id": zod.string(),
+  "url": zod.string()
+})
+
+
+export const StreamWriterAudioParams = zod.object({
+  "id": zod.string()
+})
+
+export const StreamWriterAudioResponse = zod.unknown()
 
 
 export const checkWriterSpellingBodyTextMax = 10000;
@@ -13662,6 +14320,8 @@ export const setAuthoredBookLikeResponseChaptersItemHtmlMax = 600000;
 
 export const setAuthoredBookLikeResponseChaptersItemImageMax = 80;
 
+export const setAuthoredBookLikeResponseChaptersItemMusicMax = 80;
+
 export const setAuthoredBookLikeResponseCharactersItemNameMax = 60;
 
 export const setAuthoredBookLikeResponseCharactersItemRoleMax = 60;
@@ -13717,7 +14377,8 @@ export const SetAuthoredBookLikeResponse = zod.object({
   "title": zod.string().max(setAuthoredBookLikeResponseChaptersItemTitleMax),
   "html": zod.string().max(setAuthoredBookLikeResponseChaptersItemHtmlMax),
   "image": zod.string().max(setAuthoredBookLikeResponseChaptersItemImageMax).nullish(),
-  "status": zod.enum(['draft', 'published'])
+  "status": zod.enum(['draft', 'published', 'supporter']),
+  "music": zod.string().max(setAuthoredBookLikeResponseChaptersItemMusicMax).nullish()
 })).optional(),
   "characters": zod.array(zod.object({
   "id": zod.uuid(),
@@ -13731,6 +14392,11 @@ export const SetAuthoredBookLikeResponse = zod.object({
   "role": zod.string().max(setAuthoredBookLikeResponseLocationsItemRoleMax),
   "desc": zod.string().max(setAuthoredBookLikeResponseLocationsItemDescMax)
 })).optional(),
+  "themes": zod.array(zod.string()),
+  "supporterMode": zod.boolean(),
+  "supporterAccess": zod.boolean(),
+  "seriesId": zod.uuid().nullable(),
+  "seriesTitle": zod.string().nullable(),
   "publishedAt": zod.string().nullish(),
   "readCount": zod.int().optional(),
   "likeCount": zod.int().optional(),
