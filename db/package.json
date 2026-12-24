@@ -16,7 +16,8 @@
     "push-profile-purchase": "node ./push-development-profile-purchase-schema.mjs",
     "push:auth-email-change": "node ./push-development-auth-email-change-schema.mjs",
     "push:visual-story": "node ./push-development-visual-story-schema.mjs",
-    "push:ai-bot-moderation": "node ./push-development-ai-bot-moderation-schema.mjs"
+    "push:ai-bot-moderation": "node ./push-development-ai-bot-moderation-schema.mjs",
+    "push:okey": "node ./push-development-okey-schema.mjs"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",

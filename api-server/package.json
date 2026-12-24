@@ -73,13 +73,17 @@
     "bench:writer:concurrent": "tsx tests/writer-concurrency-performance.mjs",
     "writer:cleanup": "tsx tools/writer-cleanup.ts",
     "test:writer-retention": "tsx tests/writer-retention.mjs",
+    "test:writer-book-retention": "tsx tests/writer-book-retention.mjs && tsx --test tests/writer-book-retention-oidc.test.mjs",
     "test:quote-card-analytics": "tsx --test tests/quote-card-analytics.test.mjs",
     "test:quote-card-analytics-live": "tsx --test tests/quote-card-analytics-live.test.mjs",
     "test:admin-quote-card-analytics": "tsx --test tests/admin-quote-card-analytics.test.mjs",
     "test:writer-retention-process": "tsx tests/writer-retention-process.mjs",
     "test:database-migration-safety": "tsx --test tests/database-migration-safety.mjs",
     "test:visual-stories": "tsx tests/visual-stories.mjs",
-    "test:prohibited-images": "tsx --test tests/prohibited-images-local.mjs"
+    "test:prohibited-images": "tsx --test tests/prohibited-images-local.mjs",
+    "test:okey-engine": "tsx --test tests/okey-game.test.mjs",
+    "test:okey-api": "tsx tests/okey-api.mjs",
+    "test:okey-live-browser": "tsx tests/okey-live-browser.mjs"
   },
   "dependencies": {
     "@google-cloud/storage": "^8.4.0",

@@ -305,6 +305,18 @@ import type {
   MessageVoice,
   MyBookPromotion,
   OfficialInstagramInput,
+  OkeyDiscardInput,
+  OkeyDrawInput,
+  OkeyLeaveResult,
+  OkeyQuickJoinInput,
+  OkeyQuickJoinResult,
+  OkeyRematchResponseInput,
+  OkeyScores,
+  OkeyTableCreateInput,
+  OkeyTableCreated,
+  OkeyTableJoinInput,
+  OkeyTableList,
+  OkeyTableState,
   PasswordCodeInput,
   PasswordResetInput,
   PeoplePage,
@@ -28263,6 +28275,9 @@ export const getGetDeletedWriterLibraryUrl = () => {
   return `/api/writer-books/deleted`
 }
 
+/**
+ * Recoverable author-deleted books, available only during the 15-day restoration window.
+ */
 export const getDeletedWriterLibrary = async ( options?: Parameters<typeof customFetch>[1]): Promise<DeletedWriterSummary[]> => {
 
   return customFetch<DeletedWriterSummary[]>(getGetDeletedWriterLibraryUrl(),
@@ -28634,6 +28649,9 @@ export const getDeleteWriterBookUrl = (id: string,) => {
   return `/api/writer-books/${id}`
 }
 
+/**
+ * Hides the author's book for 15 days. After that window, the manuscript is permanently removed; bulletin posts remain but lose their book link.
+ */
 export const deleteWriterBook = async (id: string,
     writerRevisionInput: WriterRevisionInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
 
@@ -37214,6 +37232,923 @@ export function useGetAdminKlipyDiagnostics<TData = Awaited<ReturnType<typeof ge
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetAdminKlipyDiagnosticsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetOkeyTablesUrl = () => {
+
+
+
+
+  return `/api/okey/tables`
+}
+
+export const getOkeyTables = async ( options?: Parameters<typeof customFetch>[1]): Promise<OkeyTableList> => {
+
+  return customFetch<OkeyTableList>(getGetOkeyTablesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOkeyTablesQueryKey = () => {
+    return [
+    `/api/okey/tables`
+    ] as const;
+    }
+
+
+export const getGetOkeyTablesQueryOptions = <TData = Awaited<ReturnType<typeof getOkeyTables>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyTables>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOkeyTablesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOkeyTables>>> = ({ signal }) => getOkeyTables({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOkeyTables>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetOkeyTablesQueryResult = NonNullable<Awaited<ReturnType<typeof getOkeyTables>>>
+export type GetOkeyTablesQueryError = ErrorType<unknown>
+
+
+export function useGetOkeyTables<TData = Awaited<ReturnType<typeof getOkeyTables>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyTables>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOkeyTables>>,
+          TError,
+          Awaited<ReturnType<typeof getOkeyTables>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetOkeyTables<TData = Awaited<ReturnType<typeof getOkeyTables>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyTables>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOkeyTables>>,
+          TError,
+          Awaited<ReturnType<typeof getOkeyTables>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetOkeyTables<TData = Awaited<ReturnType<typeof getOkeyTables>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyTables>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetOkeyTables<TData = Awaited<ReturnType<typeof getOkeyTables>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyTables>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetOkeyTablesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateOkeyTableUrl = () => {
+
+
+
+
+  return `/api/okey/tables`
+}
+
+export const createOkeyTable = async (okeyTableCreateInput: OkeyTableCreateInput, options?: Parameters<typeof customFetch>[1]): Promise<OkeyTableCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OkeyTableCreated>(getCreateOkeyTableUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(okeyTableCreateInput)
+  }
+);}
+
+
+
+
+
+export const getCreateOkeyTableMutationKey = () => ['createOkeyTable'] as const;
+
+export const getCreateOkeyTableMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOkeyTable>>, TError,CreateOkeyTableMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createOkeyTable>>, TError,CreateOkeyTableMutationVariables, TContext> => {
+
+const mutationKey = getCreateOkeyTableMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createOkeyTable>>, CreateOkeyTableMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createOkeyTable(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateOkeyTableMutationResult = NonNullable<Awaited<ReturnType<typeof createOkeyTable>>>
+    export type CreateOkeyTableMutationBody = BodyType<OkeyTableCreateInput>
+    export type CreateOkeyTableMutationError = ErrorType<unknown>
+    export type CreateOkeyTableMutationVariables = {data: BodyType<OkeyTableCreateInput>}
+
+    export const useCreateOkeyTable = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOkeyTable>>, TError,CreateOkeyTableMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createOkeyTable>>,
+        TError,
+        CreateOkeyTableMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateOkeyTableMutationOptions(options), queryClient);
+    }
+
+export const getQuickJoinOkeyTableUrl = () => {
+
+
+
+
+  return `/api/okey/tables/quick-join`
+}
+
+export const quickJoinOkeyTable = async (okeyQuickJoinInput: OkeyQuickJoinInput, options?: Parameters<typeof customFetch>[1]): Promise<OkeyQuickJoinResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OkeyQuickJoinResult>(getQuickJoinOkeyTableUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(okeyQuickJoinInput)
+  }
+);}
+
+
+
+
+
+export const getQuickJoinOkeyTableMutationKey = () => ['quickJoinOkeyTable'] as const;
+
+export const getQuickJoinOkeyTableMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quickJoinOkeyTable>>, TError,QuickJoinOkeyTableMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof quickJoinOkeyTable>>, TError,QuickJoinOkeyTableMutationVariables, TContext> => {
+
+const mutationKey = getQuickJoinOkeyTableMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quickJoinOkeyTable>>, QuickJoinOkeyTableMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  quickJoinOkeyTable(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuickJoinOkeyTableMutationResult = NonNullable<Awaited<ReturnType<typeof quickJoinOkeyTable>>>
+    export type QuickJoinOkeyTableMutationBody = BodyType<OkeyQuickJoinInput>
+    export type QuickJoinOkeyTableMutationError = ErrorType<unknown>
+    export type QuickJoinOkeyTableMutationVariables = {data: BodyType<OkeyQuickJoinInput>}
+
+    export const useQuickJoinOkeyTable = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quickJoinOkeyTable>>, TError,QuickJoinOkeyTableMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof quickJoinOkeyTable>>,
+        TError,
+        QuickJoinOkeyTableMutationVariables,
+        TContext
+      > => {
+      return useMutation(getQuickJoinOkeyTableMutationOptions(options), queryClient);
+    }
+
+export const getGetOkeyTableUrl = (id: string,) => {
+
+
+
+
+  return `/api/okey/tables/${id}`
+}
+
+export const getOkeyTable = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<OkeyTableState> => {
+
+  return customFetch<OkeyTableState>(getGetOkeyTableUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOkeyTableQueryKey = (id: string,) => {
+    return [
+    `/api/okey/tables/${id}`
+    ] as const;
+    }
+
+
+export const getGetOkeyTableQueryOptions = <TData = Awaited<ReturnType<typeof getOkeyTable>>, TError = ErrorType<void>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyTable>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOkeyTableQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOkeyTable>>> = ({ signal }) => getOkeyTable(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOkeyTable>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetOkeyTableQueryResult = NonNullable<Awaited<ReturnType<typeof getOkeyTable>>>
+export type GetOkeyTableQueryError = ErrorType<void>
+
+
+export function useGetOkeyTable<TData = Awaited<ReturnType<typeof getOkeyTable>>, TError = ErrorType<void>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyTable>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOkeyTable>>,
+          TError,
+          Awaited<ReturnType<typeof getOkeyTable>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetOkeyTable<TData = Awaited<ReturnType<typeof getOkeyTable>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyTable>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOkeyTable>>,
+          TError,
+          Awaited<ReturnType<typeof getOkeyTable>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetOkeyTable<TData = Awaited<ReturnType<typeof getOkeyTable>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyTable>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetOkeyTable<TData = Awaited<ReturnType<typeof getOkeyTable>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyTable>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetOkeyTableQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getJoinOkeyTableUrl = (id: string,) => {
+
+
+
+
+  return `/api/okey/tables/${id}/join`
+}
+
+export const joinOkeyTable = async (id: string,
+    okeyTableJoinInput?: OkeyTableJoinInput, options?: Parameters<typeof customFetch>[1]): Promise<OkeyTableState> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OkeyTableState>(getJoinOkeyTableUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(okeyTableJoinInput)
+  }
+);}
+
+
+
+
+
+export const getJoinOkeyTableMutationKey = () => ['joinOkeyTable'] as const;
+
+export const getJoinOkeyTableMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof joinOkeyTable>>, TError,JoinOkeyTableMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof joinOkeyTable>>, TError,JoinOkeyTableMutationVariables, TContext> => {
+
+const mutationKey = getJoinOkeyTableMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof joinOkeyTable>>, JoinOkeyTableMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  joinOkeyTable(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type JoinOkeyTableMutationResult = NonNullable<Awaited<ReturnType<typeof joinOkeyTable>>>
+    export type JoinOkeyTableMutationBody = BodyType<OkeyTableJoinInput> | undefined
+    export type JoinOkeyTableMutationError = ErrorType<void>
+    export type JoinOkeyTableMutationVariables = {id: string;data?: BodyType<OkeyTableJoinInput>}
+
+    export const useJoinOkeyTable = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof joinOkeyTable>>, TError,JoinOkeyTableMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof joinOkeyTable>>,
+        TError,
+        JoinOkeyTableMutationVariables,
+        TContext
+      > => {
+      return useMutation(getJoinOkeyTableMutationOptions(options), queryClient);
+    }
+
+export const getRequestOkeyRematchUrl = (id: string,) => {
+
+
+
+
+  return `/api/okey/tables/${id}/rematch`
+}
+
+export const requestOkeyRematch = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<OkeyTableState> => {
+
+  return customFetch<OkeyTableState>(getRequestOkeyRematchUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRequestOkeyRematchMutationKey = () => ['requestOkeyRematch'] as const;
+
+export const getRequestOkeyRematchMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestOkeyRematch>>, TError,RequestOkeyRematchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestOkeyRematch>>, TError,RequestOkeyRematchMutationVariables, TContext> => {
+
+const mutationKey = getRequestOkeyRematchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestOkeyRematch>>, RequestOkeyRematchMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  requestOkeyRematch(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestOkeyRematchMutationResult = NonNullable<Awaited<ReturnType<typeof requestOkeyRematch>>>
+
+    export type RequestOkeyRematchMutationError = ErrorType<void>
+    export type RequestOkeyRematchMutationVariables = {id: string}
+
+    export const useRequestOkeyRematch = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestOkeyRematch>>, TError,RequestOkeyRematchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestOkeyRematch>>,
+        TError,
+        RequestOkeyRematchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestOkeyRematchMutationOptions(options), queryClient);
+    }
+
+export const getRespondToOkeyRematchUrl = (id: string,) => {
+
+
+
+
+  return `/api/okey/tables/${id}/rematch-response`
+}
+
+export const respondToOkeyRematch = async (id: string,
+    okeyRematchResponseInput: OkeyRematchResponseInput, options?: Parameters<typeof customFetch>[1]): Promise<OkeyTableState> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OkeyTableState>(getRespondToOkeyRematchUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(okeyRematchResponseInput)
+  }
+);}
+
+
+
+
+
+export const getRespondToOkeyRematchMutationKey = () => ['respondToOkeyRematch'] as const;
+
+export const getRespondToOkeyRematchMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof respondToOkeyRematch>>, TError,RespondToOkeyRematchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof respondToOkeyRematch>>, TError,RespondToOkeyRematchMutationVariables, TContext> => {
+
+const mutationKey = getRespondToOkeyRematchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof respondToOkeyRematch>>, RespondToOkeyRematchMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  respondToOkeyRematch(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RespondToOkeyRematchMutationResult = NonNullable<Awaited<ReturnType<typeof respondToOkeyRematch>>>
+    export type RespondToOkeyRematchMutationBody = BodyType<OkeyRematchResponseInput>
+    export type RespondToOkeyRematchMutationError = ErrorType<void>
+    export type RespondToOkeyRematchMutationVariables = {id: string;data: BodyType<OkeyRematchResponseInput>}
+
+    export const useRespondToOkeyRematch = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof respondToOkeyRematch>>, TError,RespondToOkeyRematchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof respondToOkeyRematch>>,
+        TError,
+        RespondToOkeyRematchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRespondToOkeyRematchMutationOptions(options), queryClient);
+    }
+
+export const getDrawOkeyTileUrl = (id: string,) => {
+
+
+
+
+  return `/api/okey/tables/${id}/draw`
+}
+
+export const drawOkeyTile = async (id: string,
+    okeyDrawInput: OkeyDrawInput, options?: Parameters<typeof customFetch>[1]): Promise<OkeyTableState> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OkeyTableState>(getDrawOkeyTileUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(okeyDrawInput)
+  }
+);}
+
+
+
+
+
+export const getDrawOkeyTileMutationKey = () => ['drawOkeyTile'] as const;
+
+export const getDrawOkeyTileMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof drawOkeyTile>>, TError,DrawOkeyTileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof drawOkeyTile>>, TError,DrawOkeyTileMutationVariables, TContext> => {
+
+const mutationKey = getDrawOkeyTileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof drawOkeyTile>>, DrawOkeyTileMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  drawOkeyTile(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DrawOkeyTileMutationResult = NonNullable<Awaited<ReturnType<typeof drawOkeyTile>>>
+    export type DrawOkeyTileMutationBody = BodyType<OkeyDrawInput>
+    export type DrawOkeyTileMutationError = ErrorType<void>
+    export type DrawOkeyTileMutationVariables = {id: string;data: BodyType<OkeyDrawInput>}
+
+    export const useDrawOkeyTile = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof drawOkeyTile>>, TError,DrawOkeyTileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof drawOkeyTile>>,
+        TError,
+        DrawOkeyTileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDrawOkeyTileMutationOptions(options), queryClient);
+    }
+
+export const getDiscardOkeyTileUrl = (id: string,) => {
+
+
+
+
+  return `/api/okey/tables/${id}/discard`
+}
+
+export const discardOkeyTile = async (id: string,
+    okeyDiscardInput: OkeyDiscardInput, options?: Parameters<typeof customFetch>[1]): Promise<OkeyTableState> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OkeyTableState>(getDiscardOkeyTileUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(okeyDiscardInput)
+  }
+);}
+
+
+
+
+
+export const getDiscardOkeyTileMutationKey = () => ['discardOkeyTile'] as const;
+
+export const getDiscardOkeyTileMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardOkeyTile>>, TError,DiscardOkeyTileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof discardOkeyTile>>, TError,DiscardOkeyTileMutationVariables, TContext> => {
+
+const mutationKey = getDiscardOkeyTileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof discardOkeyTile>>, DiscardOkeyTileMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  discardOkeyTile(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DiscardOkeyTileMutationResult = NonNullable<Awaited<ReturnType<typeof discardOkeyTile>>>
+    export type DiscardOkeyTileMutationBody = BodyType<OkeyDiscardInput>
+    export type DiscardOkeyTileMutationError = ErrorType<void>
+    export type DiscardOkeyTileMutationVariables = {id: string;data: BodyType<OkeyDiscardInput>}
+
+    export const useDiscardOkeyTile = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardOkeyTile>>, TError,DiscardOkeyTileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof discardOkeyTile>>,
+        TError,
+        DiscardOkeyTileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDiscardOkeyTileMutationOptions(options), queryClient);
+    }
+
+export const getLeaveOkeyTableUrl = (id: string,) => {
+
+
+
+
+  return `/api/okey/tables/${id}/leave`
+}
+
+export const leaveOkeyTable = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<OkeyLeaveResult> => {
+
+  return customFetch<OkeyLeaveResult>(getLeaveOkeyTableUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getLeaveOkeyTableMutationKey = () => ['leaveOkeyTable'] as const;
+
+export const getLeaveOkeyTableMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof leaveOkeyTable>>, TError,LeaveOkeyTableMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof leaveOkeyTable>>, TError,LeaveOkeyTableMutationVariables, TContext> => {
+
+const mutationKey = getLeaveOkeyTableMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof leaveOkeyTable>>, LeaveOkeyTableMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  leaveOkeyTable(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LeaveOkeyTableMutationResult = NonNullable<Awaited<ReturnType<typeof leaveOkeyTable>>>
+
+    export type LeaveOkeyTableMutationError = ErrorType<void>
+    export type LeaveOkeyTableMutationVariables = {id: string}
+
+    export const useLeaveOkeyTable = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof leaveOkeyTable>>, TError,LeaveOkeyTableMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof leaveOkeyTable>>,
+        TError,
+        LeaveOkeyTableMutationVariables,
+        TContext
+      > => {
+      return useMutation(getLeaveOkeyTableMutationOptions(options), queryClient);
+    }
+
+export const getGetOkeyScoresUrl = () => {
+
+
+
+
+  return `/api/okey/scores`
+}
+
+export const getOkeyScores = async ( options?: Parameters<typeof customFetch>[1]): Promise<OkeyScores> => {
+
+  return customFetch<OkeyScores>(getGetOkeyScoresUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOkeyScoresQueryKey = () => {
+    return [
+    `/api/okey/scores`
+    ] as const;
+    }
+
+
+export const getGetOkeyScoresQueryOptions = <TData = Awaited<ReturnType<typeof getOkeyScores>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyScores>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOkeyScoresQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOkeyScores>>> = ({ signal }) => getOkeyScores({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOkeyScores>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetOkeyScoresQueryResult = NonNullable<Awaited<ReturnType<typeof getOkeyScores>>>
+export type GetOkeyScoresQueryError = ErrorType<unknown>
+
+
+export function useGetOkeyScores<TData = Awaited<ReturnType<typeof getOkeyScores>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyScores>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOkeyScores>>,
+          TError,
+          Awaited<ReturnType<typeof getOkeyScores>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetOkeyScores<TData = Awaited<ReturnType<typeof getOkeyScores>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyScores>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOkeyScores>>,
+          TError,
+          Awaited<ReturnType<typeof getOkeyScores>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetOkeyScores<TData = Awaited<ReturnType<typeof getOkeyScores>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyScores>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetOkeyScores<TData = Awaited<ReturnType<typeof getOkeyScores>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOkeyScores>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetOkeyScoresQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

@@ -1,6 +1,7 @@
 import app from "./app";
 import { createServer } from 'node:http';
 import { attachThemeSocketServer } from './lib/theme-realtime';
+import { attachOkeySocketServer } from './lib/okey-realtime';
 import { logger } from "./lib/logger";
 import { bootstrapAdministrator } from './lib/admin-bootstrap';
 import { getWriterCleanupHealth, recordWriterCleanupAlertTransition } from './lib/writer-cleanup-health';
@@ -97,6 +98,7 @@ if (Number.isNaN(port) || port <= 0) {
 
 const httpServer = createServer(app);
 attachThemeSocketServer(httpServer);
+attachOkeySocketServer(httpServer);
 httpServer.once('error', (err) => {
   logger.error({ err }, "Error listening on port");
   process.exit(1);

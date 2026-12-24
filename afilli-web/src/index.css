@@ -1743,3 +1743,37 @@ body::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:
   .writer-feature-row .writer-button { width:100%; }
   .writer-shell .writer-screen-header h1 { font-size:21px; }
 }
+
+/* Keep the web experience usable from compact Android phones through desktop. */
+html,body,#root {
+  min-width:320px;
+  min-height:100%;
+  overflow-x:clip;
+}
+body { min-height:100svh; }
+#root { min-height:100dvh; }
+img,video,canvas,iframe { max-width:100%; }
+:where(main,article,section,form,header,footer) { min-width:0; }
+:where(h1,h2,h3,p,li,a,button,label,small,strong) { overflow-wrap:anywhere; }
+.app-shell-page { width:100%; }
+@media (min-width:681px) {
+  .app-shell-page { max-width:min(1120px,calc(100% - 48px)); }
+}
+@media (max-width:680px) {
+  .app-shell-page { max-width:100%; }
+}
+.app-bottom-nav .bottom-dock-item,.writer-bottom-nav .bottom-dock-item {
+  min-height:48px;
+}
+@media (pointer:coarse) {
+  button,[role="button"],select,input:not([type="checkbox"]):not([type="radio"]),textarea {
+    min-height:48px;
+  }
+  button[aria-label],.writer-header-back,.writer-header-action {
+    min-width:48px;
+  }
+  .writer-shell .format-toolbar button,.writer-shell .chapter-tools button {
+    min-width:44px;
+    min-height:44px;
+  }
+}

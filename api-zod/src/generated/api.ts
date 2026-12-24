@@ -12035,6 +12035,9 @@ export const GetWriterLibraryResponseItem = zod.object({
 export const GetWriterLibraryResponse = zod.array(GetWriterLibraryResponseItem)
 
 
+/**
+ * Recoverable author-deleted books, available only during the 15-day restoration window.
+ */
 export const getDeletedWriterLibraryResponseOneReviewRevisionMin = 0;
 
 
@@ -12350,6 +12353,9 @@ export const SaveWriterBookResponse = zod.object({
 })
 
 
+/**
+ * Hides the author's book for 15 days. After that window, the manuscript is permanently removed; bulletin posts remain but lose their book link.
+ */
 export const DeleteWriterBookParams = zod.object({
   "id": zod.string()
 })
@@ -15907,6 +15913,1167 @@ export const GetAdminKlipyDiagnosticsResponse = zod.object({
 })),
   "total": zod.int(),
   "nextOffset": zod.int().nullable()
+})
+
+
+export const getOkeyTablesResponseItemsItemPlayerCountMax = 3;
+
+export const getOkeyTablesResponseItemsItemPlayersItemNicknameMax = 80;
+
+export const getOkeyTablesResponseItemsItemPlayersItemSeatMin = 0;
+export const getOkeyTablesResponseItemsItemPlayersItemSeatMax = 3;
+
+export const getOkeyTablesResponseItemsItemPlayersMax = 3;
+
+
+
+export const GetOkeyTablesResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "mode": zod.enum(['single', 'pairs']),
+  "playerCount": zod.int().min(1).max(getOkeyTablesResponseItemsItemPlayerCountMax),
+  "players": zod.array(zod.object({
+  "nickname": zod.string().max(getOkeyTablesResponseItemsItemPlayersItemNicknameMax),
+  "seat": zod.int().min(getOkeyTablesResponseItemsItemPlayersItemSeatMin).max(getOkeyTablesResponseItemsItemPlayersItemSeatMax)
+})).max(getOkeyTablesResponseItemsItemPlayersMax),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+}))
+})
+
+
+export const CreateOkeyTableBody = zod.object({
+  "mode": zod.enum(['single', 'pairs']),
+  "visibility": zod.enum(['public', 'invite'])
+})
+
+export const createOkeyTableResponseStateVersionMin = 0;
+
+export const createOkeyTableResponseStatePlayersItemUserIdMax = 160;
+
+export const createOkeyTableResponseStatePlayersItemNicknameMax = 80;
+
+export const createOkeyTableResponseStatePlayersItemSeatMin = 0;
+export const createOkeyTableResponseStatePlayersItemSeatMax = 3;
+
+export const createOkeyTableResponseStatePlayersItemTeamMin = 0;
+export const createOkeyTableResponseStatePlayersItemTeamMax = 3;
+
+export const createOkeyTableResponseStatePlayersItemTileCountMin = 0;
+export const createOkeyTableResponseStatePlayersItemTileCountMax = 15;
+
+export const createOkeyTableResponseStatePlayersMax = 4;
+
+export const createOkeyTableResponseStateMyHandItemNumberMax = 13;
+
+export const createOkeyTableResponseStateMyHandMax = 15;
+
+export const createOkeyTableResponseStateIndicatorOneNumberMax = 13;
+
+export const createOkeyTableResponseStateOkeyFaceOneNumberMax = 13;
+
+export const createOkeyTableResponseStateDiscardsItemTileNumberMax = 13;
+
+export const createOkeyTableResponseStateDiscardsItemSeatMin = 0;
+export const createOkeyTableResponseStateDiscardsItemSeatMax = 3;
+
+export const createOkeyTableResponseStateDrawCountMin = 0;
+export const createOkeyTableResponseStateDrawCountMax = 48;
+
+export const createOkeyTableResponseStateTurnSeatMin = 0;
+export const createOkeyTableResponseStateTurnSeatMax = 3;
+
+export const createOkeyTableResponseStateWinnerUserIdMax = 160;
+
+export const createOkeyTableResponseStateScoresItemUserIdMax = 160;
+
+export const createOkeyTableResponseStateScoresItemNicknameMax = 80;
+
+export const createOkeyTableResponseStateScoresItemWinsMin = 0;
+
+export const createOkeyTableResponseStateScoresItemLossesMin = 0;
+
+export const createOkeyTableResponseStateScoresItemTeamWinsMin = 0;
+
+export const createOkeyTableResponseStateRematchOneRequesterUserIdMax = 160;
+
+export const createOkeyTableResponseStateRematchOneResponsesItemUserIdMax = 160;
+
+export const createOkeyTableResponseStateRematchOneResponsesItemNicknameMax = 80;
+
+export const createOkeyTableResponseStateRematchOneResponsesMax = 4;
+
+export const createOkeyTableResponseInviteTokenMin = 32;
+export const createOkeyTableResponseInviteTokenMax = 64;
+
+
+
+export const CreateOkeyTableResponse = zod.object({
+  "state": zod.object({
+  "id": zod.uuid(),
+  "mode": zod.enum(['single', 'pairs']),
+  "visibility": zod.enum(['public', 'invite']),
+  "status": zod.enum(['waiting', 'playing', 'finished', 'abandoned', 'cancelled']),
+  "phase": zod.enum(['lobby', 'draw', 'discard', 'finished']),
+  "version": zod.int().min(createOkeyTableResponseStateVersionMin),
+  "players": zod.array(zod.object({
+  "userId": zod.string().max(createOkeyTableResponseStatePlayersItemUserIdMax),
+  "nickname": zod.string().max(createOkeyTableResponseStatePlayersItemNicknameMax),
+  "avatar": zod.string().nullable(),
+  "seat": zod.int().min(createOkeyTableResponseStatePlayersItemSeatMin).max(createOkeyTableResponseStatePlayersItemSeatMax),
+  "team": zod.int().min(createOkeyTableResponseStatePlayersItemTeamMin).max(createOkeyTableResponseStatePlayersItemTeamMax),
+  "tileCount": zod.int().min(createOkeyTableResponseStatePlayersItemTileCountMin).max(createOkeyTableResponseStatePlayersItemTileCountMax),
+  "score": zod.int(),
+  "isCurrentUser": zod.boolean()
+})).max(createOkeyTableResponseStatePlayersMax),
+  "myHand": zod.array(zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(createOkeyTableResponseStateMyHandItemNumberMax),
+  "isFalseJoker": zod.boolean()
+})).max(createOkeyTableResponseStateMyHandMax),
+  "indicator": zod.union([zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(createOkeyTableResponseStateIndicatorOneNumberMax),
+  "isFalseJoker": zod.boolean()
+}),zod.null()]),
+  "okeyFace": zod.union([zod.object({
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(createOkeyTableResponseStateOkeyFaceOneNumberMax)
+}),zod.null()]),
+  "discards": zod.array(zod.object({
+  "tile": zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(createOkeyTableResponseStateDiscardsItemTileNumberMax),
+  "isFalseJoker": zod.boolean()
+}),
+  "seat": zod.int().min(createOkeyTableResponseStateDiscardsItemSeatMin).max(createOkeyTableResponseStateDiscardsItemSeatMax)
+})),
+  "drawCount": zod.int().min(createOkeyTableResponseStateDrawCountMin).max(createOkeyTableResponseStateDrawCountMax),
+  "turnSeat": zod.int().min(createOkeyTableResponseStateTurnSeatMin).max(createOkeyTableResponseStateTurnSeatMax).nullable(),
+  "winnerUserId": zod.string().max(createOkeyTableResponseStateWinnerUserIdMax).nullable(),
+  "scores": zod.array(zod.object({
+  "userId": zod.string().max(createOkeyTableResponseStateScoresItemUserIdMax),
+  "nickname": zod.string().max(createOkeyTableResponseStateScoresItemNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(createOkeyTableResponseStateScoresItemWinsMin),
+  "losses": zod.int().min(createOkeyTableResponseStateScoresItemLossesMin),
+  "teamWins": zod.int().min(createOkeyTableResponseStateScoresItemTeamWinsMin)
+})),
+  "rematch": zod.union([zod.object({
+  "status": zod.enum(['pending', 'ready']),
+  "requesterUserId": zod.string().max(createOkeyTableResponseStateRematchOneRequesterUserIdMax),
+  "nextGameId": zod.uuid(),
+  "responses": zod.array(zod.object({
+  "userId": zod.string().max(createOkeyTableResponseStateRematchOneResponsesItemUserIdMax),
+  "nickname": zod.string().max(createOkeyTableResponseStateRematchOneResponsesItemNicknameMax),
+  "decision": zod.enum(['pending', 'accepted', 'declined'])
+})).max(createOkeyTableResponseStateRematchOneResponsesMax)
+}),zod.null()]),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+}),
+  "inviteToken": zod.string().min(createOkeyTableResponseInviteTokenMin).max(createOkeyTableResponseInviteTokenMax)
+})
+
+
+export const QuickJoinOkeyTableBody = zod.object({
+  "mode": zod.enum(['single', 'pairs'])
+})
+
+export const quickJoinOkeyTableResponseStateVersionMin = 0;
+
+export const quickJoinOkeyTableResponseStatePlayersItemUserIdMax = 160;
+
+export const quickJoinOkeyTableResponseStatePlayersItemNicknameMax = 80;
+
+export const quickJoinOkeyTableResponseStatePlayersItemSeatMin = 0;
+export const quickJoinOkeyTableResponseStatePlayersItemSeatMax = 3;
+
+export const quickJoinOkeyTableResponseStatePlayersItemTeamMin = 0;
+export const quickJoinOkeyTableResponseStatePlayersItemTeamMax = 3;
+
+export const quickJoinOkeyTableResponseStatePlayersItemTileCountMin = 0;
+export const quickJoinOkeyTableResponseStatePlayersItemTileCountMax = 15;
+
+export const quickJoinOkeyTableResponseStatePlayersMax = 4;
+
+export const quickJoinOkeyTableResponseStateMyHandItemNumberMax = 13;
+
+export const quickJoinOkeyTableResponseStateMyHandMax = 15;
+
+export const quickJoinOkeyTableResponseStateIndicatorOneNumberMax = 13;
+
+export const quickJoinOkeyTableResponseStateOkeyFaceOneNumberMax = 13;
+
+export const quickJoinOkeyTableResponseStateDiscardsItemTileNumberMax = 13;
+
+export const quickJoinOkeyTableResponseStateDiscardsItemSeatMin = 0;
+export const quickJoinOkeyTableResponseStateDiscardsItemSeatMax = 3;
+
+export const quickJoinOkeyTableResponseStateDrawCountMin = 0;
+export const quickJoinOkeyTableResponseStateDrawCountMax = 48;
+
+export const quickJoinOkeyTableResponseStateTurnSeatMin = 0;
+export const quickJoinOkeyTableResponseStateTurnSeatMax = 3;
+
+export const quickJoinOkeyTableResponseStateWinnerUserIdMax = 160;
+
+export const quickJoinOkeyTableResponseStateScoresItemUserIdMax = 160;
+
+export const quickJoinOkeyTableResponseStateScoresItemNicknameMax = 80;
+
+export const quickJoinOkeyTableResponseStateScoresItemWinsMin = 0;
+
+export const quickJoinOkeyTableResponseStateScoresItemLossesMin = 0;
+
+export const quickJoinOkeyTableResponseStateScoresItemTeamWinsMin = 0;
+
+export const quickJoinOkeyTableResponseStateRematchOneRequesterUserIdMax = 160;
+
+export const quickJoinOkeyTableResponseStateRematchOneResponsesItemUserIdMax = 160;
+
+export const quickJoinOkeyTableResponseStateRematchOneResponsesItemNicknameMax = 80;
+
+export const quickJoinOkeyTableResponseStateRematchOneResponsesMax = 4;
+
+
+
+export const QuickJoinOkeyTableResponse = zod.object({
+  "state": zod.object({
+  "id": zod.uuid(),
+  "mode": zod.enum(['single', 'pairs']),
+  "visibility": zod.enum(['public', 'invite']),
+  "status": zod.enum(['waiting', 'playing', 'finished', 'abandoned', 'cancelled']),
+  "phase": zod.enum(['lobby', 'draw', 'discard', 'finished']),
+  "version": zod.int().min(quickJoinOkeyTableResponseStateVersionMin),
+  "players": zod.array(zod.object({
+  "userId": zod.string().max(quickJoinOkeyTableResponseStatePlayersItemUserIdMax),
+  "nickname": zod.string().max(quickJoinOkeyTableResponseStatePlayersItemNicknameMax),
+  "avatar": zod.string().nullable(),
+  "seat": zod.int().min(quickJoinOkeyTableResponseStatePlayersItemSeatMin).max(quickJoinOkeyTableResponseStatePlayersItemSeatMax),
+  "team": zod.int().min(quickJoinOkeyTableResponseStatePlayersItemTeamMin).max(quickJoinOkeyTableResponseStatePlayersItemTeamMax),
+  "tileCount": zod.int().min(quickJoinOkeyTableResponseStatePlayersItemTileCountMin).max(quickJoinOkeyTableResponseStatePlayersItemTileCountMax),
+  "score": zod.int(),
+  "isCurrentUser": zod.boolean()
+})).max(quickJoinOkeyTableResponseStatePlayersMax),
+  "myHand": zod.array(zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(quickJoinOkeyTableResponseStateMyHandItemNumberMax),
+  "isFalseJoker": zod.boolean()
+})).max(quickJoinOkeyTableResponseStateMyHandMax),
+  "indicator": zod.union([zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(quickJoinOkeyTableResponseStateIndicatorOneNumberMax),
+  "isFalseJoker": zod.boolean()
+}),zod.null()]),
+  "okeyFace": zod.union([zod.object({
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(quickJoinOkeyTableResponseStateOkeyFaceOneNumberMax)
+}),zod.null()]),
+  "discards": zod.array(zod.object({
+  "tile": zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(quickJoinOkeyTableResponseStateDiscardsItemTileNumberMax),
+  "isFalseJoker": zod.boolean()
+}),
+  "seat": zod.int().min(quickJoinOkeyTableResponseStateDiscardsItemSeatMin).max(quickJoinOkeyTableResponseStateDiscardsItemSeatMax)
+})),
+  "drawCount": zod.int().min(quickJoinOkeyTableResponseStateDrawCountMin).max(quickJoinOkeyTableResponseStateDrawCountMax),
+  "turnSeat": zod.int().min(quickJoinOkeyTableResponseStateTurnSeatMin).max(quickJoinOkeyTableResponseStateTurnSeatMax).nullable(),
+  "winnerUserId": zod.string().max(quickJoinOkeyTableResponseStateWinnerUserIdMax).nullable(),
+  "scores": zod.array(zod.object({
+  "userId": zod.string().max(quickJoinOkeyTableResponseStateScoresItemUserIdMax),
+  "nickname": zod.string().max(quickJoinOkeyTableResponseStateScoresItemNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(quickJoinOkeyTableResponseStateScoresItemWinsMin),
+  "losses": zod.int().min(quickJoinOkeyTableResponseStateScoresItemLossesMin),
+  "teamWins": zod.int().min(quickJoinOkeyTableResponseStateScoresItemTeamWinsMin)
+})),
+  "rematch": zod.union([zod.object({
+  "status": zod.enum(['pending', 'ready']),
+  "requesterUserId": zod.string().max(quickJoinOkeyTableResponseStateRematchOneRequesterUserIdMax),
+  "nextGameId": zod.uuid(),
+  "responses": zod.array(zod.object({
+  "userId": zod.string().max(quickJoinOkeyTableResponseStateRematchOneResponsesItemUserIdMax),
+  "nickname": zod.string().max(quickJoinOkeyTableResponseStateRematchOneResponsesItemNicknameMax),
+  "decision": zod.enum(['pending', 'accepted', 'declined'])
+})).max(quickJoinOkeyTableResponseStateRematchOneResponsesMax)
+}),zod.null()]),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+}),
+  "created": zod.boolean()
+})
+
+
+export const GetOkeyTableParams = zod.object({
+  "id": zod.string()
+})
+
+export const getOkeyTableResponseVersionMin = 0;
+
+export const getOkeyTableResponsePlayersItemUserIdMax = 160;
+
+export const getOkeyTableResponsePlayersItemNicknameMax = 80;
+
+export const getOkeyTableResponsePlayersItemSeatMin = 0;
+export const getOkeyTableResponsePlayersItemSeatMax = 3;
+
+export const getOkeyTableResponsePlayersItemTeamMin = 0;
+export const getOkeyTableResponsePlayersItemTeamMax = 3;
+
+export const getOkeyTableResponsePlayersItemTileCountMin = 0;
+export const getOkeyTableResponsePlayersItemTileCountMax = 15;
+
+export const getOkeyTableResponsePlayersMax = 4;
+
+export const getOkeyTableResponseMyHandItemNumberMax = 13;
+
+export const getOkeyTableResponseMyHandMax = 15;
+
+export const getOkeyTableResponseIndicatorOneNumberMax = 13;
+
+export const getOkeyTableResponseOkeyFaceOneNumberMax = 13;
+
+export const getOkeyTableResponseDiscardsItemTileNumberMax = 13;
+
+export const getOkeyTableResponseDiscardsItemSeatMin = 0;
+export const getOkeyTableResponseDiscardsItemSeatMax = 3;
+
+export const getOkeyTableResponseDrawCountMin = 0;
+export const getOkeyTableResponseDrawCountMax = 48;
+
+export const getOkeyTableResponseTurnSeatMin = 0;
+export const getOkeyTableResponseTurnSeatMax = 3;
+
+export const getOkeyTableResponseWinnerUserIdMax = 160;
+
+export const getOkeyTableResponseScoresItemUserIdMax = 160;
+
+export const getOkeyTableResponseScoresItemNicknameMax = 80;
+
+export const getOkeyTableResponseScoresItemWinsMin = 0;
+
+export const getOkeyTableResponseScoresItemLossesMin = 0;
+
+export const getOkeyTableResponseScoresItemTeamWinsMin = 0;
+
+export const getOkeyTableResponseRematchOneRequesterUserIdMax = 160;
+
+export const getOkeyTableResponseRematchOneResponsesItemUserIdMax = 160;
+
+export const getOkeyTableResponseRematchOneResponsesItemNicknameMax = 80;
+
+export const getOkeyTableResponseRematchOneResponsesMax = 4;
+
+
+
+export const GetOkeyTableResponse = zod.object({
+  "id": zod.uuid(),
+  "mode": zod.enum(['single', 'pairs']),
+  "visibility": zod.enum(['public', 'invite']),
+  "status": zod.enum(['waiting', 'playing', 'finished', 'abandoned', 'cancelled']),
+  "phase": zod.enum(['lobby', 'draw', 'discard', 'finished']),
+  "version": zod.int().min(getOkeyTableResponseVersionMin),
+  "players": zod.array(zod.object({
+  "userId": zod.string().max(getOkeyTableResponsePlayersItemUserIdMax),
+  "nickname": zod.string().max(getOkeyTableResponsePlayersItemNicknameMax),
+  "avatar": zod.string().nullable(),
+  "seat": zod.int().min(getOkeyTableResponsePlayersItemSeatMin).max(getOkeyTableResponsePlayersItemSeatMax),
+  "team": zod.int().min(getOkeyTableResponsePlayersItemTeamMin).max(getOkeyTableResponsePlayersItemTeamMax),
+  "tileCount": zod.int().min(getOkeyTableResponsePlayersItemTileCountMin).max(getOkeyTableResponsePlayersItemTileCountMax),
+  "score": zod.int(),
+  "isCurrentUser": zod.boolean()
+})).max(getOkeyTableResponsePlayersMax),
+  "myHand": zod.array(zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(getOkeyTableResponseMyHandItemNumberMax),
+  "isFalseJoker": zod.boolean()
+})).max(getOkeyTableResponseMyHandMax),
+  "indicator": zod.union([zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(getOkeyTableResponseIndicatorOneNumberMax),
+  "isFalseJoker": zod.boolean()
+}),zod.null()]),
+  "okeyFace": zod.union([zod.object({
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(getOkeyTableResponseOkeyFaceOneNumberMax)
+}),zod.null()]),
+  "discards": zod.array(zod.object({
+  "tile": zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(getOkeyTableResponseDiscardsItemTileNumberMax),
+  "isFalseJoker": zod.boolean()
+}),
+  "seat": zod.int().min(getOkeyTableResponseDiscardsItemSeatMin).max(getOkeyTableResponseDiscardsItemSeatMax)
+})),
+  "drawCount": zod.int().min(getOkeyTableResponseDrawCountMin).max(getOkeyTableResponseDrawCountMax),
+  "turnSeat": zod.int().min(getOkeyTableResponseTurnSeatMin).max(getOkeyTableResponseTurnSeatMax).nullable(),
+  "winnerUserId": zod.string().max(getOkeyTableResponseWinnerUserIdMax).nullable(),
+  "scores": zod.array(zod.object({
+  "userId": zod.string().max(getOkeyTableResponseScoresItemUserIdMax),
+  "nickname": zod.string().max(getOkeyTableResponseScoresItemNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(getOkeyTableResponseScoresItemWinsMin),
+  "losses": zod.int().min(getOkeyTableResponseScoresItemLossesMin),
+  "teamWins": zod.int().min(getOkeyTableResponseScoresItemTeamWinsMin)
+})),
+  "rematch": zod.union([zod.object({
+  "status": zod.enum(['pending', 'ready']),
+  "requesterUserId": zod.string().max(getOkeyTableResponseRematchOneRequesterUserIdMax),
+  "nextGameId": zod.uuid(),
+  "responses": zod.array(zod.object({
+  "userId": zod.string().max(getOkeyTableResponseRematchOneResponsesItemUserIdMax),
+  "nickname": zod.string().max(getOkeyTableResponseRematchOneResponsesItemNicknameMax),
+  "decision": zod.enum(['pending', 'accepted', 'declined'])
+})).max(getOkeyTableResponseRematchOneResponsesMax)
+}),zod.null()]),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const JoinOkeyTableParams = zod.object({
+  "id": zod.string()
+})
+
+export const joinOkeyTableBodyInviteTokenMin = 32;
+export const joinOkeyTableBodyInviteTokenMax = 64;
+
+
+
+export const JoinOkeyTableBody = zod.object({
+  "inviteToken": zod.string().min(joinOkeyTableBodyInviteTokenMin).max(joinOkeyTableBodyInviteTokenMax).optional()
+})
+
+export const joinOkeyTableResponseVersionMin = 0;
+
+export const joinOkeyTableResponsePlayersItemUserIdMax = 160;
+
+export const joinOkeyTableResponsePlayersItemNicknameMax = 80;
+
+export const joinOkeyTableResponsePlayersItemSeatMin = 0;
+export const joinOkeyTableResponsePlayersItemSeatMax = 3;
+
+export const joinOkeyTableResponsePlayersItemTeamMin = 0;
+export const joinOkeyTableResponsePlayersItemTeamMax = 3;
+
+export const joinOkeyTableResponsePlayersItemTileCountMin = 0;
+export const joinOkeyTableResponsePlayersItemTileCountMax = 15;
+
+export const joinOkeyTableResponsePlayersMax = 4;
+
+export const joinOkeyTableResponseMyHandItemNumberMax = 13;
+
+export const joinOkeyTableResponseMyHandMax = 15;
+
+export const joinOkeyTableResponseIndicatorOneNumberMax = 13;
+
+export const joinOkeyTableResponseOkeyFaceOneNumberMax = 13;
+
+export const joinOkeyTableResponseDiscardsItemTileNumberMax = 13;
+
+export const joinOkeyTableResponseDiscardsItemSeatMin = 0;
+export const joinOkeyTableResponseDiscardsItemSeatMax = 3;
+
+export const joinOkeyTableResponseDrawCountMin = 0;
+export const joinOkeyTableResponseDrawCountMax = 48;
+
+export const joinOkeyTableResponseTurnSeatMin = 0;
+export const joinOkeyTableResponseTurnSeatMax = 3;
+
+export const joinOkeyTableResponseWinnerUserIdMax = 160;
+
+export const joinOkeyTableResponseScoresItemUserIdMax = 160;
+
+export const joinOkeyTableResponseScoresItemNicknameMax = 80;
+
+export const joinOkeyTableResponseScoresItemWinsMin = 0;
+
+export const joinOkeyTableResponseScoresItemLossesMin = 0;
+
+export const joinOkeyTableResponseScoresItemTeamWinsMin = 0;
+
+export const joinOkeyTableResponseRematchOneRequesterUserIdMax = 160;
+
+export const joinOkeyTableResponseRematchOneResponsesItemUserIdMax = 160;
+
+export const joinOkeyTableResponseRematchOneResponsesItemNicknameMax = 80;
+
+export const joinOkeyTableResponseRematchOneResponsesMax = 4;
+
+
+
+export const JoinOkeyTableResponse = zod.object({
+  "id": zod.uuid(),
+  "mode": zod.enum(['single', 'pairs']),
+  "visibility": zod.enum(['public', 'invite']),
+  "status": zod.enum(['waiting', 'playing', 'finished', 'abandoned', 'cancelled']),
+  "phase": zod.enum(['lobby', 'draw', 'discard', 'finished']),
+  "version": zod.int().min(joinOkeyTableResponseVersionMin),
+  "players": zod.array(zod.object({
+  "userId": zod.string().max(joinOkeyTableResponsePlayersItemUserIdMax),
+  "nickname": zod.string().max(joinOkeyTableResponsePlayersItemNicknameMax),
+  "avatar": zod.string().nullable(),
+  "seat": zod.int().min(joinOkeyTableResponsePlayersItemSeatMin).max(joinOkeyTableResponsePlayersItemSeatMax),
+  "team": zod.int().min(joinOkeyTableResponsePlayersItemTeamMin).max(joinOkeyTableResponsePlayersItemTeamMax),
+  "tileCount": zod.int().min(joinOkeyTableResponsePlayersItemTileCountMin).max(joinOkeyTableResponsePlayersItemTileCountMax),
+  "score": zod.int(),
+  "isCurrentUser": zod.boolean()
+})).max(joinOkeyTableResponsePlayersMax),
+  "myHand": zod.array(zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(joinOkeyTableResponseMyHandItemNumberMax),
+  "isFalseJoker": zod.boolean()
+})).max(joinOkeyTableResponseMyHandMax),
+  "indicator": zod.union([zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(joinOkeyTableResponseIndicatorOneNumberMax),
+  "isFalseJoker": zod.boolean()
+}),zod.null()]),
+  "okeyFace": zod.union([zod.object({
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(joinOkeyTableResponseOkeyFaceOneNumberMax)
+}),zod.null()]),
+  "discards": zod.array(zod.object({
+  "tile": zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(joinOkeyTableResponseDiscardsItemTileNumberMax),
+  "isFalseJoker": zod.boolean()
+}),
+  "seat": zod.int().min(joinOkeyTableResponseDiscardsItemSeatMin).max(joinOkeyTableResponseDiscardsItemSeatMax)
+})),
+  "drawCount": zod.int().min(joinOkeyTableResponseDrawCountMin).max(joinOkeyTableResponseDrawCountMax),
+  "turnSeat": zod.int().min(joinOkeyTableResponseTurnSeatMin).max(joinOkeyTableResponseTurnSeatMax).nullable(),
+  "winnerUserId": zod.string().max(joinOkeyTableResponseWinnerUserIdMax).nullable(),
+  "scores": zod.array(zod.object({
+  "userId": zod.string().max(joinOkeyTableResponseScoresItemUserIdMax),
+  "nickname": zod.string().max(joinOkeyTableResponseScoresItemNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(joinOkeyTableResponseScoresItemWinsMin),
+  "losses": zod.int().min(joinOkeyTableResponseScoresItemLossesMin),
+  "teamWins": zod.int().min(joinOkeyTableResponseScoresItemTeamWinsMin)
+})),
+  "rematch": zod.union([zod.object({
+  "status": zod.enum(['pending', 'ready']),
+  "requesterUserId": zod.string().max(joinOkeyTableResponseRematchOneRequesterUserIdMax),
+  "nextGameId": zod.uuid(),
+  "responses": zod.array(zod.object({
+  "userId": zod.string().max(joinOkeyTableResponseRematchOneResponsesItemUserIdMax),
+  "nickname": zod.string().max(joinOkeyTableResponseRematchOneResponsesItemNicknameMax),
+  "decision": zod.enum(['pending', 'accepted', 'declined'])
+})).max(joinOkeyTableResponseRematchOneResponsesMax)
+}),zod.null()]),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const RequestOkeyRematchParams = zod.object({
+  "id": zod.string()
+})
+
+export const requestOkeyRematchResponseVersionMin = 0;
+
+export const requestOkeyRematchResponsePlayersItemUserIdMax = 160;
+
+export const requestOkeyRematchResponsePlayersItemNicknameMax = 80;
+
+export const requestOkeyRematchResponsePlayersItemSeatMin = 0;
+export const requestOkeyRematchResponsePlayersItemSeatMax = 3;
+
+export const requestOkeyRematchResponsePlayersItemTeamMin = 0;
+export const requestOkeyRematchResponsePlayersItemTeamMax = 3;
+
+export const requestOkeyRematchResponsePlayersItemTileCountMin = 0;
+export const requestOkeyRematchResponsePlayersItemTileCountMax = 15;
+
+export const requestOkeyRematchResponsePlayersMax = 4;
+
+export const requestOkeyRematchResponseMyHandItemNumberMax = 13;
+
+export const requestOkeyRematchResponseMyHandMax = 15;
+
+export const requestOkeyRematchResponseIndicatorOneNumberMax = 13;
+
+export const requestOkeyRematchResponseOkeyFaceOneNumberMax = 13;
+
+export const requestOkeyRematchResponseDiscardsItemTileNumberMax = 13;
+
+export const requestOkeyRematchResponseDiscardsItemSeatMin = 0;
+export const requestOkeyRematchResponseDiscardsItemSeatMax = 3;
+
+export const requestOkeyRematchResponseDrawCountMin = 0;
+export const requestOkeyRematchResponseDrawCountMax = 48;
+
+export const requestOkeyRematchResponseTurnSeatMin = 0;
+export const requestOkeyRematchResponseTurnSeatMax = 3;
+
+export const requestOkeyRematchResponseWinnerUserIdMax = 160;
+
+export const requestOkeyRematchResponseScoresItemUserIdMax = 160;
+
+export const requestOkeyRematchResponseScoresItemNicknameMax = 80;
+
+export const requestOkeyRematchResponseScoresItemWinsMin = 0;
+
+export const requestOkeyRematchResponseScoresItemLossesMin = 0;
+
+export const requestOkeyRematchResponseScoresItemTeamWinsMin = 0;
+
+export const requestOkeyRematchResponseRematchOneRequesterUserIdMax = 160;
+
+export const requestOkeyRematchResponseRematchOneResponsesItemUserIdMax = 160;
+
+export const requestOkeyRematchResponseRematchOneResponsesItemNicknameMax = 80;
+
+export const requestOkeyRematchResponseRematchOneResponsesMax = 4;
+
+
+
+export const RequestOkeyRematchResponse = zod.object({
+  "id": zod.uuid(),
+  "mode": zod.enum(['single', 'pairs']),
+  "visibility": zod.enum(['public', 'invite']),
+  "status": zod.enum(['waiting', 'playing', 'finished', 'abandoned', 'cancelled']),
+  "phase": zod.enum(['lobby', 'draw', 'discard', 'finished']),
+  "version": zod.int().min(requestOkeyRematchResponseVersionMin),
+  "players": zod.array(zod.object({
+  "userId": zod.string().max(requestOkeyRematchResponsePlayersItemUserIdMax),
+  "nickname": zod.string().max(requestOkeyRematchResponsePlayersItemNicknameMax),
+  "avatar": zod.string().nullable(),
+  "seat": zod.int().min(requestOkeyRematchResponsePlayersItemSeatMin).max(requestOkeyRematchResponsePlayersItemSeatMax),
+  "team": zod.int().min(requestOkeyRematchResponsePlayersItemTeamMin).max(requestOkeyRematchResponsePlayersItemTeamMax),
+  "tileCount": zod.int().min(requestOkeyRematchResponsePlayersItemTileCountMin).max(requestOkeyRematchResponsePlayersItemTileCountMax),
+  "score": zod.int(),
+  "isCurrentUser": zod.boolean()
+})).max(requestOkeyRematchResponsePlayersMax),
+  "myHand": zod.array(zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(requestOkeyRematchResponseMyHandItemNumberMax),
+  "isFalseJoker": zod.boolean()
+})).max(requestOkeyRematchResponseMyHandMax),
+  "indicator": zod.union([zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(requestOkeyRematchResponseIndicatorOneNumberMax),
+  "isFalseJoker": zod.boolean()
+}),zod.null()]),
+  "okeyFace": zod.union([zod.object({
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(requestOkeyRematchResponseOkeyFaceOneNumberMax)
+}),zod.null()]),
+  "discards": zod.array(zod.object({
+  "tile": zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(requestOkeyRematchResponseDiscardsItemTileNumberMax),
+  "isFalseJoker": zod.boolean()
+}),
+  "seat": zod.int().min(requestOkeyRematchResponseDiscardsItemSeatMin).max(requestOkeyRematchResponseDiscardsItemSeatMax)
+})),
+  "drawCount": zod.int().min(requestOkeyRematchResponseDrawCountMin).max(requestOkeyRematchResponseDrawCountMax),
+  "turnSeat": zod.int().min(requestOkeyRematchResponseTurnSeatMin).max(requestOkeyRematchResponseTurnSeatMax).nullable(),
+  "winnerUserId": zod.string().max(requestOkeyRematchResponseWinnerUserIdMax).nullable(),
+  "scores": zod.array(zod.object({
+  "userId": zod.string().max(requestOkeyRematchResponseScoresItemUserIdMax),
+  "nickname": zod.string().max(requestOkeyRematchResponseScoresItemNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(requestOkeyRematchResponseScoresItemWinsMin),
+  "losses": zod.int().min(requestOkeyRematchResponseScoresItemLossesMin),
+  "teamWins": zod.int().min(requestOkeyRematchResponseScoresItemTeamWinsMin)
+})),
+  "rematch": zod.union([zod.object({
+  "status": zod.enum(['pending', 'ready']),
+  "requesterUserId": zod.string().max(requestOkeyRematchResponseRematchOneRequesterUserIdMax),
+  "nextGameId": zod.uuid(),
+  "responses": zod.array(zod.object({
+  "userId": zod.string().max(requestOkeyRematchResponseRematchOneResponsesItemUserIdMax),
+  "nickname": zod.string().max(requestOkeyRematchResponseRematchOneResponsesItemNicknameMax),
+  "decision": zod.enum(['pending', 'accepted', 'declined'])
+})).max(requestOkeyRematchResponseRematchOneResponsesMax)
+}),zod.null()]),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const RespondToOkeyRematchParams = zod.object({
+  "id": zod.string()
+})
+
+export const RespondToOkeyRematchBody = zod.object({
+  "decision": zod.enum(['accept', 'decline'])
+})
+
+export const respondToOkeyRematchResponseVersionMin = 0;
+
+export const respondToOkeyRematchResponsePlayersItemUserIdMax = 160;
+
+export const respondToOkeyRematchResponsePlayersItemNicknameMax = 80;
+
+export const respondToOkeyRematchResponsePlayersItemSeatMin = 0;
+export const respondToOkeyRematchResponsePlayersItemSeatMax = 3;
+
+export const respondToOkeyRematchResponsePlayersItemTeamMin = 0;
+export const respondToOkeyRematchResponsePlayersItemTeamMax = 3;
+
+export const respondToOkeyRematchResponsePlayersItemTileCountMin = 0;
+export const respondToOkeyRematchResponsePlayersItemTileCountMax = 15;
+
+export const respondToOkeyRematchResponsePlayersMax = 4;
+
+export const respondToOkeyRematchResponseMyHandItemNumberMax = 13;
+
+export const respondToOkeyRematchResponseMyHandMax = 15;
+
+export const respondToOkeyRematchResponseIndicatorOneNumberMax = 13;
+
+export const respondToOkeyRematchResponseOkeyFaceOneNumberMax = 13;
+
+export const respondToOkeyRematchResponseDiscardsItemTileNumberMax = 13;
+
+export const respondToOkeyRematchResponseDiscardsItemSeatMin = 0;
+export const respondToOkeyRematchResponseDiscardsItemSeatMax = 3;
+
+export const respondToOkeyRematchResponseDrawCountMin = 0;
+export const respondToOkeyRematchResponseDrawCountMax = 48;
+
+export const respondToOkeyRematchResponseTurnSeatMin = 0;
+export const respondToOkeyRematchResponseTurnSeatMax = 3;
+
+export const respondToOkeyRematchResponseWinnerUserIdMax = 160;
+
+export const respondToOkeyRematchResponseScoresItemUserIdMax = 160;
+
+export const respondToOkeyRematchResponseScoresItemNicknameMax = 80;
+
+export const respondToOkeyRematchResponseScoresItemWinsMin = 0;
+
+export const respondToOkeyRematchResponseScoresItemLossesMin = 0;
+
+export const respondToOkeyRematchResponseScoresItemTeamWinsMin = 0;
+
+export const respondToOkeyRematchResponseRematchOneRequesterUserIdMax = 160;
+
+export const respondToOkeyRematchResponseRematchOneResponsesItemUserIdMax = 160;
+
+export const respondToOkeyRematchResponseRematchOneResponsesItemNicknameMax = 80;
+
+export const respondToOkeyRematchResponseRematchOneResponsesMax = 4;
+
+
+
+export const RespondToOkeyRematchResponse = zod.object({
+  "id": zod.uuid(),
+  "mode": zod.enum(['single', 'pairs']),
+  "visibility": zod.enum(['public', 'invite']),
+  "status": zod.enum(['waiting', 'playing', 'finished', 'abandoned', 'cancelled']),
+  "phase": zod.enum(['lobby', 'draw', 'discard', 'finished']),
+  "version": zod.int().min(respondToOkeyRematchResponseVersionMin),
+  "players": zod.array(zod.object({
+  "userId": zod.string().max(respondToOkeyRematchResponsePlayersItemUserIdMax),
+  "nickname": zod.string().max(respondToOkeyRematchResponsePlayersItemNicknameMax),
+  "avatar": zod.string().nullable(),
+  "seat": zod.int().min(respondToOkeyRematchResponsePlayersItemSeatMin).max(respondToOkeyRematchResponsePlayersItemSeatMax),
+  "team": zod.int().min(respondToOkeyRematchResponsePlayersItemTeamMin).max(respondToOkeyRematchResponsePlayersItemTeamMax),
+  "tileCount": zod.int().min(respondToOkeyRematchResponsePlayersItemTileCountMin).max(respondToOkeyRematchResponsePlayersItemTileCountMax),
+  "score": zod.int(),
+  "isCurrentUser": zod.boolean()
+})).max(respondToOkeyRematchResponsePlayersMax),
+  "myHand": zod.array(zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(respondToOkeyRematchResponseMyHandItemNumberMax),
+  "isFalseJoker": zod.boolean()
+})).max(respondToOkeyRematchResponseMyHandMax),
+  "indicator": zod.union([zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(respondToOkeyRematchResponseIndicatorOneNumberMax),
+  "isFalseJoker": zod.boolean()
+}),zod.null()]),
+  "okeyFace": zod.union([zod.object({
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(respondToOkeyRematchResponseOkeyFaceOneNumberMax)
+}),zod.null()]),
+  "discards": zod.array(zod.object({
+  "tile": zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(respondToOkeyRematchResponseDiscardsItemTileNumberMax),
+  "isFalseJoker": zod.boolean()
+}),
+  "seat": zod.int().min(respondToOkeyRematchResponseDiscardsItemSeatMin).max(respondToOkeyRematchResponseDiscardsItemSeatMax)
+})),
+  "drawCount": zod.int().min(respondToOkeyRematchResponseDrawCountMin).max(respondToOkeyRematchResponseDrawCountMax),
+  "turnSeat": zod.int().min(respondToOkeyRematchResponseTurnSeatMin).max(respondToOkeyRematchResponseTurnSeatMax).nullable(),
+  "winnerUserId": zod.string().max(respondToOkeyRematchResponseWinnerUserIdMax).nullable(),
+  "scores": zod.array(zod.object({
+  "userId": zod.string().max(respondToOkeyRematchResponseScoresItemUserIdMax),
+  "nickname": zod.string().max(respondToOkeyRematchResponseScoresItemNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(respondToOkeyRematchResponseScoresItemWinsMin),
+  "losses": zod.int().min(respondToOkeyRematchResponseScoresItemLossesMin),
+  "teamWins": zod.int().min(respondToOkeyRematchResponseScoresItemTeamWinsMin)
+})),
+  "rematch": zod.union([zod.object({
+  "status": zod.enum(['pending', 'ready']),
+  "requesterUserId": zod.string().max(respondToOkeyRematchResponseRematchOneRequesterUserIdMax),
+  "nextGameId": zod.uuid(),
+  "responses": zod.array(zod.object({
+  "userId": zod.string().max(respondToOkeyRematchResponseRematchOneResponsesItemUserIdMax),
+  "nickname": zod.string().max(respondToOkeyRematchResponseRematchOneResponsesItemNicknameMax),
+  "decision": zod.enum(['pending', 'accepted', 'declined'])
+})).max(respondToOkeyRematchResponseRematchOneResponsesMax)
+}),zod.null()]),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const DrawOkeyTileParams = zod.object({
+  "id": zod.string()
+})
+
+export const drawOkeyTileBodyExpectedVersionMin = 0;
+
+
+
+export const DrawOkeyTileBody = zod.object({
+  "expectedVersion": zod.int().min(drawOkeyTileBodyExpectedVersionMin),
+  "source": zod.enum(['wall', 'discard'])
+})
+
+export const drawOkeyTileResponseVersionMin = 0;
+
+export const drawOkeyTileResponsePlayersItemUserIdMax = 160;
+
+export const drawOkeyTileResponsePlayersItemNicknameMax = 80;
+
+export const drawOkeyTileResponsePlayersItemSeatMin = 0;
+export const drawOkeyTileResponsePlayersItemSeatMax = 3;
+
+export const drawOkeyTileResponsePlayersItemTeamMin = 0;
+export const drawOkeyTileResponsePlayersItemTeamMax = 3;
+
+export const drawOkeyTileResponsePlayersItemTileCountMin = 0;
+export const drawOkeyTileResponsePlayersItemTileCountMax = 15;
+
+export const drawOkeyTileResponsePlayersMax = 4;
+
+export const drawOkeyTileResponseMyHandItemNumberMax = 13;
+
+export const drawOkeyTileResponseMyHandMax = 15;
+
+export const drawOkeyTileResponseIndicatorOneNumberMax = 13;
+
+export const drawOkeyTileResponseOkeyFaceOneNumberMax = 13;
+
+export const drawOkeyTileResponseDiscardsItemTileNumberMax = 13;
+
+export const drawOkeyTileResponseDiscardsItemSeatMin = 0;
+export const drawOkeyTileResponseDiscardsItemSeatMax = 3;
+
+export const drawOkeyTileResponseDrawCountMin = 0;
+export const drawOkeyTileResponseDrawCountMax = 48;
+
+export const drawOkeyTileResponseTurnSeatMin = 0;
+export const drawOkeyTileResponseTurnSeatMax = 3;
+
+export const drawOkeyTileResponseWinnerUserIdMax = 160;
+
+export const drawOkeyTileResponseScoresItemUserIdMax = 160;
+
+export const drawOkeyTileResponseScoresItemNicknameMax = 80;
+
+export const drawOkeyTileResponseScoresItemWinsMin = 0;
+
+export const drawOkeyTileResponseScoresItemLossesMin = 0;
+
+export const drawOkeyTileResponseScoresItemTeamWinsMin = 0;
+
+export const drawOkeyTileResponseRematchOneRequesterUserIdMax = 160;
+
+export const drawOkeyTileResponseRematchOneResponsesItemUserIdMax = 160;
+
+export const drawOkeyTileResponseRematchOneResponsesItemNicknameMax = 80;
+
+export const drawOkeyTileResponseRematchOneResponsesMax = 4;
+
+
+
+export const DrawOkeyTileResponse = zod.object({
+  "id": zod.uuid(),
+  "mode": zod.enum(['single', 'pairs']),
+  "visibility": zod.enum(['public', 'invite']),
+  "status": zod.enum(['waiting', 'playing', 'finished', 'abandoned', 'cancelled']),
+  "phase": zod.enum(['lobby', 'draw', 'discard', 'finished']),
+  "version": zod.int().min(drawOkeyTileResponseVersionMin),
+  "players": zod.array(zod.object({
+  "userId": zod.string().max(drawOkeyTileResponsePlayersItemUserIdMax),
+  "nickname": zod.string().max(drawOkeyTileResponsePlayersItemNicknameMax),
+  "avatar": zod.string().nullable(),
+  "seat": zod.int().min(drawOkeyTileResponsePlayersItemSeatMin).max(drawOkeyTileResponsePlayersItemSeatMax),
+  "team": zod.int().min(drawOkeyTileResponsePlayersItemTeamMin).max(drawOkeyTileResponsePlayersItemTeamMax),
+  "tileCount": zod.int().min(drawOkeyTileResponsePlayersItemTileCountMin).max(drawOkeyTileResponsePlayersItemTileCountMax),
+  "score": zod.int(),
+  "isCurrentUser": zod.boolean()
+})).max(drawOkeyTileResponsePlayersMax),
+  "myHand": zod.array(zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(drawOkeyTileResponseMyHandItemNumberMax),
+  "isFalseJoker": zod.boolean()
+})).max(drawOkeyTileResponseMyHandMax),
+  "indicator": zod.union([zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(drawOkeyTileResponseIndicatorOneNumberMax),
+  "isFalseJoker": zod.boolean()
+}),zod.null()]),
+  "okeyFace": zod.union([zod.object({
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(drawOkeyTileResponseOkeyFaceOneNumberMax)
+}),zod.null()]),
+  "discards": zod.array(zod.object({
+  "tile": zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(drawOkeyTileResponseDiscardsItemTileNumberMax),
+  "isFalseJoker": zod.boolean()
+}),
+  "seat": zod.int().min(drawOkeyTileResponseDiscardsItemSeatMin).max(drawOkeyTileResponseDiscardsItemSeatMax)
+})),
+  "drawCount": zod.int().min(drawOkeyTileResponseDrawCountMin).max(drawOkeyTileResponseDrawCountMax),
+  "turnSeat": zod.int().min(drawOkeyTileResponseTurnSeatMin).max(drawOkeyTileResponseTurnSeatMax).nullable(),
+  "winnerUserId": zod.string().max(drawOkeyTileResponseWinnerUserIdMax).nullable(),
+  "scores": zod.array(zod.object({
+  "userId": zod.string().max(drawOkeyTileResponseScoresItemUserIdMax),
+  "nickname": zod.string().max(drawOkeyTileResponseScoresItemNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(drawOkeyTileResponseScoresItemWinsMin),
+  "losses": zod.int().min(drawOkeyTileResponseScoresItemLossesMin),
+  "teamWins": zod.int().min(drawOkeyTileResponseScoresItemTeamWinsMin)
+})),
+  "rematch": zod.union([zod.object({
+  "status": zod.enum(['pending', 'ready']),
+  "requesterUserId": zod.string().max(drawOkeyTileResponseRematchOneRequesterUserIdMax),
+  "nextGameId": zod.uuid(),
+  "responses": zod.array(zod.object({
+  "userId": zod.string().max(drawOkeyTileResponseRematchOneResponsesItemUserIdMax),
+  "nickname": zod.string().max(drawOkeyTileResponseRematchOneResponsesItemNicknameMax),
+  "decision": zod.enum(['pending', 'accepted', 'declined'])
+})).max(drawOkeyTileResponseRematchOneResponsesMax)
+}),zod.null()]),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const DiscardOkeyTileParams = zod.object({
+  "id": zod.string()
+})
+
+export const discardOkeyTileBodyExpectedVersionMin = 0;
+
+
+
+export const DiscardOkeyTileBody = zod.object({
+  "expectedVersion": zod.int().min(discardOkeyTileBodyExpectedVersionMin),
+  "tileId": zod.uuid()
+})
+
+export const discardOkeyTileResponseVersionMin = 0;
+
+export const discardOkeyTileResponsePlayersItemUserIdMax = 160;
+
+export const discardOkeyTileResponsePlayersItemNicknameMax = 80;
+
+export const discardOkeyTileResponsePlayersItemSeatMin = 0;
+export const discardOkeyTileResponsePlayersItemSeatMax = 3;
+
+export const discardOkeyTileResponsePlayersItemTeamMin = 0;
+export const discardOkeyTileResponsePlayersItemTeamMax = 3;
+
+export const discardOkeyTileResponsePlayersItemTileCountMin = 0;
+export const discardOkeyTileResponsePlayersItemTileCountMax = 15;
+
+export const discardOkeyTileResponsePlayersMax = 4;
+
+export const discardOkeyTileResponseMyHandItemNumberMax = 13;
+
+export const discardOkeyTileResponseMyHandMax = 15;
+
+export const discardOkeyTileResponseIndicatorOneNumberMax = 13;
+
+export const discardOkeyTileResponseOkeyFaceOneNumberMax = 13;
+
+export const discardOkeyTileResponseDiscardsItemTileNumberMax = 13;
+
+export const discardOkeyTileResponseDiscardsItemSeatMin = 0;
+export const discardOkeyTileResponseDiscardsItemSeatMax = 3;
+
+export const discardOkeyTileResponseDrawCountMin = 0;
+export const discardOkeyTileResponseDrawCountMax = 48;
+
+export const discardOkeyTileResponseTurnSeatMin = 0;
+export const discardOkeyTileResponseTurnSeatMax = 3;
+
+export const discardOkeyTileResponseWinnerUserIdMax = 160;
+
+export const discardOkeyTileResponseScoresItemUserIdMax = 160;
+
+export const discardOkeyTileResponseScoresItemNicknameMax = 80;
+
+export const discardOkeyTileResponseScoresItemWinsMin = 0;
+
+export const discardOkeyTileResponseScoresItemLossesMin = 0;
+
+export const discardOkeyTileResponseScoresItemTeamWinsMin = 0;
+
+export const discardOkeyTileResponseRematchOneRequesterUserIdMax = 160;
+
+export const discardOkeyTileResponseRematchOneResponsesItemUserIdMax = 160;
+
+export const discardOkeyTileResponseRematchOneResponsesItemNicknameMax = 80;
+
+export const discardOkeyTileResponseRematchOneResponsesMax = 4;
+
+
+
+export const DiscardOkeyTileResponse = zod.object({
+  "id": zod.uuid(),
+  "mode": zod.enum(['single', 'pairs']),
+  "visibility": zod.enum(['public', 'invite']),
+  "status": zod.enum(['waiting', 'playing', 'finished', 'abandoned', 'cancelled']),
+  "phase": zod.enum(['lobby', 'draw', 'discard', 'finished']),
+  "version": zod.int().min(discardOkeyTileResponseVersionMin),
+  "players": zod.array(zod.object({
+  "userId": zod.string().max(discardOkeyTileResponsePlayersItemUserIdMax),
+  "nickname": zod.string().max(discardOkeyTileResponsePlayersItemNicknameMax),
+  "avatar": zod.string().nullable(),
+  "seat": zod.int().min(discardOkeyTileResponsePlayersItemSeatMin).max(discardOkeyTileResponsePlayersItemSeatMax),
+  "team": zod.int().min(discardOkeyTileResponsePlayersItemTeamMin).max(discardOkeyTileResponsePlayersItemTeamMax),
+  "tileCount": zod.int().min(discardOkeyTileResponsePlayersItemTileCountMin).max(discardOkeyTileResponsePlayersItemTileCountMax),
+  "score": zod.int(),
+  "isCurrentUser": zod.boolean()
+})).max(discardOkeyTileResponsePlayersMax),
+  "myHand": zod.array(zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(discardOkeyTileResponseMyHandItemNumberMax),
+  "isFalseJoker": zod.boolean()
+})).max(discardOkeyTileResponseMyHandMax),
+  "indicator": zod.union([zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(discardOkeyTileResponseIndicatorOneNumberMax),
+  "isFalseJoker": zod.boolean()
+}),zod.null()]),
+  "okeyFace": zod.union([zod.object({
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(discardOkeyTileResponseOkeyFaceOneNumberMax)
+}),zod.null()]),
+  "discards": zod.array(zod.object({
+  "tile": zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(discardOkeyTileResponseDiscardsItemTileNumberMax),
+  "isFalseJoker": zod.boolean()
+}),
+  "seat": zod.int().min(discardOkeyTileResponseDiscardsItemSeatMin).max(discardOkeyTileResponseDiscardsItemSeatMax)
+})),
+  "drawCount": zod.int().min(discardOkeyTileResponseDrawCountMin).max(discardOkeyTileResponseDrawCountMax),
+  "turnSeat": zod.int().min(discardOkeyTileResponseTurnSeatMin).max(discardOkeyTileResponseTurnSeatMax).nullable(),
+  "winnerUserId": zod.string().max(discardOkeyTileResponseWinnerUserIdMax).nullable(),
+  "scores": zod.array(zod.object({
+  "userId": zod.string().max(discardOkeyTileResponseScoresItemUserIdMax),
+  "nickname": zod.string().max(discardOkeyTileResponseScoresItemNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(discardOkeyTileResponseScoresItemWinsMin),
+  "losses": zod.int().min(discardOkeyTileResponseScoresItemLossesMin),
+  "teamWins": zod.int().min(discardOkeyTileResponseScoresItemTeamWinsMin)
+})),
+  "rematch": zod.union([zod.object({
+  "status": zod.enum(['pending', 'ready']),
+  "requesterUserId": zod.string().max(discardOkeyTileResponseRematchOneRequesterUserIdMax),
+  "nextGameId": zod.uuid(),
+  "responses": zod.array(zod.object({
+  "userId": zod.string().max(discardOkeyTileResponseRematchOneResponsesItemUserIdMax),
+  "nickname": zod.string().max(discardOkeyTileResponseRematchOneResponsesItemNicknameMax),
+  "decision": zod.enum(['pending', 'accepted', 'declined'])
+})).max(discardOkeyTileResponseRematchOneResponsesMax)
+}),zod.null()]),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const LeaveOkeyTableParams = zod.object({
+  "id": zod.string()
+})
+
+export const LeaveOkeyTableResponse = zod.object({
+  "tableId": zod.uuid(),
+  "status": zod.enum(['waiting', 'playing', 'finished', 'abandoned', 'cancelled'])
+})
+
+
+export const getOkeyScoresResponseItemsItemUserIdMax = 160;
+
+export const getOkeyScoresResponseItemsItemNicknameMax = 80;
+
+export const getOkeyScoresResponseItemsItemWinsMin = 0;
+
+export const getOkeyScoresResponseItemsItemLossesMin = 0;
+
+export const getOkeyScoresResponseItemsItemTeamWinsMin = 0;
+
+export const getOkeyScoresResponseItemsMax = 25;
+
+export const getOkeyScoresResponseMineOneUserIdMax = 160;
+
+export const getOkeyScoresResponseMineOneNicknameMax = 80;
+
+export const getOkeyScoresResponseMineOneWinsMin = 0;
+
+export const getOkeyScoresResponseMineOneLossesMin = 0;
+
+export const getOkeyScoresResponseMineOneTeamWinsMin = 0;
+
+
+
+export const GetOkeyScoresResponse = zod.object({
+  "items": zod.array(zod.object({
+  "userId": zod.string().max(getOkeyScoresResponseItemsItemUserIdMax),
+  "nickname": zod.string().max(getOkeyScoresResponseItemsItemNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(getOkeyScoresResponseItemsItemWinsMin),
+  "losses": zod.int().min(getOkeyScoresResponseItemsItemLossesMin),
+  "teamWins": zod.int().min(getOkeyScoresResponseItemsItemTeamWinsMin)
+})).max(getOkeyScoresResponseItemsMax),
+  "mine": zod.union([zod.object({
+  "userId": zod.string().max(getOkeyScoresResponseMineOneUserIdMax),
+  "nickname": zod.string().max(getOkeyScoresResponseMineOneNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(getOkeyScoresResponseMineOneWinsMin),
+  "losses": zod.int().min(getOkeyScoresResponseMineOneLossesMin),
+  "teamWins": zod.int().min(getOkeyScoresResponseMineOneTeamWinsMin)
+}),zod.null()])
 })
 
 

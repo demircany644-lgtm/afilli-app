@@ -95,6 +95,7 @@ export const communityChatPaymentRequests = pgTable('community_chat_payment_requ
   resultId: uuid('result_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   submittedAt: timestamp('submitted_at', { withTimezone: true }),
+  retryAfter: timestamp('retry_after', { withTimezone: true }),
 }, (t) => [
   uniqueIndex('community_chat_payment_requests_user_client').on(t.userId, t.clientId),
   uniqueIndex('community_chat_payment_requests_reference').on(t.referenceCode),
@@ -113,6 +114,7 @@ export const communityChatPaymentRequests = pgTable('community_chat_payment_requ
       AND ${t.status} IN ('awaiting_payment','awaiting_receipt','under_review')`),
   index('community_chat_payment_requests_queue').on(t.purpose, t.status, t.createdAt, t.id),
   index('community_chat_payment_requests_user_history').on(t.userId, t.createdAt, t.id),
+  index('community_chat_payment_retry_idx').on(t.userId, t.purpose, t.retryAfter),
   foreignKey({
     name: 'community_chat_payment_requests_promotion_book_id_authored_book',
     columns: [t.promotionBookId],
