@@ -260,6 +260,14 @@ try {
     decision: 'reject', reason: 'Banka hareketi eşleşmedi.',
   }, 200);
   assert.equal(rejectedBadge.status, 'rejected');
+  const rejectedBadgeRetry = await pool.query(
+    'SELECT retry_after,decided_at FROM community_chat_payment_requests WHERE id=$1',
+    [rejectedBadgeRequest.request.id],
+  );
+  const rejectedBadgeRetryMs = new Date(rejectedBadgeRetry.rows[0].retry_after).getTime()
+    - new Date(rejectedBadgeRetry.rows[0].decided_at).getTime();
+  assert.ok(Math.abs(rejectedBadgeRetryMs - 24 * 60 * 60 * 1000) < 5000,
+    'rejection must schedule the next application exactly 24 hours later');
   const memberBNotifications = await api('/book-notifications', memberB, 'GET', undefined, 200);
   const rejectedBadgeNotice = memberBNotifications.items.find((item) =>
     item.kind === 'profile_product' && item.body.includes('Usta Yazar Rozeti'));
@@ -270,6 +278,26 @@ try {
     'rejection notice must stay with its purchaser');
   const rejectedBadgeProfile = await api(`/profiles/${users[1]}`, memberB, 'GET', undefined, 200);
   assert.ok(!rejectedBadgeProfile.purchasedWriterBadges.includes('master'));
+  const retryDeadline = new Date(Date.now() + 60_000);
+  await pool.query('UPDATE community_chat_payment_requests SET retry_after=$2 WHERE id=$1',
+    [rejectedBadgeRequest.request.id, retryDeadline]);
+  const blockedRetryClientId = randomUUID();
+  const blockedRetry = await api('/community-chat/payment-requests', memberB, 'POST', {
+    clientId: blockedRetryClientId, purpose: 'profile_product', profileProductKey: 'writer_badge_master',
+  }, 409, 'web');
+  assert.equal(blockedRetry.code, 'payment_reapplication_wait');
+  assert.equal(blockedRetry.retryAfter, retryDeadline.toISOString());
+  assert.match(blockedRetry.error, /yeniden başvuramazsın/);
+  assert.equal((await pool.query('SELECT 1 FROM community_chat_payment_requests WHERE client_id=$1',
+    [blockedRetryClientId])).rowCount, 0, 'a blocked retry must not create another payment request');
+
+  await pool.query('UPDATE community_chat_payment_requests SET retry_after=$2 WHERE id=$1',
+    [rejectedBadgeRequest.request.id, new Date(Date.now() - 60_000)]);
+  const permittedRetry = await api('/community-chat/payment-requests', memberB, 'POST', {
+    clientId: randomUUID(), purpose: 'profile_product', profileProductKey: 'writer_badge_master',
+  }, 201, 'web');
+  createdRequestIds.push(permittedRetry.request.id);
+  assert.equal(permittedRetry.request.status, 'awaiting_payment');
 
   // 4. Create membership payment request & resume checkout
   const clientId1 = randomUUID();

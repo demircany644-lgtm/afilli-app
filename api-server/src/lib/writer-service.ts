@@ -271,7 +271,9 @@ export async function deletedLibrarySummaries(owner: string): Promise<DeletedWri
       WHERE r.book_id=b.id ORDER BY r.requested_at DESC,r.id DESC LIMIT 1) review ON true
     LEFT JOIN writer_book_series_books series_book ON series_book.book_id=b.id
     LEFT JOIN writer_book_series series ON series.id=series_book.series_id
-    WHERE b.author_id=$1 AND b.deleted_at IS NOT NULL ORDER BY b.deleted_at DESC,b.id DESC`, [owner]);
+    WHERE b.author_id=$1 AND b.deleted_at IS NOT NULL
+      AND d.deleted_at > now()-interval '15 days'
+    ORDER BY b.deleted_at DESC,b.id DESC`, [owner]);
   return rows.rows.map(({ cover_ref, saved_at, ...row }) => ({
     ...row, coverUrl: coverUrl(cover_ref), updatedAt: saved_at?.toISOString() ?? null,
     deletedAt: row.deletedAt instanceof Date ? row.deletedAt.toISOString() : new Date(row.deletedAt).toISOString(),
@@ -282,11 +284,14 @@ export async function restoreWriter(db: Transaction, id: string, owner: string) 
   const row = (await db.query<{ author_id: string; deleted_at: Date | null }>(
     'SELECT author_id,deleted_at FROM authored_books WHERE id=$1 FOR UPDATE', [id],
   )).rows[0];
-  if (!row || row.author_id !== owner || !row.deleted_at) return fail(404, 'Silinen kitap bulunamadı.');
-  const tombstone = (await db.query<{ owner_id: string }>(
-    'SELECT owner_id FROM writer_book_deletions WHERE book_id=$1 FOR UPDATE', [id],
+  const tombstone = (await db.query<{ owner_id: string; expired: boolean }>(`
+    SELECT owner_id,deleted_at <= now()-interval '15 days' AS expired
+    FROM writer_book_deletions WHERE book_id=$1 FOR UPDATE
+  `, [id],
   )).rows[0];
   if (!tombstone || tombstone.owner_id !== owner) return fail(404, 'Silinen kitap bulunamadı.');
+  if (tombstone.expired) return fail(410, '15 günlük geri yükleme süresi doldu; kitap kalıcı olarak silindi.');
+  if (!row || row.author_id !== owner || !row.deleted_at) return fail(404, 'Silinen kitap bulunamadı.');
   await db.query(`UPDATE authored_books SET deleted_at=NULL,writer_revision=writer_revision+1,writer_updated_at=now() WHERE id=$1`, [id]);
   await db.query('DELETE FROM writer_book_deletions WHERE book_id=$1 AND owner_id=$2', [id, owner]);
   return writerBook(await writerRow(id, db, true));

@@ -348,7 +348,7 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
       <Confirm visible={confirm === 'unpublish'} title="Yayından kaldırılsın mı?" confirm="Kaldır" busy={busy === 'unpublish'} onCancel={() => setConfirm(null)} onConfirm={() => void doConfirm()}
         text="Kitap okurlardan gizlenir. Metnin, beğeniler ve yorumlar silinmez; istediğinde yeniden yayınlayabilirsin." />
       <Confirm visible={confirm === 'delete'} title="Emin misin?" confirm="Sil" danger busy={busy === 'delete'} onCancel={() => setConfirm(null)} onConfirm={() => void doConfirm()}
-        text={api.signed ? 'Kitap aktif rafından kaldırılır. Sunucudaki metin ve ilişkili bültenler korunur; Kitap Yaz ekranındaki Silinen kitaplar bölümünden geri yükleyebilirsin. Silme sunucuda doğrulanmazsa kitap cihazında kalır.' : 'Yalnızca bu cihazdaki misafir taslağı silinir. Bu işlem geri alınamaz.'} />
+        text={api.signed ? 'Kitap aktif rafından gizlenir. 15 gün içinde Silinen kitaplar bölümünden geri yükleyebilirsin; süre dolunca metin ve bölümler kalıcı silinir. Bülten gönderileri korunur, kitap bağlantıları kaldırılır. Sunucu silmeyi doğrulamazsa kitap cihazında kalır.' : 'Yalnızca bu cihazdaki misafir taslağı silinir. Bu işlem geri alınamaz.'} />
       <Sheet visible={!!firstPublicationShare} onClose={closeFirstPublicationShare} title="Kitabını paylaş" testID="writer-first-publication-share">
         {firstPublicationShare ? <>
           <View style={ws.shareBook}>

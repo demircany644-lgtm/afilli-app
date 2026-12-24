@@ -2477,6 +2477,7 @@ paths:
   /writer-books/deleted:
     get:
       operationId: getDeletedWriterLibrary
+      description: Recoverable author-deleted books, available only during the 15-day restoration window.
       responses:
         "200": { description: The owner's recoverable deleted books, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/DeletedWriterSummary" } } } } }
   /writer-popularity-history:
@@ -2506,6 +2507,7 @@ paths:
         "409": { description: Conflicting device revision; fetch current document before resolving }
     delete:
       operationId: deleteWriterBook
+      description: Hides the author's book for 15 days. After that window, the manuscript is permanently removed; bulletin posts remain but lose their book link.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/WriterRevisionInput" } } }
@@ -2528,6 +2530,7 @@ paths:
       responses:
         "200": { description: Restored owner manuscript, content: { application/json: { schema: { $ref: "#/components/schemas/WriterBook" } } } }
         "404": { description: Deleted book is unavailable to this owner }
+        "410": { description: The 15-day restoration window has expired and the book was permanently removed }
   /writer-books/{id}/copy:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -3216,6 +3219,92 @@ paths:
       responses:
         "200": { description: Sanitized provider errors for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminKlipyDiagnosticPage" } } } }
         "403": { description: Administrator access required }
+  /okey/tables:
+    get:
+      operationId: getOkeyTables
+      responses:
+        "200": { description: Joinable public tables for the signed-in player, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableList" } } } }
+    post:
+      operationId: createOkeyTable
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableCreateInput" } } }
+      responses:
+        "201": { description: New table and one-time invite token, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableCreated" } } } }
+  /okey/tables/quick-join:
+    post:
+      operationId: quickJoinOkeyTable
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OkeyQuickJoinInput" } } }
+      responses:
+        "200": { description: Joined a matching public table or created a waiting table, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyQuickJoinResult" } } } }
+  /okey/tables/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getOkeyTable
+      responses:
+        "200": { description: Authorized player view or a sanitized preview of a public waiting table, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableState" } } } }
+        "404": { description: Table not found or player is not seated }
+  /okey/tables/{id}/join:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: joinOkeyTable
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableJoinInput" } } }
+      responses:
+        "200": { description: Joined table or current membership returned, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableState" } } } }
+        "409": { description: "Table is full, closed, or invitation is invalid" }
+  /okey/tables/{id}/rematch:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: requestOkeyRematch
+      responses:
+        "200": { description: Rematch request and current player responses, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableState" } } } }
+        "409": { description: The round is not finished }
+  /okey/tables/{id}/rematch-response:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: respondToOkeyRematch
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OkeyRematchResponseInput" } } }
+      responses:
+        "200": { description: Rematch response saved and next table updated, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableState" } } } }
+        "409": { description: No rematch is pending or the response conflicts }
+  /okey/tables/{id}/draw:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: drawOkeyTile
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OkeyDrawInput" } } }
+      responses:
+        "200": { description: Current player drew one server-selected tile, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableState" } } } }
+        "409": { description: "Turn, phase, or expected version conflict" }
+  /okey/tables/{id}/discard:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: discardOkeyTile
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OkeyDiscardInput" } } }
+      responses:
+        "200": { description: Tile discarded or game completed with scores settled, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableState" } } } }
+        "409": { description: "Turn, hand, or expected version conflict" }
+  /okey/tables/{id}/leave:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: leaveOkeyTable
+      responses:
+        "200": { description: Left a lobby or abandoned the active table without recording a win, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyLeaveResult" } } } }
+        "404": { description: Table not found or player is not seated }
+  /okey/scores:
+    get:
+      operationId: getOkeyScores
+      responses:
+        "200": { description: Persistent Okey scores and the signed-in player's own record, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyScores" } } } }
 components:
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string } }
@@ -6960,6 +7049,182 @@ components:
         countryCode: { type: string, pattern: '^[A-Z]{2}$', nullable: true }
         preferredLanguage: { type: string, enum: [tr, en, de, fr, es, it, pt, ru, ar, ja, zh, ko, nl, hi, bn, ur, fa, pl, uk, sv, no, da, fi, el, he, id, ms, th, vi, sw], nullable: true }
         translationConsent: { type: boolean }
+    OkeyMode:
+      type: string
+      enum: [single, pairs]
+    OkeyVisibility:
+      type: string
+      enum: [public, invite]
+    OkeyStatus:
+      type: string
+      enum: [waiting, playing, finished, abandoned, cancelled]
+    OkeyPhase:
+      type: string
+      enum: [lobby, draw, discard, finished]
+    OkeyColor:
+      type: string
+      enum: [red, blue, black, yellow]
+    OkeyFace:
+      type: object
+      required: [color, number]
+      properties:
+        color: { $ref: "#/components/schemas/OkeyColor" }
+        number: { type: integer, minimum: 1, maximum: 13 }
+    OkeyTile:
+      type: object
+      required: [id, color, number, isFalseJoker]
+      properties:
+        id: { type: string, format: uuid }
+        color: { $ref: "#/components/schemas/OkeyColor" }
+        number: { type: integer, minimum: 1, maximum: 13 }
+        isFalseJoker: { type: boolean }
+    OkeyDiscard:
+      type: object
+      required: [tile, seat]
+      properties:
+        tile: { $ref: "#/components/schemas/OkeyTile" }
+        seat: { type: integer, minimum: 0, maximum: 3 }
+    OkeyPlayer:
+      type: object
+      required: [userId, nickname, avatar, seat, team, tileCount, score, isCurrentUser]
+      properties:
+        userId: { type: string, maxLength: 160 }
+        nickname: { type: string, maxLength: 80 }
+        avatar: { type: ["string", "null"] }
+        seat: { type: integer, minimum: 0, maximum: 3 }
+        team: { type: integer, minimum: 0, maximum: 3 }
+        tileCount: { type: integer, minimum: 0, maximum: 15 }
+        score: { type: integer }
+        isCurrentUser: { type: boolean }
+    OkeyTableSummary:
+      type: object
+      required: [id, mode, playerCount, players, createdAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        mode: { $ref: "#/components/schemas/OkeyMode" }
+        playerCount: { type: integer, minimum: 1, maximum: 3 }
+        players:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            required: [nickname, seat]
+            properties:
+              nickname: { type: string, maxLength: 80 }
+              seat: { type: integer, minimum: 0, maximum: 3 }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    OkeyTableList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/OkeyTableSummary" } }
+    OkeyTableCreateInput:
+      type: object
+      required: [mode, visibility]
+      properties:
+        mode: { $ref: "#/components/schemas/OkeyMode" }
+        visibility: { $ref: "#/components/schemas/OkeyVisibility" }
+    OkeyQuickJoinInput:
+      type: object
+      required: [mode]
+      properties:
+        mode: { $ref: "#/components/schemas/OkeyMode" }
+    OkeyTableJoinInput:
+      type: object
+      properties:
+        inviteToken: { type: string, minLength: 32, maxLength: 64 }
+    OkeyRematchDecision:
+      type: string
+      enum: [accept, decline]
+    OkeyRematchResponseInput:
+      type: object
+      required: [decision]
+      properties:
+        decision: { $ref: "#/components/schemas/OkeyRematchDecision" }
+    OkeyRematchPlayerResponse:
+      type: object
+      required: [userId, nickname, decision]
+      properties:
+        userId: { type: string, maxLength: 160 }
+        nickname: { type: string, maxLength: 80 }
+        decision: { type: string, enum: [pending, accepted, declined] }
+    OkeyRematch:
+      type: object
+      required: [status, requesterUserId, nextGameId, responses]
+      properties:
+        status: { type: string, enum: [pending, ready] }
+        requesterUserId: { type: string, maxLength: 160 }
+        nextGameId: { type: string, format: uuid }
+        responses: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/OkeyRematchPlayerResponse" } }
+    OkeyTableCreated:
+      type: object
+      required: [state, inviteToken]
+      properties:
+        state: { $ref: "#/components/schemas/OkeyTableState" }
+        inviteToken: { type: string, minLength: 32, maxLength: 64 }
+    OkeyQuickJoinResult:
+      type: object
+      required: [state, created]
+      properties:
+        state: { $ref: "#/components/schemas/OkeyTableState" }
+        created: { type: boolean }
+    OkeyTableState:
+      type: object
+      required: [id, mode, visibility, status, phase, version, players, myHand, indicator, okeyFace, discards, drawCount, turnSeat, winnerUserId, scores, rematch, createdAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        mode: { $ref: "#/components/schemas/OkeyMode" }
+        visibility: { $ref: "#/components/schemas/OkeyVisibility" }
+        status: { $ref: "#/components/schemas/OkeyStatus" }
+        phase: { $ref: "#/components/schemas/OkeyPhase" }
+        version: { type: integer, minimum: 0 }
+        players: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/OkeyPlayer" } }
+        myHand: { type: array, maxItems: 15, items: { $ref: "#/components/schemas/OkeyTile" } }
+        indicator: { oneOf: [{ $ref: "#/components/schemas/OkeyTile" }, { type: "null" }] }
+        okeyFace: { oneOf: [{ $ref: "#/components/schemas/OkeyFace" }, { type: "null" }] }
+        discards: { type: array, items: { $ref: "#/components/schemas/OkeyDiscard" } }
+        drawCount: { type: integer, minimum: 0, maximum: 48 }
+        turnSeat: { type: ["integer", "null"], minimum: 0, maximum: 3 }
+        winnerUserId: { type: ["string", "null"], maxLength: 160 }
+        scores: { type: array, items: { $ref: "#/components/schemas/OkeyScoreEntry" } }
+        rematch: { oneOf: [{ $ref: "#/components/schemas/OkeyRematch" }, { type: "null" }] }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    OkeyDrawInput:
+      type: object
+      required: [expectedVersion, source]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        source: { type: string, enum: [wall, discard] }
+    OkeyDiscardInput:
+      type: object
+      required: [expectedVersion, tileId]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        tileId: { type: string, format: uuid }
+    OkeyLeaveResult:
+      type: object
+      required: [tableId, status]
+      properties:
+        tableId: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/OkeyStatus" }
+    OkeyScoreEntry:
+      type: object
+      required: [userId, nickname, points, wins, losses, teamWins]
+      properties:
+        userId: { type: string, maxLength: 160 }
+        nickname: { type: string, maxLength: 80 }
+        points: { type: integer }
+        wins: { type: integer, minimum: 0 }
+        losses: { type: integer, minimum: 0 }
+        teamWins: { type: integer, minimum: 0 }
+    OkeyScores:
+      type: object
+      required: [items, mine]
+      properties:
+        items: { type: array, maxItems: 25, items: { $ref: "#/components/schemas/OkeyScoreEntry" } }
+        mine: { oneOf: [{ $ref: "#/components/schemas/OkeyScoreEntry" }, { type: "null" }] }
     ProhibitedImageArea:
       type: string
       enum: [profile, bulletin, book, private_message]

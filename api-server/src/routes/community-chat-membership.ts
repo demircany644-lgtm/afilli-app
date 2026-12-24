@@ -33,6 +33,7 @@ import {
 import { isPublished, ownWriter, requirePublished } from '../lib/writer-service';
 import { legacyDocument } from '../lib/writer-document';
 import { assertBookPromotionPaymentSchema } from '../lib/book-promotions';
+import { getReapplicationStatus } from '../lib/community-chat-payment-retry';
 import type { CommunityChatMembershipFeature, CommunityChatPaymentRequestInput } from '@workspace/api-zod';
 
 const router: IRouter = Router();
@@ -350,12 +351,20 @@ router.post('/community-chat/payment-requests', route(async (req, res) => {
       if (!same) return fail(409, 'Bu tekrar anahtarı başka bir istek için kullanılmış.');
       return { request: replay, bank: replay };
     }
-    const openRequest = (await db.query<{ id: string }>(`SELECT id FROM community_chat_payment_requests
-      WHERE user_id=$1 AND purpose=$2
-        AND ($2<>'visual_story_book_access' OR visual_story_request_id=$3)
-        AND status IN ('awaiting_payment','awaiting_receipt','under_review')
-      ORDER BY created_at DESC,id DESC LIMIT 1`, [actor.id, input.purpose, input.visualStoryRequestId ?? null])).rows[0];
-    if (openRequest) return fail(409, 'Bu türde bekleyen bir ödeme talebin var. Önce mevcut talebini tamamla.');
+    const reapplication = await getReapplicationStatus(
+      actor.id, input.purpose, db, input.visualStoryRequestId ?? null,
+    );
+    if (!reapplication.canApply) {
+      if (reapplication.status === 'rejected' && reapplication.retryAfter) {
+        const retryAfter = reapplication.retryAfter;
+        const retryAfterLabel = new Intl.DateTimeFormat('tr-TR', {
+          dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Istanbul',
+        }).format(retryAfter);
+        return fail(409, `Bu ödeme talebine ${retryAfterLabel} tarihinden önce yeniden başvuramazsın.`,
+          'payment_reapplication_wait', { retryAfter: retryAfter.toISOString() });
+      }
+      return fail(409, 'Bu türde bekleyen bir ödeme talebin var. Önce mevcut talebini tamamla.');
+    }
 
     const settings = (await db.query<{
       bankName: string; iban: string; payeeName: string; paymentDescription: string;

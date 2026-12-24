@@ -36,6 +36,8 @@ import pushNotificationsRouter from './push-notifications';
 import visualStoriesRouter from './visual-stories';
 import adminVisualStoriesRouter from './admin-visual-stories';
 import userThemeRouter from './user-theme';
+import okeyRouter from './okey';
+import writerBookRetentionRouter from './writer-book-retention';
 
 const router: IRouter = Router();
 router.use(gifLibraryRouter);
@@ -43,6 +45,8 @@ router.use(klipyDiagnosticsRouter);
 router.use(aiBotRouter);
 router.use(pushNotificationsRouter);
 router.use(userThemeRouter);
+router.use(okeyRouter);
+router.use(writerBookRetentionRouter);
 
 router.use(authRouter);
 router.use(adminRouter);

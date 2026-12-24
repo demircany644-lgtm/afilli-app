@@ -19,10 +19,10 @@ export async function assertCommunityChatMembershipSchema() {
     FROM information_schema.columns WHERE table_schema=current_schema()
       AND table_name='chat_room_presence' AND column_name IN ('typing_until','typing_started_at')`);
   if (!typingColumns.rows[0]?.present) throw new Error('Community chat membership schema is missing chat typing presence storage.');
-  const requestColumns = await pool.query<{ present: boolean }>(`SELECT count(*)=7 AS present
+  const requestColumns = await pool.query<{ present: boolean }>(`SELECT count(*)=8 AS present
     FROM information_schema.columns
     WHERE table_schema=current_schema() AND table_name='community_chat_payment_requests'
-      AND column_name IN ('reference_code','receipt_sha256','receipt_ready','bank_reference','payment_date','bank_name','iban')`);
+      AND column_name IN ('reference_code','receipt_sha256','receipt_ready','bank_reference','payment_date','bank_name','iban','retry_after')`);
   if (!requestColumns.rows[0]?.present) throw new Error('Community chat payment request schema is incomplete.');
   const notices = await pool.query<{ definition: string }>(`SELECT pg_get_constraintdef(oid) AS definition
     FROM pg_constraint WHERE conrelid=to_regclass('community_chat_room_notices')

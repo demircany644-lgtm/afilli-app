@@ -110,7 +110,10 @@ export function WriterShelf({ owner, offline }: { owner: string; offline: boolea
       await restoreMutation.mutateAsync({ id: book.id });
       await Promise.all([lib.refetch(), deleted.refetch()]);
       setToast({ text: '"' + book.title + '" kitabı geri yüklendi.', tone: 'ok', at: Date.now() });
-    } catch (e) { setToast({ text: apiError(e, 'Kitap geri yüklenemedi; silinen kayıt korunuyor.'), tone: 'err', at: Date.now() }); }
+    } catch (e) {
+      setToast({ text: apiError(e, 'Kitap geri yüklenemedi; silinen kayıt korunuyor.'), tone: 'err', at: Date.now() });
+      await deleted.refetch();
+    }
     finally { setBusy(null); }
   };
 
@@ -185,7 +188,7 @@ export function WriterShelf({ owner, offline }: { owner: string; offline: boolea
             : deleted.data?.length ? deleted.data.map(book => <View key={book.id} style={sh.deletedRow} testID={'writer-deleted-book-' + book.id}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={sh.title} numberOfLines={2}>{book.title || 'Adsız kitap'}</Text>
-                <Text style={sh.meta}>{book.chapterCount} bölüm · Silinme: {new Date(book.deletedAt).toLocaleDateString('tr-TR')}</Text>
+                <Text style={sh.meta}>{book.chapterCount} bölüm · Silinme: {new Date(book.deletedAt).toLocaleDateString('tr-TR')} · 15 gün içinde geri yükle</Text>
               </View>
               <Btn label="Geri yükle" icon="refresh-cw" busy={busy === 'restore:' + book.id} onPress={() => void restoreDeleted(book)}
                 testID={'writer-restore-book-' + book.id} />

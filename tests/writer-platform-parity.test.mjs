@@ -5,9 +5,10 @@ import { test } from 'node:test';
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
 test('Android writer records origin only on first server creation and can recover soft-deleted books', async () => {
-  const [sync, shelf, api] = await Promise.all([
+  const [sync, shelf, screen, api] = await Promise.all([
     read('../lib/writer-sync.ts'),
     read('../components/writer/WriterShelf.tsx'),
+    read('../components/writer/WriterScreen.tsx'),
     read('../api-spec/openapi.yaml'),
   ]);
   assert.match(sync, /p\.baseRevision === 0 \? \{ sourcePlatform: 'app' as const \}/);
@@ -16,6 +17,9 @@ test('Android writer records origin only on first server creation and can recove
   assert.match(shelf, /restoreMutation\.mutateAsync\(\{ id: book\.id \}\)/);
   assert.match(shelf, /writer-deleted-book-/);
   assert.match(shelf, /writer-restore-book-/);
+  assert.match(shelf, /15 gün içinde geri yükle/);
+  assert.match(shelf, /await deleted\.refetch\(\)/);
+  assert.match(screen, /15 gün içinde Silinen kitaplar bölümünden geri yükleyebilirsin/);
   assert.match(api, /\/writer-books\/deleted:/);
   assert.match(api, /\/writer-books\/\{id\}\/restore:/);
 });

@@ -6643,6 +6643,295 @@ export interface AccountUser {
   translationConsent: boolean;
 }
 
+export type OkeyMode = typeof OkeyMode[keyof typeof OkeyMode];
+
+
+export const OkeyMode = {
+  single: 'single',
+  pairs: 'pairs',
+} as const;
+
+export type OkeyVisibility = typeof OkeyVisibility[keyof typeof OkeyVisibility];
+
+
+export const OkeyVisibility = {
+  public: 'public',
+  invite: 'invite',
+} as const;
+
+export type OkeyStatus = typeof OkeyStatus[keyof typeof OkeyStatus];
+
+
+export const OkeyStatus = {
+  waiting: 'waiting',
+  playing: 'playing',
+  finished: 'finished',
+  abandoned: 'abandoned',
+  cancelled: 'cancelled',
+} as const;
+
+export type OkeyPhase = typeof OkeyPhase[keyof typeof OkeyPhase];
+
+
+export const OkeyPhase = {
+  lobby: 'lobby',
+  draw: 'draw',
+  discard: 'discard',
+  finished: 'finished',
+} as const;
+
+export type OkeyColor = typeof OkeyColor[keyof typeof OkeyColor];
+
+
+export const OkeyColor = {
+  red: 'red',
+  blue: 'blue',
+  black: 'black',
+  yellow: 'yellow',
+} as const;
+
+export interface OkeyFace {
+  color: OkeyColor;
+  /**
+     * @minimum 1
+     * @maximum 13
+     */
+  number: number;
+}
+
+export interface OkeyTile {
+  id: string;
+  color: OkeyColor;
+  /**
+     * @minimum 1
+     * @maximum 13
+     */
+  number: number;
+  isFalseJoker: boolean;
+}
+
+export interface OkeyDiscard {
+  tile: OkeyTile;
+  /**
+     * @minimum 0
+     * @maximum 3
+     */
+  seat: number;
+}
+
+export interface OkeyPlayer {
+  /** @maxLength 160 */
+  userId: string;
+  /** @maxLength 80 */
+  nickname: string;
+  /** @nullable */
+  avatar: string | null;
+  /**
+     * @minimum 0
+     * @maximum 3
+     */
+  seat: number;
+  /**
+     * @minimum 0
+     * @maximum 3
+     */
+  team: number;
+  /**
+     * @minimum 0
+     * @maximum 15
+     */
+  tileCount: number;
+  score: number;
+  isCurrentUser: boolean;
+}
+
+export type OkeyTableSummaryPlayersItem = {
+  /** @maxLength 80 */
+  nickname: string;
+  /**
+     * @minimum 0
+     * @maximum 3
+     */
+  seat: number;
+};
+
+export interface OkeyTableSummary {
+  id: string;
+  mode: OkeyMode;
+  /**
+     * @minimum 1
+     * @maximum 3
+     */
+  playerCount: number;
+  /** @maxItems 3 */
+  players: OkeyTableSummaryPlayersItem[];
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface OkeyTableList {
+  items: OkeyTableSummary[];
+}
+
+export interface OkeyTableCreateInput {
+  mode: OkeyMode;
+  visibility: OkeyVisibility;
+}
+
+export interface OkeyQuickJoinInput {
+  mode: OkeyMode;
+}
+
+export interface OkeyTableJoinInput {
+  /**
+     * @minLength 32
+     * @maxLength 64
+     */
+  inviteToken?: string;
+}
+
+export type OkeyRematchDecision = typeof OkeyRematchDecision[keyof typeof OkeyRematchDecision];
+
+
+export const OkeyRematchDecision = {
+  accept: 'accept',
+  decline: 'decline',
+} as const;
+
+export interface OkeyRematchResponseInput {
+  decision: OkeyRematchDecision;
+}
+
+export type OkeyRematchPlayerResponseDecision = typeof OkeyRematchPlayerResponseDecision[keyof typeof OkeyRematchPlayerResponseDecision];
+
+
+export const OkeyRematchPlayerResponseDecision = {
+  pending: 'pending',
+  accepted: 'accepted',
+  declined: 'declined',
+} as const;
+
+export interface OkeyRematchPlayerResponse {
+  /** @maxLength 160 */
+  userId: string;
+  /** @maxLength 80 */
+  nickname: string;
+  decision: OkeyRematchPlayerResponseDecision;
+}
+
+export type OkeyRematchStatus = typeof OkeyRematchStatus[keyof typeof OkeyRematchStatus];
+
+
+export const OkeyRematchStatus = {
+  pending: 'pending',
+  ready: 'ready',
+} as const;
+
+export interface OkeyRematch {
+  status: OkeyRematchStatus;
+  /** @maxLength 160 */
+  requesterUserId: string;
+  nextGameId: string;
+  /** @maxItems 4 */
+  responses: OkeyRematchPlayerResponse[];
+}
+
+export interface OkeyScoreEntry {
+  /** @maxLength 160 */
+  userId: string;
+  /** @maxLength 80 */
+  nickname: string;
+  points: number;
+  /** @minimum 0 */
+  wins: number;
+  /** @minimum 0 */
+  losses: number;
+  /** @minimum 0 */
+  teamWins: number;
+}
+
+export interface OkeyTableState {
+  id: string;
+  mode: OkeyMode;
+  visibility: OkeyVisibility;
+  status: OkeyStatus;
+  phase: OkeyPhase;
+  /** @minimum 0 */
+  version: number;
+  /** @maxItems 4 */
+  players: OkeyPlayer[];
+  /** @maxItems 15 */
+  myHand: OkeyTile[];
+  indicator: OkeyTile | null;
+  okeyFace: OkeyFace | null;
+  discards: OkeyDiscard[];
+  /**
+     * @minimum 0
+     * @maximum 48
+     */
+  drawCount: number;
+  /**
+     * @minimum 0
+     * @maximum 3
+     * @nullable
+     */
+  turnSeat: number | null;
+  /**
+     * @maxLength 160
+     * @nullable
+     */
+  winnerUserId: string | null;
+  scores: OkeyScoreEntry[];
+  rematch: OkeyRematch | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface OkeyTableCreated {
+  state: OkeyTableState;
+  /**
+     * @minLength 32
+     * @maxLength 64
+     */
+  inviteToken: string;
+}
+
+export interface OkeyQuickJoinResult {
+  state: OkeyTableState;
+  created: boolean;
+}
+
+export type OkeyDrawInputSource = typeof OkeyDrawInputSource[keyof typeof OkeyDrawInputSource];
+
+
+export const OkeyDrawInputSource = {
+  wall: 'wall',
+  discard: 'discard',
+} as const;
+
+export interface OkeyDrawInput {
+  /** @minimum 0 */
+  expectedVersion: number;
+  source: OkeyDrawInputSource;
+}
+
+export interface OkeyDiscardInput {
+  /** @minimum 0 */
+  expectedVersion: number;
+  tileId: string;
+}
+
+export interface OkeyLeaveResult {
+  tableId: string;
+  status: OkeyStatus;
+}
+
+export interface OkeyScores {
+  /** @maxItems 25 */
+  items: OkeyScoreEntry[];
+  mine: OkeyScoreEntry | null;
+}
+
 export type ProhibitedImageArea = typeof ProhibitedImageArea[keyof typeof ProhibitedImageArea];
 
 

@@ -579,7 +579,8 @@ router.put('/admin/community-chat/payment-requests/:id', route(async (req, res) 
 
     const status = input.decision === 'approve' ? 'approved' : 'rejected';
     await db.query(`UPDATE community_chat_payment_requests
-      SET status=$2,decision_reason=$3,decided_by=$4,decided_at=clock_timestamp(),result_id=$5
+      SET status=$2,decision_reason=$3,decided_by=$4,decided_at=clock_timestamp(),result_id=$5,
+        retry_after=CASE WHEN $2='rejected' THEN clock_timestamp()+INTERVAL '24 hours' ELSE retry_after END
       WHERE id=$1`, [id, status, reason, actor.id, resultId]);
     await audit(db, actor.id, payment.purpose === 'book_promotion' ? 'book_promotion.payment_decide'
       : payment.purpose === 'profile_product' ? 'profile_product.payment_decide'
