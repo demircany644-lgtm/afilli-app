@@ -188,7 +188,7 @@ export function WriterShelf({ owner, offline }: { owner: string; offline: boolea
             : deleted.data?.length ? deleted.data.map(book => <View key={book.id} style={sh.deletedRow} testID={'writer-deleted-book-' + book.id}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={sh.title} numberOfLines={2}>{book.title || 'Adsız kitap'}</Text>
-                <Text style={sh.meta}>{book.chapterCount} bölüm · Silinme: {new Date(book.deletedAt).toLocaleDateString('tr-TR')} · 15 gün içinde geri yükle</Text>
+                <Text style={sh.meta}>{book.chapterCount} bölüm · Silinme: {new Date(book.deletedAt).toLocaleDateString('tr-TR')} · 2 gün içinde geri yükle</Text>
               </View>
               <Btn label="Geri yükle" icon="refresh-cw" busy={busy === 'restore:' + book.id} onPress={() => void restoreDeleted(book)}
                 testID={'writer-restore-book-' + book.id} />

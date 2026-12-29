@@ -42,6 +42,8 @@ export interface OkeyTableState {
      * @nullable
      */
   turnSeat: number | null;
+  /** @nullable */
+  turnDeadlineAt: Date | null;
   /**
      * @maxLength 160
      * @nullable

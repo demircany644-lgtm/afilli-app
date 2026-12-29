@@ -5,6 +5,7 @@ import { hashPassword } from '../src/lib/auth-crypto.ts';
 if (process.env.NODE_ENV === 'production' || !process.env.REPLIT_DEV_DOMAIN) throw new Error('Synthetic development sessions only');
 const tag = randomUUID().replaceAll('-', ''), base = `https://${process.env.REPLIT_DEV_DOMAIN}/api`;
 const users = ['a', 'b', 'c'].map(x => `af_dm_${tag}_${x}`), password = `Synthetic ${randomUUID()}`;
+const testBulletinId = randomUUID();
 const streams = [];
 let checks = 0;
 async function api(path, token = null, method = 'GET', data, expected = 200, headers = {}) {
@@ -101,20 +102,43 @@ try {
   assert.equal(messageInbox.items.find(item => item.kind === 'message')?.threadId, thread);
   assert.equal((await api('/conversations', b)).find(t => t.id === thread).unreadCount, 1);
   const historyBeforeBlockChanges = (await api(`/conversations/${thread}/messages`, a)).items.map(message => message.id);
+  await api(`/profiles/${users[1]}/follow`, a, 'PUT', { following: true });
+  assert.equal((await api(`/profiles/${users[1]}/connections?kind=followers`, b)).items[0].id, users[0]);
+  const blockStreamOffsets = { a: sa.events.length, b: sb.events.length };
   await api(`/direct-message-blocks/${users[1]}`, a, 'PUT', { blocked: true });
   await api(`/direct-message-blocks/${users[0]}`, b, 'PUT', { blocked: true });
+  await Promise.all([
+    until(() => sa.events.slice(blockStreamOffsets.a).some(e => e.threadId === thread && e.kind === 'sync')),
+    until(() => sb.events.slice(blockStreamOffsets.b).some(e => e.threadId === thread && e.kind === 'sync')),
+  ]);
   assert.deepEqual(await blockedPeers(a), [users[1]]);
   assert.deepEqual(await blockedPeers(b), [users[0]]);
   assert.deepEqual(await blockedPeers(c), []);
+  await api(`/conversations/${thread}`, a, 'GET', undefined, 403);
+  await api(`/conversations/${thread}/messages`, a, 'GET', undefined, 403);
+  await api(`/conversations/${thread}/sync?after=0`, b, 'GET', undefined, 403);
+  await api(`/profiles/${users[1]}`, a, 'GET', undefined, 404);
+  await api(`/profiles/${users[1]}/connections?kind=followers`, a, 'GET', undefined, 404);
+  await api(`/profiles/${users[1]}/follow`, a, 'PUT', { following: false }, 403);
+  assert.equal((await api(`/profiles?search=${encodeURIComponent(`MesajDenetim1-${tag}`)}`, a)).items.some(item => item.id === users[1]), false);
+  const notificationsWhileBlocked = await api('/book-notifications', b);
+  assert.equal(notificationsWhileBlocked.items.some(item => item.actor?.id === users[0]
+    && (item.kind === 'message' || item.kind === 'follow')), false);
   await api(`/direct-message-blocks/${users[1]}`, a, 'PUT', { blocked: false });
   assert.deepEqual(await blockedPeers(a), []);
   assert.deepEqual(await blockedPeers(b), [users[0]]);
   await api(`/conversations/${thread}/messages`, a, 'POST', { clientId: randomUUID(), body: 'Reverse block stays active' }, 403);
-  assert.deepEqual((await api(`/conversations/${thread}/messages`, a)).items.map(message => message.id), historyBeforeBlockChanges);
-  assert.equal((await api('/conversations', b)).find(t => t.id === thread).unreadCount, 1);
+  await api(`/conversations/${thread}/messages`, a, 'GET', undefined, 403);
+  assert.equal((await api('/conversations', b)).some(t => t.id === thread), false);
   await api(`/direct-message-blocks/${users[0]}`, b, 'PUT', { blocked: false });
   assert.deepEqual(await blockedPeers(a), []);
   assert.deepEqual(await blockedPeers(b), []);
+  assert.deepEqual((await api(`/conversations/${thread}/messages`, a)).items.map(message => message.id), historyBeforeBlockChanges);
+  assert.equal((await api(`/profiles/${users[1]}`, a)).following, true);
+  assert.equal((await api(`/profiles/${users[1]}/connections?kind=followers`, b)).items.some(item => item.id === users[0]), true);
+  const notificationsAfterUnblock = await api('/book-notifications', b);
+  assert.equal(notificationsAfterUnblock.items.some(item => item.actor?.id === users[0] && item.kind === 'message'), true);
+  assert.equal(notificationsAfterUnblock.items.some(item => item.actor?.id === users[0] && item.kind === 'follow'), true);
   assert.deepEqual((await api(`/conversations/${thread}/messages`, a)).items.map(message => message.id), historyBeforeBlockChanges);
   assert.equal((await api('/conversations', b)).find(t => t.id === thread).unreadCount, 1);
   checks += 19;
@@ -271,9 +295,7 @@ try {
   assert.equal(blockedConversation.blockedByMe, true);
   assert.equal(blockedConversation.blockedMe, false);
   await api(`/conversations/${thread}/messages/${first.id}/reaction`, b, 'PUT', { emoji: '😂' }, 403);
-  const senderView = await api(`/conversations/${thread}`, a);
-  assert.equal(senderView.blockedByMe, false);
-  assert.equal(senderView.blockedMe, true);
+  await api(`/conversations/${thread}`, a, 'GET', undefined, 403);
   await until(() => sa.events.some(e => e.threadId === thread && e.kind === 'sync'));
   await api(`/conversations/${thread}/messages`, a, 'POST', { clientId: randomUUID(), body: 'Blocked message' }, 403);
   await api('/conversations', a, 'POST', { peerId: users[1] }, 403);
@@ -282,11 +304,43 @@ try {
   assert.equal((await api(`/conversations/${thread}`, a)).blockedMe, false);
   await api(`/conversations/${thread}/messages`, a, 'POST', { clientId: randomUUID(), body: 'Allowed after unblock' }, 201);
   const deletable = await api(`/conversations/${thread}/messages`, a, 'POST', { clientId: randomUUID(), body: 'Delete own message' }, 201);
+  const deleteReaction = await api(`/conversations/${thread}/messages/${deletable.id}/reaction`, b, 'PUT', { emoji: '👏' });
+  assert.deepEqual(deleteReaction.reactions, [{ emoji: '👏', count: 1, selected: true }]);
   await api(`/conversations/${thread}/messages/${deletable.id}`, b, 'DELETE', undefined, 403);
+  const deletionActorStream = await stream(a), deletionPeerStream = await stream(b);
+  const peerEventOffset = deletionPeerStream.events.length;
   const tombstone = await api(`/conversations/${thread}/messages/${deletable.id}`, a, 'DELETE');
   assert.equal(tombstone.body, ''); assert.deepEqual(tombstone.reactions, []);
   assert.ok(tombstone.deletedAt);
-  await api(`/conversations/${thread}/messages/${deletable.id}/reaction`, b, 'PUT', { emoji: '👏' }, 409);
+  assert.ok(BigInt(tombstone.changeSequence) > BigInt(deletable.changeSequence));
+  await until(() => deletionActorStream.events.some(e => e.threadId === thread && e.kind === 'sync'));
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(deletionPeerStream.events.slice(peerEventOffset).some(e => e.threadId === thread), false,
+    'a personal-delete event is sent only to the account that hid the message');
+  const otherView = (await api(`/conversations/${thread}/messages`, b)).items.find(item => item.id === deletable.id);
+  assert.equal(otherView.body, 'Delete own message');
+  assert.deepEqual(otherView.reactions, [{ emoji: '👏', count: 1, selected: true }]);
+  const actorView = (await api(`/conversations/${thread}/messages`, a)).items.find(item => item.id === deletable.id);
+  assert.equal(actorView.body, '');
+  assert.ok(actorView.deletedAt);
+  assert.deepEqual(actorView.reactions, []);
+  const actorChanges = await api(`/conversations/${thread}/changes?after=${BigInt(tombstone.changeSequence) - 1n}`, a);
+  assert.equal(actorChanges.items.find(item => item.id === deletable.id)?.deletedAt, tombstone.deletedAt);
+  const peerChanges = await api(`/conversations/${thread}/changes?after=${BigInt(tombstone.changeSequence) - 1n}`, b);
+  assert.equal(peerChanges.items.some(item => item.id === deletable.id), false);
+  await api(`/conversations/${thread}/messages/${deletable.id}/reaction`, a, 'PUT', { emoji: '❤️' }, 409);
+  const storedDeletion = await pool.query(`SELECT m.body,m.deleted_at,d.user_id,
+    (SELECT count(*)::int FROM direct_message_reactions r WHERE r.message_id=m.id) AS reactions
+    FROM direct_messages m LEFT JOIN direct_message_user_deletions d ON d.message_id=m.id WHERE m.id=$1`, [deletable.id]);
+  assert.equal(storedDeletion.rows[0].body, 'Delete own message');
+  assert.equal(storedDeletion.rows[0].deleted_at, null);
+  assert.equal(storedDeletion.rows[0].user_id, users[0]);
+  assert.equal(storedDeletion.rows[0].reactions, 1);
+  await deletionActorStream.close();
+  await deletionPeerStream.close();
+  const peerReactionAfterPersonalDelete = await api(`/conversations/${thread}/messages/${deletable.id}/reaction`, b, 'PUT', { emoji: '😂' });
+  assert.equal(peerReactionAfterPersonalDelete.body, 'Delete own message');
+  assert.deepEqual(peerReactionAfterPersonalDelete.reactions, [{ emoji: '😂', count: 1, selected: true }]);
   await api(`/conversations/${thread}`, c, 'DELETE', undefined, 404);
   const preservedBeforeHide = await pool.query('SELECT count(*)::int AS count FROM direct_messages WHERE thread_id=$1', [thread]);
   await api(`/conversations/${thread}`, a, 'DELETE', undefined, 204);
@@ -298,11 +352,32 @@ try {
   await api(`/conversations/${thread}/messages`, b, 'POST', { clientId: randomUUID(), body: 'Visible again after a new message' }, 201);
   assert.equal((await api('/conversations', a)).some(item => item.id === thread), true);
   assert.equal((await api('/conversations', b)).some(item => item.id === thread), true);
+  await pool.query(`INSERT INTO bulletins(id,author_id,client_id,body)
+    VALUES($1,$2,$3,'Synthetic privacy interaction bulletin')`, [testBulletinId, users[2], randomUUID()]);
+  await pool.query('INSERT INTO bulletin_likes(post_id,user_id) VALUES($1,$2),($1,$3)',
+    [testBulletinId, users[1], users[2]]);
+  await pool.query('INSERT INTO bulletin_comments(post_id,author_id,body) VALUES($1,$2,$3),($1,$4,$5)',
+    [testBulletinId, users[1], 'Blocked comment', users[2], 'Visible comment']);
+  await pool.query(`INSERT INTO bulletin_reactions(target_type,target_id,user_id,emoji)
+    VALUES('post',$1,$2,'❤️'),('post',$1,$3,'👏')`, [testBulletinId, users[1], users[2]]);
+  await api(`/direct-message-blocks/${users[1]}`, a, 'PUT', { blocked: true });
+  const filteredBulletin = await api(`/bulletins/${testBulletinId}`, a);
+  assert.equal(filteredBulletin.likeCount, 1);
+  assert.equal(filteredBulletin.commentCount, 1);
+  assert.deepEqual((await api(`/bulletins/${testBulletinId}/likes`, a)).map(person => person.id), [users[2]]);
+  assert.deepEqual((await api(`/bulletins/${testBulletinId}/comments`, a)).map(comment => comment.body), ['Visible comment']);
+  const filteredReactions = await api(`/bulletin-reactions?targetType=post&targetId=${testBulletinId}`, a);
+  assert.deepEqual(filteredReactions.map(reaction => [reaction.person.id, reaction.emoji]), [[users[2], '👏']]);
+  await api(`/direct-message-blocks/${users[1]}`, a, 'PUT', { blocked: false });
   await api('/auth/logout', b, 'POST', undefined, 204);
   await api(`/conversations/${thread}/messages`, b, 'GET', undefined, 401);
   console.log(`PASS ${checks} private-message API checks, concurrent sends, actual SSE through proxy, reconnect recovery, quote deletion and authorization.`);
 } finally {
   await Promise.allSettled(streams.map(s => s.close()));
+  await pool.query('DELETE FROM bulletin_reactions WHERE user_id=ANY($1) OR target_id=$2', [users, testBulletinId]);
+  await pool.query('DELETE FROM bulletins WHERE id=$1', [testBulletinId]);
+  await pool.query('DELETE FROM social_notifications WHERE actor_id=ANY($1) OR recipient_id=ANY($1)', [users]);
+  await pool.query('DELETE FROM profile_follows WHERE follower_id=ANY($1) OR followed_id=ANY($1)', [users]);
   await pool.query('DELETE FROM conversations WHERE user_low=ANY($1) OR user_high=ANY($1)', [users]);
   await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1)', [users]);
   await pool.query('DELETE FROM afilli_auth_codes WHERE user_id=ANY($1)', [users]);

@@ -5,11 +5,20 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { GetVisualStoriesSort } from './getVisualStoriesSort';
 
 export type GetVisualStoriesParams = {
 /**
  * @maxLength 40
  */
 category?: string;
+/**
+ * @maxLength 100
+ */
+search?: string;
+sort?: GetVisualStoriesSort;
+/**
+ * @maxLength 2048
+ */
 cursor?: string;
 };

@@ -185,6 +185,14 @@ export interface VisualAssetUpload {
   uploadUrl: string;
 }
 
+export type DiscoveryBookCardBookType = typeof DiscoveryBookCardBookType[keyof typeof DiscoveryBookCardBookType];
+
+
+export const DiscoveryBookCardBookType = {
+  normal: 'normal',
+  visual_story: 'visual_story',
+} as const;
+
 export type StaffRole = typeof StaffRole[keyof typeof StaffRole];
 
 
@@ -315,9 +323,12 @@ export interface DiscoveryBookCard {
   title: string;
   description: string;
   author: CommunityPerson;
+  bookType: DiscoveryBookCardBookType;
   /** @nullable */
   coverUrl?: string | null;
   genres: string[];
+  /** @minimum 0 */
+  chapterCount: number;
   readCount: number;
   likeCount: number;
   commentCount: number;
@@ -1263,6 +1274,31 @@ export interface OfficialInstagramInput {
   instagramUrl: string | null;
 }
 
+export type ReaderProfileOkeyLeagueId = typeof ReaderProfileOkeyLeagueId[keyof typeof ReaderProfileOkeyLeagueId];
+
+
+export const ReaderProfileOkeyLeagueId = {
+  acemiler: 'acemiler',
+  caylaklar: 'caylaklar',
+  ustalar: 'ustalar',
+  profesyoneller: 'profesyoneller',
+} as const;
+
+/**
+ * Public Okey league standing; null until the player has an Okey score
+ * @nullable
+ */
+export type ReaderProfileOkeyLeague = {
+  id: ReaderProfileOkeyLeagueId;
+  name: string;
+  points: number;
+  /**
+     * Position among players in the same league using the Okey standings order
+     * @minimum 1
+     */
+  rank: number;
+} | null;
+
 /**
  * @nullable
  */
@@ -1341,6 +1377,11 @@ export interface ReaderProfile {
      * @nullable
      */
   lifetimeReadCount: number | null;
+  /**
+     * Public Okey league standing; null until the player has an Okey score
+     * @nullable
+     */
+  okeyLeague: ReaderProfileOkeyLeague;
   premiumPreferences: PremiumPreferences | null;
   /** @nullable */
   premiumNameColor: ReaderProfilePremiumNameColor;
@@ -1383,10 +1424,19 @@ export interface PeoplePage {
   nextCursor: string | null;
 }
 
+export type ProfileBookBookType = typeof ProfileBookBookType[keyof typeof ProfileBookBookType];
+
+
+export const ProfileBookBookType = {
+  normal: 'normal',
+  visual_story: 'visual_story',
+} as const;
+
 export interface ProfileBook {
   id: string;
   title: string;
   author: CommunityPerson;
+  bookType: ProfileBookBookType;
   /** @nullable */
   cover: string | null;
   /** @nullable */
@@ -3760,6 +3810,7 @@ export const SocialNotificationKind = {
   store_order: 'store_order',
   account_appeal: 'account_appeal',
   writer_badge: 'writer_badge',
+  feedback_reply: 'feedback_reply',
   admin_publication: 'admin_publication',
   admin_broadcast: 'admin_broadcast',
   visual_story_like: 'visual_story_like',
@@ -4001,12 +4052,17 @@ export interface VisualStoryPublicationInput {
 }
 
 export interface VisualStorySceneInput {
+  id?: string;
   /**
      * @minimum 1
      * @maximum 8
      */
   position: number;
-  /** @maxLength 4000 */
+  /** @maxLength 120 */
+  title: string;
+  /** @maxLength 500 */
+  description: string;
+  /** @maxLength 20000 */
   body: string;
   /** @nullable */
   mediaId: string | null;
@@ -4019,6 +4075,8 @@ export interface VisualStoryScene {
      * @maximum 8
      */
   position: number;
+  title: string;
+  description: string;
   body: string;
   /** @nullable */
   mediaId: string | null;
@@ -4057,10 +4115,7 @@ export interface VisualStoryChapter {
   title: string;
   status: VisualStoryChapterStatus;
   revision: number;
-  /**
-     * @minItems 8
-     * @maxItems 8
-     */
+  /** @maxItems 8 */
   scenes: VisualStoryScene[];
   readable: boolean;
   requiresPayment: boolean;
@@ -4078,10 +4133,7 @@ export interface VisualStoryChapterInput {
   /** @minimum 1 */
   expectedRevision: number;
   saveId: string;
-  /**
-     * @minItems 8
-     * @maxItems 8
-     */
+  /** @maxItems 8 */
   scenes: VisualStorySceneInput[];
 }
 
@@ -5625,6 +5677,51 @@ export interface AdminAccountRestrictionLiftInput {
   reason: string;
 }
 
+export interface AdminDirectMessageBlockRecord {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  blockerId: string;
+  blockerNickname: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  blockedId: string;
+  blockedNickname: string;
+  createdAt: string;
+}
+
+export interface AdminDirectMessageBlockPage {
+  items: AdminDirectMessageBlockRecord[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export interface AdminDirectMessageBlockLiftInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  blockerId: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  blockedId: string;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  reason: string;
+}
+
+export interface AdminDirectMessageBlockLiftResult {
+  lifted: boolean;
+}
+
 export type AccountRestrictionNoticeType = typeof AccountRestrictionNoticeType[keyof typeof AccountRestrictionNoticeType];
 
 
@@ -6643,6 +6740,39 @@ export interface AccountUser {
   translationConsent: boolean;
 }
 
+export type OkeyLeagueId = typeof OkeyLeagueId[keyof typeof OkeyLeagueId];
+
+
+export const OkeyLeagueId = {
+  acemiler: 'acemiler',
+  caylaklar: 'caylaklar',
+  ustalar: 'ustalar',
+  profesyoneller: 'profesyoneller',
+} as const;
+
+export interface OkeyLeagueAccess {
+  id: OkeyLeagueId;
+  name: string;
+  unlocked: boolean;
+}
+
+export type OkeyAccessThresholds = {
+  noviceMax: number;
+  rookieMax: number;
+  masterMax: number;
+};
+
+export interface OkeyAccess {
+  points: number;
+  currentLeague: OkeyLeagueId;
+  isVip: boolean;
+  /** @nullable */
+  vipExpiresAt: string | null;
+  isPlatformOwner: boolean;
+  thresholds: OkeyAccessThresholds;
+  leagues: OkeyLeagueAccess[];
+}
+
 export type OkeyMode = typeof OkeyMode[keyof typeof OkeyMode];
 
 
@@ -6743,16 +6873,22 @@ export interface OkeyPlayer {
   tileCount: number;
   score: number;
   isCurrentUser: boolean;
+  isOnline: boolean;
 }
 
 export type OkeyTableSummaryPlayersItem = {
+  /** @maxLength 160 */
+  userId: string;
   /** @maxLength 80 */
   nickname: string;
+  /** @nullable */
+  avatar: string | null;
   /**
      * @minimum 0
      * @maximum 3
      */
   seat: number;
+  isOnline: boolean;
 };
 
 export interface OkeyTableSummary {
@@ -6771,6 +6907,20 @@ export interface OkeyTableSummary {
 
 export interface OkeyTableList {
   items: OkeyTableSummary[];
+}
+
+export interface OkeyOnlinePlayer {
+  /** @maxLength 160 */
+  userId: string;
+  /** @maxLength 80 */
+  nickname: string;
+  /** @nullable */
+  avatar: string | null;
+}
+
+export interface OkeyOnlinePlayerList {
+  /** @maxItems 100 */
+  items: OkeyOnlinePlayer[];
 }
 
 export interface OkeyTableCreateInput {
@@ -6876,6 +7026,8 @@ export interface OkeyTableState {
      * @nullable
      */
   turnSeat: number | null;
+  /** @nullable */
+  turnDeadlineAt: string | null;
   /**
      * @maxLength 160
      * @nullable
@@ -7362,6 +7514,132 @@ export interface AdminAccountAppealDecisionInput {
      * @maxLength 300
      */
   reason: string;
+}
+
+export type FeedbackType = typeof FeedbackType[keyof typeof FeedbackType];
+
+
+export const FeedbackType = {
+  complaint: 'complaint',
+  suggestion: 'suggestion',
+} as const;
+
+export type FeedbackStatus = typeof FeedbackStatus[keyof typeof FeedbackStatus];
+
+
+export const FeedbackStatus = {
+  new: 'new',
+  reviewing: 'reviewing',
+  answered: 'answered',
+  resolved: 'resolved',
+  rejected: 'rejected',
+} as const;
+
+export interface FeedbackItem {
+  id: string;
+  type: FeedbackType;
+  subject: string;
+  description: string;
+  status: FeedbackStatus;
+  /** @nullable */
+  attachmentId: string | null;
+  /** @nullable */
+  adminReply: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FeedbackInput {
+  requestId: string;
+  type: FeedbackType;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  subject: string;
+  /**
+     * @minLength 1
+     * @maxLength 5000
+     */
+  description: string;
+  attachmentId?: string;
+}
+
+export interface MyFeedbackPage {
+  items: FeedbackItem[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export type FeedbackUploadInputContentType = typeof FeedbackUploadInputContentType[keyof typeof FeedbackUploadInputContentType];
+
+
+export const FeedbackUploadInputContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface FeedbackUploadInput {
+  contentType: FeedbackUploadInputContentType;
+  /**
+     * @minimum 1
+     * @maximum 10485760
+     */
+  size: number;
+}
+
+export interface FeedbackUploadTicket {
+  id: string;
+  uploadUrl: string;
+}
+
+export interface FeedbackUploadComplete {
+  id: string;
+  url: string;
+}
+
+export interface FeedbackMediaAccess {
+  id: string;
+  url: string;
+}
+
+export type AdminFeedback = FeedbackItem & {
+  userId: string;
+  nickname: string;
+  email: string;
+};
+
+export interface AdminFeedbackPage {
+  items: AdminFeedback[];
+  total: number;
+  /** @nullable */
+  nextOffset: number | null;
+}
+
+export interface FeedbackAdminUpdate {
+  status?: FeedbackStatus;
+  /**
+     * @minLength 3
+     * @maxLength 3000
+     * @nullable
+     */
+  reply?: string | null;
+}
+
+export interface AdminFeedbackHistoryItem {
+  id: string;
+  actorId: string;
+  /** @nullable */
+  actorNickname: string | null;
+  /** @nullable */
+  actorRole: string | null;
+  action: string;
+  previousStatus: FeedbackStatus | null;
+  nextStatus: FeedbackStatus | null;
+  replyChanged: boolean;
+  createdAt: string;
 }
 
 export interface AdminAccount {
@@ -8000,6 +8278,40 @@ export interface PushSubscriptionRemovalInput {
   deviceSecret: string;
 }
 
+export type PushDeviceSummaryPlatform = typeof PushDeviceSummaryPlatform[keyof typeof PushDeviceSummaryPlatform];
+
+
+export const PushDeviceSummaryPlatform = {
+  web: 'web',
+  expo: 'expo',
+} as const;
+
+export type PushDeviceSummaryDeviceType = typeof PushDeviceSummaryDeviceType[keyof typeof PushDeviceSummaryDeviceType];
+
+
+export const PushDeviceSummaryDeviceType = {
+  browser: 'browser',
+  mobile: 'mobile',
+  tablet: 'tablet',
+} as const;
+
+export interface PushDeviceSummary {
+  deviceId: string;
+  platform: PushDeviceSummaryPlatform;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  deviceName: string | null;
+  deviceType: PushDeviceSummaryDeviceType;
+  createdAt: string;
+  lastSeenAt: string;
+}
+
+export interface PushSubscriptions {
+  devices: PushDeviceSummary[];
+}
+
 export interface PushSubscriptionStatusInput {
   deviceId: string;
   /**
@@ -8093,6 +8405,14 @@ export type GetMyPremiumFeatureRequestsParams = {
  * @maxLength 512
  */
 cursor?: string;
+};
+
+export type GetMyFeedbackParams = {
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
 };
 
 export type GetWalletMeParams = {
@@ -8216,6 +8536,26 @@ q: string;
 offset?: number;
 };
 
+export type GetAdminDirectMessageBlocksParams = {
+/**
+ * @maxLength 100
+ */
+q?: string;
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+fromDate?: string;
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+toDate?: string;
+/**
+ * @minimum 0
+ * @maximum 1000000
+ */
+offset?: number;
+};
+
 export type GetAdminStoreOrdersParams = {
 /**
  * @minimum 0
@@ -8325,6 +8665,20 @@ offset?: number;
 export type GetAdminAccountAppealsParams = {
 /**
  * @minimum 0
+ */
+offset?: number;
+};
+
+export type GetAdminFeedbackParams = {
+type?: FeedbackType;
+status?: FeedbackStatus;
+/**
+ * @maxLength 100
+ */
+q?: string;
+/**
+ * @minimum 0
+ * @maximum 1000000
  */
 offset?: number;
 };
@@ -8598,8 +8952,24 @@ export type GetVisualStoriesParams = {
  * @maxLength 40
  */
 category?: string;
+/**
+ * @maxLength 100
+ */
+search?: string;
+sort?: GetVisualStoriesSort;
+/**
+ * @maxLength 2048
+ */
 cursor?: string;
 };
+
+export type GetVisualStoriesSort = typeof GetVisualStoriesSort[keyof typeof GetVisualStoriesSort];
+
+
+export const GetVisualStoriesSort = {
+  recommended: 'recommended',
+  newest: 'newest',
+} as const;
 
 export type GetVisualStorySceneCommentsParams = {
 cursor?: string;

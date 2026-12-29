@@ -53,10 +53,12 @@ test('writer guests can use private text messages without leaving the room', () 
   const chat = read('app/community-chat.tsx');
   const messages = read('components/profile/WriterGuestMessages.tsx');
   assert.match(chat, /WriterGuestMessages visible=\{guestMessagesOpen\}/);
-  assert.match(chat, /if \(guestMode\) \{\s*setGuestConversationId\(conversation\.id\)/);
+  assert.match(chat, /testID="writer-chat-guest-inbox"/);
+  assert.match(chat, /<WriterGuestMessages visible=\{guestMessagesOpen\}[\s\S]*initialConversationId=\{guestConversationId\}/);
   assert.match(chat, /writer-chat-guest-inbox/);
   assert.match(messages, /sendConversationMessage/);
-  assert.match(messages, /setConversationBlock/);
+  assert.match(messages, /setDirectMessagePeerBlock/);
+  assert.match(messages, /karşılıklı özel mesaj erişimi kapanacak/);
   assert.match(messages, /hideConversationFromInbox/);
   const auth = read('../api-server/src/lib/writer-chat-guest-auth.ts');
   assert.match(auth, /community-chat\/uploads/);

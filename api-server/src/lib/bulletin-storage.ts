@@ -15,7 +15,7 @@ export const objectStorageClient = new Storage({
   },
   projectId: '',
 });
-type ImageFolder = 'bulletins' | 'profiles' | 'writer' | 'direct-messages' | 'moderation' | 'collections' | 'community-chat' | 'community-room-proofs' | 'visual-stories';
+type ImageFolder = 'bulletins' | 'profiles' | 'writer' | 'direct-messages' | 'moderation' | 'collections' | 'community-chat' | 'community-room-proofs' | 'visual-stories' | 'feedback';
 type ObjectFolder = ImageFolder | 'videos';
 function storageObject(id: string, folder: ObjectFolder) {
   const directory = process.env.PRIVATE_OBJECT_DIR;
@@ -30,6 +30,9 @@ export const bulletinCanonicalObject = (id: string) => imageObject(`${id}/image`
 export const profileObject = (id: string) => imageObject(id, 'profiles');
 export const profileSourceObject = (id: string) => imageObject(`${id}/source`, 'profiles');
 export const profileCanonicalObject = (id: string) => imageObject(`${id}/image`, 'profiles');
+export const feedbackObject = (id: string) => imageObject(id, 'feedback');
+export const feedbackSourceObject = (id: string) => imageObject(`${id}/source`, 'feedback');
+export const feedbackCanonicalObject = (id: string) => imageObject(`${id}/image`, 'feedback');
 export const writerObject = (id: string) => imageObject(id, 'writer');
 export const directPhotoObject = (id: string) => imageObject(id, 'direct-messages');
 export const moderationObject = (id: string) => imageObject(id, 'moderation');
@@ -52,6 +55,8 @@ export const moderationUploadUrl = (id: string) => imageUploadUrl(`sources/${id}
 export const moderationImageAccessUrl = (id: string) => signedImageUrl(id, 'moderation', 'GET', 10 * 60_000);
 export const bulletinUploadUrl = (id: string) => imageUploadUrl(`${id}/source`, 'bulletins');
 export const profileUploadUrl = (id: string) => imageUploadUrl(`${id}/source`, 'profiles');
+export const feedbackUploadUrl = (id: string) => imageUploadUrl(`${id}/source`, 'feedback');
+export const feedbackImageAccessUrl = (id: string) => signedImageUrl(`${id}/image`, 'feedback', 'GET', 300_000);
 export const writerUploadUrl = (id: string) => imageUploadUrl(`${id}/source`, 'writer');
 export const writerImageAccessUrl = (id: string) => signedImageUrl(`${id}/image`, 'writer', 'GET', 300_000);
 export const writerAudioAccessUrl = (id: string) => signedImageUrl(`${id}/audio`, 'writer', 'GET', 300_000);
@@ -76,6 +81,8 @@ export const prepareBulletinObject = (id: string, contentType: string, expectedS
   prepareImageObject(id, contentType, expectedSize, sealed ? bulletinCanonicalObject(id) : sourceUpload ? bulletinSourceObject(id) : bulletinObject(id));
 export const prepareProfileObject = (id: string, contentType: string, expectedSize: number, sourceUpload: boolean, sealed = false) =>
   prepareImageObject(id, contentType, expectedSize, sealed ? profileCanonicalObject(id) : sourceUpload ? profileSourceObject(id) : profileObject(id));
+export const prepareFeedbackObject = (id: string, contentType: string, expectedSize: number) =>
+  prepareImageObject(id, contentType, expectedSize, feedbackSourceObject(id));
 async function prepareImageObject(id: string, contentType: string, expectedSize: number, file: ReturnType<typeof imageObject>) {
   const [metadata] = await file.getMetadata();
   const size = Number(metadata.size);

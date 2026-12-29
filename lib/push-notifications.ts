@@ -114,7 +114,14 @@ async function registerNativePushNow(userId: string, requestPermission: boolean,
   if (!permission.granted && requestPermission && permission.canAskAgain) {
     permission = await Notifications.requestPermissionsAsync();
   }
-  if (!permission.granted) return permission.canAskAgain ? 'permission-needed' : 'denied';
+  if (!permission.granted) {
+    if (identity) {
+      await removePushSubscription(identity.deviceId, { deviceSecret: identity.deviceSecret }, {
+        headers: actorRequest(userId).headers,
+      });
+    }
+    return permission.canAskAgain ? 'permission-needed' : 'denied';
+  }
 
   const config = await getPushNotificationConfig({ headers: actorRequest(userId).headers });
   const projectId = resolveExpoProjectId(
@@ -141,6 +148,11 @@ async function registerNativePushNow(userId: string, requestPermission: boolean,
 export async function getNativePushLogoutIdentity(): Promise<NativePushDeviceIdentity | null> {
   if (Platform.OS === 'web') return null;
   return savedDeviceIdentity();
+}
+
+export async function getNativePushDeviceId(): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  return (await savedDeviceIdentity())?.deviceId ?? null;
 }
 
 export function unregisterNativePush(userId: string, identity?: NativePushDeviceIdentity): Promise<void> {

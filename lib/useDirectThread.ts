@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getConversation, getConversationMessages, getConversationChanges, deleteConversationMessage, setConversationBlock, setConversationMessageReaction, syncConversationMessages, sendConversationMessage, readConversation, type Conversation, type DirectMessage, type DirectMessageReactionInputEmoji } from '@workspace/api-client-react';
+import { getConversation, getConversationMessages, getConversationChanges, deleteConversationMessage, setDirectMessagePeerBlock, setConversationMessageReaction, syncConversationMessages, sendConversationMessage, readConversation, type Conversation, type DirectMessage, type DirectMessageReactionInputEmoji } from '@workspace/api-client-react';
 import { randomUUID } from 'expo-crypto';
 import { useDirectMessages } from '@/context/DirectMessagesContext';
 import { actorRequest, useFocusedForeground, useOwnerGuard } from '@/components/profile/hooks';
@@ -207,14 +207,24 @@ export function useDirectThread(id: string) {
     }
   }, [owner, alive, id, options, merge]);
   const setBlocked = useCallback(async (blocked: boolean) => {
-    if (!owner || !alive() || !id) return;
+    if (!owner || !alive() || !id || !conversation) return;
     const run = options();
     try {
-      const updated = await setConversationBlock(id, { blocked }, run.request);
-      if (alive()) { setConversation(updated); void refreshList(); }
+      const updated = await setDirectMessagePeerBlock(conversation.peer.id, { blocked }, run.request);
+      if (alive()) {
+        void refreshList();
+        if (blocked) {
+          denied.current = true;
+          transcript.current = [];
+          setMessages([]);
+          setPending([]);
+          setConversation(undefined);
+          setError({ status: 403 });
+        }
+      }
       return updated;
     } finally { run.done(); }
-  }, [owner, alive, id, options, refreshList]);
+  }, [owner, alive, id, conversation, options, refreshList]);
   const loadOlder = useCallback(() => {
     if (!owner || !alive() || denied.current || !cursor.current || olderBusy.current) return;
     olderBusy.current = true; setLoadingOlder(true);

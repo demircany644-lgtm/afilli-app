@@ -7,6 +7,7 @@ import { writerBadgesSql } from './writer-achievements';
 import { purchasedWriterBadgesSql } from './wallet-queries';
 import { premiumNameAvailabilitySql } from './premium-features';
 import { staffIdentitySql } from './staff-styling';
+import { directContactOpenSql } from './direct-contact';
 import type { z } from 'zod';
 
 export const EMOJIS = ['❤️', '😍', '😂', '😮', '😢', '👏', '📖', '👍'];
@@ -104,9 +105,14 @@ export async function bookData(id: string, viewerId: string | null = null): Prom
   return result.rows[0]?.value ?? fail(404, 'Kitap bulunamadı.');
 }
 export async function reactions(type: string, id: string, userId: string | null): Promise<BulletinReaction[]> {
+  const targetAuthorSql = type === 'post'
+    ? '(SELECT author_id FROM bulletins WHERE id=$2)'
+    : '(SELECT author_id FROM bulletin_comments WHERE id=$2)';
   const result = await pool.query<BulletinReaction>(
     `SELECT emoji,count(*)::int AS count,coalesce(bool_or(user_id=$3),false) AS selected FROM bulletin_reactions
-     WHERE target_type=$1 AND target_id=$2 GROUP BY emoji ORDER BY emoji`, [type, id, userId],
+     WHERE target_type=$1 AND target_id=$2
+       AND ($3::text IS NULL OR ${directContactOpenSql('$3', targetAuthorSql)})
+       AND ${directContactOpenSql('$3', 'user_id')} GROUP BY emoji ORDER BY emoji`, [type, id, userId],
   );
   return result.rows;
 }
@@ -122,9 +128,14 @@ export async function postData(ids: string[], userId: string | null): Promise<Bu
        FROM unnest(p.photo_ids) WITH ORDINALITY x(id,ord)),'[]') AS photos,
       CASE WHEN b.id IS NULL THEN NULL ELSE ${BOOK_SQL('$2')} END AS book,
       p.created_at AS "createdAt",p.updated_at AS "updatedAt",
-      (SELECT count(*)::int FROM bulletin_likes l WHERE l.post_id=p.id) AS "likeCount",
-      EXISTS(SELECT 1 FROM bulletin_likes l WHERE l.post_id=p.id AND l.user_id=$2) AS liked,
-      (SELECT count(*)::int FROM bulletin_comments c WHERE c.post_id=p.id AND NOT c.deleted AND NOT c.moderation_hidden) AS "commentCount",
+      (SELECT count(*)::int FROM bulletin_likes l WHERE l.post_id=p.id
+        AND ${directContactOpenSql('$2', 'p.author_id')}
+        AND ${directContactOpenSql('$2', 'l.user_id')}) AS "likeCount",
+      EXISTS(SELECT 1 FROM bulletin_likes l WHERE l.post_id=p.id AND l.user_id=$2
+        AND ${directContactOpenSql('$2', 'p.author_id')}) AS liked,
+      (SELECT count(*)::int FROM bulletin_comments c WHERE c.post_id=p.id AND NOT c.deleted AND NOT c.moderation_hidden
+        AND ${directContactOpenSql('$2', 'p.author_id')}
+        AND ${directContactOpenSql('$2', 'c.author_id')}) AS "commentCount",
       (p.author_id=$2) IS TRUE AS "canEdit"
      FROM bulletins p JOIN community_users u ON u.id=p.author_id
      LEFT JOIN authored_books b ON b.id=p.book_id AND (b.author_id=$2 OR ${publicBook()}) LEFT JOIN community_users bu ON bu.id=b.author_id
@@ -144,7 +155,8 @@ export async function commentsData(postId: string, userId: string | null): Promi
        c.created_at AS "createdAt",(c.author_id=$2 AND NOT c.deleted AND NOT c.moderation_hidden) IS TRUE AS "canEdit",
        ((c.author_id=$2 OR p.author_id=$2) AND NOT c.deleted AND NOT c.moderation_hidden) IS TRUE AS "canDelete"
      FROM bulletin_comments c JOIN community_users u ON u.id=c.author_id JOIN bulletins p ON p.id=c.post_id
-     WHERE c.post_id=$1 AND NOT p.moderation_hidden ORDER BY c.created_at,c.id`, [postId, userId],
+     WHERE c.post_id=$1 AND NOT p.moderation_hidden AND ${directContactOpenSql('$2', 'c.author_id')}
+     ORDER BY c.created_at,c.id`, [postId, userId],
   );
   return Promise.all(result.rows.map(async (row) => ({
     ...row, createdAt: new Date(row.createdAt).toISOString(), reactions: await reactions('comment', row.id, userId),

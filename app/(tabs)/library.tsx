@@ -208,10 +208,10 @@ function FeaturedBookCard({ card, note, testID }: { card: DiscoveryBookCard; not
   const W = useWriterPalette();
   const { width } = useWindowDimensions();
   const coverWidth = Math.round(Math.max(100, Math.min(126, (width - 54) / 2.7)));
-  const coverHeight = Math.round(coverWidth * 1.45);
+  const coverHeight = card.bookType === 'visual_story' ? Math.round(coverWidth * 9 / 16) : Math.round(coverWidth * 1.45);
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${card.title}, ${card.author.nickname}, kitabın detayını aç`}
-      onPress={() => { tap(); openBook(card.id); }} style={({ pressed }) => [st.featureCard, pressed && { opacity: 0.82 }]}>
+      onPress={() => { tap(); openBook(card.id, card.bookType); }} style={({ pressed }) => [st.featureCard, pressed && { opacity: 0.82 }]}>
       <View style={[st.featureCover, { width: coverWidth, height: coverHeight }]}>
         <DiscoveryCover card={card} w={coverWidth} h={coverHeight} />
       </View>

@@ -111,10 +111,11 @@ router.delete('/writer-books/:id', route(async (req, res) => {
       if (deleted.owner_id !== owner.id) return fail(404, 'Kitap bulunamadı.');
       return;
     }
-    const existing = (await db.query<{ author_id: string; writer_revision: number; deleted_at: Date | null }>(
-      'SELECT author_id,writer_revision,deleted_at FROM authored_books WHERE id=$1 FOR UPDATE', [id],
+    const existing = (await db.query<{ author_id: string; book_type: string; writer_revision: number; deleted_at: Date | null }>(
+      'SELECT author_id,book_type,writer_revision,deleted_at FROM authored_books WHERE id=$1 FOR UPDATE', [id],
     )).rows[0];
     if (existing && existing.author_id !== owner.id) return fail(404, 'Kitap bulunamadı.');
+    if (existing && existing.book_type !== 'normal') return fail(404, 'Kitap bulunamadı.');
     if (existing?.deleted_at) {
       await db.query('INSERT INTO writer_book_deletions(book_id,owner_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [id, owner.id]);
       return;

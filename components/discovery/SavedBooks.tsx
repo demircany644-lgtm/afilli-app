@@ -139,9 +139,9 @@ function ShelfChunk({ ids, books, mode, cardWidth, cardHeight, confirmId, setCon
         return (
           <View key={id} style={{ width: cardWidth }}>
             <Pressable testID={'library-' + id} accessibilityRole="button" accessibilityLabel={label + ', kitabın detayını aç'}
-              onPress={() => { tap(); if (isRealBookId(id)) openBook(id); else router.push({ pathname: '/book/[id]', params: { id } }); }}
+              onPress={() => { tap(); if (isRealBookId(id)) openBook(id, card?.bookType); else router.push({ pathname: '/book/[id]', params: { id } }); }}
               style={({ pressed }) => [st.book, pressed && { opacity: 0.8 }]}>
-              <View style={[st.cover, { width: cardWidth, height: cardHeight }]}>
+              <View style={[st.cover, { width: cardWidth, height: card?.bookType === 'visual_story' ? Math.round(cardWidth * 9 / 16) : cardHeight }]}>
                 {card ? <DiscoveryCover card={card} w={cardWidth} h={cardHeight} /> : localBook ? <Cover book={localBook} w={cardWidth} h={cardHeight} /> : (
                   <View style={[st.unavailable, { width: cardWidth, height: cardHeight }]}>
                     <Feather name={q.isError ? 'cloud-off' : 'book-open'} size={20} color={W.muted} />

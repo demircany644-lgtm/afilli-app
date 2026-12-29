@@ -13,6 +13,8 @@ import { UpdateMyVisibilityBody } from '@workspace/api-zod';
 import { discoveryNeedle, searchExpression } from '../lib/discovery';
 import { writerBadgesSql } from '../lib/writer-achievements';
 import { isPlatformOwner } from '../lib/platform-owner';
+import { assertDirectContactOpen, assertDirectProfileVisible, directContactOpenSql } from '../lib/direct-contact';
+import { visualStoryMediaAccessUrl } from '../lib/bulletin-storage';
 
 const router: IRouter = Router();
 router.get('/social-settings', route(async (_req, res) => { res.json(await getSettings()); }));
@@ -88,10 +90,13 @@ router.patch('/my-profile', route(async (req, res) => {
 router.get('/profiles', route(async (req, res) => {
   const search = discoveryNeedle(req.query.search).replace(/[%_\\]/g, '\\$&');
   const cursor = req.query.cursor ? personId(req.query.cursor) : null;
+  const uid = viewer(req);
   const rows = (await pool.query(`SELECT u.id,u.nickname,u.avatar,${writerBadgesSql('u.id')} AS "writerBadges",
     ${purchasedWriterBadgesSql('u.id')} AS "purchasedWriterBadges" FROM community_users u
     WHERE (${searchExpression('u.nickname')} LIKE $1 OR ${searchExpression("coalesce(u.handle,'')")} LIKE $1)
-    AND ($2::text IS NULL OR u.id<$2) ORDER BY u.id DESC LIMIT 31`, ['%' + search + '%', cursor])).rows;
+    AND ($2::text IS NULL OR u.id<$2)
+    AND ($3::text IS NULL OR ${directContactOpenSql('$3', 'u.id')})
+    ORDER BY u.id DESC LIMIT 31`, ['%' + search + '%', cursor, uid])).rows;
   const items = rows.slice(0, 30);
   res.json({ items, nextCursor: rows.length > 30 ? items.at(-1).id : null });
 }));
@@ -101,6 +106,7 @@ router.put('/profiles/:id/follow', route(async (req, res) => {
   if (id === actor.id) return fail(400, 'Kendini takip edemezsin.');
   if (!(await pool.query('SELECT 1 FROM community_users WHERE id=$1', [id])).rowCount) return fail(404, 'Profil bulunamadı.');
   await transaction(async (client) => {
+    await assertDirectContactOpen(client, actor.id, id);
     if (input.following) {
       const created = await client.query('INSERT INTO profile_follows(follower_id,followed_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING follower_id', [actor.id, id]);
       if (created.rowCount) await socialNotify(client, id, actor.id, 'follow', `follow:${actor.id}:${randomUUID()}`);
@@ -111,25 +117,42 @@ router.put('/profiles/:id/follow', route(async (req, res) => {
 router.get('/profiles/:id/connections', route(async (req, res) => {
   const id = personId(req.params.id), kind = req.query.kind;
   if (kind !== 'followers' && kind !== 'following') return fail(400, 'Liste türünü seç.');
+  const uid = viewer(req);
+  await assertDirectProfileVisible(pool, uid, id);
   const cursor = req.query.cursor ? personId(req.query.cursor) : null;
   const ownerColumn = kind === 'followers' ? 'followed_id' : 'follower_id';
   const peerColumn = kind === 'followers' ? 'follower_id' : 'followed_id';
   const rows = (await pool.query(`SELECT u.id,u.nickname,u.avatar FROM profile_follows f JOIN community_users u ON u.id=f.${peerColumn}
-    WHERE f.${ownerColumn}=$1 AND ($2::text IS NULL OR u.id<$2) ORDER BY u.id DESC LIMIT 31`, [id, cursor])).rows;
+    WHERE f.${ownerColumn}=$1 AND ($2::text IS NULL OR u.id<$2)
+      AND ($3::text IS NULL OR ${directContactOpenSql('$3', 'u.id')})
+    ORDER BY u.id DESC LIMIT 31`, [id, cursor, uid])).rows;
   const items = rows.slice(0, 30);
   res.json({ items, nextCursor: rows.length > 30 ? items.at(-1).id : null });
 }));
 router.get('/profiles/:id/content', route(async (req, res) => {
   const id = personId(req.params.id), uid = viewer(req), tab = req.query.tab;
+  await assertDirectProfileVisible(pool, uid, id);
   if (tab === 'books') {
     const cursor = req.query.cursor ? uuid(req.query.cursor) : null;
-    const rows = (await pool.query<ProfileBook>(`SELECT b.id,b.title,${personJson(true, '$2')} AS author,b.cover,b.genre,extract(year from b.created_at)::int AS year,
-      (SELECT count(*)::int FROM book_reads WHERE book_id=b.id) AS "readCount",
-      ${publicBook()} AS "isPublic"
-      FROM authored_books b JOIN community_users u ON u.id=b.author_id WHERE b.author_id=$1 AND
+     const rows = (await pool.query<ProfileBook & { visualCoverMediaId: string | null }>(`SELECT b.id,b.title,
+       ${personJson(true, '$2')} AS author,b.book_type AS "bookType",
+       CASE WHEN b.book_type='visual_story' THEN NULL::text ELSE b.cover END AS cover,
+       CASE WHEN b.book_type='visual_story' THEN array_to_string(vs.categories,' · ') ELSE b.genre END AS genre,
+       extract(year from b.created_at)::int AS year,
+       CASE WHEN b.book_type='visual_story' THEN
+         (SELECT count(*)::int FROM visual_story_chapter_reads r JOIN visual_story_chapters c ON c.id=r.chapter_id
+           WHERE c.book_id=b.id AND ${directContactOpenSql('$2','b.author_id')} AND ${directContactOpenSql('$2','r.reader_id')})
+         ELSE (SELECT count(*)::int FROM book_reads WHERE book_id=b.id) END AS "readCount",
+       vs.cover_media_id AS "visualCoverMediaId",${publicBook()} AS "isPublic"
+       FROM authored_books b JOIN community_users u ON u.id=b.author_id
+       LEFT JOIN visual_story_books vs ON vs.id=b.id WHERE b.author_id=$1 AND
       ($1=$2 OR ${publicBook()}) AND ($3::uuid IS NULL OR b.id<$3)
       ORDER BY b.id DESC LIMIT 16`, [id, uid, cursor])).rows;
-    const books = rows.slice(0, 15);
+     const books = await Promise.all(rows.slice(0, 15).map(async ({ visualCoverMediaId, ...book }) => ({
+       ...book,
+       cover: book.bookType === 'visual_story' && visualCoverMediaId
+         ? await visualStoryMediaAccessUrl(visualCoverMediaId) : book.cover,
+     })));
     return res.json({ books, bulletins: [], nextCursor: rows.length > 15 ? books.at(-1)!.id : null });
   }
   if (tab !== 'bulletins' && tab !== 'liked') return fail(400, 'İçerik türünü seç.');
@@ -156,10 +179,11 @@ router.post('/profile-uploads', route(async (req, res) => {
 }));
 router.get('/profile-media/:id', route(async (req, res) => {
   const id = uuid(req.params.id);
-  const image = (await pool.query<{ content_type: string; sealed: boolean }>(
-    'SELECT content_type,sealed FROM profile_uploads WHERE id=$1 AND attached', [id],
+  const image = (await pool.query<{ content_type: string; sealed: boolean; owner_id: string }>(
+    'SELECT content_type,sealed,owner_id FROM profile_uploads WHERE id=$1 AND attached', [id],
   )).rows[0];
   if (!image) return fail(404, 'Fotoğraf bulunamadı.');
+  await assertDirectProfileVisible(pool, viewer(req), image.owner_id);
   res.setHeader('Content-Type', image.sealed ? 'image/jpeg' : image.content_type); res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'private,no-store');
   const stream = (image.sealed ? profileCanonicalObject(id) : profileObject(id)).createReadStream();

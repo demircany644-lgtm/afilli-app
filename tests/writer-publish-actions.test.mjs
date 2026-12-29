@@ -19,5 +19,6 @@ test('writer action bar hides only in full-screen editor mode, which keeps its o
   const source = await readFile(screenPath, 'utf8');
   assert.match(source, /\{!focus \? \([\s\S]*?<View style=\{ws\.actionBar\} testID="writer-action-bar">/);
   assert.match(source, /testID="writer-focus-save"/);
+  assert.match(source, /testID="writer-focus-publish"/);
   assert.match(source, /accessibilityLabel="Taslağı kaydet"/);
 });

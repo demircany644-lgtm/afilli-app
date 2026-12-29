@@ -35,6 +35,7 @@ const KIND: Record<SocialNotification['kind'], { icon: keyof typeof Feather.glyp
   store_order: { icon: 'shopping-bag', label: 'Mağaza siparişi' },
   account_appeal: { icon: 'shield', label: 'Engel kaldırma başvurusu' },
   writer_badge: { icon: 'award', label: 'Popüler Yazar rozeti' },
+  feedback_reply: { icon: 'message-circle', label: 'Şikâyet veya öneri yanıtı' },
   book_promotion: { icon: 'award', label: 'Kitap tanıtımı kararı' },
   admin_publication: { icon: 'bell', label: 'Yeni yönetici paylaşımı' },
   admin_broadcast: { icon: 'bell', label: 'Afilli duyurusu' },
@@ -211,6 +212,14 @@ export default function Notifications() {
         catch (e) { if (alive()) setOpenErr(apiError(e, 'Bildirim okundu olarak işaretlenemedi.')); }
       }
       if (alive()) router.push('/account-appeal');
+      return;
+    }
+    if (n.kind === 'feedback_reply') {
+      if (!n.read && userId) {
+        try { await readBookNotification(n.id, actorRequest(userId)); if (alive()) refresh(); }
+        catch (e) { if (alive()) setOpenErr(apiError(e, 'Geri bildirim yanıtı okundu olarak işaretlenemedi.')); }
+      }
+      if (alive()) router.push('/feedback');
       return;
     }
     if (n.kind === 'writer_badge') {

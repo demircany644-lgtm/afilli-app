@@ -1,5 +1,5 @@
 import React from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
 import { Feather } from '@expo/vector-icons';
@@ -177,8 +177,10 @@ const useStStyles = makeStyles((t) => {
   centerTitle: { color: P.text, fontFamily: F.serifBold, fontSize: 31, marginTop: 10 },
   centerDescription: { color: P.muted, fontFamily: F.body, fontSize: 14, lineHeight: 21, marginTop: 7, maxWidth: 320 },
   centerChoices: { paddingHorizontal: 18, gap: 12 },
+  centerScroll: { paddingBottom: 28 },
   choice: { minHeight: 98, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 15, paddingVertical: 16, borderRadius: 20, borderWidth: 1, borderColor: P.border, backgroundColor: P.card },
   writerChoice: { borderColor: P.gold },
+  okeyChoice: { borderColor: P.gold },
   choiceIcon: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: P.background },
   writerIcon: { borderWidth: 1, borderColor: P.gold },
   choiceTitle: { color: P.text, fontFamily: F.semi, fontSize: 16 },
@@ -215,40 +217,52 @@ function Messages() {
     <View style={{ flex: 1, backgroundColor: P.background }} testID="messages-center">
       <MarbleBackground />
       <TopBar title="Mesajlar" />
-      <View style={st.centerIntro}>
-        <Text style={st.centerEyebrow}>AFILLI · YAZIŞMALAR</Text>
-        <Text accessibilityRole="header" style={st.centerTitle}>Sözün iki yolu</Text>
-        <Text style={st.centerDescription}>Özel mektupların ya da yazarlarla aynı odada buluş.</Text>
-      </View>
-      <View style={st.centerChoices}>
-        <Pressable testID="messages-choice-private" accessibilityRole="button"
-          accessibilityLabel={unreadMessages ? `Mesajlarım, ${unreadMessages} okunmamış mesaj` : 'Mesajlarım'}
-          accessibilityHint="Özel mesaj kutunu açar" onPress={() => go('/messages-inbox')}
-          style={({ pressed }) => [st.choice, { opacity: pressed ? 0.78 : 1 }]}>
-          <View style={st.choiceIcon}><Feather name="mail" size={21} color={P.text} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={st.choiceTitle}>Mesajlarım</Text>
-            <Text style={st.choiceCopy}>Yalnızca sana ve yazıştığın kişiye ait mektuplar.</Text>
-          </View>
-          {unreadMessages > 0 ? <View testID="messages-choice-private-unread" accessibilityLabel={`${unreadMessages} okunmamış mesaj`}
-            style={st.unreadPill}><Text style={st.unreadText}>{unreadMessages > 99 ? '99+' : unreadMessages}</Text></View> : null}
-          <Feather name="chevron-right" size={20} color={P.muted} />
-        </Pressable>
-        <Pressable testID="messages-choice-writer-chat" accessibilityRole="button" accessibilityLabel="Yazar Sohbeti"
-          accessibilityHint="Afilli ortak yazar sohbetini açar" onPress={() => go('/android-web-chat?from=messages')}
-          style={({ pressed }) => [st.choice, st.writerChoice, { opacity: pressed ? 0.78 : 1 }]}>
-          <View style={[st.choiceIcon, st.writerIcon]}><Feather name="users" size={21} color={P.text} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={st.choiceTitle}>Yazar Sohbeti</Text>
-            <Text style={st.choiceCopy}>Afilli ana salonunda yazarlarla buluş.</Text>
-          </View>
-          <Feather name="chevron-right" size={20} color={P.muted} />
-        </Pressable>
-      </View>
-      <View style={st.privacyNote}>
-        <Feather name="shield" size={15} color={P.muted} />
-        <Text style={st.privacyCopy}>{WRITER_CHAT_PRIVACY_SUMMARY}</Text>
-      </View>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={st.centerScroll} showsVerticalScrollIndicator={false}>
+        <View style={st.centerIntro}>
+          <Text style={st.centerEyebrow}>AFILLI · YAZIŞMALAR</Text>
+          <Text accessibilityRole="header" style={st.centerTitle}>Sözün iki yolu</Text>
+          <Text style={st.centerDescription}>Özel mektupların ya da yazarlarla aynı odada buluş.</Text>
+        </View>
+        <View style={st.centerChoices}>
+          <Pressable testID="messages-choice-private" accessibilityRole="button"
+            accessibilityLabel={unreadMessages ? `Mesajlarım, ${unreadMessages} okunmamış mesaj` : 'Mesajlarım'}
+            accessibilityHint="Özel mesaj kutunu açar" onPress={() => go('/messages-inbox')}
+            style={({ pressed }) => [st.choice, { opacity: pressed ? 0.78 : 1 }]}>
+            <View style={st.choiceIcon}><Feather name="mail" size={21} color={P.text} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={st.choiceTitle}>Mesajlarım</Text>
+              <Text style={st.choiceCopy}>Yalnızca sana ve yazıştığın kişiye ait mektuplar.</Text>
+            </View>
+            {unreadMessages > 0 ? <View testID="messages-choice-private-unread" accessibilityLabel={`${unreadMessages} okunmamış mesaj`}
+              style={st.unreadPill}><Text style={st.unreadText}>{unreadMessages > 99 ? '99+' : unreadMessages}</Text></View> : null}
+            <Feather name="chevron-right" size={20} color={P.muted} />
+          </Pressable>
+          <Pressable testID="messages-choice-writer-chat" accessibilityRole="button" accessibilityLabel="Yazar Sohbeti"
+            accessibilityHint="Afilli ortak yazar sohbetini açar" onPress={() => go('/android-web-chat?from=messages')}
+            style={({ pressed }) => [st.choice, st.writerChoice, { opacity: pressed ? 0.78 : 1 }]}>
+            <View style={[st.choiceIcon, st.writerIcon]}><Feather name="users" size={21} color={P.text} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={st.choiceTitle}>Yazar Sohbeti</Text>
+              <Text style={st.choiceCopy}>Afilli ana salonunda yazarlarla buluş.</Text>
+            </View>
+            <Feather name="chevron-right" size={20} color={P.muted} />
+          </Pressable>
+          <Pressable testID="messages-choice-okey" accessibilityRole="button" accessibilityLabel="Okey Masası"
+            accessibilityHint="Açık masaları gör veya Okey masası kur" onPress={() => go('/okey')}
+            style={({ pressed }) => [st.choice, st.okeyChoice, { opacity: pressed ? 0.78 : 1 }]}>
+            <View style={[st.choiceIcon, st.writerIcon]}><Feather name="grid" size={21} color={P.text} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={st.choiceTitle}>Okey Masası</Text>
+              <Text style={st.choiceCopy}>Masalara katıl veya arkadaşların için masa kur.</Text>
+            </View>
+            <Feather name="chevron-right" size={20} color={P.muted} />
+          </Pressable>
+        </View>
+        <View style={st.privacyNote}>
+          <Feather name="shield" size={15} color={P.muted} />
+          <Text style={st.privacyCopy}>{WRITER_CHAT_PRIVACY_SUMMARY}</Text>
+        </View>
+      </ScrollView>
     </View>
   );
 }

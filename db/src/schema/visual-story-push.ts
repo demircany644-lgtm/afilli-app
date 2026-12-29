@@ -1,6 +1,9 @@
 import { pgSequence } from 'drizzle-orm/pg-core';
 
 export {
+  authoredBooks,
+} from './community';
+export {
   visualStoryMedia,
   visualStoryBooks,
   visualStoryChapters,

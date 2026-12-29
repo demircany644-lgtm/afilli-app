@@ -17,9 +17,11 @@ test('Android writer records origin only on first server creation and can recove
   assert.match(shelf, /restoreMutation\.mutateAsync\(\{ id: book\.id \}\)/);
   assert.match(shelf, /writer-deleted-book-/);
   assert.match(shelf, /writer-restore-book-/);
-  assert.match(shelf, /15 gün içinde geri yükle/);
+  assert.match(shelf, /2 gün içinde geri yükle/);
   assert.match(shelf, /await deleted\.refetch\(\)/);
-  assert.match(screen, /15 gün içinde Silinen kitaplar bölümünden geri yükleyebilirsin/);
+  assert.match(screen, /2 gün içinde Silinen kitaplar bölümünden geri yükleyebilirsin/);
+  assert.match(screen, /testID="writer-focus-publish"/);
+  assert.match(sync, /r\.baseRevision === 0 && !hasMeaningfulWriterContent\(r\.doc\)/);
   assert.match(api, /\/writer-books\/deleted:/);
   assert.match(api, /\/writer-books\/\{id\}\/restore:/);
 });

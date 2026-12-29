@@ -10,6 +10,7 @@ import { logger } from './logger';
 
 const CHANNEL = 'afilli_okey_events';
 const GAME_ROOM_PREFIX = 'okey:';
+const LOBBY_ROOM = 'okey:lobby';
 const SCORES_ROOM = 'okey:scores';
 const chatSchema = z.object({
   gameId: z.uuid(),
@@ -18,6 +19,7 @@ const chatSchema = z.object({
 });
 
 export type OkeyChatMessage = {
+  kind?: 'user' | 'system';
   id: string;
   userId: string;
   nickname: string;
@@ -30,10 +32,20 @@ export type OkeyRealtimeEvent =
   | { gameId: string; kind: 'changed' }
   | { gameId: string; kind: 'scores_changed' }
   | { gameId: string; kind: 'chat_clear' }
-  | { gameId: string; kind: 'member_removed'; userId: string }
+  | { gameId: string; kind: 'player_left'; userId: string }
+  | { kind: 'presence_changed'; gameIds?: string[] }
   | { gameId: string; kind: 'chat'; message: OkeyChatMessage };
 
-type OkeySocketData = { userId: string; sessionHash: string; chatLastAt?: number; chatWindowAt?: number; chatCount?: number };
+type OkeySocketData = {
+  userId: string;
+  sessionHash: string;
+  presenceId?: string;
+  presenceScope?: string;
+  presenceHeartbeat?: NodeJS.Timeout;
+  chatLastAt?: number;
+  chatWindowAt?: number;
+  chatCount?: number;
+};
 
 function sessionToken(socket: Socket): string | null {
   const authToken = socket.handshake.auth?.token;
@@ -58,6 +70,155 @@ export async function publishOkeyEvent(client: PoolClient | typeof pool, event: 
   const payload = JSON.stringify(event);
   if (Buffer.byteLength(payload, 'utf8') > 7000) throw new Error('Okey event is too large.');
   await client.query('SELECT pg_notify($1,$2)', [CHANNEL, payload]);
+}
+
+async function presenceGameIds(userId: string, client: PoolClient | typeof pool = pool) {
+  const result = await client.query<{ gameId: string }>(`SELECT DISTINCT g.id AS "gameId"
+    FROM okey_game_players p
+    JOIN okey_games g ON g.id=p.game_id
+    WHERE p.user_id=$1 AND g.status IN ('waiting','playing') AND g.expires_at>now()
+    ORDER BY g.id`, [userId]);
+  return result.rows.map((row) => row.gameId);
+}
+
+async function isOnlineInGame(userId: string, gameId: string, client: PoolClient | typeof pool = pool) {
+  const result = await client.query<{ online: boolean }>(`SELECT EXISTS (
+    SELECT 1 FROM okey_live_connections presence
+    JOIN afilli_auth_sessions session
+      ON session.token_hash=presence.session_hash AND session.user_id=presence.user_id
+    JOIN afilli_auth_accounts account ON account.user_id=session.user_id
+    WHERE presence.user_id=$1 AND (presence.scope='lobby' OR presence.scope=$2)
+      AND presence.last_seen_at>now()-interval '45 seconds'
+      AND session.revoked_at IS NULL AND session.expires_at>now() AND session.access_mode='normal'
+      AND account.disabled=false AND (account.email_verified OR account.email_verification_skipped)
+      AND (session.parent_session_hash IS NULL OR EXISTS (
+        SELECT 1 FROM afilli_auth_sessions parent
+        WHERE parent.token_hash=session.parent_session_hash AND parent.user_id=session.user_id
+          AND parent.revoked_at IS NULL AND parent.expires_at>now()
+      ))
+      AND NOT EXISTS (
+        SELECT 1 FROM afilli_account_restrictions restriction
+        WHERE restriction.user_id=presence.user_id AND restriction.restriction_type='ban'
+          AND restriction.ended_at IS NULL
+          AND (restriction.expires_at IS NULL OR restriction.expires_at>clock_timestamp())
+          AND NOT EXISTS (
+            SELECT 1 FROM admin_bootstrap_grants owner
+            WHERE owner.identifier_hash=$3 AND owner.user_id=presence.user_id
+          )
+      )
+  ) AS online`, [userId, gameId, PLATFORM_OWNER_IDENTIFIER_HASH]);
+  return result.rows[0]?.online === true;
+}
+
+async function publishPresenceChat(client: PoolClient | typeof pool, gameId: string, userId: string, online: boolean) {
+  const result = await client.query<{ nickname: string }>(
+    'SELECT nickname FROM community_users WHERE id=$1', [userId],
+  );
+  const nickname = result.rows[0]?.nickname;
+  if (!nickname) return;
+  await publishOkeyEvent(client, {
+    gameId,
+    kind: 'chat',
+    message: {
+      kind: 'system',
+      id: randomUUID(),
+      userId,
+      nickname: '',
+      avatar: null,
+      text: `${nickname} ${online ? 'çevrimiçi oldu.' : 'çevrimdışı oldu.'}`,
+      sentAt: new Date().toISOString(),
+    },
+  });
+}
+
+async function publishPresenceTransitions(client: PoolClient | typeof pool, gameIds: string[], before: Map<string, boolean>, userId: string) {
+  const changedGames: string[] = [];
+  for (const gameId of gameIds) {
+    const wasOnline = before.get(gameId) ?? false;
+    const isOnline = await isOnlineInGame(userId, gameId, client);
+    if (wasOnline === isOnline) continue;
+    changedGames.push(gameId);
+    await publishPresenceChat(client, gameId, userId, isOnline);
+  }
+  await publishOkeyEvent(client, { kind: 'presence_changed', gameIds: changedGames });
+}
+
+async function clearPresence(socket: Socket) {
+  const data = socket.data as OkeySocketData;
+  const presenceId = data.presenceId;
+  if (data.presenceHeartbeat) clearInterval(data.presenceHeartbeat);
+  data.presenceHeartbeat = undefined;
+  data.presenceId = undefined;
+  data.presenceScope = undefined;
+  if (!presenceId) return;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`okey-presence:${data.userId}`]);
+    const gameIds = await presenceGameIds(data.userId, client);
+    const before = new Map<string, boolean>();
+    for (const gameId of gameIds) before.set(gameId, await isOnlineInGame(data.userId, gameId, client));
+    const removed = await client.query('DELETE FROM okey_live_connections WHERE socket_id=$1', [presenceId]);
+    if (removed.rowCount) await publishPresenceTransitions(client, gameIds, before, data.userId);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function setPresenceScope(socket: Socket, scope: string) {
+  const data = socket.data as OkeySocketData;
+  if (data.presenceScope === scope && data.presenceId) {
+    await pool.query(`UPDATE okey_live_connections SET last_seen_at=now()
+      WHERE socket_id=$1 AND session_hash=$2`, [data.presenceId, data.sessionHash]);
+    return;
+  }
+  const presenceId = `${process.pid}:${socket.id}`;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`okey-presence:${data.userId}`]);
+    const gameIds = await presenceGameIds(data.userId, client);
+    const before = new Map<string, boolean>();
+    for (const gameId of gameIds) before.set(gameId, await isOnlineInGame(data.userId, gameId, client));
+    if (data.presenceId) {
+      await client.query('DELETE FROM okey_live_connections WHERE socket_id=$1', [data.presenceId]);
+    }
+    await client.query(`INSERT INTO okey_live_connections(socket_id,user_id,session_hash,scope,last_seen_at)
+      VALUES($1,$2,$3,$4,now())
+      ON CONFLICT(socket_id) DO UPDATE SET
+        user_id=EXCLUDED.user_id,session_hash=EXCLUDED.session_hash,scope=EXCLUDED.scope,last_seen_at=now()`,
+    [presenceId, data.userId, data.sessionHash, scope]);
+    await publishPresenceTransitions(client, gameIds, before, data.userId);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+  if (data.presenceHeartbeat) clearInterval(data.presenceHeartbeat);
+  data.presenceId = presenceId;
+  data.presenceScope = scope;
+  data.presenceHeartbeat = setInterval(() => {
+    void pool.query(`UPDATE okey_live_connections SET last_seen_at=now()
+      WHERE socket_id=$1 AND session_hash=$2`, [presenceId, data.sessionHash]).catch(() => undefined);
+  }, 15_000);
+  data.presenceHeartbeat.unref();
+}
+
+async function joinPresenceScope(socket: Socket, scope: string) {
+  const targetRoom = scope === 'lobby' ? LOBBY_ROOM : room(scope);
+  for (const joined of [...socket.rooms]) {
+    if ((joined === LOBBY_ROOM || joined.startsWith(GAME_ROOM_PREFIX)) && joined !== targetRoom) {
+      await socket.leave(joined);
+    }
+  }
+  await socket.join(targetRoom);
+  await setPresenceScope(socket, scope);
 }
 
 async function isAllowedSocketSession(socket: Socket, gameId: string, chatOnly = false) {
@@ -91,9 +252,15 @@ async function isAllowedSocketSession(socket: Socket, gameId: string, chatOnly =
 function parseEvent(payload: string): OkeyRealtimeEvent | null {
   try {
     const value = JSON.parse(payload) as OkeyRealtimeEvent;
+    if (value && value.kind === 'presence_changed') {
+      if (value.gameIds !== undefined
+        && (!Array.isArray(value.gameIds) || value.gameIds.some((gameId) =>
+          typeof gameId !== 'string' || !/^[0-9a-f-]{36}$/i.test(gameId)))) return null;
+      return value;
+    }
     if (!value || typeof value.gameId !== 'string' || !/^[0-9a-f-]{36}$/i.test(value.gameId)) return null;
     if (value.kind === 'changed' || value.kind === 'scores_changed' || value.kind === 'chat_clear') return value;
-    if (value.kind === 'member_removed' && typeof value.userId === 'string') return value;
+    if (value.kind === 'player_left' && typeof value.userId === 'string') return value;
     if (value.kind === 'chat' && value.message && typeof value.message.text === 'string') return value;
     return null;
   } catch {
@@ -104,6 +271,14 @@ function parseEvent(payload: string): OkeyRealtimeEvent | null {
 function handleEvent(io: SocketServer, payload: string) {
   const event = parseEvent(payload);
   if (!event) return;
+  if (event.kind === 'presence_changed') {
+    io.to(SCORES_ROOM).emit('okey:presence:changed');
+    io.to(LOBBY_ROOM).emit('okey:lobby:changed');
+    for (const gameId of event.gameIds ?? []) {
+      io.to(room(gameId)).emit('okey:presence:changed', { gameId });
+    }
+    return;
+  }
   if (event.kind === 'scores_changed') {
     io.to(SCORES_ROOM).emit('okey:scores:changed');
     return;
@@ -111,17 +286,38 @@ function handleEvent(io: SocketServer, payload: string) {
   const targetRoom = room(event.gameId);
   if (event.kind === 'changed') {
     io.to(targetRoom).emit('okey:changed', { gameId: event.gameId });
+    io.to(LOBBY_ROOM).emit('okey:lobby:changed');
     return;
   }
   if (event.kind === 'chat_clear') {
     io.to(targetRoom).emit('okey:chat:clear', { gameId: event.gameId });
     return;
   }
-  if (event.kind === 'member_removed') {
+  if (event.kind === 'player_left') {
     for (const socket of io.sockets.sockets.values()) {
-      if ((socket.data as OkeySocketData).userId === event.userId) void socket.leave(targetRoom);
+      const data = socket.data as OkeySocketData;
+      if (data.userId === event.userId && socket.rooms.has(targetRoom)) {
+        void socket.leave(targetRoom);
+        if (data.presenceScope === event.gameId) void clearPresence(socket).catch(() => undefined);
+      }
     }
+    io.to(targetRoom).emit('okey:playerLeft', { gameId: event.gameId, userId: event.userId });
     io.to(targetRoom).emit('okey:changed', { gameId: event.gameId });
+    io.to(LOBBY_ROOM).emit('okey:lobby:changed');
+    void pool.query<{ nickname: string }>('SELECT nickname FROM community_users WHERE id=$1', [event.userId])
+      .then((result) => {
+        const nickname = result.rows[0]?.nickname;
+        if (!nickname) return;
+        io.to(targetRoom).emit('okey:chat', {
+          kind: 'system',
+          id: randomUUID(),
+          userId: event.userId,
+          nickname: '',
+          avatar: null,
+          text: `${nickname} masadan ayrıldı.`,
+          sentAt: new Date().toISOString(),
+        } satisfies OkeyChatMessage);
+      }).catch(() => undefined);
     return;
   }
   io.to(targetRoom).emit('okey:chat', event.message);
@@ -237,6 +433,27 @@ export function attachOkeySocketServer(server: HttpServer) {
 
   io.on('connection', (socket) => {
     void socket.join(SCORES_ROOM);
+    socket.on('okey:lobby:join', async (_input: unknown, acknowledge?: (result: { ok: boolean; error?: string }) => void) => {
+      try {
+        await startListener();
+        if (!listener) {
+          acknowledge?.({ ok: false, error: 'Anlık bağlantı kurulamadı. Yeniden dene.' });
+          return;
+        }
+        await joinPresenceScope(socket, 'lobby');
+        socket.emit('okey:lobby:changed');
+        acknowledge?.({ ok: true });
+      } catch {
+        acknowledge?.({ ok: false, error: 'Okey salonuna bağlanılamadı. Yeniden dene.' });
+      }
+    });
+    socket.on('okey:lobby:leave', async (_input: unknown, acknowledge?: (result: { ok: boolean }) => void) => {
+      await socket.leave(LOBBY_ROOM);
+      if ((socket.data as OkeySocketData).presenceScope === 'lobby') {
+        await clearPresence(socket).catch(() => undefined);
+      }
+      acknowledge?.({ ok: true });
+    });
     socket.on('okey:join', async (input: unknown, acknowledge?: (result: { ok: boolean; error?: string }) => void) => {
       const gameId = typeof input === 'object' && input !== null
         ? (input as { gameId?: unknown }).gameId : null;
@@ -254,7 +471,7 @@ export function attachOkeySocketServer(server: HttpServer) {
           acknowledge?.({ ok: false, error: 'Bu masaya erişimin yok.' });
           return;
         }
-        await socket.join(room(gameId));
+        await joinPresenceScope(socket, gameId);
         socket.emit('okey:changed', { gameId });
         acknowledge?.({ ok: true });
       } catch {
@@ -323,6 +540,9 @@ export function attachOkeySocketServer(server: HttpServer) {
         return;
       }
       await socket.leave(room(gameId));
+      if ((socket.data as OkeySocketData).presenceScope === gameId) {
+        await clearPresence(socket).catch(() => undefined);
+      }
       void publishOkeyEvent(pool, { gameId, kind: 'chat_clear' }).catch(() => undefined);
       acknowledge?.({ ok: true });
     });
@@ -330,6 +550,7 @@ export function attachOkeySocketServer(server: HttpServer) {
     socket.on('disconnecting', () => {
       const games = [...socket.rooms].filter((entry) => entry.startsWith(GAME_ROOM_PREFIX))
         .map((entry) => entry.slice(GAME_ROOM_PREFIX.length));
+      void clearPresence(socket).catch(() => undefined);
       for (const gameId of games) {
         void publishOkeyEvent(pool, { gameId, kind: 'chat_clear' }).catch(() => undefined);
       }

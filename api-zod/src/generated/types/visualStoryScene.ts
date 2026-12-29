@@ -13,6 +13,8 @@ export interface VisualStoryScene {
      * @maximum 8
      */
   position: number;
+  title: string;
+  description: string;
   body: string;
   /** @nullable */
   mediaId: string | null;

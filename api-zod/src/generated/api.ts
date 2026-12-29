@@ -1046,6 +1046,95 @@ export const VerifyAccountAppealPurchaseResponse = zod.object({
 })
 
 
+export const getMyFeedbackQueryOffsetDefault = 0;
+export const getMyFeedbackQueryOffsetMin = 0;
+export const getMyFeedbackQueryOffsetMax = 1000000;
+
+
+
+export const GetMyFeedbackQueryParams = zod.object({
+  "offset": zod.coerce.number().int().min(getMyFeedbackQueryOffsetMin).max(getMyFeedbackQueryOffsetMax).default(getMyFeedbackQueryOffsetDefault)
+})
+
+export const GetMyFeedbackResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "type": zod.enum(['complaint', 'suggestion']),
+  "subject": zod.string(),
+  "description": zod.string(),
+  "status": zod.enum(['new', 'reviewing', 'answered', 'resolved', 'rejected']),
+  "attachmentId": zod.uuid().nullable(),
+  "adminReply": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "total": zod.int(),
+  "nextOffset": zod.int().nullable()
+})
+
+
+export const createFeedbackBodySubjectMax = 120;
+
+export const createFeedbackBodyDescriptionMax = 5000;
+
+
+
+export const CreateFeedbackBody = zod.object({
+  "requestId": zod.uuid(),
+  "type": zod.enum(['complaint', 'suggestion']),
+  "subject": zod.string().min(1).max(createFeedbackBodySubjectMax),
+  "description": zod.string().min(1).max(createFeedbackBodyDescriptionMax),
+  "attachmentId": zod.uuid().optional()
+})
+
+export const CreateFeedbackResponse = zod.object({
+  "id": zod.uuid(),
+  "type": zod.enum(['complaint', 'suggestion']),
+  "subject": zod.string(),
+  "description": zod.string(),
+  "status": zod.enum(['new', 'reviewing', 'answered', 'resolved', 'rejected']),
+  "attachmentId": zod.uuid().nullable(),
+  "adminReply": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+export const requestFeedbackUploadBodySizeMax = 10485760;
+
+
+
+export const RequestFeedbackUploadBody = zod.object({
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp']),
+  "size": zod.int().min(1).max(requestFeedbackUploadBodySizeMax)
+})
+
+export const RequestFeedbackUploadResponse = zod.object({
+  "id": zod.uuid(),
+  "uploadUrl": zod.url()
+})
+
+
+export const CompleteFeedbackUploadParams = zod.object({
+  "id": zod.string()
+})
+
+export const CompleteFeedbackUploadResponse = zod.object({
+  "id": zod.uuid(),
+  "url": zod.string()
+})
+
+
+export const GetFeedbackMediaAccessParams = zod.object({
+  "id": zod.string()
+})
+
+export const GetFeedbackMediaAccessResponse = zod.object({
+  "id": zod.uuid(),
+  "url": zod.url()
+})
+
+
 export const GetMyPremiumResponse = zod.object({
   "active": zod.boolean(),
   "source": zod.union([zod.literal('free'),zod.literal('paid'),zod.literal('coin'),zod.literal('share_reward'),zod.literal(null)]).nullable(),
@@ -1856,6 +1945,62 @@ export const LiftAdminAccountRestrictionResponse = zod.object({
 })
 
 
+export const getAdminDirectMessageBlocksQueryQMax = 100;
+
+export const getAdminDirectMessageBlocksQueryFromDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getAdminDirectMessageBlocksQueryToDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getAdminDirectMessageBlocksQueryOffsetDefault = 0;
+export const getAdminDirectMessageBlocksQueryOffsetMin = 0;
+export const getAdminDirectMessageBlocksQueryOffsetMax = 1000000;
+
+
+
+export const GetAdminDirectMessageBlocksQueryParams = zod.object({
+  "q": zod.coerce.string().max(getAdminDirectMessageBlocksQueryQMax).optional(),
+  "fromDate": zod.coerce.string().regex(getAdminDirectMessageBlocksQueryFromDateRegExp).optional(),
+  "toDate": zod.coerce.string().regex(getAdminDirectMessageBlocksQueryToDateRegExp).optional(),
+  "offset": zod.coerce.number().int().min(getAdminDirectMessageBlocksQueryOffsetMin).max(getAdminDirectMessageBlocksQueryOffsetMax).default(getAdminDirectMessageBlocksQueryOffsetDefault)
+})
+
+export const getAdminDirectMessageBlocksResponseItemsItemBlockerIdMax = 120;
+
+export const getAdminDirectMessageBlocksResponseItemsItemBlockedIdMax = 120;
+
+
+
+export const GetAdminDirectMessageBlocksResponse = zod.object({
+  "items": zod.array(zod.object({
+  "blockerId": zod.string().min(1).max(getAdminDirectMessageBlocksResponseItemsItemBlockerIdMax),
+  "blockerNickname": zod.string(),
+  "blockedId": zod.string().min(1).max(getAdminDirectMessageBlocksResponseItemsItemBlockedIdMax),
+  "blockedNickname": zod.string(),
+  "createdAt": zod.coerce.date()
+})),
+  "total": zod.int(),
+  "nextOffset": zod.int().nullable()
+})
+
+
+export const liftAdminDirectMessageBlockBodyBlockerIdMax = 120;
+
+export const liftAdminDirectMessageBlockBodyBlockedIdMax = 120;
+
+export const liftAdminDirectMessageBlockBodyReasonMin = 3;
+export const liftAdminDirectMessageBlockBodyReasonMax = 300;
+
+
+
+export const LiftAdminDirectMessageBlockBody = zod.object({
+  "blockerId": zod.string().min(1).max(liftAdminDirectMessageBlockBodyBlockerIdMax),
+  "blockedId": zod.string().min(1).max(liftAdminDirectMessageBlockBodyBlockedIdMax),
+  "reason": zod.string().min(liftAdminDirectMessageBlockBodyReasonMin).max(liftAdminDirectMessageBlockBodyReasonMax)
+})
+
+export const LiftAdminDirectMessageBlockResponse = zod.object({
+  "lifted": zod.boolean()
+})
+
+
 export const getStoreCatalogResponseProductsItemPriceKurusMin = 0;
 
 
@@ -2440,6 +2585,8 @@ export const getDiscoveryBooksResponseItemsItemAuthorUsernameColorRegExp = new R
 export const getDiscoveryBooksResponseItemsItemAuthorStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getDiscoveryBooksResponseItemsItemAuthorStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getDiscoveryBooksResponseItemsItemAuthorStaffStyleOneNameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const getDiscoveryBooksResponseItemsItemChapterCountMin = 0;
+
 
 
 export const GetDiscoveryBooksResponse = zod.object({
@@ -2471,8 +2618,10 @@ export const GetDiscoveryBooksResponse = zod.object({
   "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
   "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
+  "bookType": zod.enum(['normal', 'visual_story']),
   "coverUrl": zod.string().nullish(),
   "genres": zod.array(zod.string()),
+  "chapterCount": zod.int().min(getDiscoveryBooksResponseItemsItemChapterCountMin),
   "readCount": zod.int(),
   "likeCount": zod.int(),
   "commentCount": zod.int(),
@@ -2492,6 +2641,8 @@ export const getPromotedBooksResponseAuthorUsernameColorRegExp = new RegExp('^#[
 export const getPromotedBooksResponseAuthorStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getPromotedBooksResponseAuthorStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getPromotedBooksResponseAuthorStaffStyleOneNameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const getPromotedBooksResponseChapterCountMin = 0;
+
 
 
 export const GetPromotedBooksResponseItem = zod.object({
@@ -2522,8 +2673,10 @@ export const GetPromotedBooksResponseItem = zod.object({
   "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
   "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
+  "bookType": zod.enum(['normal', 'visual_story']),
   "coverUrl": zod.string().nullish(),
   "genres": zod.array(zod.string()),
+  "chapterCount": zod.int().min(getPromotedBooksResponseChapterCountMin),
   "readCount": zod.int(),
   "likeCount": zod.int(),
   "commentCount": zod.int(),
@@ -2545,6 +2698,8 @@ export const getReaderReadBooksResponseAuthorUsernameColorRegExp = new RegExp('^
 export const getReaderReadBooksResponseAuthorStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getReaderReadBooksResponseAuthorStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getReaderReadBooksResponseAuthorStaffStyleOneNameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const getReaderReadBooksResponseChapterCountMin = 0;
+
 
 
 export const GetReaderReadBooksResponseItem = zod.object({
@@ -2575,8 +2730,10 @@ export const GetReaderReadBooksResponseItem = zod.object({
   "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
   "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
+  "bookType": zod.enum(['normal', 'visual_story']),
   "coverUrl": zod.string().nullish(),
   "genres": zod.array(zod.string()),
+  "chapterCount": zod.int().min(getReaderReadBooksResponseChapterCountMin),
   "readCount": zod.int(),
   "likeCount": zod.int(),
   "commentCount": zod.int(),
@@ -2600,6 +2757,8 @@ export const getBookCardsResponseAuthorUsernameColorRegExp = new RegExp('^#[0-9a
 export const getBookCardsResponseAuthorStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getBookCardsResponseAuthorStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getBookCardsResponseAuthorStaffStyleOneNameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const getBookCardsResponseChapterCountMin = 0;
+
 
 
 export const GetBookCardsResponseItem = zod.object({
@@ -2630,8 +2789,10 @@ export const GetBookCardsResponseItem = zod.object({
   "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
   "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
+  "bookType": zod.enum(['normal', 'visual_story']),
   "coverUrl": zod.string().nullish(),
   "genres": zod.array(zod.string()),
+  "chapterCount": zod.int().min(getBookCardsResponseChapterCountMin),
   "readCount": zod.int(),
   "likeCount": zod.int(),
   "commentCount": zod.int(),
@@ -2916,6 +3077,91 @@ export const DecideAdminAccountAppealResponse = zod.object({
   "blockReason": zod.string(),
   "blockedAt": zod.coerce.date()
 }))
+
+
+export const getAdminFeedbackQueryQMax = 100;
+
+export const getAdminFeedbackQueryOffsetDefault = 0;
+export const getAdminFeedbackQueryOffsetMin = 0;
+export const getAdminFeedbackQueryOffsetMax = 1000000;
+
+
+
+export const GetAdminFeedbackQueryParams = zod.object({
+  "type": zod.enum(['complaint', 'suggestion']).optional(),
+  "status": zod.enum(['new', 'reviewing', 'answered', 'resolved', 'rejected']).optional(),
+  "q": zod.coerce.string().max(getAdminFeedbackQueryQMax).optional(),
+  "offset": zod.coerce.number().int().min(getAdminFeedbackQueryOffsetMin).max(getAdminFeedbackQueryOffsetMax).default(getAdminFeedbackQueryOffsetDefault)
+})
+
+export const GetAdminFeedbackResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "type": zod.enum(['complaint', 'suggestion']),
+  "subject": zod.string(),
+  "description": zod.string(),
+  "status": zod.enum(['new', 'reviewing', 'answered', 'resolved', 'rejected']),
+  "attachmentId": zod.uuid().nullable(),
+  "adminReply": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}).and(zod.object({
+  "userId": zod.string(),
+  "nickname": zod.string(),
+  "email": zod.string()
+}))),
+  "total": zod.int(),
+  "nextOffset": zod.int().nullable()
+})
+
+
+export const UpdateAdminFeedbackParams = zod.object({
+  "id": zod.string()
+})
+
+export const updateAdminFeedbackBodyReplyMin = 3;
+export const updateAdminFeedbackBodyReplyMax = 3000;
+
+
+
+export const UpdateAdminFeedbackBody = zod.object({
+  "status": zod.enum(['new', 'reviewing', 'answered', 'resolved', 'rejected']).optional(),
+  "reply": zod.string().min(updateAdminFeedbackBodyReplyMin).max(updateAdminFeedbackBodyReplyMax).nullish()
+})
+
+export const UpdateAdminFeedbackResponse = zod.object({
+  "id": zod.uuid(),
+  "type": zod.enum(['complaint', 'suggestion']),
+  "subject": zod.string(),
+  "description": zod.string(),
+  "status": zod.enum(['new', 'reviewing', 'answered', 'resolved', 'rejected']),
+  "attachmentId": zod.uuid().nullable(),
+  "adminReply": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}).and(zod.object({
+  "userId": zod.string(),
+  "nickname": zod.string(),
+  "email": zod.string()
+}))
+
+
+export const GetAdminFeedbackHistoryParams = zod.object({
+  "id": zod.string()
+})
+
+export const GetAdminFeedbackHistoryResponseItem = zod.object({
+  "id": zod.uuid(),
+  "actorId": zod.string(),
+  "actorNickname": zod.string().nullable(),
+  "actorRole": zod.string().nullable(),
+  "action": zod.string(),
+  "previousStatus": zod.union([zod.enum(['new', 'reviewing', 'answered', 'resolved', 'rejected']),zod.null()]),
+  "nextStatus": zod.union([zod.enum(['new', 'reviewing', 'answered', 'resolved', 'rejected']),zod.null()]),
+  "replyChanged": zod.boolean(),
+  "createdAt": zod.coerce.date()
+})
+export const GetAdminFeedbackHistoryResponse = zod.array(GetAdminFeedbackHistoryResponseItem)
 
 
 export const GetAdminProhibitedImagesResponse = zod.object({
@@ -3731,6 +3977,22 @@ export const UpdatePushNotificationPreferencesResponse = zod.object({
 export const SendPushTestNotificationResponse = zod.void()
 
 
+export const getPushSubscriptionsResponseDevicesItemDeviceNameMax = 120;
+
+
+
+export const GetPushSubscriptionsResponse = zod.object({
+  "devices": zod.array(zod.object({
+  "deviceId": zod.uuid(),
+  "platform": zod.enum(['web', 'expo']),
+  "deviceName": zod.string().max(getPushSubscriptionsResponseDevicesItemDeviceNameMax).nullable(),
+  "deviceType": zod.enum(['browser', 'mobile', 'tablet']),
+  "createdAt": zod.coerce.date(),
+  "lastSeenAt": zod.coerce.date()
+}))
+})
+
+
 export const registerPushSubscriptionBodyDeviceSecretMin = 64;
 export const registerPushSubscriptionBodyDeviceSecretMax = 128;
 
@@ -3764,6 +4026,13 @@ export const RegisterPushSubscriptionBody = zod.object({
 })
 
 export const RegisterPushSubscriptionResponse = zod.void()
+
+
+export const RemovePushDeviceParams = zod.object({
+  "deviceId": zod.uuid()
+})
+
+export const RemovePushDeviceResponse = zod.void()
 
 
 export const getPushSubscriptionStatusBodyDeviceSecretMin = 64;
@@ -4243,6 +4512,7 @@ export const UpdateSocialSettingsResponse = zod.object({
 })
 
 
+
 export const getMyProfileResponseStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getMyProfileResponseStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getMyProfileResponseUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
@@ -4278,6 +4548,12 @@ export const GetMyProfileResponse = zod.object({
   "popularReadRank": zod.int().nullable().describe('Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers'),
   "publishedBookCount": zod.int().nullable().describe('Own count of published'),
   "lifetimeReadCount": zod.int().nullable().describe('Own lifetime eligible reads across published'),
+  "okeyLeague": zod.object({
+  "id": zod.enum(['acemiler', 'caylaklar', 'ustalar', 'profesyoneller']),
+  "name": zod.string(),
+  "points": zod.int(),
+  "rank": zod.int().min(1).describe('Position among players in the same league using the Okey standings order')
+}).nullable().describe('Public Okey league standing; null until the player has an Okey score'),
   "premiumPreferences": zod.union([zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
@@ -4325,6 +4601,7 @@ export const UpdateMyProfileBody = zod.object({
   "coverUploadId": zod.string().nullish()
 })
 
+
 export const updateMyProfileResponseStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const updateMyProfileResponseStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const updateMyProfileResponseUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
@@ -4360,6 +4637,12 @@ export const UpdateMyProfileResponse = zod.object({
   "popularReadRank": zod.int().nullable().describe('Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers'),
   "publishedBookCount": zod.int().nullable().describe('Own count of published'),
   "lifetimeReadCount": zod.int().nullable().describe('Own lifetime eligible reads across published'),
+  "okeyLeague": zod.object({
+  "id": zod.enum(['acemiler', 'caylaklar', 'ustalar', 'profesyoneller']),
+  "name": zod.string(),
+  "points": zod.int(),
+  "rank": zod.int().min(1).describe('Position among players in the same league using the Okey standings order')
+}).nullable().describe('Public Okey league standing; null until the player has an Okey score'),
   "premiumPreferences": zod.union([zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
@@ -4390,6 +4673,7 @@ export const UpdateMyProfileResponse = zod.object({
 export const UpdateMyVisibilityBody = zod.object({
   "visible": zod.boolean()
 })
+
 
 export const updateMyVisibilityResponseStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const updateMyVisibilityResponseStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
@@ -4426,6 +4710,12 @@ export const UpdateMyVisibilityResponse = zod.object({
   "popularReadRank": zod.int().nullable().describe('Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers'),
   "publishedBookCount": zod.int().nullable().describe('Own count of published'),
   "lifetimeReadCount": zod.int().nullable().describe('Own lifetime eligible reads across published'),
+  "okeyLeague": zod.object({
+  "id": zod.enum(['acemiler', 'caylaklar', 'ustalar', 'profesyoneller']),
+  "name": zod.string(),
+  "points": zod.int(),
+  "rank": zod.int().min(1).describe('Position among players in the same league using the Okey standings order')
+}).nullable().describe('Public Okey league standing; null until the player has an Okey score'),
   "premiumPreferences": zod.union([zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
@@ -4499,6 +4789,7 @@ export const GetReaderProfileParams = zod.object({
   "id": zod.string()
 })
 
+
 export const getReaderProfileResponseStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getReaderProfileResponseStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getReaderProfileResponseUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
@@ -4534,6 +4825,12 @@ export const GetReaderProfileResponse = zod.object({
   "popularReadRank": zod.int().nullable().describe('Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers'),
   "publishedBookCount": zod.int().nullable().describe('Own count of published'),
   "lifetimeReadCount": zod.int().nullable().describe('Own lifetime eligible reads across published'),
+  "okeyLeague": zod.object({
+  "id": zod.enum(['acemiler', 'caylaklar', 'ustalar', 'profesyoneller']),
+  "name": zod.string(),
+  "points": zod.int(),
+  "rank": zod.int().min(1).describe('Position among players in the same league using the Okey standings order')
+}).nullable().describe('Public Okey league standing; null until the player has an Okey score'),
   "premiumPreferences": zod.union([zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
@@ -4568,6 +4865,7 @@ export const SetProfileFollowParams = zod.object({
 export const SetProfileFollowBody = zod.object({
   "following": zod.boolean()
 })
+
 
 export const setProfileFollowResponseStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const setProfileFollowResponseStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
@@ -4604,6 +4902,12 @@ export const SetProfileFollowResponse = zod.object({
   "popularReadRank": zod.int().nullable().describe('Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers'),
   "publishedBookCount": zod.int().nullable().describe('Own count of published'),
   "lifetimeReadCount": zod.int().nullable().describe('Own lifetime eligible reads across published'),
+  "okeyLeague": zod.object({
+  "id": zod.enum(['acemiler', 'caylaklar', 'ustalar', 'profesyoneller']),
+  "name": zod.string(),
+  "points": zod.int(),
+  "rank": zod.int().min(1).describe('Position among players in the same league using the Okey standings order')
+}).nullable().describe('Public Okey league standing; null until the player has an Okey score'),
   "premiumPreferences": zod.union([zod.object({
   "profileFrame": zod.enum(['classic', 'gold', 'rose', 'midnight']),
   "profileBackground": zod.enum(['classic', 'linen', 'wine', 'starlight']),
@@ -4760,6 +5064,7 @@ export const GetProfileContentResponse = zod.object({
   "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
   "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
 }),
+  "bookType": zod.enum(['normal', 'visual_story']),
   "cover": zod.string().nullable(),
   "genre": zod.string().nullable(),
   "year": zod.int().nullable(),
@@ -8777,49 +9082,10 @@ export const SetConversationBlockBody = zod.object({
   "blocked": zod.boolean()
 })
 
-export const setConversationBlockResponsePeerStaffOneColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
-export const setConversationBlockResponsePeerStaffOneBadgeTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
-export const setConversationBlockResponsePeerUsernameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
-export const setConversationBlockResponsePeerStaffStyleOneTextColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
-export const setConversationBlockResponsePeerStaffStyleOneBubbleColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
-export const setConversationBlockResponsePeerStaffStyleOneNameColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
-
-
 export const SetConversationBlockResponse = zod.object({
-  "id": zod.string(),
-  "peer": zod.object({
-  "id": zod.string(),
-  "nickname": zod.string(),
-  "avatar": zod.string().nullable(),
-  "isBot": zod.boolean().optional(),
-  "staff": zod.union([zod.object({
-  "role": zod.union([zod.enum(['superadmin', 'management', 'admin', 'operator', 'master', 'vip']),zod.null()]).optional(),
-  "label": zod.string().nullish(),
-  "color": zod.string().regex(setConversationBlockResponsePeerStaffOneColorRegExp),
-  "badgeTextColor": zod.string().regex(setConversationBlockResponsePeerStaffOneBadgeTextColorRegExp).nullish()
-}),zod.null()]),
-  "usernameColor": zod.string().regex(setConversationBlockResponsePeerUsernameColorRegExp).nullable(),
-  "isGuest": zod.boolean(),
-  "staffStyle": zod.union([zod.object({
-  "textColor": zod.string().regex(setConversationBlockResponsePeerStaffStyleOneTextColorRegExp).nullable(),
-  "bubbleColor": zod.string().regex(setConversationBlockResponsePeerStaffStyleOneBubbleColorRegExp).nullable(),
-  "nameColor": zod.string().regex(setConversationBlockResponsePeerStaffStyleOneNameColorRegExp).nullable()
-}),zod.null()]),
-  "writerBadges": zod.array(zod.enum(['successful', 'master', 'popular'])).optional(),
-  "purchasedWriterBadges": zod.array(zod.enum(['writer', 'master', 'popular'])).optional(),
-  "premiumChatEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
-  "premiumNameColor": zod.union([zod.literal('default'),zod.literal('gold'),zod.literal('wine'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish(),
-  "premiumNameEffect": zod.union([zod.literal('none'),zod.literal('gold'),zod.literal('rose'),zod.literal('violet'),zod.literal(null)]).nullish()
-}),
-  "lastMessage": zod.string().nullable(),
-  "updatedAt": zod.string(),
-  "unreadCount": zod.int(),
-  "peerTyping": zod.boolean(),
-  "peerOnline": zod.boolean(),
-  "peerLastSeen": zod.string().nullable(),
+  "peerId": zod.string(),
   "blockedByMe": zod.boolean(),
-  "blockedMe": zod.boolean(),
-  "pushMuted": zod.boolean().optional()
+  "blockedMe": zod.boolean()
 })
 
 
@@ -10114,7 +10380,7 @@ export const SetConversationTypingResponse = zod.void()
 
 
 export const GetSocialNotificationsResponseItem = zod.object({
-  "kind": zod.enum(['book_published', 'chapter', 'message', 'book_like', 'book_comment', 'comment_reply', 'follow', 'video_like', 'video_comment', 'premium_status', 'profile_product', 'book_promotion', 'store_order', 'account_appeal', 'writer_badge', 'admin_publication', 'admin_broadcast', 'visual_story_like', 'visual_story_comment', 'visual_story_reply', 'visual_story_payment', 'visual_story_request']),
+  "kind": zod.enum(['book_published', 'chapter', 'message', 'book_like', 'book_comment', 'comment_reply', 'follow', 'video_like', 'video_comment', 'premium_status', 'profile_product', 'book_promotion', 'store_order', 'account_appeal', 'writer_badge', 'feedback_reply', 'admin_publication', 'admin_broadcast', 'visual_story_like', 'visual_story_comment', 'visual_story_reply', 'visual_story_payment', 'visual_story_request']),
   "commentId": zod.string().nullable(),
   "chapterId": zod.string().nullable(),
   "applicationId": zod.string().nullable(),
@@ -12036,7 +12302,7 @@ export const GetWriterLibraryResponse = zod.array(GetWriterLibraryResponseItem)
 
 
 /**
- * Recoverable author-deleted books, available only during the 15-day restoration window.
+ * Recoverable author-deleted books, available only during the 2-day restoration window.
  */
 export const getDeletedWriterLibraryResponseOneReviewRevisionMin = 0;
 
@@ -12354,7 +12620,7 @@ export const SaveWriterBookResponse = zod.object({
 
 
 /**
- * Hides the author's book for 15 days. After that window, the manuscript is permanently removed; bulletin posts remain but lose their book link.
+ * Hides the author's book for 2 days. After that window, the manuscript is permanently removed; bulletin posts remain but lose their book link.
  */
 export const DeleteWriterBookParams = zod.object({
   "id": zod.string()
@@ -13278,11 +13544,18 @@ export const GetPublishedBooksResponse = zod.array(GetPublishedBooksResponseItem
 
 export const getVisualStoriesQueryCategoryMax = 40;
 
+export const getVisualStoriesQuerySearchMax = 100;
+
+export const getVisualStoriesQuerySortDefault = `newest`;
+export const getVisualStoriesQueryCursorMax = 2048;
+
 
 
 export const GetVisualStoriesQueryParams = zod.object({
   "category": zod.coerce.string().max(getVisualStoriesQueryCategoryMax).optional(),
-  "cursor": zod.coerce.string().optional()
+  "search": zod.coerce.string().max(getVisualStoriesQuerySearchMax).optional(),
+  "sort": zod.enum(['recommended', 'newest']).default(getVisualStoriesQuerySortDefault),
+  "cursor": zod.coerce.string().max(getVisualStoriesQueryCursorMax).optional()
 })
 
 export const GetVisualStoriesResponse = zod.object({
@@ -13583,7 +13856,6 @@ export const CreateVisualStoryChapterParams = zod.object({
 
 export const createVisualStoryChapterResponseScenesItemPositionMax = 8;
 
-export const createVisualStoryChapterResponseScenesMin = 8;
 export const createVisualStoryChapterResponseScenesMax = 8;
 
 
@@ -13598,6 +13870,8 @@ export const CreateVisualStoryChapterResponse = zod.object({
   "scenes": zod.array(zod.object({
   "id": zod.uuid(),
   "position": zod.int().min(1).max(createVisualStoryChapterResponseScenesItemPositionMax),
+  "title": zod.string(),
+  "description": zod.string(),
   "body": zod.string(),
   "mediaId": zod.uuid().nullable(),
   "mediaUrl": zod.string().nullable(),
@@ -13605,7 +13879,7 @@ export const CreateVisualStoryChapterResponse = zod.object({
   "liked": zod.boolean(),
   "likeCount": zod.int(),
   "commentCount": zod.int()
-})).min(createVisualStoryChapterResponseScenesMin).max(createVisualStoryChapterResponseScenesMax),
+})).max(createVisualStoryChapterResponseScenesMax),
   "readable": zod.boolean(),
   "requiresPayment": zod.boolean(),
   "uniqueReaders": zod.int(),
@@ -13623,7 +13897,6 @@ export const GetVisualStoryChapterParams = zod.object({
 
 export const getVisualStoryChapterResponseScenesItemPositionMax = 8;
 
-export const getVisualStoryChapterResponseScenesMin = 8;
 export const getVisualStoryChapterResponseScenesMax = 8;
 
 
@@ -13638,6 +13911,8 @@ export const GetVisualStoryChapterResponse = zod.object({
   "scenes": zod.array(zod.object({
   "id": zod.uuid(),
   "position": zod.int().min(1).max(getVisualStoryChapterResponseScenesItemPositionMax),
+  "title": zod.string(),
+  "description": zod.string(),
   "body": zod.string(),
   "mediaId": zod.uuid().nullable(),
   "mediaUrl": zod.string().nullable(),
@@ -13645,7 +13920,7 @@ export const GetVisualStoryChapterResponse = zod.object({
   "liked": zod.boolean(),
   "likeCount": zod.int(),
   "commentCount": zod.int()
-})).min(getVisualStoryChapterResponseScenesMin).max(getVisualStoryChapterResponseScenesMax),
+})).max(getVisualStoryChapterResponseScenesMax),
   "readable": zod.boolean(),
   "requiresPayment": zod.boolean(),
   "uniqueReaders": zod.int(),
@@ -13666,9 +13941,12 @@ export const saveVisualStoryChapterBodyTitleMax = 120;
 
 export const saveVisualStoryChapterBodyScenesItemPositionMax = 8;
 
-export const saveVisualStoryChapterBodyScenesItemBodyMax = 4000;
+export const saveVisualStoryChapterBodyScenesItemTitleMax = 120;
 
-export const saveVisualStoryChapterBodyScenesMin = 8;
+export const saveVisualStoryChapterBodyScenesItemDescriptionMax = 500;
+
+export const saveVisualStoryChapterBodyScenesItemBodyMax = 20000;
+
 export const saveVisualStoryChapterBodyScenesMax = 8;
 
 
@@ -13678,15 +13956,17 @@ export const SaveVisualStoryChapterBody = zod.object({
   "expectedRevision": zod.int().min(1),
   "saveId": zod.uuid(),
   "scenes": zod.array(zod.object({
+  "id": zod.uuid().optional(),
   "position": zod.int().min(1).max(saveVisualStoryChapterBodyScenesItemPositionMax),
+  "title": zod.string().max(saveVisualStoryChapterBodyScenesItemTitleMax),
+  "description": zod.string().max(saveVisualStoryChapterBodyScenesItemDescriptionMax),
   "body": zod.string().max(saveVisualStoryChapterBodyScenesItemBodyMax),
   "mediaId": zod.uuid().nullable()
-})).min(saveVisualStoryChapterBodyScenesMin).max(saveVisualStoryChapterBodyScenesMax)
+})).max(saveVisualStoryChapterBodyScenesMax)
 })
 
 export const saveVisualStoryChapterResponseScenesItemPositionMax = 8;
 
-export const saveVisualStoryChapterResponseScenesMin = 8;
 export const saveVisualStoryChapterResponseScenesMax = 8;
 
 
@@ -13701,6 +13981,8 @@ export const SaveVisualStoryChapterResponse = zod.object({
   "scenes": zod.array(zod.object({
   "id": zod.uuid(),
   "position": zod.int().min(1).max(saveVisualStoryChapterResponseScenesItemPositionMax),
+  "title": zod.string(),
+  "description": zod.string(),
   "body": zod.string(),
   "mediaId": zod.uuid().nullable(),
   "mediaUrl": zod.string().nullable(),
@@ -13708,7 +13990,7 @@ export const SaveVisualStoryChapterResponse = zod.object({
   "liked": zod.boolean(),
   "likeCount": zod.int(),
   "commentCount": zod.int()
-})).min(saveVisualStoryChapterResponseScenesMin).max(saveVisualStoryChapterResponseScenesMax),
+})).max(saveVisualStoryChapterResponseScenesMax),
   "readable": zod.boolean(),
   "requiresPayment": zod.boolean(),
   "uniqueReaders": zod.int(),
@@ -13730,7 +14012,6 @@ export const SetVisualStoryChapterPublicationBody = zod.object({
 
 export const setVisualStoryChapterPublicationResponseScenesItemPositionMax = 8;
 
-export const setVisualStoryChapterPublicationResponseScenesMin = 8;
 export const setVisualStoryChapterPublicationResponseScenesMax = 8;
 
 
@@ -13745,6 +14026,8 @@ export const SetVisualStoryChapterPublicationResponse = zod.object({
   "scenes": zod.array(zod.object({
   "id": zod.uuid(),
   "position": zod.int().min(1).max(setVisualStoryChapterPublicationResponseScenesItemPositionMax),
+  "title": zod.string(),
+  "description": zod.string(),
   "body": zod.string(),
   "mediaId": zod.uuid().nullable(),
   "mediaUrl": zod.string().nullable(),
@@ -13752,7 +14035,7 @@ export const SetVisualStoryChapterPublicationResponse = zod.object({
   "liked": zod.boolean(),
   "likeCount": zod.int(),
   "commentCount": zod.int()
-})).min(setVisualStoryChapterPublicationResponseScenesMin).max(setVisualStoryChapterPublicationResponseScenesMax),
+})).max(setVisualStoryChapterPublicationResponseScenesMax),
   "readable": zod.boolean(),
   "requiresPayment": zod.boolean(),
   "uniqueReaders": zod.int(),
@@ -14819,7 +15102,7 @@ export const GetBookNotificationsQueryParams = zod.object({
 
 export const GetBookNotificationsResponse = zod.object({
   "items": zod.array(zod.object({
-  "kind": zod.enum(['book_published', 'chapter', 'message', 'book_like', 'book_comment', 'comment_reply', 'follow', 'video_like', 'video_comment', 'premium_status', 'profile_product', 'book_promotion', 'store_order', 'account_appeal', 'writer_badge', 'admin_publication', 'admin_broadcast', 'visual_story_like', 'visual_story_comment', 'visual_story_reply', 'visual_story_payment', 'visual_story_request']),
+  "kind": zod.enum(['book_published', 'chapter', 'message', 'book_like', 'book_comment', 'comment_reply', 'follow', 'video_like', 'video_comment', 'premium_status', 'profile_product', 'book_promotion', 'store_order', 'account_appeal', 'writer_badge', 'feedback_reply', 'admin_publication', 'admin_broadcast', 'visual_story_like', 'visual_story_comment', 'visual_story_reply', 'visual_story_payment', 'visual_story_request']),
   "commentId": zod.string().nullable(),
   "chapterId": zod.string().nullable(),
   "applicationId": zod.string().nullable(),
@@ -15918,6 +16201,8 @@ export const GetAdminKlipyDiagnosticsResponse = zod.object({
 
 export const getOkeyTablesResponseItemsItemPlayerCountMax = 3;
 
+export const getOkeyTablesResponseItemsItemPlayersItemUserIdMax = 160;
+
 export const getOkeyTablesResponseItemsItemPlayersItemNicknameMax = 80;
 
 export const getOkeyTablesResponseItemsItemPlayersItemSeatMin = 0;
@@ -15933,8 +16218,11 @@ export const GetOkeyTablesResponse = zod.object({
   "mode": zod.enum(['single', 'pairs']),
   "playerCount": zod.int().min(1).max(getOkeyTablesResponseItemsItemPlayerCountMax),
   "players": zod.array(zod.object({
+  "userId": zod.string().max(getOkeyTablesResponseItemsItemPlayersItemUserIdMax),
   "nickname": zod.string().max(getOkeyTablesResponseItemsItemPlayersItemNicknameMax),
-  "seat": zod.int().min(getOkeyTablesResponseItemsItemPlayersItemSeatMin).max(getOkeyTablesResponseItemsItemPlayersItemSeatMax)
+  "avatar": zod.string().nullable(),
+  "seat": zod.int().min(getOkeyTablesResponseItemsItemPlayersItemSeatMin).max(getOkeyTablesResponseItemsItemPlayersItemSeatMax),
+  "isOnline": zod.boolean()
 })).max(getOkeyTablesResponseItemsItemPlayersMax),
   "createdAt": zod.coerce.date(),
   "expiresAt": zod.coerce.date()
@@ -16024,7 +16312,8 @@ export const CreateOkeyTableResponse = zod.object({
   "team": zod.int().min(createOkeyTableResponseStatePlayersItemTeamMin).max(createOkeyTableResponseStatePlayersItemTeamMax),
   "tileCount": zod.int().min(createOkeyTableResponseStatePlayersItemTileCountMin).max(createOkeyTableResponseStatePlayersItemTileCountMax),
   "score": zod.int(),
-  "isCurrentUser": zod.boolean()
+  "isCurrentUser": zod.boolean(),
+  "isOnline": zod.boolean()
 })).max(createOkeyTableResponseStatePlayersMax),
   "myHand": zod.array(zod.object({
   "id": zod.uuid(),
@@ -16053,6 +16342,7 @@ export const CreateOkeyTableResponse = zod.object({
 })),
   "drawCount": zod.int().min(createOkeyTableResponseStateDrawCountMin).max(createOkeyTableResponseStateDrawCountMax),
   "turnSeat": zod.int().min(createOkeyTableResponseStateTurnSeatMin).max(createOkeyTableResponseStateTurnSeatMax).nullable(),
+  "turnDeadlineAt": zod.coerce.date().nullable(),
   "winnerUserId": zod.string().max(createOkeyTableResponseStateWinnerUserIdMax).nullable(),
   "scores": zod.array(zod.object({
   "userId": zod.string().max(createOkeyTableResponseStateScoresItemUserIdMax),
@@ -16076,6 +16366,42 @@ export const CreateOkeyTableResponse = zod.object({
   "expiresAt": zod.coerce.date()
 }),
   "inviteToken": zod.string().min(createOkeyTableResponseInviteTokenMin).max(createOkeyTableResponseInviteTokenMax)
+})
+
+
+export const GetOkeyAccessResponse = zod.object({
+  "points": zod.int(),
+  "currentLeague": zod.enum(['acemiler', 'caylaklar', 'ustalar', 'profesyoneller']),
+  "isVip": zod.boolean(),
+  "vipExpiresAt": zod.coerce.date().nullable(),
+  "isPlatformOwner": zod.boolean(),
+  "thresholds": zod.object({
+  "noviceMax": zod.int(),
+  "rookieMax": zod.int(),
+  "masterMax": zod.int()
+}),
+  "leagues": zod.array(zod.object({
+  "id": zod.enum(['acemiler', 'caylaklar', 'ustalar', 'profesyoneller']),
+  "name": zod.string(),
+  "unlocked": zod.boolean()
+}))
+})
+
+
+export const getOkeyOnlinePlayersResponseItemsItemUserIdMax = 160;
+
+export const getOkeyOnlinePlayersResponseItemsItemNicknameMax = 80;
+
+export const getOkeyOnlinePlayersResponseItemsMax = 100;
+
+
+
+export const GetOkeyOnlinePlayersResponse = zod.object({
+  "items": zod.array(zod.object({
+  "userId": zod.string().max(getOkeyOnlinePlayersResponseItemsItemUserIdMax),
+  "nickname": zod.string().max(getOkeyOnlinePlayersResponseItemsItemNicknameMax),
+  "avatar": zod.string().nullable()
+})).max(getOkeyOnlinePlayersResponseItemsMax)
 })
 
 
@@ -16157,7 +16483,8 @@ export const QuickJoinOkeyTableResponse = zod.object({
   "team": zod.int().min(quickJoinOkeyTableResponseStatePlayersItemTeamMin).max(quickJoinOkeyTableResponseStatePlayersItemTeamMax),
   "tileCount": zod.int().min(quickJoinOkeyTableResponseStatePlayersItemTileCountMin).max(quickJoinOkeyTableResponseStatePlayersItemTileCountMax),
   "score": zod.int(),
-  "isCurrentUser": zod.boolean()
+  "isCurrentUser": zod.boolean(),
+  "isOnline": zod.boolean()
 })).max(quickJoinOkeyTableResponseStatePlayersMax),
   "myHand": zod.array(zod.object({
   "id": zod.uuid(),
@@ -16186,6 +16513,7 @@ export const QuickJoinOkeyTableResponse = zod.object({
 })),
   "drawCount": zod.int().min(quickJoinOkeyTableResponseStateDrawCountMin).max(quickJoinOkeyTableResponseStateDrawCountMax),
   "turnSeat": zod.int().min(quickJoinOkeyTableResponseStateTurnSeatMin).max(quickJoinOkeyTableResponseStateTurnSeatMax).nullable(),
+  "turnDeadlineAt": zod.coerce.date().nullable(),
   "winnerUserId": zod.string().max(quickJoinOkeyTableResponseStateWinnerUserIdMax).nullable(),
   "scores": zod.array(zod.object({
   "userId": zod.string().max(quickJoinOkeyTableResponseStateScoresItemUserIdMax),
@@ -16289,7 +16617,8 @@ export const GetOkeyTableResponse = zod.object({
   "team": zod.int().min(getOkeyTableResponsePlayersItemTeamMin).max(getOkeyTableResponsePlayersItemTeamMax),
   "tileCount": zod.int().min(getOkeyTableResponsePlayersItemTileCountMin).max(getOkeyTableResponsePlayersItemTileCountMax),
   "score": zod.int(),
-  "isCurrentUser": zod.boolean()
+  "isCurrentUser": zod.boolean(),
+  "isOnline": zod.boolean()
 })).max(getOkeyTableResponsePlayersMax),
   "myHand": zod.array(zod.object({
   "id": zod.uuid(),
@@ -16318,6 +16647,7 @@ export const GetOkeyTableResponse = zod.object({
 })),
   "drawCount": zod.int().min(getOkeyTableResponseDrawCountMin).max(getOkeyTableResponseDrawCountMax),
   "turnSeat": zod.int().min(getOkeyTableResponseTurnSeatMin).max(getOkeyTableResponseTurnSeatMax).nullable(),
+  "turnDeadlineAt": zod.coerce.date().nullable(),
   "winnerUserId": zod.string().max(getOkeyTableResponseWinnerUserIdMax).nullable(),
   "scores": zod.array(zod.object({
   "userId": zod.string().max(getOkeyTableResponseScoresItemUserIdMax),
@@ -16428,7 +16758,8 @@ export const JoinOkeyTableResponse = zod.object({
   "team": zod.int().min(joinOkeyTableResponsePlayersItemTeamMin).max(joinOkeyTableResponsePlayersItemTeamMax),
   "tileCount": zod.int().min(joinOkeyTableResponsePlayersItemTileCountMin).max(joinOkeyTableResponsePlayersItemTileCountMax),
   "score": zod.int(),
-  "isCurrentUser": zod.boolean()
+  "isCurrentUser": zod.boolean(),
+  "isOnline": zod.boolean()
 })).max(joinOkeyTableResponsePlayersMax),
   "myHand": zod.array(zod.object({
   "id": zod.uuid(),
@@ -16457,6 +16788,7 @@ export const JoinOkeyTableResponse = zod.object({
 })),
   "drawCount": zod.int().min(joinOkeyTableResponseDrawCountMin).max(joinOkeyTableResponseDrawCountMax),
   "turnSeat": zod.int().min(joinOkeyTableResponseTurnSeatMin).max(joinOkeyTableResponseTurnSeatMax).nullable(),
+  "turnDeadlineAt": zod.coerce.date().nullable(),
   "winnerUserId": zod.string().max(joinOkeyTableResponseWinnerUserIdMax).nullable(),
   "scores": zod.array(zod.object({
   "userId": zod.string().max(joinOkeyTableResponseScoresItemUserIdMax),
@@ -16558,7 +16890,8 @@ export const RequestOkeyRematchResponse = zod.object({
   "team": zod.int().min(requestOkeyRematchResponsePlayersItemTeamMin).max(requestOkeyRematchResponsePlayersItemTeamMax),
   "tileCount": zod.int().min(requestOkeyRematchResponsePlayersItemTileCountMin).max(requestOkeyRematchResponsePlayersItemTileCountMax),
   "score": zod.int(),
-  "isCurrentUser": zod.boolean()
+  "isCurrentUser": zod.boolean(),
+  "isOnline": zod.boolean()
 })).max(requestOkeyRematchResponsePlayersMax),
   "myHand": zod.array(zod.object({
   "id": zod.uuid(),
@@ -16587,6 +16920,7 @@ export const RequestOkeyRematchResponse = zod.object({
 })),
   "drawCount": zod.int().min(requestOkeyRematchResponseDrawCountMin).max(requestOkeyRematchResponseDrawCountMax),
   "turnSeat": zod.int().min(requestOkeyRematchResponseTurnSeatMin).max(requestOkeyRematchResponseTurnSeatMax).nullable(),
+  "turnDeadlineAt": zod.coerce.date().nullable(),
   "winnerUserId": zod.string().max(requestOkeyRematchResponseWinnerUserIdMax).nullable(),
   "scores": zod.array(zod.object({
   "userId": zod.string().max(requestOkeyRematchResponseScoresItemUserIdMax),
@@ -16692,7 +17026,8 @@ export const RespondToOkeyRematchResponse = zod.object({
   "team": zod.int().min(respondToOkeyRematchResponsePlayersItemTeamMin).max(respondToOkeyRematchResponsePlayersItemTeamMax),
   "tileCount": zod.int().min(respondToOkeyRematchResponsePlayersItemTileCountMin).max(respondToOkeyRematchResponsePlayersItemTileCountMax),
   "score": zod.int(),
-  "isCurrentUser": zod.boolean()
+  "isCurrentUser": zod.boolean(),
+  "isOnline": zod.boolean()
 })).max(respondToOkeyRematchResponsePlayersMax),
   "myHand": zod.array(zod.object({
   "id": zod.uuid(),
@@ -16721,6 +17056,7 @@ export const RespondToOkeyRematchResponse = zod.object({
 })),
   "drawCount": zod.int().min(respondToOkeyRematchResponseDrawCountMin).max(respondToOkeyRematchResponseDrawCountMax),
   "turnSeat": zod.int().min(respondToOkeyRematchResponseTurnSeatMin).max(respondToOkeyRematchResponseTurnSeatMax).nullable(),
+  "turnDeadlineAt": zod.coerce.date().nullable(),
   "winnerUserId": zod.string().max(respondToOkeyRematchResponseWinnerUserIdMax).nullable(),
   "scores": zod.array(zod.object({
   "userId": zod.string().max(respondToOkeyRematchResponseScoresItemUserIdMax),
@@ -16831,7 +17167,8 @@ export const DrawOkeyTileResponse = zod.object({
   "team": zod.int().min(drawOkeyTileResponsePlayersItemTeamMin).max(drawOkeyTileResponsePlayersItemTeamMax),
   "tileCount": zod.int().min(drawOkeyTileResponsePlayersItemTileCountMin).max(drawOkeyTileResponsePlayersItemTileCountMax),
   "score": zod.int(),
-  "isCurrentUser": zod.boolean()
+  "isCurrentUser": zod.boolean(),
+  "isOnline": zod.boolean()
 })).max(drawOkeyTileResponsePlayersMax),
   "myHand": zod.array(zod.object({
   "id": zod.uuid(),
@@ -16860,6 +17197,7 @@ export const DrawOkeyTileResponse = zod.object({
 })),
   "drawCount": zod.int().min(drawOkeyTileResponseDrawCountMin).max(drawOkeyTileResponseDrawCountMax),
   "turnSeat": zod.int().min(drawOkeyTileResponseTurnSeatMin).max(drawOkeyTileResponseTurnSeatMax).nullable(),
+  "turnDeadlineAt": zod.coerce.date().nullable(),
   "winnerUserId": zod.string().max(drawOkeyTileResponseWinnerUserIdMax).nullable(),
   "scores": zod.array(zod.object({
   "userId": zod.string().max(drawOkeyTileResponseScoresItemUserIdMax),
@@ -16970,7 +17308,8 @@ export const DiscardOkeyTileResponse = zod.object({
   "team": zod.int().min(discardOkeyTileResponsePlayersItemTeamMin).max(discardOkeyTileResponsePlayersItemTeamMax),
   "tileCount": zod.int().min(discardOkeyTileResponsePlayersItemTileCountMin).max(discardOkeyTileResponsePlayersItemTileCountMax),
   "score": zod.int(),
-  "isCurrentUser": zod.boolean()
+  "isCurrentUser": zod.boolean(),
+  "isOnline": zod.boolean()
 })).max(discardOkeyTileResponsePlayersMax),
   "myHand": zod.array(zod.object({
   "id": zod.uuid(),
@@ -16999,6 +17338,7 @@ export const DiscardOkeyTileResponse = zod.object({
 })),
   "drawCount": zod.int().min(discardOkeyTileResponseDrawCountMin).max(discardOkeyTileResponseDrawCountMax),
   "turnSeat": zod.int().min(discardOkeyTileResponseTurnSeatMin).max(discardOkeyTileResponseTurnSeatMax).nullable(),
+  "turnDeadlineAt": zod.coerce.date().nullable(),
   "winnerUserId": zod.string().max(discardOkeyTileResponseWinnerUserIdMax).nullable(),
   "scores": zod.array(zod.object({
   "userId": zod.string().max(discardOkeyTileResponseScoresItemUserIdMax),
@@ -17017,6 +17357,138 @@ export const DiscardOkeyTileResponse = zod.object({
   "nickname": zod.string().max(discardOkeyTileResponseRematchOneResponsesItemNicknameMax),
   "decision": zod.enum(['pending', 'accepted', 'declined'])
 })).max(discardOkeyTileResponseRematchOneResponsesMax)
+}),zod.null()]),
+  "createdAt": zod.coerce.date(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const AutoPlayTimedOkeyTurnParams = zod.object({
+  "id": zod.string()
+})
+
+export const autoPlayTimedOkeyTurnResponseVersionMin = 0;
+
+export const autoPlayTimedOkeyTurnResponsePlayersItemUserIdMax = 160;
+
+export const autoPlayTimedOkeyTurnResponsePlayersItemNicknameMax = 80;
+
+export const autoPlayTimedOkeyTurnResponsePlayersItemSeatMin = 0;
+export const autoPlayTimedOkeyTurnResponsePlayersItemSeatMax = 3;
+
+export const autoPlayTimedOkeyTurnResponsePlayersItemTeamMin = 0;
+export const autoPlayTimedOkeyTurnResponsePlayersItemTeamMax = 3;
+
+export const autoPlayTimedOkeyTurnResponsePlayersItemTileCountMin = 0;
+export const autoPlayTimedOkeyTurnResponsePlayersItemTileCountMax = 15;
+
+export const autoPlayTimedOkeyTurnResponsePlayersMax = 4;
+
+export const autoPlayTimedOkeyTurnResponseMyHandItemNumberMax = 13;
+
+export const autoPlayTimedOkeyTurnResponseMyHandMax = 15;
+
+export const autoPlayTimedOkeyTurnResponseIndicatorOneNumberMax = 13;
+
+export const autoPlayTimedOkeyTurnResponseOkeyFaceOneNumberMax = 13;
+
+export const autoPlayTimedOkeyTurnResponseDiscardsItemTileNumberMax = 13;
+
+export const autoPlayTimedOkeyTurnResponseDiscardsItemSeatMin = 0;
+export const autoPlayTimedOkeyTurnResponseDiscardsItemSeatMax = 3;
+
+export const autoPlayTimedOkeyTurnResponseDrawCountMin = 0;
+export const autoPlayTimedOkeyTurnResponseDrawCountMax = 48;
+
+export const autoPlayTimedOkeyTurnResponseTurnSeatMin = 0;
+export const autoPlayTimedOkeyTurnResponseTurnSeatMax = 3;
+
+export const autoPlayTimedOkeyTurnResponseWinnerUserIdMax = 160;
+
+export const autoPlayTimedOkeyTurnResponseScoresItemUserIdMax = 160;
+
+export const autoPlayTimedOkeyTurnResponseScoresItemNicknameMax = 80;
+
+export const autoPlayTimedOkeyTurnResponseScoresItemWinsMin = 0;
+
+export const autoPlayTimedOkeyTurnResponseScoresItemLossesMin = 0;
+
+export const autoPlayTimedOkeyTurnResponseScoresItemTeamWinsMin = 0;
+
+export const autoPlayTimedOkeyTurnResponseRematchOneRequesterUserIdMax = 160;
+
+export const autoPlayTimedOkeyTurnResponseRematchOneResponsesItemUserIdMax = 160;
+
+export const autoPlayTimedOkeyTurnResponseRematchOneResponsesItemNicknameMax = 80;
+
+export const autoPlayTimedOkeyTurnResponseRematchOneResponsesMax = 4;
+
+
+
+export const AutoPlayTimedOkeyTurnResponse = zod.object({
+  "id": zod.uuid(),
+  "mode": zod.enum(['single', 'pairs']),
+  "visibility": zod.enum(['public', 'invite']),
+  "status": zod.enum(['waiting', 'playing', 'finished', 'abandoned', 'cancelled']),
+  "phase": zod.enum(['lobby', 'draw', 'discard', 'finished']),
+  "version": zod.int().min(autoPlayTimedOkeyTurnResponseVersionMin),
+  "players": zod.array(zod.object({
+  "userId": zod.string().max(autoPlayTimedOkeyTurnResponsePlayersItemUserIdMax),
+  "nickname": zod.string().max(autoPlayTimedOkeyTurnResponsePlayersItemNicknameMax),
+  "avatar": zod.string().nullable(),
+  "seat": zod.int().min(autoPlayTimedOkeyTurnResponsePlayersItemSeatMin).max(autoPlayTimedOkeyTurnResponsePlayersItemSeatMax),
+  "team": zod.int().min(autoPlayTimedOkeyTurnResponsePlayersItemTeamMin).max(autoPlayTimedOkeyTurnResponsePlayersItemTeamMax),
+  "tileCount": zod.int().min(autoPlayTimedOkeyTurnResponsePlayersItemTileCountMin).max(autoPlayTimedOkeyTurnResponsePlayersItemTileCountMax),
+  "score": zod.int(),
+  "isCurrentUser": zod.boolean(),
+  "isOnline": zod.boolean()
+})).max(autoPlayTimedOkeyTurnResponsePlayersMax),
+  "myHand": zod.array(zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(autoPlayTimedOkeyTurnResponseMyHandItemNumberMax),
+  "isFalseJoker": zod.boolean()
+})).max(autoPlayTimedOkeyTurnResponseMyHandMax),
+  "indicator": zod.union([zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(autoPlayTimedOkeyTurnResponseIndicatorOneNumberMax),
+  "isFalseJoker": zod.boolean()
+}),zod.null()]),
+  "okeyFace": zod.union([zod.object({
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(autoPlayTimedOkeyTurnResponseOkeyFaceOneNumberMax)
+}),zod.null()]),
+  "discards": zod.array(zod.object({
+  "tile": zod.object({
+  "id": zod.uuid(),
+  "color": zod.enum(['red', 'blue', 'black', 'yellow']),
+  "number": zod.int().min(1).max(autoPlayTimedOkeyTurnResponseDiscardsItemTileNumberMax),
+  "isFalseJoker": zod.boolean()
+}),
+  "seat": zod.int().min(autoPlayTimedOkeyTurnResponseDiscardsItemSeatMin).max(autoPlayTimedOkeyTurnResponseDiscardsItemSeatMax)
+})),
+  "drawCount": zod.int().min(autoPlayTimedOkeyTurnResponseDrawCountMin).max(autoPlayTimedOkeyTurnResponseDrawCountMax),
+  "turnSeat": zod.int().min(autoPlayTimedOkeyTurnResponseTurnSeatMin).max(autoPlayTimedOkeyTurnResponseTurnSeatMax).nullable(),
+  "turnDeadlineAt": zod.coerce.date().nullable(),
+  "winnerUserId": zod.string().max(autoPlayTimedOkeyTurnResponseWinnerUserIdMax).nullable(),
+  "scores": zod.array(zod.object({
+  "userId": zod.string().max(autoPlayTimedOkeyTurnResponseScoresItemUserIdMax),
+  "nickname": zod.string().max(autoPlayTimedOkeyTurnResponseScoresItemNicknameMax),
+  "points": zod.int(),
+  "wins": zod.int().min(autoPlayTimedOkeyTurnResponseScoresItemWinsMin),
+  "losses": zod.int().min(autoPlayTimedOkeyTurnResponseScoresItemLossesMin),
+  "teamWins": zod.int().min(autoPlayTimedOkeyTurnResponseScoresItemTeamWinsMin)
+})),
+  "rematch": zod.union([zod.object({
+  "status": zod.enum(['pending', 'ready']),
+  "requesterUserId": zod.string().max(autoPlayTimedOkeyTurnResponseRematchOneRequesterUserIdMax),
+  "nextGameId": zod.uuid(),
+  "responses": zod.array(zod.object({
+  "userId": zod.string().max(autoPlayTimedOkeyTurnResponseRematchOneResponsesItemUserIdMax),
+  "nickname": zod.string().max(autoPlayTimedOkeyTurnResponseRematchOneResponsesItemNicknameMax),
+  "decision": zod.enum(['pending', 'accepted', 'declined'])
+})).max(autoPlayTimedOkeyTurnResponseRematchOneResponsesMax)
 }),zod.null()]),
   "createdAt": zod.coerce.date(),
   "expiresAt": zod.coerce.date()

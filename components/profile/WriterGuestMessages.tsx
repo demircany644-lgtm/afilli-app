@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTextInput';
 import { Feather } from '@expo/vector-icons';
 import {
   getConversations, getConversation, getConversationMessages, sendConversationMessage,
-  setConversationBlock, hideConversationFromInbox, readConversation,
+  setDirectMessagePeerBlock, hideConversationFromInbox, readConversation,
   type Conversation, type DirectMessage,
 } from '@workspace/api-client-react';
 import { randomUUID } from 'expo-crypto';
@@ -84,8 +84,19 @@ export function WriterGuestMessages({ visible, owner, initialConversationId, onC
         const newest = page.items[0];
         if (newest) await readConversation(conversationId, { throughSequence: newest.sequence }, actorRequest(owner));
         setError('');
-      } catch {
-        if (active) setError('Mesajlar alınamadı. Tekrar dene.');
+      } catch (error) {
+        if (active) {
+          const status = (error as { status?: number }).status;
+          if (status === 403 || status === 404) {
+            setConversation(null);
+            setConversationId(null);
+            setMessages([]);
+            void refreshInbox();
+          }
+          setError(status === 403 || status === 404
+            ? 'Bu sohbete erişimin yok. Mesajlaşma engellerini Ayarlar’dan yönetebilirsin.'
+            : 'Mesajlar alınamadı. Tekrar dene.');
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -117,11 +128,27 @@ export function WriterGuestMessages({ visible, owner, initialConversationId, onC
   };
   const changeBlock = async () => {
     if (!conversationId || !conversation) return;
-    try {
-      const updated = await setConversationBlock(conversationId, { blocked: !conversation.blockedByMe }, actorRequest(owner));
-      setConversation(updated);
-      setConversations(old => old.map(item => item.id === updated.id ? updated : item));
-    } catch { setError('Engelleme tercihi kaydedilemedi.'); }
+    const blocked = !conversation.blockedByMe;
+    const apply = async () => {
+      try {
+        await setDirectMessagePeerBlock(conversation.peer.id, { blocked }, actorRequest(owner));
+        setConversationId(null);
+        setConversation(null);
+        setMessages([]);
+        setError('');
+        await refreshInbox();
+      } catch { setError('Engelleme tercihi kaydedilemedi.'); }
+    };
+    const prompt = `${conversation.peer.nickname} ile karşılıklı özel mesaj erişimi kapanacak. Birbirinizin profillerini, sohbet geçmişini ve etkileşim kayıtlarını göremezsiniz. Engeli Ayarlar'dan kaldırabilirsin.`;
+    if (blocked) {
+      if (Platform.OS === 'web') { if (window.confirm(prompt)) void apply(); }
+      else Alert.alert('Karşılıklı engelle', prompt, [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Engelle', style: 'destructive', onPress: () => void apply() },
+      ]);
+      return;
+    }
+    await apply();
   };
   const hide = async () => {
     if (!conversationId) return;
@@ -146,7 +173,7 @@ export function WriterGuestMessages({ visible, owner, initialConversationId, onC
           <Text style={[s.subtitle, { color: P.muted }]}>{conversationId ? 'Yazar Sohbeti misafir oturumu' : 'Hesap açmadan yazışmaya devam edebilirsin'}</Text>
         </View>
         {conversationId && conversation ? <Pressable accessibilityRole="button"
-          accessibilityLabel={conversation.blockedByMe ? 'Engeli kaldır' : 'Kişiyi engelle'}
+          accessibilityLabel={conversation.blockedByMe ? 'Engeli kaldır' : 'Karşılıklı engelle'}
           onPress={() => void changeBlock()} style={s.icon}>
           <Feather name={conversation.blockedByMe ? 'user-check' : 'user-x'} size={18} color={conversation.blockedByMe ? P.text : P.danger} />
         </Pressable> : null}

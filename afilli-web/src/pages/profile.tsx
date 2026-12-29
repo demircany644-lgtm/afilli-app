@@ -130,11 +130,12 @@ function Header({ profile, actions, purchaseOptions }: { profile: ReaderProfile;
           </div>
           {actions && <div className="flex w-full flex-wrap justify-center gap-2">{actions}</div>}
         </div>
-        {(profile.premium || profile.popular || profile.isAdmin || writerBadges.length > 0 || purchasedBadges.length > 0) && (
+        {(profile.premium || profile.popular || profile.isAdmin || profile.okeyLeague || writerBadges.length > 0 || purchasedBadges.length > 0) && (
           <div className="mt-4 flex flex-wrap justify-center gap-2" data-testid="profile-achievements">
             {profile.premium && <span data-testid="badge-profile-premium" className="inline-flex items-center gap-1.5 rounded-full border border-primary/50 bg-primary/10 px-3 py-1 text-xs text-primary"><Award className="h-3.5 w-3.5" />Afilli Premium</span>}
             {profile.popular && <span className="rounded-full border border-primary/40 px-3 py-1 text-xs text-primary">Çok Okunan Yazar</span>}
             {profile.isAdmin && <span className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">Afilli ekibi</span>}
+            {profile.okeyLeague && <span data-testid="badge-profile-okey-league" className="rounded-full border border-emerald-400/40 bg-emerald-400/10 px-3 py-1 text-xs text-emerald-200">Okey {profile.okeyLeague.name} · {fmtNum(profile.okeyLeague.points)} puan · #{fmtNum(profile.okeyLeague.rank)}</span>}
             {writerBadges.map((badge) => <span key={badge} className="rounded-full border border-primary/30 px-3 py-1 text-xs">{WRITER_BADGES[badge] ?? badge}</span>)}
             {purchasedBadges.map((badge) => <span key={badge} className="rounded-full bg-primary/15 px-3 py-1 text-xs text-primary">{PURCHASED_BADGES[badge] ?? badge}</span>)}
           </div>
@@ -374,8 +375,9 @@ function ContentPage({ id, tab, cursor, viewerId, isMe, first, last, onNext }: {
   const isEmpty = isBookTab ? books.length === 0 : bulletins.length === 0;
   return <>
     {isEmpty && first ? <Empty title={isBookTab ? (isMe ? 'Rafın seni bekliyor' : 'Henüz yayımlanmış eser yok') : 'Henüz bülten yok'} text={isBookTab && isMe ? 'Yayımladığın kitaplar burada görünecek.' : undefined} /> : null}
-    {isBookTab && books.length > 0 && <div className="grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-4 lg:grid-cols-5">{books.map((book) => <Link key={book.id} href={!book.isPublic && isMe ? `/yazar/kitap/${book.id}` : `/kitap/${book.id}`} data-testid={`card-profile-book-${book.id}`} className="group">
-      <div className="relative"><Cover title={book.title} author={book.author.nickname} url={book.cover} /><span className="absolute left-2 top-2 rounded-full border border-border bg-background/90 px-2 py-1 text-[10px] text-muted-foreground">{book.isPublic ? 'Yayımlanmış' : 'Gizli'}</span></div>
+    {isBookTab && books.length > 0 && <div className="grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-4 lg:grid-cols-5">{books.map((book) => <Link key={book.id} href={book.bookType === 'visual_story' ? (!book.isPublic && isMe ? `/yazar/gorsel-hikaye/${book.id}` : `/gorsel-hikaye/${book.id}`) : (!book.isPublic && isMe ? `/yazar/kitap/${book.id}` : `/kitap/${book.id}`)} data-testid={`card-profile-book-${book.id}`} className="group">
+      <div className="relative"><Cover title={book.title} author={book.author.nickname} url={book.cover}
+        className={book.bookType === 'visual_story' ? 'aspect-[16/9]' : undefined} /><span className="absolute left-2 top-2 rounded-full border border-border bg-background/90 px-2 py-1 text-[10px] text-muted-foreground">{book.bookType === 'visual_story' ? 'Görsel hikâye' : book.isPublic ? 'Yayımlanmış' : 'Gizli'}</span></div>
       <div className="mt-2 line-clamp-2 font-display group-hover:text-primary">{book.title}</div><div className="text-xs text-muted-foreground">{book.author.nickname}{book.genre ? ` · ${book.genre}` : ''}</div><div className="text-xs text-muted-foreground">{fmtNum(book.readCount)} okuma</div>
     </Link>)}</div>}
     {!isBookTab && bulletins.length > 0 && <div className="space-y-4">{bulletins.map((bulletin, i) => <BulletinPost key={bulletin.id} b={postUpdates[bulletin.id] ?? bulletin} i={i} onUpdated={(next) => setPostUpdates((old) => ({ ...old, [next.id]: next }))} onDeleted={() => { void qc.invalidateQueries({ queryKey: q.queryKey }); }} onOpenLightbox={(url) => window.open(url, '_blank', 'noopener,noreferrer')} />)}</div>}

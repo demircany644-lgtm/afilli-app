@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createOkeyRound,
+  autoPlayOkeyTurn,
   discardOkeyTile,
   drawOkeyTile,
   isWinningOkeyHand,
@@ -94,4 +95,50 @@ test('draw and discard enforce turn order and preserve the 14-tile turn cycle', 
   assert.equal(afterDraw.discards.length, 0);
   assert.equal(afterDraw.hands[String(nextSeat)].length, 15);
   assert.throws(() => drawOkeyTile(afterDiscard.state, firstSeat, 'wall'), OkeyRuleError);
+});
+
+test('automatic play discards in the current phase and gives the next seat a fresh minute', () => {
+  const now = Date.now();
+  const state = createOkeyRound([0, 1, 2, 3], () => 0, makeIdFactory(), now);
+  const seat = state.turnSeat;
+  assert.ok(seat !== null);
+
+  const autoDiscard = autoPlayOkeyTurn(state, () => 0, now + 61_000);
+  assert.equal(autoDiscard.state.phase, 'draw');
+  assert.equal(autoDiscard.state.turnSeat, (seat + 1) % 4);
+  assert.equal(autoDiscard.state.hands[String(seat)].length, 14);
+  assert.equal(autoDiscard.state.discards.length, 1);
+  assert.equal(Date.parse(autoDiscard.state.turnDeadlineAt), now + 121_000);
+});
+
+test('automatic play draws from the wall before discarding when the turn has not drawn yet', () => {
+  const now = Date.now();
+  const state = createOkeyRound([0, 1, 2, 3], () => 0, makeIdFactory(), now);
+  const seat = state.turnSeat;
+  assert.ok(seat !== null);
+  const afterPreviousTurn = discardOkeyTile(state, seat, state.hands[String(seat)][0].id, now).state;
+  const timedOutSeat = afterPreviousTurn.turnSeat;
+  assert.ok(timedOutSeat !== null);
+
+  const timedOut = autoPlayOkeyTurn(afterPreviousTurn, () => 0, now + 61_000);
+  assert.equal(timedOut.state.phase, 'draw');
+  assert.equal(timedOut.state.turnSeat, (timedOutSeat + 1) % 4);
+  assert.equal(timedOut.state.hands[String(timedOutSeat)].length, 14);
+  assert.equal(timedOut.state.discards.length, 2);
+  assert.equal(timedOut.state.drawPile.length, 47);
+});
+
+test('an empty wall ends the timed-out round without advancing to a nonexistent turn', () => {
+  const now = Date.now();
+  const state = createOkeyRound([0, 1, 2, 3], () => 0, makeIdFactory(), now);
+  const seat = state.turnSeat;
+  assert.ok(seat !== null);
+  const afterPreviousTurn = discardOkeyTile(state, seat, state.hands[String(seat)][0].id, now).state;
+  afterPreviousTurn.drawPile = [];
+
+  const timedOut = autoPlayOkeyTurn(afterPreviousTurn, () => 0, now + 61_000);
+  assert.equal(timedOut.state.phase, 'finished');
+  assert.equal(timedOut.state.turnSeat, null);
+  assert.equal(timedOut.state.turnDeadlineAt, null);
+  assert.equal(timedOut.state.drawReason, 'wall_empty');
 });

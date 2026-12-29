@@ -1,6 +1,6 @@
 import React from 'react';
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/hooks/useTheme';
@@ -29,7 +29,9 @@ export default function AccountRestricted() {
         <FoilButton label={contentOnly ? 'İletişim' : 'Afilli Kuralları ve İletişim'} icon={contentOnly ? 'message-circle' : 'book-open'} testID="restricted-rules"
           onPress={() => router.push(contentOnly ? '/prohibited-image-contact' : '/afilli-rules')} style={{ flex: 0 }} />
         <FoilButton variant="outline" label="Çıkış yap" icon="log-out" testID="restricted-signout" onPress={() => {
-          void auth.signOut().then(() => router.replace('/sign-in')).catch(() => {});
+          void auth.signOut().then(() => router.replace('/sign-in')).catch(error => {
+            Alert.alert('Çıkış yapılamadı', error instanceof Error ? error.message : 'Güvenli çıkış tamamlanmadı. Yeniden dene.');
+          });
         }} style={{ flex: 0 }} />
       </View>
     </View>

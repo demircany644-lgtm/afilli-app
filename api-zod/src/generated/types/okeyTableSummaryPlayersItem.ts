@@ -7,11 +7,16 @@
  */
 
 export type OkeyTableSummaryPlayersItem = {
+  /** @maxLength 160 */
+  userId: string;
   /** @maxLength 80 */
   nickname: string;
+  /** @nullable */
+  avatar: string | null;
   /**
      * @minimum 0
      * @maximum 3
      */
   seat: number;
+  isOnline: boolean;
 };

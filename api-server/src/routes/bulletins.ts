@@ -28,6 +28,7 @@ import {
 import { isPlatformOwner } from '../lib/platform-owner';
 import { staffIdentitySql } from '../lib/staff-styling';
 import { notifyAdminPublication } from '../lib/admin-publication-notifications';
+import { assertDirectContactOpen, directContactOpenSql } from '../lib/direct-contact';
 import { recordQuoteCardPostedEvent } from '../lib/quote-card-analytics';
 import {
   assertCanPostBulletin,
@@ -296,6 +297,7 @@ router.put('/bulletins/:id/like', route(async (req, res) => {
   const person = await requirePerson(req), id = uuid(req.params.id), input = parse(SetBulletinLikeBody, req.body);
   await transaction(async (client) => {
     const owner = await postOwner(id, client);
+    await assertDirectContactOpen(client, person.id, owner);
     if (input.liked) {
       const inserted = await client.query('INSERT INTO bulletin_likes(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING post_id', [id, person.id]);
       if (inserted.rowCount) await notify(client, owner, person.id, 'like', id);
@@ -304,12 +306,15 @@ router.put('/bulletins/:id/like', route(async (req, res) => {
   res.json((await postData([id], person.id))[0]);
 }));
 router.get('/bulletins/:id/likes', route(async (req, res) => {
-  const id = uuid(req.params.id); await postOwner(id);
-  const result = await pool.query('SELECT u.id,u.nickname,u.avatar FROM bulletin_likes l JOIN community_users u ON u.id=l.user_id WHERE post_id=$1 ORDER BY u.nickname,u.id', [id]);
+  const id = uuid(req.params.id), owner = await postOwner(id), uid = viewer(req);
+  await assertDirectContactOpen(pool, uid ?? '', owner);
+  const result = await pool.query(`SELECT u.id,u.nickname,u.avatar FROM bulletin_likes l JOIN community_users u ON u.id=l.user_id
+    WHERE post_id=$1 AND ($2::text IS NULL OR ${directContactOpenSql('$2', 'l.user_id')}) ORDER BY u.nickname,u.id`, [id, uid]);
   res.json(result.rows);
 }));
 router.get('/bulletins/:id/comments', route(async (req, res) => {
-  const id = uuid(req.params.id); await postOwner(id);
+  const id = uuid(req.params.id), owner = await postOwner(id);
+  await assertDirectContactOpen(pool, viewer(req) ?? '', owner);
   res.json(await commentsData(id, viewer(req)));
 }));
 router.post('/bulletins/:id/comments', route(async (req, res) => {
@@ -318,6 +323,7 @@ router.post('/bulletins/:id/comments', route(async (req, res) => {
   if (!body) return fail(400, 'Önce yorumunu yaz.');
   const id = await transaction(async (client) => {
     const owner = await postOwner(postId, client);
+    await assertDirectContactOpen(client, person.id, owner);
     const targetId = `${postId}:${input.parentId ?? ''}`;
     const clientId = moderationClientId(input.clientId, person.id, 'bulletin_comment', targetId, body);
     const payloadHash = moderationPayloadHash('bulletin_comment', targetId, body);
@@ -334,6 +340,7 @@ router.post('/bulletins/:id/comments', route(async (req, res) => {
       const result = await client.query<{ depth: number; author_id: string }>('SELECT depth,author_id FROM bulletin_comments WHERE id=$1 AND post_id=$2 AND NOT deleted FOR UPDATE', [uuid(input.parentId), postId]);
       const parent = result.rows[0];
       if (!parent) return fail(404, 'Cevaplanacak yorum bulunamadı.');
+      await assertDirectContactOpen(client, person.id, parent.author_id);
       if (parent.depth >= 3) return fail(400, 'Cevaplar en fazla üç katman olabilir.');
       depth = parent.depth + 1; parentAuthor = parent.author_id;
     }
@@ -383,6 +390,17 @@ router.delete('/bulletin-comments/:id', route(async (req, res) => {
 router.get('/bulletin-reactions', route(async (req, res) => {
   const id = uuid(req.query.targetId), type = req.query.targetType;
   if (type !== 'post' && type !== 'comment') return fail(400, 'Geçersiz tepki hedefi.');
+  const uid = viewer(req);
+  if (type === 'post') {
+    await assertDirectContactOpen(pool, uid ?? '', await postOwner(id));
+  } else {
+    const target = (await pool.query<{ author_id: string; post_id: string }>(
+      `SELECT c.author_id,p.id AS post_id FROM bulletin_comments c JOIN bulletins p ON p.id=c.post_id
+        WHERE c.id=$1 AND NOT c.deleted AND NOT p.moderation_hidden`, [id])).rows[0];
+    if (!target) return fail(404, 'Yorum bulunamadı.');
+    await assertDirectContactOpen(pool, uid ?? '', target.author_id);
+    await assertDirectContactOpen(pool, uid ?? '', await postOwner(target.post_id));
+  }
   const identity = staffIdentitySql('u.id', '$3');
   const result = await pool.query(`SELECT json_build_object('id',u.id,'nickname',u.nickname,'avatar',u.avatar,
       'staff',${identity.staff},'usernameColor',${identity.usernameColor},'isGuest',${identity.isGuest},'staffStyle',${identity.staffStyle},
@@ -390,7 +408,8 @@ router.get('/bulletin-reactions', route(async (req, res) => {
         AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
       'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
         AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1)) AS person,r.emoji
-    FROM bulletin_reactions r JOIN community_users u ON u.id=r.user_id WHERE r.target_type=$1 AND r.target_id=$2 ORDER BY u.nickname,u.id`, [type, id, viewer(req)]);
+    FROM bulletin_reactions r JOIN community_users u ON u.id=r.user_id WHERE r.target_type=$1 AND r.target_id=$2
+      AND ($3::text IS NULL OR ${directContactOpenSql('$3', 'r.user_id')}) ORDER BY u.nickname,u.id`, [type, id, uid]);
   res.json(result.rows);
 }));
 router.put('/bulletin-reactions', route(async (req, res) => {
@@ -398,11 +417,15 @@ router.put('/bulletin-reactions', route(async (req, res) => {
   if (input.emoji !== null && !EMOJIS.includes(input.emoji)) return fail(400, 'Geçersiz tepki.');
   await transaction(async (client) => {
     let postId = id;
+    let interactionAuthor: string;
     if (input.targetType === 'comment') {
-      const result = await client.query<{ post_id: string }>('SELECT post_id FROM bulletin_comments WHERE id=$1 AND NOT deleted FOR UPDATE', [id]);
+      const result = await client.query<{ post_id: string; author_id: string }>('SELECT post_id,author_id FROM bulletin_comments WHERE id=$1 AND NOT deleted FOR UPDATE', [id]);
       postId = result.rows[0]?.post_id ?? fail(404, 'Yorum bulunamadı.');
+      interactionAuthor = result.rows[0].author_id;
+      await assertDirectContactOpen(client, person.id, interactionAuthor);
     }
     const owner = await postOwner(postId, client);
+    await assertDirectContactOpen(client, person.id, owner);
     if (input.emoji === null) await client.query('DELETE FROM bulletin_reactions WHERE target_type=$1 AND target_id=$2 AND user_id=$3', [input.targetType, id, person.id]);
     else {
       await client.query(`INSERT INTO bulletin_reactions(target_type,target_id,user_id,emoji) VALUES($1,$2,$3,$4)

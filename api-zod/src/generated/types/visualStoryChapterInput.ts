@@ -13,9 +13,6 @@ export interface VisualStoryChapterInput {
   /** @minimum 1 */
   expectedRevision: number;
   saveId: string;
-  /**
-     * @minItems 8
-     * @maxItems 8
-     */
+  /** @maxItems 8 */
   scenes: VisualStorySceneInput[];
 }

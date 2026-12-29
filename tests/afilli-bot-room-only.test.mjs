@@ -17,9 +17,14 @@ test('mobile app has no private Afilli Bot chat entry and redirects old links to
   assert.match(oldRoute, /Redirect href="\/community-chat"/);
 });
 
-test('mobile bot administration describes only greetings and live word filtering', async () => {
+test('mobile bot administration keeps the room-only policy and shared avatar setting', async () => {
   const admin = await read('../app/ai-bot-admin.tsx');
-  assert.match(admin, /yalnızca odaya girenleri karşılar/);
-  assert.match(admin, /yasaklı kelimeleri sunucu anında denetler/);
+  assert.match(admin, /herkese açık odada karşılar/);
+  assert.match(admin, /açıkça etiketlendiğinde yanıt verir/);
+  assert.match(admin, /araç çağrıları kapalıdır/);
+  assert.match(admin, /yasaklı kelimeleri sunucu denetler/);
+  assert.match(admin, /<MediaField purpose="avatar"/);
+  assert.match(admin, /avatarUploadId: avatar\.uploadId/);
+  assert.match(admin, /auth\.role === 'superadmin'/);
   assert.doesNotMatch(admin, /Kişilik ve yanıt ilkeleri|Kullanım ve tanılama/);
 });

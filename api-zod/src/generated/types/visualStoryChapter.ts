@@ -15,10 +15,7 @@ export interface VisualStoryChapter {
   title: string;
   status: VisualStoryChapterStatus;
   revision: number;
-  /**
-     * @minItems 8
-     * @maxItems 8
-     */
+  /** @maxItems 8 */
   scenes: VisualStoryScene[];
   readable: boolean;
   requiresPayment: boolean;

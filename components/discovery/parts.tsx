@@ -23,16 +23,23 @@ export function useDebouncedValue(value: string, ms = 350): string {
   return v;
 }
 
-export function openBook(id: string) { router.push({ pathname: '/authored-book/[id]', params: { id } }); }
+export function openBook(id: string, bookType: 'normal' | 'visual_story' = 'normal') {
+  if (bookType === 'visual_story') {
+    router.push(`/visual-story/${id}` as never);
+    return;
+  }
+  router.push({ pathname: '/authored-book/[id]', params: { id } });
+}
 
 /** Real published cover, or a typeset paper plate when the author chose none. */
-export function DiscoveryCover({ card, w, h }: { card: Pick<DiscoveryBookCard, 'title' | 'coverUrl' | 'author'>; w: number; h: number }) {
+export function DiscoveryCover({ card, w, h }: { card: Pick<DiscoveryBookCard, 'title' | 'coverUrl' | 'author' | 'bookType'>; w: number; h: number }) {
   const st = useStyles();
   const uri = useCoverUri(card.coverUrl ?? null, null, 'published');
+  const coverHeight = card.bookType === 'visual_story' ? Math.max(48, Math.round(w * 9 / 16)) : h;
   return (
-    <View style={{ width: w, height: h, position: 'relative' }} accessibilityLabel={card.title + ' kapağı, telifli eser'}>
-      {uri ? <Image source={{ uri }} style={{ width: w, height: h }} resizeMode="cover" accessibilityIgnoresInvertColors /> :
-        <View style={[st.plate, { width: w, height: h }]}>
+    <View style={{ width: w, height: coverHeight, position: 'relative' }} accessibilityLabel={card.title + ' kapağı, telifli eser'}>
+      {uri ? <Image source={{ uri }} style={{ width: w, height: coverHeight }} resizeMode="cover" accessibilityIgnoresInvertColors /> :
+        <View style={[st.plate, { width: w, height: coverHeight }]}>
           <View style={st.plateRule} />
           <Text style={[st.plateTitle, { fontSize: Math.max(11, Math.round(w / 9)) }]} numberOfLines={4}>{card.title}</Text>
           <StyledNickname style={st.plateAuthor} numberOfLines={1} color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}
@@ -51,14 +58,19 @@ export function BookResultRow({ card, testID }: { card: DiscoveryBookCard; testI
   const { magazine: P } = useTheme();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={card.title + ', ' + card.author.nickname}
-      onPress={() => { tap(); openBook(card.id); }} style={({ pressed }) => [st.row, { transform: [{ scale: pressed ? 0.99 : 1 }] }]}>
-      <View style={st.thumb}><DiscoveryCover card={card} w={54} h={78} /></View>
+      onPress={() => { tap(); openBook(card.id, card.bookType); }} style={({ pressed }) => [st.row, { transform: [{ scale: pressed ? 0.99 : 1 }] }]}>
+      <View style={[st.thumb, card.bookType === 'visual_story' && { width: 84, height: 48 }]}>
+        <DiscoveryCover card={card} w={card.bookType === 'visual_story' ? 84 : 54} h={78} />
+      </View>
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={st.title} numberOfLines={2}>{card.title}</Text>
         <StyledNickname style={st.sub} numberOfLines={1} color={card.author.premiumNameColor} effect={card.author.premiumNameEffect}
           staff={card.author.staff} usernameColor={card.author.usernameColor}>{card.author.nickname}</StyledNickname>
         {card.author.writerBadges?.length || card.author.purchasedWriterBadges?.length ? <Text style={st.badges} numberOfLines={1}>{writerBadgeLabel(card.author.writerBadges, card.author.purchasedWriterBadges)}</Text> : null}
         {card.genres.length ? <Text style={st.genre} numberOfLines={1}>{card.genres.join(' · ')}</Text> : null}
+        {card.bookType === 'visual_story'
+          ? <Text style={st.genre} numberOfLines={2}>{card.description} · {card.chapterCount} bölüm</Text>
+          : null}
         <View style={st.stats}>
           <Feather name="eye" size={12} color={P.muted} /><Text style={st.stat}>{compactCount(card.readCount)}</Text>
           <Feather name="heart" size={12} color={P.muted} /><Text style={st.stat}>{compactCount(card.likeCount)}</Text>

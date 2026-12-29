@@ -3,7 +3,7 @@ import {
   pgTable, text, uuid, timestamp, integer, boolean, jsonb, foreignKey, primaryKey,
   uniqueIndex, index, check, type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
-import { communityUsers } from './community';
+import { authoredBooks, communityUsers } from './community';
 import { communityChatPaymentRequests } from './community-chat-memberships';
 
 export const visualStoryMedia = pgTable('visual_story_media', {
@@ -36,6 +36,11 @@ export const visualStoryBooks = pgTable('visual_story_books', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
+  foreignKey({
+    name: 'visual_story_books_canonical_book_fk',
+    columns: [t.id],
+    foreignColumns: [authoredBooks.id],
+  }).onDelete('cascade'),
   index('visual_story_books_owner_updated').on(t.ownerId, t.updatedAt),
   index('visual_story_books_publication').on(t.status, t.publishedAt),
   check('visual_story_books_status', sql`${t.status} IN ('draft','published','unpublished')`),
@@ -68,14 +73,21 @@ export const visualStoryScenes = pgTable('visual_story_scenes', {
   id: uuid('id').primaryKey().defaultRandom(),
   chapterId: uuid('chapter_id').notNull().references(() => visualStoryChapters.id, { onDelete: 'cascade' }),
   position: integer('position').notNull(),
+  sortOrder: integer('sort_order'),
+  title: text('title').notNull().default(''),
+  description: text('description').notNull().default(''),
   body: text('body').notNull().default(''),
   mediaId: uuid('media_id').references(() => visualStoryMedia.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   uniqueIndex('visual_story_scenes_chapter_position').on(t.chapterId, t.position),
+  index('visual_story_scenes_chapter_order').on(t.chapterId, t.sortOrder),
   index('visual_story_scenes_media').on(t.mediaId),
   check('visual_story_scenes_position', sql`${t.position} BETWEEN 1 AND 8`),
-  check('visual_story_scenes_body_length', sql`length(${t.body}) <= 4000`),
+  check('visual_story_scenes_sort_order', sql`${t.sortOrder} IS NULL OR ${t.sortOrder} BETWEEN 1 AND 8`),
+  check('visual_story_scenes_title_length', sql`length(${t.title}) <= 120`),
+  check('visual_story_scenes_description_length', sql`length(${t.description}) <= 500`),
+  check('visual_story_scenes_body_length_v2', sql`length(${t.body}) <= 20000`),
 ]);
 
 export const visualStorySceneLikes = pgTable('visual_story_scene_likes', {

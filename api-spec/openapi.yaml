@@ -312,6 +312,45 @@ paths:
       responses:
         "201": { description: Appeal created only after server-side RevenueCat transaction verification, content: { application/json: { schema: { $ref: "#/components/schemas/AccountAppeal" } } } }
         "200": { description: Idempotent replay of the same verified transaction, content: { application/json: { schema: { $ref: "#/components/schemas/AccountAppeal" } } } }
+  /feedback:
+    get:
+      operationId: getMyFeedback
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: Current user's complaint and suggestion history with replies, content: { application/json: { schema: { $ref: "#/components/schemas/MyFeedbackPage" } } } }
+    post:
+      operationId: createFeedback
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/FeedbackInput" } } }
+      responses:
+        "201": { description: Saved complaint or suggestion for administrator review, content: { application/json: { schema: { $ref: "#/components/schemas/FeedbackItem" } } } }
+        "200": { description: Idempotent replay of the same submission, content: { application/json: { schema: { $ref: "#/components/schemas/FeedbackItem" } } } }
+        "409": { description: Request identifier was reused with different content or the attachment is already used }
+  /feedback/uploads:
+    post:
+      operationId: requestFeedbackUpload
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/FeedbackUploadInput" } } }
+      responses:
+        "200": { description: "Private image upload ticket; bytes are uploaded directly to object storage", content: { application/json: { schema: { $ref: "#/components/schemas/FeedbackUploadTicket" } } } }
+        "413": { description: Image exceeds the upload size limit }
+  /feedback/uploads/{id}/complete:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: completeFeedbackUpload
+      responses:
+        "200": { description: "Verified, normalized private image ready to attach", content: { application/json: { schema: { $ref: "#/components/schemas/FeedbackUploadComplete" } } } }
+        "400": { description: Upload is incomplete or is not a supported single-frame image }
+  /feedback/media/{id}/access:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getFeedbackMediaAccess
+      responses:
+        "200": { description: Short-lived private image URL for its owner or an administrator reviewing the attached feedback, content: { application/json: { schema: { $ref: "#/components/schemas/FeedbackMediaAccess" } } } }
+        "404": { description: "Image is missing, unready, or not accessible to this account" }
   /premium/me:
     get:
       operationId: getMyPremium
@@ -667,6 +706,27 @@ paths:
         "200": { description: Lifted the restriction and recorded the reason, content: { application/json: { schema: { $ref: "#/components/schemas/AdminAccountRestrictionState" } } } }
         "403": { description: Restricted to administrators }
         "404": { description: Account not found }
+  /admin/direct-message-blocks:
+    get:
+      operationId: getAdminDirectMessageBlocks
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: fromDate, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+        - { name: toDate, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: Searchable active private-message blocks, content: { application/json: { schema: { $ref: "#/components/schemas/AdminDirectMessageBlockPage" } } } }
+        "403": { description: Restricted to administrators }
+  /admin/direct-message-blocks/lift:
+    post:
+      operationId: liftAdminDirectMessageBlock
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminDirectMessageBlockLiftInput" } } }
+      responses:
+        "200": { description: Removed the selected block and recorded the administrator's reason, content: { application/json: { schema: { $ref: "#/components/schemas/AdminDirectMessageBlockLiftResult" } } } }
+        "403": { description: Restricted to administrators or the pair contains an account above the acting role }
+        "404": { description: The block record no longer exists }
   /store/catalog:
     get:
       operationId: getStoreCatalog
@@ -928,6 +988,36 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/AdminAccountAppealDecisionInput" } } }
       responses:
         "200": { description: Audited account unblocking or rejection with user notification, content: { application/json: { schema: { $ref: "#/components/schemas/AdminAccountAppeal" } } } }
+  /admin/feedback:
+    get:
+      operationId: getAdminFeedback
+      parameters:
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/FeedbackType" } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/FeedbackStatus" } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
+      responses:
+        "200": { description: "Filtered complaint and suggestion queue, newest first", content: { application/json: { schema: { $ref: "#/components/schemas/AdminFeedbackPage" } } } }
+        "403": { description: Requires administrator access }
+  /admin/feedback/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      operationId: updateAdminFeedback
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/FeedbackAdminUpdate" } } }
+      responses:
+        "200": { description: Updated status or reply with an immutable audit entry, content: { application/json: { schema: { $ref: "#/components/schemas/AdminFeedback" } } } }
+        "403": { description: Requires administrator access }
+        "404": { description: Feedback not found }
+  /admin/feedback/{id}/history:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getAdminFeedbackHistory
+      responses:
+        "200": { description: Immutable status and reply-change history for one feedback item, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AdminFeedbackHistoryItem" } } } } }
+        "403": { description: Requires administrator access }
+        "404": { description: Feedback not found }
   /admin/prohibited-images:
     get:
       operationId: getAdminProhibitedImages
@@ -1141,6 +1231,11 @@ paths:
       responses:
         "204": { description: A test notification was queued for the authenticated user's active devices }
   /push/subscriptions:
+    get:
+      operationId: getPushSubscriptions
+      responses:
+        "200": { description: "Active push devices owned by the authenticated account, with no device proof or provider credentials", content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptions" } } } }
+        "401": { description: A valid account session is required }
     post:
       operationId: registerPushSubscription
       requestBody:
@@ -1149,6 +1244,13 @@ paths:
       responses:
         "204": { description: Device push subscription is registered to the authenticated account }
         "409": { description: This device registration is already owned by another account }
+  /push/devices/{deviceId}:
+    parameters: [{ name: deviceId, in: path, required: true, schema: { type: string, format: uuid } }]
+    delete:
+      operationId: removePushDevice
+      responses:
+        "204": { description: The authenticated account's device was disabled without affecting other devices }
+        "401": { description: A valid account session is required }
   /push/subscriptions/status:
     post:
       operationId: getPushSubscriptionStatus
@@ -2156,7 +2258,7 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/SetConversationBlockInput" } } }
       responses:
-        "200": { description: Current conversation block state, content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } } }
+        "200": { description: Per-person private-message block state, content: { application/json: { schema: { $ref: "#/components/schemas/DirectMessagePeerBlock" } } } }
   /conversations/{id}/push-mute:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     put:
@@ -2477,7 +2579,7 @@ paths:
   /writer-books/deleted:
     get:
       operationId: getDeletedWriterLibrary
-      description: Recoverable author-deleted books, available only during the 15-day restoration window.
+      description: Recoverable author-deleted books, available only during the 2-day restoration window.
       responses:
         "200": { description: The owner's recoverable deleted books, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/DeletedWriterSummary" } } } } }
   /writer-popularity-history:
@@ -2507,7 +2609,7 @@ paths:
         "409": { description: Conflicting device revision; fetch current document before resolving }
     delete:
       operationId: deleteWriterBook
-      description: Hides the author's book for 15 days. After that window, the manuscript is permanently removed; bulletin posts remain but lose their book link.
+      description: Hides the author's book for 2 days. After that window, the manuscript is permanently removed; bulletin posts remain but lose their book link.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/WriterRevisionInput" } } }
@@ -2530,7 +2632,7 @@ paths:
       responses:
         "200": { description: Restored owner manuscript, content: { application/json: { schema: { $ref: "#/components/schemas/WriterBook" } } } }
         "404": { description: Deleted book is unavailable to this owner }
-        "410": { description: The 15-day restoration window has expired and the book was permanently removed }
+        "410": { description: The 2-day restoration window has expired and the book was permanently removed }
   /writer-books/{id}/copy:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -2639,7 +2741,9 @@ paths:
       operationId: getVisualStories
       parameters:
         - { name: category, in: query, schema: { type: string, maxLength: 40 } }
-        - { name: cursor, in: query, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: sort, in: query, schema: { type: string, enum: [recommended, newest], default: newest } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 2048 } }
       responses:
         "200": { description: Public visual stories, content: { application/json: { schema: { $ref: "#/components/schemas/VisualStoryPage" } } } }
     post:
@@ -2692,7 +2796,7 @@ paths:
     post:
       operationId: createVisualStoryChapter
       responses:
-        "201": { description: New draft chapter with eight pre-created scenes, content: { application/json: { schema: { $ref: "#/components/schemas/VisualStoryChapter" } } } }
+        "201": { description: New empty draft chapter ready for up to eight scenes, content: { application/json: { schema: { $ref: "#/components/schemas/VisualStoryChapter" } } } }
   /visual-stories/{id}/chapters/{chapterId}:
     parameters:
       - { $ref: "#/components/parameters/Id" }
@@ -2707,7 +2811,7 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/VisualStoryChapterInput" } } }
       responses:
-        "200": { description: Saved chapter and all eight scenes, content: { application/json: { schema: { $ref: "#/components/schemas/VisualStoryChapter" } } } }
+        "200": { description: Saved chapter with its ordered scenes, content: { application/json: { schema: { $ref: "#/components/schemas/VisualStoryChapter" } } } }
         "409": { description: Chapter revision conflict }
   /visual-stories/{id}/chapters/{chapterId}/publication:
     parameters:
@@ -2718,7 +2822,7 @@ paths:
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/VisualStoryChapterPublicationInput" } } }
-      responses: { "200": { description: Updated chapter state after validating all eight scenes, content: { application/json: { schema: { $ref: "#/components/schemas/VisualStoryChapter" } } } } }
+      responses: { "200": { description: Updated chapter state after validating its scenes, content: { application/json: { schema: { $ref: "#/components/schemas/VisualStoryChapter" } } } } }
   /visual-stories/{id}/chapter-requests:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -3231,6 +3335,16 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableCreateInput" } } }
       responses:
         "201": { description: New table and one-time invite token, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableCreated" } } } }
+  /okey/access:
+    get:
+      operationId: getOkeyAccess
+      responses:
+        "200": { description: Signed-in player's Okey league and VIP access, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyAccess" } } } }
+  /okey/online-players:
+    get:
+      operationId: getOkeyOnlinePlayers
+      responses:
+        "200": { description: Authenticated players with a current Okey lobby or table connection, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyOnlinePlayerList" } } } }
   /okey/tables/quick-join:
     post:
       operationId: quickJoinOkeyTable
@@ -3293,6 +3407,13 @@ paths:
       responses:
         "200": { description: Tile discarded or game completed with scores settled, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableState" } } } }
         "409": { description: "Turn, hand, or expected version conflict" }
+  /okey/tables/{id}/auto-play:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      operationId: autoPlayTimedOkeyTurn
+      responses:
+        "200": { description: Expired turn was played automatically and the turn advanced, content: { application/json: { schema: { $ref: "#/components/schemas/OkeyTableState" } } } }
+        "409": { description: The turn deadline has not expired or the table is no longer playing }
   /okey/tables/{id}/leave:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -3443,14 +3564,16 @@ components:
         uploadUrl: { type: string }
     DiscoveryBookCard:
       type: object
-      required: [id, title, description, author, genres, readCount, likeCount, commentCount, publishedAt]
+      required: [id, title, description, author, bookType, genres, chapterCount, readCount, likeCount, commentCount, publishedAt]
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
         description: { type: string }
         author: { $ref: "#/components/schemas/CommunityPerson" }
+        bookType: { type: string, enum: [normal, visual_story] }
         coverUrl: { type: [string, "null"] }
         genres: { type: array, items: { type: string } }
+        chapterCount: { type: integer, minimum: 0 }
         readCount: { type: integer }
         likeCount: { type: integer }
         commentCount: { type: integer }
@@ -3894,7 +4017,7 @@ components:
         instagramUrl: { type: string, nullable: true, maxLength: 120 }
     ReaderProfile:
       type: object
-      required: [id, nickname, handle, avatar, cover, bio, quote, bookCount, followersCount, followingCount, following, isMe, isAdmin, online, lastSeen, typing, popular, premium, writerBadges, purchasedWriterBadges, popularReadCount, popularReadRank, publishedBookCount, lifetimeReadCount, premiumPreferences, premiumNameColor, premiumNameEffect, staff, usernameColor, isGuest, staffStyle]
+      required: [id, nickname, handle, avatar, cover, bio, quote, bookCount, followersCount, followingCount, following, isMe, isAdmin, online, lastSeen, typing, popular, premium, writerBadges, purchasedWriterBadges, popularReadCount, popularReadRank, publishedBookCount, lifetimeReadCount, okeyLeague, premiumPreferences, premiumNameColor, premiumNameEffect, staff, usernameColor, isGuest, staffStyle]
       properties:
         id: { type: string }
         nickname: { type: string }
@@ -3922,6 +4045,16 @@ components:
         popularReadRank: { type: integer, nullable: true, description: Own position among the top 10 authors by eligible reads in the last 30 days; null outside the top 10 and for other viewers }
         publishedBookCount: { type: integer, nullable: true, description: Own count of published, non-hidden books; null for other viewers }
         lifetimeReadCount: { type: integer, nullable: true, description: Own lifetime eligible reads across published, non-hidden books, excluding the author's own reads; null for other viewers }
+        okeyLeague:
+          type: object
+          nullable: true
+          description: Public Okey league standing; null until the player has an Okey score
+          required: [id, name, points, rank]
+          properties:
+            id: { type: string, enum: [acemiler, caylaklar, ustalar, profesyoneller] }
+            name: { type: string }
+            points: { type: integer }
+            rank: { type: integer, minimum: 1, description: Position among players in the same league using the Okey standings order }
         premiumPreferences: { allOf: [{ $ref: "#/components/schemas/PremiumPreferences" }], nullable: true }
         premiumNameColor: { type: string, enum: [default, gold, wine, rose, violet], nullable: true }
         premiumNameEffect: { type: string, enum: [none, gold, rose, violet], nullable: true }
@@ -3947,11 +4080,12 @@ components:
         nextCursor: { type: string, nullable: true }
     ProfileBook:
       type: object
-      required: [id, title, author, cover, genre, year, readCount, isPublic]
+      required: [id, title, author, bookType, cover, genre, year, readCount, isPublic]
       properties:
         id: { type: string }
         title: { type: string }
         author: { $ref: "#/components/schemas/CommunityPerson" }
+        bookType: { type: string, enum: [normal, visual_story] }
         cover: { type: string, nullable: true }
         genre: { type: string, nullable: true }
         year: { type: integer, nullable: true }
@@ -5153,7 +5287,7 @@ components:
       type: object
       required: [id, body, read, createdAt, actorId, actor, threadId, bookId, videoId, bulletinId, visualStoryBookId, visualStoryChapterId, kind, commentId, chapterId, applicationId]
       properties:
-        kind: { type: string, enum: [book_published, chapter, message, book_like, book_comment, comment_reply, follow, video_like, video_comment, premium_status, profile_product, book_promotion, store_order, account_appeal, writer_badge, admin_publication, admin_broadcast, visual_story_like, visual_story_comment, visual_story_reply, visual_story_payment, visual_story_request] }
+        kind: { type: string, enum: [book_published, chapter, message, book_like, book_comment, comment_reply, follow, video_like, video_comment, premium_status, profile_product, book_promotion, store_order, account_appeal, writer_badge, feedback_reply, admin_publication, admin_broadcast, visual_story_like, visual_story_comment, visual_story_reply, visual_story_payment, visual_story_request] }
         commentId: { type: string, nullable: true }
         chapterId: { type: string, nullable: true }
         applicationId: { type: string, nullable: true }
@@ -5257,17 +5391,22 @@ components:
     VisualStorySceneInput:
       type: object
       additionalProperties: false
-      required: [position, body, mediaId]
-      properties:
-        position: { type: integer, minimum: 1, maximum: 8 }
-        body: { type: string, maxLength: 4000 }
-        mediaId: { type: string, format: uuid, nullable: true }
-    VisualStoryScene:
-      type: object
-      required: [id, position, body, mediaId, mediaUrl, wordCount, liked, likeCount, commentCount]
+      required: [position, title, description, body, mediaId]
       properties:
         id: { type: string, format: uuid }
         position: { type: integer, minimum: 1, maximum: 8 }
+        title: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 500 }
+        body: { type: string, maxLength: 20000 }
+        mediaId: { type: string, format: uuid, nullable: true }
+    VisualStoryScene:
+      type: object
+      required: [id, position, title, description, body, mediaId, mediaUrl, wordCount, liked, likeCount, commentCount]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer, minimum: 1, maximum: 8 }
+        title: { type: string }
+        description: { type: string }
         body: { type: string }
         mediaId: { type: string, format: uuid, nullable: true }
         mediaUrl: { type: string, nullable: true }
@@ -5302,7 +5441,7 @@ components:
         title: { type: string }
         status: { type: string, enum: [draft, published] }
         revision: { type: integer }
-        scenes: { type: array, minItems: 8, maxItems: 8, items: { $ref: "#/components/schemas/VisualStoryScene" } }
+        scenes: { type: array, maxItems: 8, items: { $ref: "#/components/schemas/VisualStoryScene" } }
         readable: { type: boolean }
         requiresPayment: { type: boolean }
         uniqueReaders: { type: integer }
@@ -5318,7 +5457,7 @@ components:
         title: { type: string, maxLength: 120 }
         expectedRevision: { type: integer, minimum: 1 }
         saveId: { type: string, format: uuid }
-        scenes: { type: array, minItems: 8, maxItems: 8, items: { $ref: "#/components/schemas/VisualStorySceneInput" } }
+        scenes: { type: array, maxItems: 8, items: { $ref: "#/components/schemas/VisualStorySceneInput" } }
     VisualStoryChapterRequestInput:
       type: object
       additionalProperties: false
@@ -6387,6 +6526,36 @@ components:
       required: [reason]
       properties:
         reason: { type: string, minLength: 3, maxLength: 300 }
+    AdminDirectMessageBlockRecord:
+      type: object
+      required: [blockerId, blockerNickname, blockedId, blockedNickname, createdAt]
+      properties:
+        blockerId: { type: string, minLength: 1, maxLength: 120 }
+        blockerNickname: { type: string }
+        blockedId: { type: string, minLength: 1, maxLength: 120 }
+        blockedNickname: { type: string }
+        createdAt: { type: string, format: date-time }
+    AdminDirectMessageBlockPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AdminDirectMessageBlockRecord" }
+        total: { type: integer }
+        nextOffset: { type: ["integer", "null"] }
+    AdminDirectMessageBlockLiftInput:
+      type: object
+      required: [blockerId, blockedId, reason]
+      properties:
+        blockerId: { type: string, minLength: 1, maxLength: 120 }
+        blockedId: { type: string, minLength: 1, maxLength: 120 }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+    AdminDirectMessageBlockLiftResult:
+      type: object
+      required: [lifted]
+      properties:
+        lifted: { type: boolean }
     AccountRestrictionNotice:
       type: object
       required: [type, reason, createdAt, expiresAt]
@@ -7049,6 +7218,33 @@ components:
         countryCode: { type: string, pattern: '^[A-Z]{2}$', nullable: true }
         preferredLanguage: { type: string, enum: [tr, en, de, fr, es, it, pt, ru, ar, ja, zh, ko, nl, hi, bn, ur, fa, pl, uk, sv, no, da, fi, el, he, id, ms, th, vi, sw], nullable: true }
         translationConsent: { type: boolean }
+    OkeyLeagueId:
+      type: string
+      enum: [acemiler, caylaklar, ustalar, profesyoneller]
+    OkeyLeagueAccess:
+      type: object
+      required: [id, name, unlocked]
+      properties:
+        id: { $ref: "#/components/schemas/OkeyLeagueId" }
+        name: { type: string }
+        unlocked: { type: boolean }
+    OkeyAccess:
+      type: object
+      required: [points, currentLeague, isVip, vipExpiresAt, isPlatformOwner, thresholds, leagues]
+      properties:
+        points: { type: integer }
+        currentLeague: { $ref: "#/components/schemas/OkeyLeagueId" }
+        isVip: { type: boolean }
+        vipExpiresAt: { type: ["string", "null"], format: date-time }
+        isPlatformOwner: { type: boolean }
+        thresholds:
+          type: object
+          required: [noviceMax, rookieMax, masterMax]
+          properties:
+            noviceMax: { type: integer }
+            rookieMax: { type: integer }
+            masterMax: { type: integer }
+        leagues: { type: array, items: { $ref: "#/components/schemas/OkeyLeagueAccess" } }
     OkeyMode:
       type: string
       enum: [single, pairs]
@@ -7086,7 +7282,7 @@ components:
         seat: { type: integer, minimum: 0, maximum: 3 }
     OkeyPlayer:
       type: object
-      required: [userId, nickname, avatar, seat, team, tileCount, score, isCurrentUser]
+      required: [userId, nickname, avatar, seat, team, tileCount, score, isCurrentUser, isOnline]
       properties:
         userId: { type: string, maxLength: 160 }
         nickname: { type: string, maxLength: 80 }
@@ -7096,6 +7292,7 @@ components:
         tileCount: { type: integer, minimum: 0, maximum: 15 }
         score: { type: integer }
         isCurrentUser: { type: boolean }
+        isOnline: { type: boolean }
     OkeyTableSummary:
       type: object
       required: [id, mode, playerCount, players, createdAt, expiresAt]
@@ -7108,10 +7305,13 @@ components:
           maxItems: 3
           items:
             type: object
-            required: [nickname, seat]
+            required: [userId, nickname, avatar, seat, isOnline]
             properties:
+              userId: { type: string, maxLength: 160 }
               nickname: { type: string, maxLength: 80 }
+              avatar: { type: ["string", "null"] }
               seat: { type: integer, minimum: 0, maximum: 3 }
+              isOnline: { type: boolean }
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
     OkeyTableList:
@@ -7119,6 +7319,18 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/OkeyTableSummary" } }
+    OkeyOnlinePlayer:
+      type: object
+      required: [userId, nickname, avatar]
+      properties:
+        userId: { type: string, maxLength: 160 }
+        nickname: { type: string, maxLength: 80 }
+        avatar: { type: ["string", "null"] }
+    OkeyOnlinePlayerList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/OkeyOnlinePlayer" } }
     OkeyTableCreateInput:
       type: object
       required: [mode, visibility]
@@ -7171,7 +7383,7 @@ components:
         created: { type: boolean }
     OkeyTableState:
       type: object
-      required: [id, mode, visibility, status, phase, version, players, myHand, indicator, okeyFace, discards, drawCount, turnSeat, winnerUserId, scores, rematch, createdAt, expiresAt]
+      required: [id, mode, visibility, status, phase, version, players, myHand, indicator, okeyFace, discards, drawCount, turnSeat, turnDeadlineAt, winnerUserId, scores, rematch, createdAt, expiresAt]
       properties:
         id: { type: string, format: uuid }
         mode: { $ref: "#/components/schemas/OkeyMode" }
@@ -7186,6 +7398,7 @@ components:
         discards: { type: array, items: { $ref: "#/components/schemas/OkeyDiscard" } }
         drawCount: { type: integer, minimum: 0, maximum: 48 }
         turnSeat: { type: ["integer", "null"], minimum: 0, maximum: 3 }
+        turnDeadlineAt: { type: ["string", "null"], format: date-time }
         winnerUserId: { type: ["string", "null"], maxLength: 160 }
         scores: { type: array, items: { $ref: "#/components/schemas/OkeyScoreEntry" } }
         rematch: { oneOf: [{ $ref: "#/components/schemas/OkeyRematch" }, { type: "null" }] }
@@ -7489,6 +7702,100 @@ components:
       properties:
         decision: { type: string, enum: [approve, reject] }
         reason: { type: string, minLength: 3, maxLength: 300 }
+    FeedbackType:
+      type: string
+      enum: [complaint, suggestion]
+    FeedbackStatus:
+      type: string
+      enum: [new, reviewing, answered, resolved, rejected]
+    FeedbackItem:
+      type: object
+      required: [id, type, subject, description, status, attachmentId, adminReply, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/FeedbackType" }
+        subject: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/FeedbackStatus" }
+        attachmentId: { type: ["string", "null"], format: uuid }
+        adminReply: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    FeedbackInput:
+      type: object
+      required: [requestId, type, subject, description]
+      properties:
+        requestId: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/FeedbackType" }
+        subject: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, minLength: 1, maxLength: 5000 }
+        attachmentId: { type: string, format: uuid }
+    MyFeedbackPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/FeedbackItem" } }
+        total: { type: integer }
+        nextOffset: { type: ["integer", "null"] }
+    FeedbackUploadInput:
+      type: object
+      required: [contentType, size]
+      properties:
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+        size: { type: integer, minimum: 1, maximum: 10485760 }
+    FeedbackUploadTicket:
+      type: object
+      required: [id, uploadUrl]
+      properties:
+        id: { type: string, format: uuid }
+        uploadUrl: { type: string, format: uri }
+    FeedbackUploadComplete:
+      type: object
+      required: [id, url]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri-reference }
+    FeedbackMediaAccess:
+      type: object
+      required: [id, url]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri }
+    AdminFeedback:
+      allOf:
+        - { $ref: "#/components/schemas/FeedbackItem" }
+        - type: object
+          required: [userId, nickname, email]
+          properties:
+            userId: { type: string }
+            nickname: { type: string }
+            email: { type: string }
+    AdminFeedbackPage:
+      type: object
+      required: [items, total, nextOffset]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AdminFeedback" } }
+        total: { type: integer }
+        nextOffset: { type: ["integer", "null"] }
+    FeedbackAdminUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        status: { $ref: "#/components/schemas/FeedbackStatus" }
+        reply: { type: ["string", "null"], minLength: 3, maxLength: 3000 }
+    AdminFeedbackHistoryItem:
+      type: object
+      required: [id, actorId, actorNickname, actorRole, action, previousStatus, nextStatus, replyChanged, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string }
+        actorNickname: { type: ["string", "null"] }
+        actorRole: { type: ["string", "null"] }
+        action: { type: string }
+        previousStatus: { allOf: [{ $ref: "#/components/schemas/FeedbackStatus" }], nullable: true }
+        nextStatus: { allOf: [{ $ref: "#/components/schemas/FeedbackStatus" }], nullable: true }
+        replyChanged: { type: boolean }
+        createdAt: { type: string, format: date-time }
     AdminAccount:
       type: object
       required: [id, nickname, email, role, disabled, emailVerified, createdAt, staff]
@@ -7840,6 +8147,23 @@ components:
       required: [deviceSecret]
       properties:
         deviceSecret: { type: string, minLength: 64, maxLength: 128 }
+    PushDeviceSummary:
+      type: object
+      required: [deviceId, platform, deviceName, deviceType, createdAt, lastSeenAt]
+      properties:
+        deviceId: { type: string, format: uuid }
+        platform: { type: string, enum: [web, expo] }
+        deviceName: { type: ["string", "null"], maxLength: 120 }
+        deviceType: { type: string, enum: [browser, mobile, tablet] }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+    PushSubscriptions:
+      type: object
+      required: [devices]
+      properties:
+        devices:
+          type: array
+          items: { $ref: "#/components/schemas/PushDeviceSummary" }
     PushSubscriptionStatusInput:
       type: object
       required: [deviceId, deviceSecret]

@@ -40,6 +40,8 @@ test('keyboard focus leaves an accessible save action above the always-mounted t
   assert.ok(status >= 0 && status < focusSave && focusSave < scroll,
     'save action stays in the editor header rather than behind the keyboard or below the page');
   assert.match(writer, /accessibilityRole="button" accessibilityLabel="Taslağı kaydet"/);
+  assert.match(writer, /testID="writer-focus-publish"/);
+  assert.match(writer, /accessibilityLabel=\{published \? 'Güncellemeyi yayınla' : 'Yayınla'\}/);
   assert.match(writer, /bottomOffset=\{20\} keyboardShouldPersistTaps="handled"/);
   assert.match(writer, /if \(focus\) scrollRef\.current\?\.scrollTo\(\{ y: 0, animated: false \}\)/);
   assert.match(root, /accessMode === 'normal' && !fullscreenChat \? <BottomNavigation \/> : null/);

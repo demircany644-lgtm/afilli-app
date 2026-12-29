@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { pool } from '@workspace/db';
 import { hashPassword } from '../src/lib/auth-crypto.ts';
 import { deleteAccount, cleanDeletedAccountMedia } from '../src/lib/admin-account-delete.ts';
+import { processPushNotificationQueue } from '../src/lib/push-notifications.ts';
 import { transaction } from '../src/lib/community.ts';
 
 if (process.env.NODE_ENV === 'production') throw new Error('Development fixtures only');
@@ -12,6 +13,11 @@ const book = randomUUID(), otherBook = randomUUID(), post = randomUUID(), otherP
 const comment = randomUUID(), reply = randomUUID(), thread = randomUUID();
 const media = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const moderationAttempt = media[3];
+const pushSubscriptionIds = [randomUUID(), randomUUID(), randomUUID()];
+const pushDeviceIds = [randomUUID(), randomUUID(), randomUUID()];
+const pushTokens = [`ExpoPushToken[${randomUUID()}]`, `ExpoPushToken[${randomUUID()}]`];
+const targetBrowserEndpoint = `https://push.mock.invalid/admin-delete/${randomUUID()}`;
+const pushEventIds = [randomUUID(), randomUUID()];
 let checks = 0;
 async function api(path, token, expected, method = 'GET', data) {
   const r = await fetch(`http://localhost:80/api${path}`, {
@@ -46,6 +52,38 @@ try {
   await pool.query('INSERT INTO profile_follows(follower_id,followed_id) VALUES($1,$2),($2,$1)', [target, keep]);
   await pool.query('INSERT INTO conversations(id,user_low,user_high) VALUES($1,$2,$3)', [thread, ...[target, keep].sort()]);
   await pool.query('INSERT INTO direct_messages(thread_id,sender_id,client_id,body) VALUES($1,$2,$3,$4)', [thread, keep, randomUUID(), 'Keep conversation removed']);
+  const memberships = await pool.query(`INSERT INTO okey_vip_memberships(user_id,starts_at,expires_at,source)
+      VALUES($1,now(),now()+interval '2 days','admin'),($2,now(),now()+interval '2 days','admin')
+      RETURNING user_id,expires_at,
+        to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "vipExpiresAt"`,
+  [target, keep]);
+  await pool.query(`INSERT INTO push_subscriptions
+      (id,owner_id,device_id,device_secret_hash,platform,notifications_enabled,expo_push_token)
+    VALUES($1,$2,$3,'synthetic-test-proof','expo',true,$4),
+      ($5,$6,$7,'synthetic-test-proof','expo',true,$8)`,
+  [pushSubscriptionIds[0], target, pushDeviceIds[0], pushTokens[0],
+    pushSubscriptionIds[1], keep, pushDeviceIds[1], pushTokens[1]]);
+  await pool.query(`INSERT INTO push_subscriptions
+      (id,owner_id,device_id,device_secret_hash,platform,notifications_enabled,endpoint,p256dh_key,auth_key)
+    VALUES($1,$2,$3,'synthetic-test-proof','web',true,$4,$5,$6)`,
+  [pushSubscriptionIds[2], target, pushDeviceIds[2], targetBrowserEndpoint,
+    Buffer.alloc(65, 7).toString('base64'), Buffer.alloc(16, 9).toString('base64')]);
+  for (const membership of memberships.rows) {
+    const index = membership.user_id === target ? 0 : 1;
+    await pool.query(`INSERT INTO push_notification_events
+        (id,recipient_id,event_key,title,body,data,is_eligible,created_at,expires_at)
+      VALUES($1,$2,$3,'Okey VIP süren bitiyor','Synthetic account deletion reminder',
+        $4::jsonb,true,now(),$5)`,
+    [pushEventIds[index], membership.user_id, `okey-vip-expiry:${membership.vipExpiresAt}`,
+      JSON.stringify({ sourceType: 'okey_vip_expiry', vipExpiresAt: membership.vipExpiresAt, mobilePath: '/okey' }),
+      membership.expires_at]);
+    await pool.query(`INSERT INTO push_notification_deliveries(event_id,subscription_id,status,next_attempt_at)
+      VALUES($1,$2,'pending',now())`, [pushEventIds[index], pushSubscriptionIds[index]]);
+    if (membership.user_id === target) {
+      await pool.query(`INSERT INTO push_notification_deliveries(event_id,subscription_id,status,next_attempt_at)
+        VALUES($1,$2,'pending',now())`, [pushEventIds[index], pushSubscriptionIds[2]]);
+    }
+  }
   await pool.query("INSERT INTO writer_uploads(id,owner_id,content_type,size) VALUES($1,$2,'image/png',1)", [media[0], target]);
   await pool.query('INSERT INTO writer_media_refs(media_id,book_id,version) VALUES($1,$2,$3)', [media[0], book, 'draft']);
   await pool.query('INSERT INTO writer_media_reservations(media_id,reservation_id) VALUES($1,$2)', [media[0], randomUUID()]);
@@ -75,10 +113,54 @@ try {
   assert.equal((await pool.query('SELECT id FROM authored_books WHERE id=$1', [book])).rowCount, 1);
   assert.equal((await pool.query('SELECT id FROM prohibited_image_attempts WHERE id=$1', [moderationAttempt])).rowCount, 1);
   assert.equal((await pool.query('SELECT media_id FROM account_media_deletions WHERE media_id=ANY($1::uuid[])', [media])).rowCount, 0);
+  const rollbackPush = await pool.query(`SELECT
+      (SELECT count(*)::int FROM push_subscriptions WHERE id=ANY($1::uuid[])) AS subscriptions,
+      (SELECT count(*)::int FROM push_notification_events WHERE id=$2) AS events,
+      (SELECT count(*)::int FROM push_notification_deliveries WHERE event_id=$2) AS deliveries,
+      (SELECT count(*)::int FROM okey_vip_memberships WHERE user_id=$3) AS memberships`,
+  [[pushSubscriptionIds[0], pushSubscriptionIds[2]], pushEventIds[0], target]);
+  assert.deepEqual(rollbackPush.rows[0], { subscriptions: 2, events: 1, deliveries: 2, memberships: 1 },
+    'a rolled-back account deletion preserves the account and its queued Okey VIP alerts');
   await api(`/admin/accounts/${target}`, tokens[0], 204, 'DELETE', body);
   await api(`/admin/accounts/${target}`, tokens[0], 404, 'DELETE', body);
   assert.equal((await api('/auth/session', tokens[2], 200)).user, null);
   await api('/auth/login', null, 401, 'POST', { email: `delete-${key}-2@example.com`, password });
+  const remainingPush = await pool.query(`SELECT
+      (SELECT count(*)::int FROM push_subscriptions WHERE id=ANY($1::uuid[])) AS deleted_subscriptions,
+      (SELECT count(*)::int FROM push_notification_events WHERE id=$2) AS deleted_event,
+      (SELECT count(*)::int FROM push_notification_deliveries WHERE event_id=$2) AS deleted_delivery,
+      (SELECT count(*)::int FROM push_subscriptions WHERE id=$3 AND owner_id=$4) AS kept_subscription,
+      (SELECT count(*)::int FROM push_notification_events WHERE id=$5 AND recipient_id=$4) AS kept_event`,
+  [[pushSubscriptionIds[0], pushSubscriptionIds[2]], pushEventIds[0], pushSubscriptionIds[1], keep, pushEventIds[1]]);
+  assert.deepEqual(remainingPush.rows[0], {
+    deleted_subscriptions: 0, deleted_event: 0, deleted_delivery: 0, kept_subscription: 1, kept_event: 1,
+  }, 'account deletion removes its Expo and browser subscriptions and queued Okey VIP alert');
+  const originalFetch = globalThis.fetch;
+  const sentPushTokens = [];
+  const sentBrowserEndpoints = [];
+  globalThis.fetch = async (_url, init) => {
+    const payload = JSON.parse(String(init?.body));
+    sentPushTokens.push(payload.to);
+    return new Response(JSON.stringify({ data: { status: 'ok' } }), { status: 200 });
+  };
+  const webPushSender = async (subscription) => {
+    sentBrowserEndpoints.push(subscription.endpoint);
+    return { statusCode: 201 };
+  };
+  try {
+    await processPushNotificationQueue({ recipientId: target, webPushSender });
+    await processPushNotificationQueue({ recipientId: keep, webPushSender });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.deepEqual(sentPushTokens, [pushTokens[1]],
+    'no deleted-account reminder reaches the provider and the other account still receives its alert');
+  assert.deepEqual(sentBrowserEndpoints, [],
+    'no deleted-account browser reminder reaches its provider');
+  const keepDelivery = await pool.query(`SELECT status,attempts FROM push_notification_deliveries WHERE event_id=$1`,
+    [pushEventIds[1]]);
+  assert.deepEqual(keepDelivery.rows[0], { status: 'delivered', attempts: 1 });
+  checks += 3;
   for (const [table, column] of [['community_users', 'id'], ['afilli_auth_accounts', 'user_id'], ['afilli_auth_sessions', 'user_id'],
     ['writer_comments', 'author_id'], ['writer_likes', 'user_id'], ['book_reads', 'reader_id'], ['writer_voice_usage', 'user_id'],
     ['writer_uploads', 'owner_id'], ['profile_uploads', 'owner_id'], ['bulletin_uploads', 'owner_id']]) {
@@ -107,9 +189,13 @@ try {
     if (!media.includes(id)) throw new Error('Not our fixture');
   });
   assert.equal((await pool.query('SELECT * FROM account_media_deletions WHERE media_id=ANY($1::uuid[])', [media])).rowCount, 0);
-  console.log(`PASS ${checks} API checks plus scope, dependent deletion, rollback, session invalidation, unrelated content preservation, durable media retry.`);
+  console.log(`PASS ${checks} API checks plus scope, push rollback, session invalidation, Okey VIP alert cleanup, and durable media retry.`);
 } finally {
   await pool.query('DELETE FROM account_media_deletions WHERE media_id=ANY($1::uuid[])', [media]);
+  await pool.query('DELETE FROM push_notification_deliveries WHERE event_id=ANY($1::uuid[])', [pushEventIds]);
+  await pool.query('DELETE FROM push_notification_events WHERE id=ANY($1::uuid[])', [pushEventIds]);
+  await pool.query('DELETE FROM push_subscriptions WHERE id=ANY($1::uuid[])', [pushSubscriptionIds]);
+  await pool.query('DELETE FROM okey_vip_memberships WHERE user_id=ANY($1::text[])', [[target, keep]]);
   await pool.query('DELETE FROM admin_audit WHERE actor_id=ANY($1::text[])', [ids]);
   await pool.query('DELETE FROM bulletin_reactions WHERE user_id=ANY($1::text[])', [ids]);
   await pool.query('DELETE FROM conversations WHERE user_low=ANY($1::text[]) OR user_high=ANY($1::text[])', [ids]);

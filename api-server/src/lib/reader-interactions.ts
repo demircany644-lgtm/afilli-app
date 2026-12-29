@@ -8,6 +8,7 @@ import { legacyDocument } from './writer-document';
 import { commentTree } from './book-comment-query';
 import { socialNotify } from './social';
 import { hasVerifiedWebIbanPremiumMembership } from './premium-features';
+import { assertDirectContactOpen, directContactOpenSql } from './direct-contact';
 
 type Db = Transaction | typeof pool;
 export type ReaderContext = { bookId: string; chapterId: string; chapterTitle: string; html: string; chapters: string[]; authorId: string };
@@ -64,23 +65,30 @@ export async function assertReaderParagraph(db: Db, context: ReaderContext, para
 }
 
 export async function readerChapter(context: ReaderContext, actor: string | null, db: Db = pool): Promise<ReaderChapter> {
+  if (actor) await assertDirectContactOpen(db, actor, context.authorId);
   const registry = await paragraphRegistry(context, db);
   const counts = (await db.query<{ paragraph_id: string | null; count: number }>(`WITH RECURSIVE ${commentTree()}
     SELECT t.paragraph_id,count(*)::int AS count FROM visible_comment_nodes n JOIN writer_comments c ON c.id=n.id
-    LEFT JOIN reader_comment_targets t ON t.comment_id=n.id WHERE n.chapter_id=$3 GROUP BY t.paragraph_id`,
-  [context.bookId, context.chapters, context.chapterId])).rows;
+    LEFT JOIN reader_comment_targets t ON t.comment_id=n.id WHERE n.chapter_id=$3
+      AND ($4::text IS NULL OR ${directContactOpenSql('$4', 'c.author_id')}) GROUP BY t.paragraph_id`,
+  [context.bookId, context.chapters, context.chapterId, actor])).rows;
   const likes = (await db.query<{ paragraph_id: string | null; count: number; liked: boolean }>(`SELECT paragraph_id,
     count(*)::int AS count,coalesce(bool_or(user_id=$3),false) AS liked FROM reader_likes
-    WHERE book_id=$1 AND chapter_id=$2 GROUP BY paragraph_id`, [context.bookId, context.chapterId, actor])).rows;
+    WHERE book_id=$1 AND chapter_id=$2
+      AND ($4::text IS NULL OR ${directContactOpenSql('$4', 'user_id')}) GROUP BY paragraph_id`,
+  [context.bookId, context.chapterId, actor, actor])).rows;
   const applause = (await db.query<{ count: number; applauded: boolean }>(`SELECT count(*)::int AS count,
     coalesce(bool_or(user_id=$3),false) AS applauded FROM reader_chapter_applause
-    WHERE book_id=$1 AND chapter_id=$2`, [context.bookId, context.chapterId, actor])).rows[0];
+    WHERE book_id=$1 AND chapter_id=$2
+      AND ($4::text IS NULL OR ${directContactOpenSql('$4', 'user_id')})`,
+  [context.bookId, context.chapterId, actor, actor])).rows[0];
   const highlights = actor ? (await db.query<{ paragraph_id: string }>(`SELECT h.paragraph_id FROM reader_paragraph_highlights h
     JOIN reader_paragraphs p ON p.id=h.paragraph_id
     WHERE p.book_id=$1 AND p.chapter_id=$2 AND h.user_id=$3`, [context.bookId, context.chapterId, actor])).rows : [];
-  const reads = await db.query<{ count: number }>(
-    'SELECT count(*)::int AS count FROM reader_chapter_reads WHERE book_id=$1 AND chapter_id=$2',
-    [context.bookId, context.chapterId]);
+  const reads = await db.query<{ count: number }>(`SELECT count(*)::int AS count FROM reader_chapter_reads
+    WHERE book_id=$1 AND chapter_id=$2
+      AND ($3::text IS NULL OR ${directContactOpenSql('$3', 'reader_id')})`,
+  [context.bookId, context.chapterId, actor]);
   const countMap = new Map(counts.map(row => [row.paragraph_id, row.count]));
   const likeMap = new Map(likes.map(row => [row.paragraph_id, row]));
   const highlighted = new Set(highlights.map(row => row.paragraph_id));
@@ -144,11 +152,13 @@ export async function readerParagraphHighlight(db: Transaction, book: string, ch
 export async function readerBookRating(book: string, actor: string | null, db: Db = pool): Promise<ReaderBookRating> {
   const row = await writerRow(book, db);
   if (!row.public_visible) return fail(404, 'Yayınlanmış kitap bulunamadı.');
+  if (actor) await assertDirectContactOpen(db, actor, row.author_id);
   const result = await db.query<{ average_rating: number; rating_count: number; rating: number | null }>(`SELECT
     coalesce(round(avg(rating)::numeric,1),0)::float8 AS average_rating,
     count(*)::int AS rating_count,
     max(rating) FILTER (WHERE user_id=$2) AS rating
-    FROM reader_book_ratings WHERE book_id=$1`, [book, actor]);
+    FROM reader_book_ratings WHERE book_id=$1
+      AND ($3::text IS NULL OR ${directContactOpenSql('$3', 'user_id')})`, [book, actor, actor]);
   const summary = result.rows[0];
   return { bookId: book, averageRating: summary?.average_rating ?? 0, ratingCount: summary?.rating_count ?? 0, rating: summary?.rating ?? null };
 }
@@ -157,6 +167,7 @@ export async function setReaderBookRating(db: Transaction, book: string, actor: 
   const row = await writerRow(book, db, true);
   if (!row.public_visible) return fail(404, 'Yayınlanmış kitap bulunamadı.');
   if (row.author_id === actor) return fail(403, 'Yazar kendi kitabına puan veremez.');
+  await assertDirectContactOpen(db, actor, row.author_id);
   await db.query(`INSERT INTO reader_book_ratings(book_id,user_id,rating)
     VALUES($1,$2,$3) ON CONFLICT(book_id,user_id) DO UPDATE SET rating=excluded.rating,updated_at=now()`, [book, actor, rating]);
   return readerBookRating(book, actor, db);

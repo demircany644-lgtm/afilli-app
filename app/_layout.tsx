@@ -28,6 +28,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { isFullscreenChatPath } from '@/lib/fullscreen-chat';
 import { useAuth } from '@/context/AuthContext';
 import { getHomePalette } from '@/lib/homeLuxuryPalette';
+import { OKEY_LOBBY_PALETTE } from '@/lib/okeyLobbyPalette';
 import { StartupSplash } from '@/components/StartupSplash';
 import { ImageViewerProvider } from '@/components/ui/FullScreenImageViewer';
 import { getResponsiveContentFrame } from '@/lib/responsive-layout';
@@ -59,6 +60,8 @@ function RootLayoutNav() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const fullscreenChat = isFullscreenChatPath(pathname);
+  const okeyLobby = pathname === '/okey';
+  const immersiveOkeyTable = /^\/okey\/[^/]+$/.test(pathname);
   const immersiveVideo = pathname === '/ozel' || /^\/video\/[^/?#]+$/.test(pathname);
   const contentFrame = getResponsiveContentFrame(width, fullscreenChat || immersiveVideo);
   const homeLanding = pathname === '/';
@@ -99,7 +102,8 @@ function RootLayoutNav() {
     };
   }, [notificationResponseHandler, userId]);
   const legacyLavaSurface = isLava && t.mode === 'light' && t.light.background === '#FFF8E7';
-  const bg = homeLanding ? getHomePalette(t).background : legacyLavaSurface ? colors.lava.bg : t.light.background;
+  const bg = okeyLobby ? OKEY_LOBBY_PALETTE.background
+    : homeLanding ? getHomePalette(t).background : legacyLavaSurface ? colors.lava.bg : t.light.background;
   const appealPaths = ['/account-restricted', '/account-appeal', '/afilli-rules', '/saved', '/(tabs)/saved'];
   const contactPaths = ['/account-restricted', '/prohibited-image-contact'];
   if (!appearanceReady) return <StartupSplash />;
@@ -109,7 +113,7 @@ function RootLayoutNav() {
   if (isLoaded && accessMode === 'normal' && userId && !countryCode && pathname !== '/country-language') return <Redirect href="/country-language" />;
   return (
     <View style={{ flex: 1, backgroundColor: bg, direction: isRightToLeft ? 'rtl' : 'ltr' }}>
-      <StatusBar style={homeLanding || immersiveVideo || t.isDark || (isLava && pathname === '/') ? 'light' : 'dark'} />
+      <StatusBar style={homeLanding || okeyLobby || immersiveVideo || t.isDark || (isLava && pathname === '/') ? 'light' : 'dark'} />
       <View style={{ flex: 1, minHeight: 0, width: contentFrame.width, maxWidth: contentFrame.maxWidth, alignSelf: contentFrame.centered ? 'center' : undefined }}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: bg }, animation: 'slide_from_right' }}>
           <Stack.Screen name="(tabs)" />
@@ -121,9 +125,9 @@ function RootLayoutNav() {
           <Stack.Screen name="country-language" options={{ animation: 'slide_from_bottom' }} />
         </Stack>
       </View>
-      {/* Full-screen chats (writer chat and private /chat/[id]) hide the five tabs; other screens keep them. */}
+      {/* Full-screen chats and active Okey tables hide the five tabs; lobby and other screens keep them. */}
       {accessMode === 'normal' ? <SavedBookSync /> : null}
-      {accessMode === 'normal' && !fullscreenChat ? <BottomNavigation /> : null}
+      {accessMode === 'normal' && !fullscreenChat && !immersiveOkeyTable ? <BottomNavigation /> : null}
     </View>
   );
 }

@@ -28,9 +28,11 @@ function BookCard({ book }: { book: ProfileBook }) {
   const meta = [book.genre, book.year ? String(book.year) : null].filter(Boolean).join(' • ');
   return (
     <Pressable testID={'profile-book-' + book.id} accessibilityRole="link" accessibilityLabel={book.title + ', kitabı aç'}
-      onPress={() => { tap(); go('/authored-book/' + book.id); }} style={({ pressed }) => [st.book, { transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+      onPress={() => { tap(); go(book.bookType === 'visual_story'
+        ? (!book.isPublic ? '/visual-story-editor/' + book.id : '/visual-story/' + book.id)
+        : '/authored-book/' + book.id); }} style={({ pressed }) => [st.book, { transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
       <View style={st.coverBox}>
-        {coverUri ? <View style={st.coverImg}><Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /></View> : <BookCover title={book.title} author={book.author.nickname} w={132} />}
+        {coverUri ? <View style={[st.coverImg, book.bookType === 'visual_story' && { aspectRatio: 16 / 9 }]}><Image source={{ uri: coverUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /></View> : <BookCover title={book.title} author={book.author.nickname} w={132} />}
         <View style={st.ribbon}><MaterialCommunityIcons name="bookmark" size={22} color={S.foilMid} /></View>
         {!book.isPublic ? <View style={st.private}><Text style={st.privateText}>Gizli</Text></View> : null}
       </View>

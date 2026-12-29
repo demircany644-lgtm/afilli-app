@@ -13,6 +13,7 @@ import { purchasedWriterBadgesSql } from './wallet-queries';
 import { coinPremiumActiveSql } from './coin-premium-shared';
 import { staffIdentitySql } from './staff-styling';
 import { AFILLI_BOT_ID } from './afilli-bot-identity';
+import { assertDirectProfileVisible, directContactOpenSql } from './direct-contact';
 
 // The only default official handle. All clients receive it from this configuration.
 export const DEFAULT_SOCIAL_SETTINGS: SocialSettings = { instagramUrl: null, popularDays: 30, popularLimit: 10 };
@@ -71,6 +72,7 @@ export async function requireAdministrator(id: string) {
   if (!await isAdministrator(id)) return fail(403, 'Bu işlem için yönetici yetkisi gerekiyor.');
 }
 export async function profileData(id: string, viewer: string | null): Promise<ReaderProfile> {
+  await assertDirectProfileVisible(pool, viewer, id);
   for (let attempt = 0; attempt < 3; attempt++) {
     const handle = 'okur_' + (attempt ? randomUUID().replaceAll('-', '').slice(0, 20) : createHash('md5').update(id).digest('hex').slice(0, 12));
     try { await pool.query('UPDATE community_users SET handle=$2 WHERE id=$1 AND handle IS NULL', [id, handle]); break; }
@@ -84,9 +86,10 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
     ${identity.isGuest} AS "isGuest",${identity.staffStyle} AS "staffStyle",
     (SELECT count(*)::int FROM authored_books b WHERE b.author_id=u.id AND
       (u.id=$2 OR ${publicBook()})) AS "bookCount",
-    (SELECT count(*)::int FROM profile_follows WHERE followed_id=u.id) AS "followersCount",
-    (SELECT count(*)::int FROM profile_follows WHERE follower_id=u.id) AS "followingCount",
-    EXISTS(SELECT 1 FROM profile_follows WHERE followed_id=u.id AND follower_id=$2) AS following,
+    (SELECT count(*)::int FROM profile_follows f WHERE f.followed_id=u.id AND ${directContactOpenSql('$2', 'f.follower_id')}) AS "followersCount",
+    (SELECT count(*)::int FROM profile_follows f WHERE f.follower_id=u.id AND ${directContactOpenSql('$2', 'f.followed_id')}) AS "followingCount",
+    EXISTS(SELECT 1 FROM profile_follows f WHERE f.followed_id=u.id AND f.follower_id=$2
+      AND ${directContactOpenSql('$2', 'u.id')}) AS following,
     (u.id=$2) IS TRUE AS "isMe",
     (u.id=$1 OR u.online_visible AND u.presence_active AND u.last_seen>now()-interval '60 seconds') AS online,
     CASE WHEN u.online_visible THEN u.last_seen ELSE NULL END AS "lastSeen",
@@ -99,6 +102,47 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
     CASE WHEN u.id=$2 THEN ${writerRecentReadRankSql('u.id')} ELSE NULL END AS "popularReadRank",
     CASE WHEN u.id=$2 THEN ${writerPublishedBookCountSql('u.id')} ELSE NULL END AS "publishedBookCount",
     CASE WHEN u.id=$2 THEN ${writerLifetimeReadCountSql('u.id')} ELSE NULL END AS "lifetimeReadCount",
+    CASE WHEN okey_score.user_id IS NULL THEN NULL ELSE json_build_object(
+      'id',CASE
+        WHEN okey_score.points<=coalesce(okey_league.novice_max,499) THEN 'acemiler'
+        WHEN okey_score.points<=coalesce(okey_league.rookie_max,1499) THEN 'caylaklar'
+        WHEN okey_score.points<=coalesce(okey_league.master_max,3499) THEN 'ustalar'
+        ELSE 'profesyoneller'
+      END,
+      'name',CASE
+        WHEN okey_score.points<=coalesce(okey_league.novice_max,499) THEN 'Acemiler'
+        WHEN okey_score.points<=coalesce(okey_league.rookie_max,1499) THEN 'Çaylaklar'
+        WHEN okey_score.points<=coalesce(okey_league.master_max,3499) THEN 'Ustalar'
+        ELSE 'Profesyoneller'
+      END,
+      'points',okey_score.points,
+      'rank',(SELECT count(*)::int+1
+        FROM okey_player_scores ranked_score
+        JOIN community_users ranked_user ON ranked_user.id=ranked_score.user_id
+        WHERE (
+          (okey_score.points<=coalesce(okey_league.novice_max,499)
+            AND ranked_score.points<=coalesce(okey_league.novice_max,499))
+          OR (okey_score.points>coalesce(okey_league.novice_max,499)
+            AND okey_score.points<=coalesce(okey_league.rookie_max,1499)
+            AND ranked_score.points>coalesce(okey_league.novice_max,499)
+            AND ranked_score.points<=coalesce(okey_league.rookie_max,1499))
+          OR (okey_score.points>coalesce(okey_league.rookie_max,1499)
+            AND okey_score.points<=coalesce(okey_league.master_max,3499)
+            AND ranked_score.points>coalesce(okey_league.rookie_max,1499)
+            AND ranked_score.points<=coalesce(okey_league.master_max,3499))
+          OR (okey_score.points>coalesce(okey_league.master_max,3499)
+            AND ranked_score.points>coalesce(okey_league.master_max,3499))
+        )
+        AND (
+          ranked_score.points>okey_score.points
+          OR (ranked_score.points=okey_score.points AND ranked_score.wins>okey_score.wins)
+          OR (ranked_score.points=okey_score.points AND ranked_score.wins=okey_score.wins
+            AND ranked_score.updated_at<okey_score.updated_at)
+          OR (ranked_score.points=okey_score.points AND ranked_score.wins=okey_score.wins
+            AND ranked_score.updated_at=okey_score.updated_at AND ranked_user.nickname<u.nickname)
+        )
+      )
+    ) END AS "okeyLeague",
     (SELECT p.username_color FROM premium_style_preferences p WHERE p.user_id=u.id
       AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1) AS "premiumNameColor",
     (SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
@@ -106,7 +150,10 @@ export async function profileData(id: string, viewer: string | null): Promise<Re
     EXISTS(SELECT 1 FROM (SELECT b.author_id FROM book_reads r JOIN authored_books b ON b.id=r.book_id
       WHERE r.created_at>now()-make_interval(days=>$3) AND r.reader_id<>b.author_id
       GROUP BY b.author_id ORDER BY count(*) DESC,b.author_id LIMIT $4) ranking WHERE ranking.author_id=u.id) AS popular
-    FROM community_users u WHERE u.id=$1`, [id, viewer, settings.popularDays, settings.popularLimit]);
+    FROM community_users u
+    LEFT JOIN okey_player_scores okey_score ON okey_score.user_id=u.id
+    LEFT JOIN okey_league_settings okey_league ON okey_league.id=1
+    WHERE u.id=$1`, [id, viewer, settings.popularDays, settings.popularLimit]);
   const row = result.rows[0] ?? fail(404, 'Profil bulunamadı.');
   const isAdmin = row.isMe ? await isAdministrator(id) : false;
   const preference = isAdmin ? (await pool.query<{ online_visible: boolean }>(
@@ -163,7 +210,8 @@ export async function socialNotify(client: Transaction, recipient: string, actor
   threadId: string | null = null, bookId: string | null = null, commentId: string | null = null, chapterId: string | null = null) {
   if (recipient === actor || !['chapter', 'book_like', 'book_comment', 'comment_reply', 'follow'].includes(kind)) return;
   await client.query(`INSERT INTO social_notifications(recipient_id,actor_id,kind,event_key,thread_id,book_id,comment_id,chapter_id)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(recipient_id,event_key) DO NOTHING`,
+    SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE ${directContactOpenSql('$1', '$2')}
+    ON CONFLICT(recipient_id,event_key) DO NOTHING`,
   [recipient, actor, kind, event, threadId, bookId, commentId, chapterId]);
 }
 export function pageCursor(value: unknown): { date: string | null; id: string | null } {

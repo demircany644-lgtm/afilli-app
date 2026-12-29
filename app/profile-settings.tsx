@@ -522,7 +522,9 @@ function ProfileSettings() {
   const leave = async (thenSignIn: boolean) => {
     setSigningOut(true); setErr(null);
     try { await signOut(thenSignIn ? '/sign-in' : '/profile'); if (thenSignIn) router.replace('/sign-in'); else router.replace('/profile'); }
-    catch { setErr('Çıkış yapılamadı. İnternet bağlantısı yok, tekrar dene.'); }
+    catch (error) {
+      setErr(error instanceof Error ? error.message : 'Çıkış yapılamadı. İnternet bağlantısını kontrol edip yeniden dene.');
+    }
     finally { setSigningOut(false); }
   };
 
@@ -561,6 +563,15 @@ function ProfileSettings() {
 
         <SectionLabel>Gizlilik ve bilgilendirme</SectionLabel>
         {userId ? <DirectMessageBlocksSection userId={userId} ready={ready} /> : null}
+        {userId ? <>
+          <SectionLabel>Şikayet ve Öneriler</SectionLabel>
+          <View style={k.card}>
+            <Row icon="alert-circle" label="Şikayet Bildir" sub="Yaşadığın sorunu bize ilet" testID="settings-feedback-complaint"
+              onPress={() => router.push({ pathname: '/feedback', params: { type: 'complaint' } } as never)} />
+            <Row icon="send" label="Öneri Gönder" sub="Afilli için geliştirme fikrini paylaş" testID="settings-feedback-suggestion"
+              onPress={() => router.push({ pathname: '/feedback', params: { type: 'suggestion' } } as never)} />
+          </View>
+        </> : null}
         <View style={k.card}>
           <Row icon="info" label="Yazar sohbeti gizliliği" sub="Misafir lakabı ve ortak oda bilgisi"
             testID="settings-writer-chat-info" onPress={() => go('/writer-chat-info')} />

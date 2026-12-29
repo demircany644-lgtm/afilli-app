@@ -1,7 +1,7 @@
 import { pgSequence } from 'drizzle-orm/pg-core';
 
 export {
-  okeyGames, okeyGamePlayers, okeyPlayerScores, okeyGameRematches, okeyGameRematchResponses,
+  okeyGames, okeyGamePlayers, okeyLiveConnections, okeyPlayerScores, okeyGameRematches, okeyGameRematchResponses,
 } from './okey';
 
 // Keep every known public sequence visible to Drizzle during this table-scoped push.

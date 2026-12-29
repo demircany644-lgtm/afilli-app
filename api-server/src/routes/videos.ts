@@ -33,6 +33,7 @@ import { videoAccessUrl, videoCanonicalObject, videoSourceObject, videoUploadUrl
 import { adminActor, adminPage, adminWrite, audit, reasonText } from '../lib/admin';
 import { assertCanCommunicate } from '../lib/account-restrictions';
 import { notifyAdminPublication } from '../lib/admin-publication-notifications';
+import { assertDirectContactOpen, directContactOpenSql } from '../lib/direct-contact';
 
 const router: IRouter = Router();
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
@@ -100,7 +101,8 @@ async function canUploadVideo(userId: string, db: DbClient = pool) {
 const authorJson = (viewerParam: string) => `json_build_object(
   'id',u.id,'nickname',u.nickname,'avatar',u.avatar,
   'writerBadges',${writerBadgesSql('u.id')},
-  'following',EXISTS(SELECT 1 FROM profile_follows f WHERE f.follower_id=${viewerParam} AND f.followed_id=u.id)
+  'following',EXISTS(SELECT 1 FROM profile_follows f WHERE f.follower_id=${viewerParam} AND f.followed_id=u.id
+    AND ${directContactOpenSql(viewerParam, 'u.id')})
 )`;
 
 async function loadVideos(userId: string, options: { id?: string; savedOnly?: boolean; cursor?: unknown } = {}) {
@@ -109,10 +111,15 @@ async function loadVideos(userId: string, options: { id?: string; savedOnly?: bo
       coalesce(v.expires_at,v.published_at+interval '30 days') AS expires_at,
       u.id AS author_id,u.nickname,u.avatar,${writerBadgesSql('u.id')} AS writer_badges,
       EXISTS(SELECT 1 FROM profile_follows f WHERE f.follower_id=$1 AND f.followed_id=u.id) AS following,
-      (SELECT count(*)::int FROM video_likes l WHERE l.video_id=v.id) AS like_count,
-      (SELECT count(*)::int FROM video_comments c WHERE c.video_id=v.id AND c.deleted_at IS NULL) AS comment_count,
-      (SELECT count(*)::int FROM video_views vv WHERE vv.video_id=v.id) AS view_count,
-      EXISTS(SELECT 1 FROM video_likes l WHERE l.video_id=v.id AND l.user_id=$1) AS liked,
+      (SELECT count(*)::int FROM video_likes l WHERE l.video_id=v.id
+        AND ${directContactOpenSql('$1', 'u.id')} AND ${directContactOpenSql('$1', 'l.user_id')}) AS like_count,
+      (SELECT count(*)::int FROM video_comments c WHERE c.video_id=v.id AND c.deleted_at IS NULL
+        AND ${directContactOpenSql('$1', 'u.id')}
+        AND ${directContactOpenSql('$1', 'c.author_id')}) AS comment_count,
+      (SELECT count(*)::int FROM video_views vv WHERE vv.video_id=v.id
+        AND ${directContactOpenSql('$1', 'u.id')} AND ${directContactOpenSql('$1', 'vv.viewer_id')}) AS view_count,
+      EXISTS(SELECT 1 FROM video_likes l WHERE l.video_id=v.id AND l.user_id=$1
+        AND ${directContactOpenSql('$1', 'u.id')}) AS liked,
       EXISTS(SELECT 1 FROM saved_videos s WHERE s.video_id=v.id AND s.user_id=$1) AS saved
     FROM videos v JOIN community_users u ON u.id=v.author_id
     ${options.savedOnly ? 'JOIN saved_videos selected ON selected.video_id=v.id AND selected.user_id=$1' : ''}
@@ -152,6 +159,12 @@ async function videoIsPublished(id: string, db: DbClient = pool) {
   return ((await db.query(`SELECT id FROM videos WHERE id=$1 AND status='published'
     AND deleted_at IS NULL AND NOT moderation_hidden
     AND coalesce(expires_at,published_at+interval '30 days')>clock_timestamp()`, [uuid(id)])).rowCount ?? 0) > 0;
+}
+async function videoAuthor(id: string, db: DbClient = pool) {
+  return (await db.query<{ author_id: string | null }>(
+    `SELECT author_id FROM videos WHERE id=$1 AND status='published' AND deleted_at IS NULL AND NOT moderation_hidden
+      AND coalesce(expires_at,published_at+interval '30 days')>clock_timestamp()`, [uuid(id)],
+  )).rows[0]?.author_id ?? null;
 }
 
 const adminVideoReportSelect = `SELECT r.id,r.video_id AS "videoId",v.caption,
@@ -476,10 +489,12 @@ router.post('/videos/uploads/:id/complete', route(async (req, res) => {
 router.get('/videos/:id/comments', route(async (req, res) => {
   const actor = await requirePerson(req), id = uuid(req.params.id), page = cursor(req.query.cursor);
   if (!await videoIsPublished(id)) return fail(404, 'Video bulunamadı.');
+  const owner = await videoAuthor(id);
+  if (owner) await assertDirectContactOpen(pool, actor.id, owner);
   const rows = (await pool.query<{ id: string; client_id: string; body: string; created_at: Date }>(`SELECT id,client_id,body,created_at
-    FROM video_comments WHERE video_id=$1 AND deleted_at IS NULL
+    FROM video_comments WHERE video_id=$1 AND deleted_at IS NULL AND ${directContactOpenSql('$4', 'author_id')}
       AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::uuid))
-    ORDER BY created_at DESC,id DESC LIMIT 51`, [id, page.date, page.id])).rows;
+    ORDER BY created_at DESC,id DESC LIMIT 51`, [id, page.date, page.id, actor.id])).rows;
   const pageRows = rows.slice(0, 50);
   const items = await Promise.all(pageRows.map(async row => (await videoCommentData([row.id], actor.id))[0]));
   const last = pageRows.at(-1);
@@ -497,6 +512,7 @@ router.post('/videos/:id/comments', route(async (req, res) => {
       [id],
     )).rows[0];
     if (!video) return fail(404, 'Video bulunamadı.');
+    if (video.author_id) await assertDirectContactOpen(client, actor.id, video.author_id);
     const previous = (await client.query<{ id: string; body: string }>(
       'SELECT id,body FROM video_comments WHERE video_id=$1 AND author_id=$2 AND client_id=$3',
       [id, actor.id, uuid(input.clientId)],
@@ -525,8 +541,9 @@ router.post('/videos/:id/comments', route(async (req, res) => {
   });
   const comment = (await videoCommentData([commentId], actor.id))[0];
   const count = (await pool.query<{ count: number }>(
-    'SELECT count(*)::int AS count FROM video_comments WHERE video_id=$1 AND deleted_at IS NULL',
-    [id],
+    `SELECT count(*)::int AS count FROM video_comments WHERE video_id=$1 AND deleted_at IS NULL
+      AND ${directContactOpenSql('$2', 'author_id')}`,
+    [id, actor.id],
   )).rows[0].count;
   res.status(201).json({ comment, commentCount: count });
 }));
@@ -555,6 +572,7 @@ router.put('/videos/:id/like', route(async (req, res) => {
         AND coalesce(expires_at,published_at+interval '30 days')>clock_timestamp() FOR UPDATE`, [id],
     )).rows[0];
     if (!video) return fail(404, 'Video bulunamadı.');
+    if (video.author_id) await assertDirectContactOpen(client, actor.id, video.author_id);
     const changed = input.liked
       ? await client.query('INSERT INTO video_likes(video_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING video_id', [id, actor.id])
       : await client.query('DELETE FROM video_likes WHERE video_id=$1 AND user_id=$2 RETURNING video_id', [id, actor.id]);
@@ -567,7 +585,8 @@ router.put('/videos/:id/like', route(async (req, res) => {
       await videoEvent(client, id, true);
     }
     const likeCount = (await client.query<{ count: number }>(
-      'SELECT count(*)::int AS count FROM video_likes WHERE video_id=$1', [id],
+      `SELECT count(*)::int AS count FROM video_likes WHERE video_id=$1
+        AND ${directContactOpenSql('$2', 'user_id')}`, [id, actor.id],
     )).rows[0].count;
     return { likeCount };
   });
@@ -608,7 +627,8 @@ router.post('/videos/:id/views', route(async (req, res) => {
       )).rowCount ?? 0) > 0;
     }
     const viewCount = (await client.query<{ count: number }>(
-      'SELECT count(*)::int AS count FROM video_views WHERE video_id=$1', [id],
+      `SELECT count(*)::int AS count FROM video_views WHERE video_id=$1
+        AND ${directContactOpenSql('$2', 'viewer_id')}`, [id, actor.id],
     )).rows[0].count;
     return { counted, viewCount };
   });
@@ -646,7 +666,8 @@ async function videoCommentData(ids: string[], viewerId: string): Promise<VideoC
     `SELECT c.id,c.client_id,c.body,c.created_at,
       ${authorJson('$2')} AS author
     FROM video_comments c JOIN community_users u ON u.id=c.author_id
-    WHERE c.id=ANY($1::uuid[]) AND c.deleted_at IS NULL ORDER BY c.created_at DESC,c.id DESC`,
+    WHERE c.id=ANY($1::uuid[]) AND c.deleted_at IS NULL
+      AND ${directContactOpenSql('$2', 'c.author_id')} ORDER BY c.created_at DESC,c.id DESC`,
     [ids, viewerId],
   )).rows;
   return rows.map(row => ({

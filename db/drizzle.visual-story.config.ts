@@ -19,6 +19,7 @@ export default defineConfig({
   dbCredentials: { url: process.env.DATABASE_URL },
   tablesFilter: [
     'community_chat_payment_requests',
+    'authored_books',
     'visual_story_media',
     'visual_story_books',
     'visual_story_chapters',

@@ -10,6 +10,7 @@ import { readerAction } from './reader-spam';
 import { premiumNameAvailabilitySql } from './premium-features';
 import { hasVerifiedWebIbanPremiumMembership } from './premium-features';
 import { staffIdentitySql } from './staff-styling';
+import { assertDirectContactOpen, directContactOpenSql } from './direct-contact';
 
 type Db = Transaction | typeof pool;
 type Scope = { id: string; chapters: string[]; author: string };
@@ -26,6 +27,7 @@ export function bookCursor(value: unknown) {
 }
 export async function commentScope(id: string, db: Db = pool, lock = false, viewerId: string | null = null): Promise<Scope> {
   const row = await writerRow(id, db, lock);
+  if (viewerId) await assertDirectContactOpen(db, viewerId, row.author_id);
   if (!row.public_visible) return fail(404, 'Yayınlanmış kitap bulunamadı.');
   const published = row.published_data ?? legacyDocument(row);
   const own = row.author_id === viewerId;
@@ -39,8 +41,9 @@ export async function commentScope(id: string, db: Db = pool, lock = false, view
     ...ownDraft.map(ch => ch.id),
   ])] };
 }
-async function nodes(scope: Scope, who: string | null, where: string, extra: unknown[], db: Db) {
+async function nodes(scope: Scope, who: string | null, where: string, extra: unknown[], db: Db, orderBy = '') {
   const identity = staffIdentitySql('u.id', '$3');
+  // Keep ordering/limits out of `where`: the viewer access predicate is appended after it.
   const result = await db.query<NodeRow>(`WITH RECURSIVE ${commentTree()}
     SELECT n.id,n.book_id AS "bookId",n.parent_id AS "parentId",n.chapter_id AS "chapterId",rt.paragraph_id AS "paragraphId",n.created_at AS "createdAt",
     to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorDate",
@@ -53,17 +56,21 @@ async function nodes(scope: Scope, who: string | null, where: string, extra: unk
           AND ${premiumNameAvailabilitySql('u.id', 'username_color')} LIMIT 1),
         'premiumNameEffect',(SELECT p.username_effect FROM premium_style_preferences p WHERE p.user_id=u.id
           AND ${premiumNameAvailabilitySql('u.id', 'username_effect')} LIMIT 1)) END AS author,
-    (SELECT count(*)::int FROM visible_comment_nodes child JOIN live_comment_nodes l ON l.id=child.id WHERE child.parent_id=n.id) AS "replyCount",
+     (SELECT count(*)::int FROM visible_comment_nodes child JOIN live_comment_nodes l ON l.id=child.id
+       LEFT JOIN writer_comments child_comment ON child_comment.id=child.id
+       WHERE child.parent_id=n.id AND ($3::text IS NULL OR ${directContactOpenSql('$3', 'child_comment.author_id')})) AS "replyCount",
     (SELECT json_build_array(
       json_build_object('reaction','like','count',count(*) FILTER(WHERE reaction='like'),
         'selected',coalesce(bool_or(user_id=$3 AND reaction='like'),false)),
       json_build_object('reaction','love','count',count(*) FILTER(WHERE reaction='love'),
         'selected',coalesce(bool_or(user_id=$3 AND reaction='love'),false)))
-      FROM writer_comment_reactions WHERE comment_id=n.id) AS reactions
+       FROM writer_comment_reactions WHERE comment_id=n.id
+         AND ($3::text IS NULL OR ${directContactOpenSql('$3', 'user_id')})) AS reactions
     FROM visible_comment_nodes n JOIN live_comment_nodes l ON l.id=n.id
     LEFT JOIN writer_comments c ON c.id=n.id LEFT JOIN community_users u ON u.id=c.author_id
     LEFT JOIN reader_comment_targets rt ON rt.comment_id=n.id
-    WHERE ${where}`, [scope.id, scope.chapters, who, ...extra]);
+     WHERE ${where} AND ($3::text IS NULL OR ${directContactOpenSql('$3', 'c.author_id')}) ${orderBy}`,
+  [scope.id, scope.chapters, who, ...extra]);
   return result.rows.map(r => ({ ...r, createdAt: new Date(r.createdAt).toISOString() }));
 }
 export async function commentNode(id: string, who: string | null, db: Db = pool, scope?: Scope) {
@@ -95,8 +102,8 @@ export async function commentPage(scope: Scope, who: string | null, parent: stri
     AND ($7::text IS NULL
       OR ($7='book' AND n.chapter_id IS NULL AND rt.paragraph_id IS NULL)
       OR ($7='chapter' AND n.chapter_id=$8::uuid AND rt.paragraph_id IS NULL)
-      OR ($7='paragraph' AND n.chapter_id=$8::uuid AND rt.paragraph_id=$9::uuid))
-    ORDER BY n.created_at DESC,n.id DESC LIMIT 21`, [parent, date, id, mode, filter.chapterId ?? null, filter.paragraphId ?? null], pool);
+      OR ($7='paragraph' AND n.chapter_id=$8::uuid AND rt.paragraph_id=$9::uuid))`,
+  [parent, date, id, mode, filter.chapterId ?? null, filter.paragraphId ?? null], pool, 'ORDER BY n.created_at DESC,n.id DESC LIMIT 21');
   const items = rows.slice(0, 20), last = items.at(-1);
   return { items: items.map(publicNode), nextCursor: rows.length > 20 && last ? `${last.cursorDate}|${last.id}` : null };
 }
@@ -109,7 +116,7 @@ export async function commentPath(id: string, who: string | null) {
     SELECT id,parent_id,0 AS depth FROM writer_comment_nodes WHERE id=$1 UNION ALL
     SELECT n.id,n.parent_id,a.depth+1 FROM writer_comment_nodes n JOIN ancestors a ON n.id=a.parent_id
   ) SELECT id FROM ancestors ORDER BY depth DESC`, [id])).rows.map(r => r.id);
-  return (await nodes(scope, who, 'n.id=ANY($4::uuid[]) ORDER BY array_position($4::uuid[],n.id)', [path], pool)).map(publicNode);
+  return (await nodes(scope, who, 'n.id=ANY($4::uuid[])', [path], pool, 'ORDER BY array_position($4::uuid[],n.id)')).map(publicNode);
 }
 export async function addComment(db: Transaction, book: string, actor: string, input: WriterCommentInput) {
   const body = input.body.trim();

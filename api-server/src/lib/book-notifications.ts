@@ -3,6 +3,7 @@ import type { BookNotificationPage, SocialNotification } from '@workspace/api-zo
 import { fail } from './community';
 import { publicBook } from './book-access';
 import { bookCursor } from './book-comments';
+import { directContactOpenSql } from './direct-contact';
 
 // This predicate is shared by history, total unread count and read ownership.
 // Legacy social/bulletin rows must never enter the canonical inbox.
@@ -15,7 +16,7 @@ function eligible(appealOnly = false) {
     n.video_id AS "videoId",n.bulletin_id AS "bulletinId",n.comment_id AS "commentId",n.chapter_id AS "chapterId",n.application_id AS "applicationId",
     n.kind,n.read,n.created_at AS "createdAt",
     to_char(n.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorDate",
-    CASE WHEN n.kind IN ('premium_status','profile_product','book_promotion','store_order','account_appeal','writer_badge','video_like','video_comment','admin_publication','admin_broadcast','visual_story_payment','visual_story_request','visual_story_like','visual_story_comment','visual_story_reply') THEN coalesce(n.notification_body,'Afilli hesabının durumu güncellendi.')
+    CASE WHEN n.kind IN ('premium_status','profile_product','book_promotion','store_order','account_appeal','writer_badge','feedback_reply','video_like','video_comment','admin_publication','admin_broadcast','visual_story_payment','visual_story_request','visual_story_like','visual_story_comment','visual_story_reply') THEN coalesce(n.notification_body,'Afilli hesabının durumu güncellendi.')
       WHEN n.kind='book_published' THEN coalesce(u.nickname,'Bir yazar')||', “'||coalesce(b.published_data->>'title',b.title)||'” kitabını yayınladı.'
       WHEN n.kind='message' THEN coalesce(u.nickname,'Bir kullanıcı')||' sana yeni bir özel mesaj gönderdi.'
       WHEN n.kind='follow' THEN coalesce(u.nickname,'Bir okur')||' seni takip etmeye başladı.'
@@ -40,7 +41,10 @@ function eligible(appealOnly = false) {
       SELECT regexp_replace(trim(c.body),'[[:space:]]+',' ','g') AS body
       FROM writer_comments c WHERE c.id=n.comment_id
     ) preview ON true
-     WHERE n.recipient_id=$1 AND (n.actor_id<>n.recipient_id OR n.kind IN ('premium_status','profile_product','book_promotion','store_order','account_appeal','writer_badge'))
+     WHERE n.recipient_id=$1 AND (n.actor_id<>n.recipient_id OR n.kind IN ('premium_status','profile_product','book_promotion','store_order','account_appeal','writer_badge','feedback_reply'))
+       AND (n.kind NOT IN ('book_published','chapter','message','follow','book_like','book_comment','comment_reply',
+         'video_like','video_comment','visual_story_like','visual_story_comment','visual_story_reply')
+         OR n.actor_id=n.recipient_id OR ${directContactOpenSql('n.recipient_id', 'n.actor_id')})
        AND (n.kind<>'admin_publication' OR num_nonnulls(n.book_id,n.bulletin_id,n.video_id)=1)
       AND (${appealOnly ? "n.kind='account_appeal'" : 'true'}) AND (
       (n.kind='premium_status' AND (
@@ -59,6 +63,12 @@ function eligible(appealOnly = false) {
           WHERE own.id=n.book_id AND own.author_id=n.recipient_id)))
       OR (n.kind='account_appeal' AND n.notification_body IS NOT NULL)
       OR (n.kind='writer_badge' AND n.notification_body IS NOT NULL)
+       OR (n.kind='feedback_reply' AND n.notification_body IS NOT NULL
+         AND n.thread_id IS NULL AND n.book_id IS NULL AND n.video_id IS NULL AND n.bulletin_id IS NULL
+         AND n.comment_id IS NULL AND n.chapter_id IS NULL AND n.application_id IS NULL
+         AND n.visual_story_book_id IS NULL AND n.visual_story_chapter_id IS NULL
+         AND EXISTS(SELECT 1 FROM user_feedback f WHERE f.user_id=n.recipient_id
+           AND n.event_key LIKE 'feedback-reply:'||f.id::text||':%'))
        OR (n.kind='admin_broadcast' AND n.notification_body IS NOT NULL
          AND EXISTS(SELECT 1 FROM push_notification_broadcasts broadcast
            WHERE n.event_key='admin-broadcast:'||broadcast.id::text AND broadcast.created_by=n.actor_id)

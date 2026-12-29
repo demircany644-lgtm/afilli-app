@@ -25,6 +25,7 @@ export const SocialNotificationKind = {
   store_order: 'store_order',
   account_appeal: 'account_appeal',
   writer_badge: 'writer_badge',
+  feedback_reply: 'feedback_reply',
   admin_publication: 'admin_publication',
   admin_broadcast: 'admin_broadcast',
   visual_story_like: 'visual_story_like',

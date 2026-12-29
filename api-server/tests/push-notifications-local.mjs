@@ -61,6 +61,13 @@ const broadcastNotice = buildEvent('admin_broadcast', { notificationBody: 'Kitap
 assert.equal(broadcastNotice.title, 'Kitap duyurusu');
 assert.equal(broadcastNotice.body, 'Yeni bölüm yayımlandı.');
 assert.equal(broadcastNotice.data.channelId, 'system');
+const feedbackReply = buildEvent('feedback_reply', {
+  notificationBody: 'Afilli ekibi şikâyetine yanıt verdi.',
+});
+assert.equal(feedbackReply.body, 'Afilli ekibi şikâyetine yanıt verdi.');
+assert.equal(feedbackReply.data.mobileTarget, '/feedback');
+assert.equal(feedbackReply.data.webTarget, '/profil/ayarlar');
+assert.equal(safeNativePushPath(feedbackReply.data.mobileTarget), '/feedback');
 
 const notificationCases = [
   ['chapter', 'Yazar, takip ettiğin kitaba yeni bölüm ekledi.'],
@@ -190,6 +197,8 @@ const authContext = await readFile(new URL('../../context/AuthContext.tsx', impo
 const pushRoute = await readFile(new URL('../src/routes/push-notifications.ts', import.meta.url), 'utf8');
 const webProfile = await readFile(new URL('../../afilli-web/src/pages/profile.tsx', import.meta.url), 'utf8');
 const pushQueue = await readFile(new URL('../src/lib/push-notifications.ts', import.meta.url), 'utf8');
+const okeyPage = await readFile(new URL('../../afilli-web/src/pages/okey.tsx', import.meta.url), 'utf8');
+const nativePushRouting = await readFile(new URL('../../lib/native-push-routing.ts', import.meta.url), 'utf8');
 assert.match(appLayout, /shouldShowBanner:\s*true/);
 assert.match(appLayout, /shouldShowList:\s*true/);
 assert.match(nativePush, /Notifications\.getPermissionsAsync\(\)/);
@@ -212,6 +221,17 @@ assert.match(pushQueue, /conversation_push_mutes/);
 assert.match(pushQueue, /coalesce\(p\.all_push_enabled,true\) AND coalesce\(p\.messages_enabled,true\)/);
 assert.match(pushQueue, /SET revoked_at=now\(\)/);
 assert.match(pushQueue, /ON CONFLICT\(event_id,subscription_id\) DO NOTHING/);
+assert.match(pushQueue, /okey-vip-expiry:/);
+assert.match(pushQueue, /v\.expires_at>now\(\)/);
+assert.match(pushQueue, /v\.expires_at<=now\(\)\+\(\$1::int\*interval '1 day'\)/);
+assert.match(pushQueue, /ON CONFLICT\(recipient_id,event_key\) DO NOTHING/);
+assert.match(pushQueue, /coalesce\(p\.all_push_enabled,true\) AND coalesce\(p\.system_enabled,true\)/);
+assert.match(pushQueue, /okey_vip_expiry_not_eligible/);
+assert.match(pushQueue, /data->>'vipExpiresAt'/);
+assert.ok(okeyPage.includes("new URLSearchParams(window.location.search).get('tab') === 'scores' ? 'scores' : 'open'"));
+assert.match(okeyPage, /notice-okey-vip-expiring/);
+assert.match(nativePushRouting, /'\/okey'/);
+assert.equal(safeNativePushPath('/okey'), '/okey');
 const handlers = new Map();
 const shown = [];
 const opened = [];
