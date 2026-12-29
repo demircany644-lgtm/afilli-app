@@ -17,8 +17,8 @@ export function WriterStart({ onLibrary, onCreate, onVisualStory, busy, error }:
   return (
     <View style={{ flex: 1 }}>
       <KeyboardAwareScrollViewCompat contentContainerStyle={{ paddingBottom: 60 }}>
-        <Text style={s.h} accessibilityRole="header">Kitap Yaz</Text>
-        <Text style={s.lead}>Ne yapmak istediğini seç. Bu sayfayı açmak yeni bir kitap oluşturmaz.</Text>
+        <Text style={s.h} accessibilityRole="header">Kitap türünü seç</Text>
+        <Text style={s.lead}>Normal kitap veya sahne görselleriyle ilerleyen bir görsel hikâye oluştur.</Text>
 
         <FadeIn>
           <Pressable testID="writer-start-library" accessibilityRole="button" accessibilityLabel="Kitaplarım" accessibilityHint="Kayıtlı kitaplarını açar"
@@ -27,20 +27,20 @@ export function WriterStart({ onLibrary, onCreate, onVisualStory, busy, error }:
             <View style={s.iconLight}><Feather name="book-open" size={24} color={W.ink} /></View>
             <View style={{ flex: 1 }}>
               <Text style={s.cardTitle}>Kitaplarım</Text>
-              <Text style={s.cardSub}>Başladığın kitaplara ve taslaklarına dön.</Text>
+              <Text style={s.cardSub}>Başladığın normal kitaplara ve taslaklarına dön.</Text>
             </View>
             <Feather name="chevron-right" size={22} color={W.muted} />
           </Pressable>
         </FadeIn>
 
         <FadeIn delay={60}>
-          <Pressable testID="writer-start-new" accessibilityRole="button" accessibilityLabel="Yeni Kitap Yaz" accessibilityHint="Yeni bir kitap oluşturur"
+          <Pressable testID="writer-start-new" accessibilityRole="button" accessibilityLabel="Normal Kitap Yaz" accessibilityHint="Yeni bir normal kitap oluşturur"
             accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={() => { tap(); onCreate(); }}
             style={({ pressed }) => [s.hero, { opacity: busy ? 0.6 : pressed ? 0.92 : 1 }, pressed && !busy && { transform: [{ scale: 0.99 }] }]}>
             <View style={s.heroIcon}><Feather name="feather" size={24} color={W.gold} /></View>
             <View style={{ flex: 1 }}>
-              <Text style={s.heroTitle}>Yeni Kitap Yaz</Text>
-              <Text style={s.heroSub}>{busy ? 'Kitap hazırlanıyor...' : 'Yalnızca bu seçeneğe dokunduğunda yeni kitap oluşturulur.'}</Text>
+              <Text style={s.heroTitle}>Normal Kitap Yaz</Text>
+              <Text style={s.heroSub}>{busy ? 'Kitap hazırlanıyor...' : 'Taslağın önce cihazında saklanır; başlık veya metin ekleyince buluta kaydolur.'}</Text>
             </View>
             {busy ? <ActivityIndicator size="small" color={W.paper} /> : <Feather name="arrow-right" size={22} color={W.paper} />}
           </Pressable>
@@ -54,7 +54,7 @@ export function WriterStart({ onLibrary, onCreate, onVisualStory, busy, error }:
             <View style={s.iconLight}><Feather name="image" size={24} color={W.ink} /></View>
             <View style={{ flex: 1 }}>
               <Text style={s.cardTitle}>Görsel Hikâye Yaz</Text>
-              <Text style={s.cardSub}>Sekiz sahneli resimli bölümler oluştur.</Text>
+              <Text style={s.cardSub}>8 sahneli bölümlerle resimli hikâye oluştur.</Text>
             </View>
             <Feather name="chevron-right" size={22} color={W.muted} />
           </Pressable>

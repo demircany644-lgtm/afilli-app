@@ -9,8 +9,7 @@ import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/pr
 import { bookNotifications, readBookNotification } from '../lib/book-notifications';
 import { assertDirectContactOpen, assertDirectMessageMediaSender, member, threads, messageData as baseMessageData, sequence, validateGif } from '../lib/direct-messages';
 import { attachSharedVideos } from '../lib/direct-message-videos';
-import { directEvent, openDirectEvents } from '../lib/direct-events';
-import { purgeDirectPhotoQueue } from '../lib/direct-media';
+import { directEvent, directEventToUser, openDirectEvents } from '../lib/direct-events';
 import { assertCanCommunicate } from '../lib/account-restrictions';
 import { requireWriterChatPerson } from '../lib/writer-chat-guest-auth';
 import { AFILLI_BOT_ID } from '../lib/afilli-bot-identity';
@@ -63,7 +62,7 @@ router.put('/direct-message-blocks/:peerId', route(async (req, res) => {
     } else {
       await client.query('DELETE FROM direct_message_blocks WHERE blocker_id=$1 AND blocked_id=$2', [actor.id, peerId]);
     }
-    if (pair && before !== input.blocked) await directEvent(client, pair, pair.id, 'sync');
+    if (pair && before !== input.blocked) await directEvent(client, pair, pair.id, 'sync', true);
     const states = (await client.query<{ blockedByMe: boolean; blockedMe: boolean }>(`SELECT
       EXISTS(SELECT 1 FROM direct_message_blocks WHERE blocker_id=$1 AND blocked_id=$2) AS "blockedByMe",
       EXISTS(SELECT 1 FROM direct_message_blocks WHERE blocker_id=$2 AND blocked_id=$1) AS "blockedMe"`,
@@ -89,7 +88,7 @@ router.get('/conversations/:id', route(async (req, res) => {
 router.delete('/conversations/:id', route(async (req, res) => {
   const actor = await requireWriterChatPerson(req), id = uuid(req.params.id);
   await transaction(async client => {
-    const pair = await member(id, actor.id, client, true);
+    const pair = await member(id, actor.id, client, true, true);
     await client.query(`INSERT INTO conversation_inbox_hides(conversation_id,user_id)
       VALUES($1,$2) ON CONFLICT(conversation_id,user_id) DO NOTHING`, [id, actor.id]);
     await directEvent(client, pair, id, 'sync');
@@ -99,8 +98,8 @@ router.delete('/conversations/:id', route(async (req, res) => {
 router.put('/conversations/:id/block', route(async (req, res) => {
   const actor = await requireWriterChatPerson(req), id = uuid(req.params.id);
   const input = parse(SetConversationBlockBody, req.body);
-  await transaction(async client => {
-    const pair = await member(id, actor.id, client, true);
+  const result = await transaction(async client => {
+    const pair = await member(id, actor.id, client, true, true);
     const peer = pair.user_low === actor.id ? pair.user_high : pair.user_low;
     if (input.blocked) {
       await client.query(`INSERT INTO direct_message_blocks(blocker_id,blocked_id) VALUES($1,$2)
@@ -108,9 +107,12 @@ router.put('/conversations/:id/block', route(async (req, res) => {
     } else {
       await client.query('DELETE FROM direct_message_blocks WHERE blocker_id=$1 AND blocked_id=$2', [actor.id, peer]);
     }
-    await directEvent(client, pair, id, 'sync');
+    await directEvent(client, pair, id, 'sync', true);
+    return { peerId: peer, blockedByMe: input.blocked, blockedMe: !!(await client.query(
+      'SELECT 1 FROM direct_message_blocks WHERE blocker_id=$1 AND blocked_id=$2', [peer, actor.id],
+    )).rowCount };
   });
-  res.json((await threads(actor.id, id))[0]);
+  res.json(result);
 }));
 router.put('/conversations/:id/push-mute', route(async (req, res) => {
   const actor = await requireWriterChatPerson(req), id = uuid(req.params.id);
@@ -131,7 +133,12 @@ router.get('/conversations/:id/messages', route(async (req, res) => {
   await member(id, actor.id);
   // Capture BEFORE selecting the head, so a concurrent deletion cannot fall
   // between the displayed snapshot and its change-recovery starting point.
-  const changeCursor = (await pool.query<{ cursor: string }>('SELECT coalesce(max(change_sequence),0)::text AS cursor FROM direct_messages WHERE thread_id=$1', [id])).rows[0].cursor;
+  const changeCursor = (await pool.query<{ cursor: string }>(`SELECT coalesce(max(change_sequence),0)::text AS cursor FROM (
+    SELECT change_sequence FROM direct_messages WHERE thread_id=$1
+    UNION ALL
+    SELECT d.change_sequence FROM direct_message_user_deletions d
+      JOIN direct_messages m ON m.id=d.message_id WHERE m.thread_id=$1 AND d.user_id=$2
+  ) changes`, [id, actor.id])).rows[0].cursor;
   let filter = '', boundary: unknown[] = [];
   if (typeof req.query.cursor === 'string' && req.query.cursor.startsWith('s:')) {
     filter = 'AND sequence<$2::bigint'; boundary = [sequence(req.query.cursor.slice(2))];
@@ -147,29 +154,35 @@ router.get('/conversations/:id/messages', route(async (req, res) => {
 router.get('/conversations/:id/changes', route(async (req, res) => {
   const actor = await requireWriterChatPerson(req), id = uuid(req.params.id), after = sequence(req.query.after);
   await member(id, actor.id);
-  const rows = (await pool.query<{ id: string; change_sequence: string }>(`SELECT id,change_sequence::text FROM direct_messages
-    WHERE thread_id=$1 AND change_sequence>$2::bigint ORDER BY direct_messages.change_sequence LIMIT 101`, [id, after])).rows;
+  const rows = (await pool.query<{ id: string; change_sequence: string }>(`SELECT id,max(change_sequence)::text AS change_sequence FROM (
+      SELECT id,change_sequence FROM direct_messages WHERE thread_id=$1 AND change_sequence>$2::bigint
+      UNION ALL
+      SELECT d.message_id AS id,d.change_sequence FROM direct_message_user_deletions d
+        JOIN direct_messages m ON m.id=d.message_id
+        WHERE m.thread_id=$1 AND d.user_id=$3 AND d.change_sequence>$2::bigint
+      UNION ALL
+      SELECT reply.id,d.change_sequence FROM direct_message_user_deletions d
+        JOIN direct_messages quoted ON quoted.id=d.message_id
+        JOIN direct_messages reply ON reply.thread_id=quoted.thread_id AND reply.reply_to_id=quoted.id
+        WHERE quoted.thread_id=$1 AND d.user_id=$3 AND d.change_sequence>$2::bigint
+    ) changed GROUP BY id ORDER BY max(change_sequence) LIMIT 101`, [id, after, actor.id])).rows;
   const page = rows.slice(0, 100);
   res.json({ items: await messageData(page.map(row => row.id), actor.id), nextAfter: page.at(-1)?.change_sequence ?? after, hasMore: rows.length > 100 });
 }));
 router.delete('/conversations/:id/messages/:messageId', route(async (req, res) => {
   const actor = await requireWriterChatPerson(req), id = uuid(req.params.id), messageId = uuid(req.params.messageId);
   await transaction(async client => {
-    const pair = await member(id, actor.id, client, true);
-    const found = (await client.query<{ sender_id: string; deleted_at: Date | null; photo_id: string | null; voice_upload_id: string | null }>(
-      `SELECT m.sender_id,m.deleted_at,m.photo_id,v.id AS voice_upload_id FROM direct_messages m
-        LEFT JOIN direct_message_voice_uploads v ON v.message_id=m.id WHERE m.id=$1 AND m.thread_id=$2 FOR UPDATE OF m`, [messageId, id])).rows[0];
+    await member(id, actor.id, client, true);
+    const found = (await client.query<{ sender_id: string; deleted_at: Date | null }>(
+      `SELECT m.sender_id,m.deleted_at FROM direct_messages m
+        WHERE m.id=$1 AND m.thread_id=$2 FOR UPDATE OF m`, [messageId, id])).rows[0];
     if (!found || found.sender_id !== actor.id) return fail(403, 'Yalnızca kendi mesajını silebilirsin.');
     if (found.deleted_at) return;
-    await client.query('DELETE FROM direct_message_reactions WHERE message_id=$1', [messageId]);
-    await client.query(`UPDATE direct_messages SET body='',gif=NULL,deleted_at=clock_timestamp(),change_sequence=nextval('direct_message_change_seq') WHERE id=$1`, [messageId]);
-    await client.query("UPDATE direct_messages SET change_sequence=nextval('direct_message_change_seq') WHERE thread_id=$1 AND reply_to_id=$2", [id, messageId]);
-    if (found.photo_id) await client.query('UPDATE direct_message_uploads SET delete_requested_at=coalesce(delete_requested_at,clock_timestamp()) WHERE id=$1', [found.photo_id]);
-    if (found.voice_upload_id) await client.query('UPDATE direct_message_voice_uploads SET delete_requested_at=coalesce(delete_requested_at,clock_timestamp()) WHERE id=$1', [found.voice_upload_id]);
-    await directEvent(client, pair, id, 'sync');
+    const marked = await client.query(`INSERT INTO direct_message_user_deletions(message_id,user_id)
+      VALUES($1,$2) ON CONFLICT(message_id,user_id) DO NOTHING RETURNING message_id`, [messageId, actor.id]);
+    if (marked.rowCount) await directEventToUser(client, actor.id, id, 'sync');
   });
   res.json((await messageData([messageId], actor.id))[0]);
-  void purgeDirectPhotoQueue().catch(() => req.log.warn('Silinen mesajın fotoğraf temizliği yeniden denenecek'));
 }));
 router.put('/conversations/:id/messages/:messageId/reaction', route(async (req, res) => {
   const actor = await requireWriterChatPerson(req), id = uuid(req.params.id), messageId = uuid(req.params.messageId);
@@ -179,10 +192,13 @@ router.put('/conversations/:id/messages/:messageId/reaction', route(async (req, 
     const peer = pair.user_low === actor.id ? pair.user_high : pair.user_low;
     await assertDirectContactOpen(client, actor.id, peer);
     await assertCanCommunicate(client, actor.id, peer);
-    const message = (await client.query<{ deleted_at: Date | null }>(
-      'SELECT deleted_at FROM direct_messages WHERE id=$1 AND thread_id=$2 FOR UPDATE', [messageId, id])).rows[0];
+    const message = (await client.query<{ deleted_at: Date | null; hidden_from_actor: boolean }>(
+      `SELECT m.deleted_at,EXISTS(SELECT 1 FROM direct_message_user_deletions d
+        WHERE d.message_id=m.id AND d.user_id=$3) AS hidden_from_actor
+        FROM direct_messages m WHERE m.id=$1 AND m.thread_id=$2 FOR UPDATE OF m`, [messageId, id, actor.id])).rows[0];
     if (!message) return fail(404, 'Mesaj bulunamadı.');
     if (message.deleted_at) return fail(409, 'Silinmiş mesaja tepki verilemez.');
+    if (message.hidden_from_actor) return fail(409, 'Kendi görünümünden kaldırdığın mesaja tepki veremezsin.');
     const changed = input.emoji
       ? await client.query(`INSERT INTO direct_message_reactions(message_id,user_id,emoji)
           VALUES($1,$2,$3) ON CONFLICT(message_id,user_id) DO UPDATE SET emoji=excluded.emoji
@@ -240,7 +256,9 @@ router.post('/conversations/:id/messages', route(async (req, res) => {
     const moderationReplay = await getCommunityChatTermViolationReplay(client, actor.id, input.clientId, moderationPayload);
     if (moderationReplay) return moderationReplay;
     await assertCanCommunicate(client, actor.id, pair.user_low === actor.id ? pair.user_high : pair.user_low);
-    if (reply && !(await client.query('SELECT id FROM direct_messages WHERE id=$1 AND thread_id=$2 AND deleted_at IS NULL FOR KEY SHARE', [reply, id])).rowCount)
+    if (reply && !(await client.query(`SELECT id FROM direct_messages WHERE id=$1 AND thread_id=$2 AND deleted_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM direct_message_user_deletions WHERE message_id=$1 AND user_id=$3) FOR KEY SHARE`,
+    [reply, id, actor.id])).rowCount)
       return fail(422, 'Yanıtlanan mesaj silinmiş. Alıntıyı kaldırarak gönderebilirsin.', 'REPLY_UNAVAILABLE');
     if (input.photoId) {
       const photo = (await client.query(`SELECT id FROM direct_message_uploads WHERE id=$1 AND thread_id=$2 AND owner_id=$3 AND client_id=$4

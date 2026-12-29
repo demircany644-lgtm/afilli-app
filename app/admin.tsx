@@ -39,6 +39,7 @@ import { AdminProhibitedImages } from '@/components/profile/AdminProhibitedImage
 import { AdminBookPromotions } from '@/components/profile/AdminBookPromotions';
 import { AdminTaskWorkspace } from '@/components/profile/AdminTaskWorkspace';
 import { AdminAccountRestrictions } from '@/components/profile/AdminAccountRestrictions';
+import { AdminDirectMessageBlocks } from '@/components/profile/AdminDirectMessageBlocks';
 import { AdminChatMemberships } from '@/components/profile/AdminChatMemberships';
 import { AdminRetiredStoreAccess } from '@/components/profile/AdminRetiredStoreAccess';
 import { AdminStaffRoleAppearance } from '@/components/profile/AdminStaffRoleAppearance';
@@ -47,9 +48,10 @@ import { mediaUrl } from '@/components/bulletins/common';
 import { actorRequest, go, scoped, useFocusedForeground, useOwnerGuard, withIdentity } from '@/components/profile/hooks';
 import { getAdminMenuColumnCount } from '@/lib/responsive-layout';
 import { AdminWriterBookReviews } from '@/components/AdminWriterBookReviews';
+import { AdminFeedback } from '@/components/profile/AdminFeedback';
 
 const PAGE = 25;
-type Tab = 'overview' | 'tasks' | 'accounts' | 'content' | 'reports' | 'videoReports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited' | 'chatRooms' | 'subscriptions' | 'staffAppearance' | 'writerReviews' | 'quoteAnalytics';
+type Tab = 'overview' | 'tasks' | 'accounts' | 'directBlocks' | 'content' | 'reports' | 'feedback' | 'videoReports' | 'history' | 'gifs' | 'premiumRequests' | 'store' | 'promotions' | 'appeals' | 'prohibited' | 'chatRooms' | 'subscriptions' | 'staffAppearance' | 'writerReviews' | 'quoteAnalytics';
 const ROLE_LABEL: Record<AdminRole, string> = {
   user: 'Kullanıcı', vip: 'VIP yetkisi', master: 'Master yetkisi', operator: 'Operatör',
   admin: 'Yönetici', management: 'Yönetim', superadmin: 'Süper yönetici',
@@ -160,6 +162,9 @@ function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledU
         ...(o.role === 'admin' || o.role === 'management' || o.role === 'superadmin'
           ? [{ label: 'Hesap yönetimi', sub: 'Askı, takma ad ve erişim kısıtlamaları', icon: 'users' as const, testID: 'admin-go-accounts', onPress: () => onTab('accounts') }]
           : []),
+        ...(o.role === 'admin' || o.role === 'management' || o.role === 'superadmin'
+          ? [{ label: 'Özel mesaj engelleri', sub: 'Engelleyen ve engellenen hesapları incele', icon: 'shield' as const, testID: 'admin-go-direct-blocks', onPress: () => onTab('directBlocks') }]
+          : []),
         ...(o.role !== 'operator'
           ? [{ label: 'Engel kaldırma talepleri', sub: 'İtirazları incele ve karar ver', icon: 'shield' as const, testID: 'admin-go-account-appeals', onPress: () => onTab('appeals') }]
           : []),
@@ -174,6 +179,9 @@ function Overview({ o, onTab }: { o: { role: AdminRole; users: number; disabledU
         { label: 'İçerik denetimi', sub: 'Kitap, bülten ve yorumların görünürlüğü', icon: 'eye-off', testID: 'admin-go-content', onPress: () => onTab('content') },
         { label: 'Kitap incelemeleri', sub: 'Yazarın gönderdiği revizyonları incele ve karar ver', icon: 'book-open', testID: 'admin-go-writer-reviews', onPress: () => onTab('writerReviews') },
         { label: 'Yorum şikâyetleri', sub: 'Şikâyetleri incele, kapat veya gizle', icon: 'flag', testID: 'admin-go-reports', onPress: () => onTab('reports') },
+        ...(o.role === 'admin' || o.role === 'management' || o.role === 'superadmin'
+          ? [{ label: 'Şikayet ve öneriler', sub: 'Kullanıcı gönderimlerini yanıtla ve durumunu güncelle', icon: 'message-circle' as const, testID: 'admin-go-feedback', onPress: () => onTab('feedback') }]
+          : []),
         { label: 'Video bildirimleri', sub: 'Bildirilen kayıtları incele', icon: 'video', testID: 'admin-go-video-reports', onPress: () => onTab('videoReports') },
         { label: 'Yasaklı paylaşımlar', sub: 'Yasaklı görsel kayıtlarını yönet', icon: 'image', testID: 'admin-go-prohibited', onPress: () => onTab('prohibited') },
         { label: 'Kitap tanıtım talepleri', sub: 'Tanıtım süresi ve yayın talepleri', icon: 'book-open', testID: 'admin-go-promotions', onPress: () => onTab('promotions') },
@@ -1180,8 +1188,10 @@ function AdminPanel() {
             { key: 'overview', label: 'Genel' },
             { key: 'tasks', label: 'Görevler' },
             { key: 'accounts', label: 'Hesaplar' },
+            { key: 'directBlocks', label: 'Engeller' },
             { key: 'content', label: 'İçerik' },
             { key: 'reports', label: 'Şikâyet' },
+            { key: 'feedback', label: 'Geri bildirim' },
             { key: 'history', label: 'Geçmiş' },
           ];
       const t = operator ? 'tasks' : tab;
@@ -1200,6 +1210,7 @@ function AdminPanel() {
           : t === 'tasks' ? <View style={{ gap: 12 }}><SectionLabel>Görevler</SectionLabel><AdminTaskWorkspace userId={userId} live={live} role={o.role} /></View>
           : t === 'chatRooms' ? <AdminChatRoomWorkspaces owner={userId} live={live} canManage={o.role === 'superadmin'} />
           : t === 'staffAppearance' && o.role !== 'operator' ? <AdminStaffRoleAppearance userId={userId} />
+          : t === 'directBlocks' && o.role !== 'operator' ? <AdminDirectMessageBlocks userId={userId} live={live} />
           : t === 'accounts' ? <Accounts userId={userId} live={live} onAct={act} role={o.role} />
           : t === 'gifs' ? <AdminGifLibrary userId={userId} />
           : t === 'premiumRequests' ? <View style={{ gap: 14 }}>
@@ -1220,6 +1231,7 @@ function AdminPanel() {
           : t === 'quoteAnalytics' ? <QuoteCardAnalytics userId={userId} live={live} />
           : t === 'content' ? <Content userId={userId} live={live} onAct={act} />
           : t === 'writerReviews' ? <AdminWriterBookReviews userId={userId} live={live} />
+          : t === 'feedback' ? <AdminFeedback userId={userId} live={live} />
           : t === 'reports' ? <Reports userId={userId} live={live} onAct={act} />
           : t === 'videoReports' ? <VideoReports userId={userId} live={live} onAct={act} />
           : <History userId={userId} live={live} />}

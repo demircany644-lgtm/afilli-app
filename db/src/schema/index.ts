@@ -48,6 +48,7 @@ export * from './videos';
 export * from './chat-room-lifecycle';
 export * from './klipy-diagnostics';
 export * from './ai-bot';
+export * from './feedback';
 export * from './visual-story';
 export * from './analytics-events';
 export * from './okey';

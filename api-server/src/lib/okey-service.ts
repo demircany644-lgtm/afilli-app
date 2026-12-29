@@ -14,10 +14,13 @@ import {
 import type { z } from 'zod/v4';
 import { digest } from './auth-crypto';
 import { fail, transaction } from './community';
+import { PLATFORM_OWNER_IDENTIFIER_HASH } from './platform-owner';
 import {
+  autoPlayOkeyTurn,
   createOkeyRound,
   discardOkeyTile,
   drawOkeyTile,
+  OKEY_TURN_DURATION_MS,
   OkeyRuleError,
   type OkeyRoundState,
 } from './okey-game';
@@ -48,6 +51,7 @@ type GamePlayerRow = {
   userId: string;
   nickname: string;
   avatar: string | null;
+  isOnline: boolean;
   points: number | null;
   wins: number | null;
   losses: number | null;
@@ -57,7 +61,43 @@ type GamePlayerRow = {
 const GAME_COLUMNS = `id,mode,visibility,status,owner_id AS "ownerId",state,version,
   winner_user_id AS "winnerUserId",created_at AS "createdAt",updated_at AS "updatedAt",
   expires_at AS "expiresAt",finished_at AS "finishedAt"`;
+const QUALIFIED_GAME_COLUMNS = `g.id,g.mode,g.visibility,g.status,g.owner_id AS "ownerId",g.state,g.version,
+  g.winner_user_id AS "winnerUserId",g.created_at AS "createdAt",g.updated_at AS "updatedAt",
+  g.expires_at AS "expiresAt",g.finished_at AS "finishedAt"`;
 const WAITING_TTL_HOURS = 24;
+
+function activeOkeyPresenceSql(userIdSql: string, tableScopeSql: string | null, ownerHashParameter: string) {
+  const scopeFilter = tableScopeSql
+    ? `AND (presence.scope='lobby' OR presence.scope=${tableScopeSql})`
+    : '';
+  return `EXISTS (
+    SELECT 1 FROM okey_live_connections presence
+    JOIN afilli_auth_sessions session
+      ON session.token_hash=presence.session_hash AND session.user_id=presence.user_id
+    JOIN afilli_auth_accounts account ON account.user_id=session.user_id
+    WHERE presence.user_id=${userIdSql}
+      AND presence.last_seen_at>now()-interval '45 seconds'
+      ${scopeFilter}
+      AND session.revoked_at IS NULL AND session.expires_at>now()
+      AND session.access_mode='normal' AND account.disabled=false
+      AND (account.email_verified OR account.email_verification_skipped)
+      AND (session.parent_session_hash IS NULL OR EXISTS (
+        SELECT 1 FROM afilli_auth_sessions parent
+        WHERE parent.token_hash=session.parent_session_hash AND parent.user_id=session.user_id
+          AND parent.revoked_at IS NULL AND parent.expires_at>now()
+      ))
+      AND NOT EXISTS (
+        SELECT 1 FROM afilli_account_restrictions restriction
+        WHERE restriction.user_id=presence.user_id AND restriction.restriction_type='ban'
+          AND restriction.ended_at IS NULL
+          AND (restriction.expires_at IS NULL OR restriction.expires_at>clock_timestamp())
+          AND NOT EXISTS (
+            SELECT 1 FROM admin_bootstrap_grants owner
+            WHERE owner.identifier_hash=${ownerHashParameter} AND owner.user_id=presence.user_id
+          )
+      )
+  )`;
+}
 
 function iso(value: Date | string) {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -66,6 +106,17 @@ function iso(value: Date | string) {
 function roundState(value: OkeyRoundState | string | null) {
   if (!value) return null;
   return typeof value === 'string' ? JSON.parse(value) as OkeyRoundState : value;
+}
+
+async function ensureTurnDeadline(client: PoolClient, game: GameRow) {
+  const state = roundState(game.state);
+  if (game.status !== 'playing' || !state || state.turnSeat === null || state.turnDeadlineAt) return game;
+  state.turnDeadlineAt = new Date(Date.now() + OKEY_TURN_DURATION_MS).toISOString();
+  const updated = await client.query<GameRow>(`UPDATE okey_games
+    SET state=$2::jsonb,version=version+1,updated_at=now()
+    WHERE id=$1 RETURNING ${GAME_COLUMNS}`, [game.id, JSON.stringify(state)]);
+  await publishOkeyEvent(client, { gameId: game.id, kind: 'changed' });
+  return updated.rows[0]!;
 }
 
 async function expireWaitingGames(client: PoolClient) {
@@ -83,11 +134,12 @@ async function findGame(client: PoolClient, gameId: string, lock = false) {
 
 async function tablePlayers(client: PoolClient, gameId: string): Promise<GamePlayerRow[]> {
   const result = await client.query<GamePlayerRow>(`SELECT p.seat,p.user_id AS "userId",u.nickname,u.avatar,
+      ${activeOkeyPresenceSql('p.user_id', 'p.game_id::text', '$2')} AS "isOnline",
       s.points,s.wins,s.losses,s.team_wins AS "teamWins"
     FROM okey_game_players p
     JOIN community_users u ON u.id=p.user_id
     LEFT JOIN okey_player_scores s ON s.user_id=p.user_id
-    WHERE p.game_id=$1 ORDER BY p.seat`, [gameId]);
+    WHERE p.game_id=$1 ORDER BY p.seat`, [gameId, PLATFORM_OWNER_IDENTIFIER_HASH]);
   return result.rows;
 }
 
@@ -153,6 +205,7 @@ async function tableState(
       tileCount: round?.hands[String(player.seat)]?.length ?? 0,
       score: player.points ?? 0,
       isCurrentUser: player.userId === viewerId,
+      isOnline: player.isOnline,
     })),
     myHand: ownPlayer ? round?.hands[String(ownPlayer.seat)] ?? [] : [],
     indicator: round?.indicator ?? null,
@@ -160,6 +213,7 @@ async function tableState(
     discards: round?.discards ?? [],
     drawCount: round?.drawPile.length ?? 0,
     turnSeat: round?.turnSeat ?? null,
+    turnDeadlineAt: round?.turnDeadlineAt ?? null,
     winnerUserId: game.winnerUserId,
     scores: players.map(scoreEntry),
     rematch,
@@ -206,13 +260,16 @@ export async function getOkeyTables() {
   return transaction(async (client) => {
     await expireWaitingGames(client);
     const found = await client.query(`SELECT g.id,g.mode,count(p.seat)::int AS "playerCount",
-        json_agg(json_build_object('nickname',u.nickname,'seat',p.seat) ORDER BY p.seat) AS players,
+        json_agg(json_build_object(
+          'userId',p.user_id,'nickname',u.nickname,'avatar',u.avatar,'seat',p.seat,
+          'isOnline',${activeOkeyPresenceSql('p.user_id', 'g.id::text', '$1')}
+        ) ORDER BY p.seat) AS players,
         g.created_at AS "createdAt",g.expires_at AS "expiresAt"
       FROM okey_games g
       JOIN okey_game_players p ON p.game_id=g.id
       JOIN community_users u ON u.id=p.user_id
       WHERE g.status='waiting' AND g.visibility='public' AND g.expires_at>now()
-      GROUP BY g.id ORDER BY g.created_at ASC LIMIT 40`);
+      GROUP BY g.id ORDER BY g.created_at ASC LIMIT 40`, [PLATFORM_OWNER_IDENTIFIER_HASH]);
     return GetOkeyTablesResponse.parse({
       items: found.rows.map((row) => ({
         ...row,
@@ -221,6 +278,14 @@ export async function getOkeyTables() {
       })),
     });
   });
+}
+
+export async function getOkeyOnlinePlayers() {
+  const found = await pool.query(`SELECT u.id AS "userId",u.nickname,u.avatar
+    FROM community_users u
+    WHERE ${activeOkeyPresenceSql('u.id', null, '$1')}
+    ORDER BY u.nickname,u.id LIMIT 100`, [PLATFORM_OWNER_IDENTIFIER_HASH]);
+  return { items: found.rows };
 }
 
 export async function createOkeyTable(userId: string, mode: OkeyMode, visibility: OkeyVisibility) {
@@ -323,8 +388,9 @@ async function authorizedGame(client: PoolClient, gameId: string, userId: string
 export async function getOkeyTable(gameId: string, userId: string) {
   return transaction(async (client) => {
     await expireWaitingGames(client);
-    const game = await findGame(client, gameId, true);
+    let game = await findGame(client, gameId, true);
     if (!game) return fail(404, 'Okey masası bulunamadı.');
+    game = await ensureTurnDeadline(client, game);
     return tableState(client, game, userId, true);
   });
 }
@@ -435,6 +501,27 @@ async function settleScores(client: PoolClient, game: GameRow, winnerSeat: numbe
   return players.rows.find((player) => player.seat === winnerSeat)?.userId ?? null;
 }
 
+async function persistTurnAction(
+  client: PoolClient,
+  game: GameRow,
+  userId: string,
+  result: { state: OkeyRoundState; won: boolean },
+) {
+  const finished = result.state.phase === 'finished';
+  const winnerUserId = result.won && result.state.winnerSeat !== null
+    ? await settleScores(client, game, result.state.winnerSeat)
+    : null;
+  const updated = await client.query<GameRow>(`UPDATE okey_games SET
+      state=$2::jsonb,status=$3,winner_user_id=$4,version=version+1,
+      updated_at=now(),finished_at=CASE WHEN $3='finished' THEN now() ELSE NULL END
+    WHERE id=$1 RETURNING ${GAME_COLUMNS}`,
+  [game.id, JSON.stringify(result.state), finished ? 'finished' : 'playing', winnerUserId]);
+  await publishStateChange(client, game.id);
+  if (winnerUserId) await publishOkeyEvent(client, { gameId: game.id, kind: 'scores_changed' });
+  if (finished) await publishOkeyEvent(client, { gameId: game.id, kind: 'chat_clear' });
+  return tableState(client, updated.rows[0]!, userId);
+}
+
 async function applyAction(
   gameId: string,
   userId: string,
@@ -446,28 +533,72 @@ async function applyAction(
     if (game.status !== 'playing' || !game.state) return fail(409, 'Oyun bu hamleyi kabul etmiyor.', 'okey_conflict');
     if (game.version !== expectedVersion) return fail(409, 'Masa başka bir oyuncuda güncellendi. Son durumu yeniliyorum.', 'okey_conflict');
     let result: { state: OkeyRoundState; won: boolean };
+    const state = roundState(game.state)!;
+    const now = Date.now();
+    if (!state.turnDeadlineAt) state.turnDeadlineAt = new Date(now + OKEY_TURN_DURATION_MS).toISOString();
     try {
-      const applied = apply(roundState(game.state)!, seat);
-      result = 'state' in applied
-        ? applied
-        : { state: applied, won: false };
+      if (Date.parse(state.turnDeadlineAt) <= now) {
+        result = autoPlayOkeyTurn(state, undefined, now);
+      } else {
+        const applied = apply(state, seat);
+        result = 'state' in applied ? applied : { state: applied, won: false };
+      }
     } catch (error) {
       if (error instanceof OkeyRuleError) return fail(409, error.message, 'okey_conflict');
       throw error;
     }
-    const finished = result.state.phase === 'finished';
-    const winnerUserId = result.won && result.state.winnerSeat !== null
-      ? await settleScores(client, game, result.state.winnerSeat)
-      : null;
-    const updated = await client.query<GameRow>(`UPDATE okey_games SET
-        state=$2::jsonb,status=$3,winner_user_id=$4,version=version+1,
-        updated_at=now(),finished_at=CASE WHEN $3='finished' THEN now() ELSE NULL END
-      WHERE id=$1 RETURNING ${GAME_COLUMNS}`,
-    [game.id, JSON.stringify(result.state), finished ? 'finished' : 'playing', winnerUserId]);
-    await publishStateChange(client, game.id);
-    if (winnerUserId) await publishOkeyEvent(client, { gameId, kind: 'scores_changed' });
-    if (finished) await publishOkeyEvent(client, { gameId, kind: 'chat_clear' });
-    return tableState(client, updated.rows[0]!, userId);
+    return persistTurnAction(client, game, userId, result);
+  });
+}
+
+export async function autoPlayTimedOkeyTurn(gameId: string, userId: string) {
+  return transaction(async (client) => {
+    let { game } = await authorizedGame(client, gameId, userId);
+    if (game.status !== 'playing' || !game.state) return fail(409, 'Oyun bu hamleyi kabul etmiyor.', 'okey_conflict');
+    game = await ensureTurnDeadline(client, game);
+    const state = roundState(game.state)!;
+    const deadline = state.turnDeadlineAt ? Date.parse(state.turnDeadlineAt) : Number.NaN;
+    const now = Date.now();
+    if (!Number.isFinite(deadline) || deadline > now) {
+      return fail(409, 'Bu sıranın bir dakikalık süresi henüz dolmadı.', 'okey_conflict');
+    }
+    try {
+      return await persistTurnAction(client, game, userId, autoPlayOkeyTurn(state, undefined, now));
+    } catch (error) {
+      if (error instanceof OkeyRuleError) return fail(409, error.message, 'okey_conflict');
+      throw error;
+    }
+  });
+}
+
+export async function processExpiredOkeyTurns() {
+  return transaction(async (client) => {
+    const legacy = await client.query<GameRow>(`SELECT ${QUALIFIED_GAME_COLUMNS} FROM okey_games g
+      WHERE g.status='playing' AND g.state IS NOT NULL
+        AND g.state->>'turnSeat' IS NOT NULL AND g.state->>'turnDeadlineAt' IS NULL
+      ORDER BY g.updated_at LIMIT 25 FOR UPDATE OF g SKIP LOCKED`);
+    for (const game of legacy.rows) await ensureTurnDeadline(client, game);
+
+    const expired = await client.query<GameRow & { turnUserId: string }>(`SELECT ${QUALIFIED_GAME_COLUMNS},
+        p.user_id AS "turnUserId"
+      FROM okey_games g
+      JOIN okey_game_players p
+        ON p.game_id=g.id AND p.seat=(g.state->>'turnSeat')::integer
+      WHERE g.status='playing' AND g.state IS NOT NULL
+        AND g.state->>'turnSeat' IS NOT NULL AND g.state->>'turnDeadlineAt' IS NOT NULL
+        AND (g.state->>'turnDeadlineAt')::timestamptz<=now()
+      ORDER BY (g.state->>'turnDeadlineAt')::timestamptz,g.updated_at
+      LIMIT 25 FOR UPDATE OF g SKIP LOCKED`);
+    let processed = 0;
+    for (const game of expired.rows) {
+      const state = roundState(game.state);
+      if (!state || state.turnSeat === null || !state.turnDeadlineAt
+        || Date.parse(state.turnDeadlineAt) > Date.now()) continue;
+      const result = autoPlayOkeyTurn(state, undefined, Date.now());
+      await persistTurnAction(client, game, game.turnUserId, result);
+      processed += 1;
+    }
+    return processed;
   });
 }
 
@@ -498,7 +629,7 @@ export async function leaveOkeyTable(gameId: string, userId: string) {
       const changed = await client.query<GameRow>(`UPDATE okey_games SET owner_id=$2,status=$3,
         version=version+1,updated_at=now() WHERE id=$1 RETURNING ${GAME_COLUMNS}`,
       [gameId, ownerId, status]);
-      await publishOkeyEvent(client, { gameId, kind: 'member_removed', userId });
+      await publishOkeyEvent(client, { gameId, kind: 'player_left', userId });
       await publishOkeyEvent(client, { gameId, kind: 'chat_clear' });
       await publishStateChange(client, gameId);
       return LeaveOkeyTableResponse.parse({ tableId: gameId, status: changed.rows[0]!.status });
@@ -514,6 +645,7 @@ export async function leaveOkeyTable(gameId: string, userId: string) {
       const changed = await client.query<GameRow>(`UPDATE okey_games SET status='abandoned',
         state=$2::jsonb,version=version+1,updated_at=now(),finished_at=now()
         WHERE id=$1 RETURNING ${GAME_COLUMNS}`, [gameId, next ? JSON.stringify(next) : null]);
+      await publishOkeyEvent(client, { gameId, kind: 'player_left', userId });
       await publishOkeyEvent(client, { gameId, kind: 'chat_clear' });
       await publishStateChange(client, gameId);
       return LeaveOkeyTableResponse.parse({ tableId: gameId, status: changed.rows[0]!.status });

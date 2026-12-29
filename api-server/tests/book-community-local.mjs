@@ -44,6 +44,8 @@ const modules = {
     KeyboardAvoidingView:'KeyboardAvoidingView',Modal:'Modal',Platform:{OS:'ios'},ScrollView:'ScrollView' },
   '@expo/vector-icons': { Feather:'Feather' }, '@/hooks/useTheme': { makeStyles: () => () => ({}) },
   'react-native-keyboard-controller': { KeyboardAvoidingView: 'KeyboardAvoidingView' },
+  '@/components/locale/LocalizedText': { LocalizedText: 'Text' },
+  '@/components/locale/LocalizedTextInput': { LocalizedTextInput: 'TextInput' },
   '@tanstack/react-query': { useInfiniteQuery(){},useQueryClient:()=>({invalidateQueries:()=>{invalidations++;return Promise.resolve();}}) },
   'expo-crypto': { randomUUID },
   '@workspace/api-client-react': {

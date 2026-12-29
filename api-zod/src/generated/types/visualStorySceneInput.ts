@@ -7,12 +7,17 @@
  */
 
 export interface VisualStorySceneInput {
+  id?: string;
   /**
      * @minimum 1
      * @maximum 8
      */
   position: number;
-  /** @maxLength 4000 */
+  /** @maxLength 120 */
+  title: string;
+  /** @maxLength 500 */
+  description: string;
+  /** @maxLength 20000 */
   body: string;
   /** @nullable */
   mediaId: string | null;

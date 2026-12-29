@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
 import { pool, COMMUNITY_CHAT_SHARED_ROOM_ID, type PoolClient } from '@workspace/db';
 import { AFILLI_BOT_ID, afilliBotWelcomeMessage } from './afilli-bot-identity';
+import { authorizeAfilliBotCapability } from './afilli-bot-policy';
 import { digest } from './auth-crypto';
 import { requestToken } from './auth-session';
 import { CommunityError, fail, transaction, uuid, type Transaction } from './community';
@@ -174,12 +175,18 @@ export async function openCommunityChatEvents(req: Request, res: Response) {
         'SELECT nickname,online_visible FROM community_users WHERE id=$1', [actor.id],
       )).rows[0];
       if (person) {
-        const welcome = afilliBotWelcomeMessage(person.nickname);
-        await db.query(`INSERT INTO community_chat_messages(id,room_id,sender_id,client_id,payload_hash,body,type)
-          VALUES($1,$2,$3,$1,$4,$5,'text')`, [
-          randomUUID(), roomId, AFILLI_BOT_ID, messageHash(welcome), welcome,
-        ]);
-        await notifyCommunityChat(db, 'sync', roomId);
+        const permitted = await authorizeAfilliBotCapability('public_room_greeting', {
+          actorId: actor.id,
+          roomId,
+        }, db);
+        if (permitted) {
+          const welcome = afilliBotWelcomeMessage(person.nickname);
+          await db.query(`INSERT INTO community_chat_messages(id,room_id,sender_id,client_id,payload_hash,body,type)
+            VALUES($1,$2,$3,$1,$4,$5,'text')`, [
+            randomUUID(), roomId, AFILLI_BOT_ID, messageHash(welcome), welcome,
+          ]);
+          await notifyCommunityChat(db, 'sync', roomId);
+        }
       }
       if (person?.online_visible) await notifyMemberPresence(db, 'member_joined', roomId, actor.id, person.nickname);
     }

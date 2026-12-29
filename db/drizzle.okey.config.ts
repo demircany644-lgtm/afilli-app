@@ -17,6 +17,6 @@ export default defineConfig({
   schema: path.join(__dirname, './src/schema/okey-push.ts'),
   dialect: 'postgresql',
   dbCredentials: { url: process.env.DATABASE_URL },
-  tablesFilter: ['okey_games', 'okey_game_players', 'okey_player_scores', 'okey_game_rematches', 'okey_game_rematch_responses'],
+  tablesFilter: ['okey_games', 'okey_game_players', 'okey_live_connections', 'okey_player_scores', 'okey_game_rematches', 'okey_game_rematch_responses'],
   verbose: true,
 });

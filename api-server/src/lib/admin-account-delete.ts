@@ -2,7 +2,7 @@ import type { PoolClient } from '@workspace/db';
 import { pool } from '@workspace/db';
 import { adminAccount, audit } from './admin';
 import { fail, transaction } from './community';
-import { bulletinObject, moderationObject, profileObject, writerObject } from './bulletin-storage';
+import { bulletinObject, feedbackObject, moderationObject, profileObject, writerObject } from './bulletin-storage';
 import { logger } from './logger';
 import { isPlatformOwner } from './platform-owner';
 
@@ -17,6 +17,7 @@ export async function deletionScope(db: PoolClient | typeof pool, id: string) {
     ((SELECT count(*) FROM writer_uploads WHERE owner_id=$1)+
       (SELECT count(*) FROM profile_uploads WHERE owner_id=$1)+
       (SELECT count(*) FROM bulletin_uploads WHERE owner_id=$1)+
+      (SELECT count(*) FROM feedback_media WHERE owner_id=$1)+
       (SELECT count(*) FROM community_chat_uploads WHERE owner_id=$1)+
       (SELECT count(*) FROM prohibited_image_attempts WHERE user_id=$1))::int AS media`, [id]);
   return { nickname: account.nickname, ...result.rows[0] };
@@ -52,6 +53,9 @@ async function purgeAccount(db: PoolClient, actor: string, id: string, confirmat
   await db.query(`INSERT INTO account_media_deletions(kind,media_id,eligible_at)
     SELECT 'moderation_attempt',id,now()+interval '20 minutes' FROM prohibited_image_attempts WHERE user_id=$1
     ON CONFLICT(media_id) DO NOTHING`, [id]);
+  await db.query(`INSERT INTO account_media_deletions(kind,media_id,eligible_at)
+    SELECT 'feedback',id,now()+interval '20 minutes' FROM feedback_media WHERE owner_id=$1
+    ON CONFLICT(media_id) DO NOTHING`, [id]);
   // Preserve an administrator's currently active shared background; every other
   // uploaded room file is queued before the owner account is removed.
   await db.query(`UPDATE community_chat_uploads u SET delete_requested_at=coalesce(u.delete_requested_at,now()),
@@ -85,7 +89,7 @@ async function purgeAccount(db: PoolClient, actor: string, id: string, confirmat
     ['writer_comments', 'author_id'], ['bulletin_comments', 'author_id'],
     ['writer_likes', 'user_id'], ['bulletin_likes', 'user_id'], ['book_reads', 'reader_id'],
     ['bulletin_uploads', 'owner_id'], ['profile_uploads', 'owner_id'],
-    ['writer_uploads', 'owner_id'], ['writer_voice_requests', 'owner_id'],
+    ['writer_uploads', 'owner_id'], ['feedback_media', 'owner_id'], ['writer_voice_requests', 'owner_id'],
     ['writer_voice_usage', 'user_id'], ['writer_book_deletions', 'owner_id'],
     ['community_chat_mutes', 'user_id'],
     ['bulletins', 'author_id'], ['authored_books', 'author_id'],
@@ -121,6 +125,11 @@ export async function cleanDeletedAccountMedia(
       ]);
     } else if (kind === 'moderation_attempt') {
       await moderationObject(`attempts/${id}.jpg`).delete({ ignoreNotFound: true });
+    } else if (kind === 'feedback') {
+      await Promise.all([
+        feedbackObject(`${id}/source`).delete({ ignoreNotFound: true }),
+        feedbackObject(`${id}/image`).delete({ ignoreNotFound: true }),
+      ]);
     }
     else throw new Error('Unknown deletion media kind');
   },

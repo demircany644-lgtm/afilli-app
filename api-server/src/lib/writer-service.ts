@@ -14,6 +14,7 @@ import { audioIds, coverUrl, deltaMediaIds, legacyDocument, mediaIds, normalizeD
 import { writerObject } from './bulletin-storage';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from './prohibited-images';
 import { isFirstPublicRelease } from './writer-publication-share';
+import { WRITER_BOOK_RETENTION_DAYS } from './writer-book-retention';
 
 type Db = Transaction | typeof pool;
 export async function writerRow(id: string, db: Db = pool, lock = false): Promise<WriterRow> {
@@ -26,7 +27,7 @@ export async function writerRow(id: string, db: Db = pool, lock = false): Promis
       WHERE r.book_id=b.id ORDER BY r.requested_at DESC,r.id DESC LIMIT 1) review ON true
     LEFT JOIN writer_book_series_books series_book ON series_book.book_id=b.id
     LEFT JOIN writer_book_series series ON series.id=series_book.series_id
-    WHERE b.id=$1 AND b.deleted_at IS NULL ${lock ? 'FOR UPDATE OF b' : ''}`, [id]);
+     WHERE b.id=$1 AND b.book_type='normal' AND b.deleted_at IS NULL ${lock ? 'FOR UPDATE OF b' : ''}`, [id]);
   return result.rows[0] ?? fail(404, 'Kitap bulunamadı.');
 }
 export async function ownWriter(id: string, owner: string, db: Db = pool, lock = false) {
@@ -95,6 +96,10 @@ export async function saveWriter(db: Transaction, id: string, owner: string, inp
   const deleted = (await db.query<{ owner_id: string }>('SELECT owner_id FROM writer_book_deletions WHERE book_id=$1', [id])).rows[0];
   if (deleted) return fail(deleted.owner_id === owner ? 410 : 404, 'Bu kitap sunucuda silinmiş. Cihazındaki metni yeni bir taslağa kopyalayabilirsin.');
   const document = normalizeDocument(input.document);
+  if (input.expectedRevision === 0 && !document.title.trim()
+    && !document.description.trim() && !document.chapters.some(chapter => plain(chapter.html).trim())) {
+    return fail(422, 'Sunucu taslağı için kitap adı veya bölüm metni ekle.');
+  }
   const hash = createHash('sha256').update(JSON.stringify([input.expectedRevision, document])).digest('hex');
   if (input.expectedRevision === 0) {
     await db.query(`INSERT INTO authored_books(id,author_id,local_id,title,body,created_at,source_platform)
@@ -247,7 +252,8 @@ export async function librarySummaries(owner: string): Promise<WriterSummary[]> 
       WHERE r.book_id=b.id ORDER BY r.requested_at DESC,r.id DESC LIMIT 1) review ON true
     LEFT JOIN writer_book_series_books series_book ON series_book.book_id=b.id
     LEFT JOIN writer_book_series series ON series.id=series_book.series_id
-    WHERE b.author_id=$1 AND b.deleted_at IS NULL ORDER BY b.writer_updated_at DESC NULLS LAST,b.id DESC`, [owner]);
+     WHERE b.author_id=$1 AND b.book_type='normal' AND b.deleted_at IS NULL
+     ORDER BY b.writer_updated_at DESC NULLS LAST,b.id DESC`, [owner]);
   return rows.rows.map(({ cover_ref, saved_at, ...row }) => ({ ...row, coverUrl: coverUrl(cover_ref), updatedAt: saved_at?.toISOString() ?? null }));
 }
 export async function deletedLibrarySummaries(owner: string): Promise<DeletedWriterSummary[]> {
@@ -271,9 +277,9 @@ export async function deletedLibrarySummaries(owner: string): Promise<DeletedWri
       WHERE r.book_id=b.id ORDER BY r.requested_at DESC,r.id DESC LIMIT 1) review ON true
     LEFT JOIN writer_book_series_books series_book ON series_book.book_id=b.id
     LEFT JOIN writer_book_series series ON series.id=series_book.series_id
-    WHERE b.author_id=$1 AND b.deleted_at IS NOT NULL
-      AND d.deleted_at > now()-interval '15 days'
-    ORDER BY b.deleted_at DESC,b.id DESC`, [owner]);
+     WHERE b.author_id=$1 AND b.book_type='normal' AND b.deleted_at IS NOT NULL
+      AND d.deleted_at > now()-($2::int * interval '1 day')
+    ORDER BY b.deleted_at DESC,b.id DESC`, [owner, WRITER_BOOK_RETENTION_DAYS]);
   return rows.rows.map(({ cover_ref, saved_at, ...row }) => ({
     ...row, coverUrl: coverUrl(cover_ref), updatedAt: saved_at?.toISOString() ?? null,
     deletedAt: row.deletedAt instanceof Date ? row.deletedAt.toISOString() : new Date(row.deletedAt).toISOString(),
@@ -281,17 +287,17 @@ export async function deletedLibrarySummaries(owner: string): Promise<DeletedWri
 }
 export async function restoreWriter(db: Transaction, id: string, owner: string) {
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`writer-book:${id}`]);
-  const row = (await db.query<{ author_id: string; deleted_at: Date | null }>(
-    'SELECT author_id,deleted_at FROM authored_books WHERE id=$1 FOR UPDATE', [id],
+  const row = (await db.query<{ author_id: string; book_type: string; deleted_at: Date | null }>(
+    'SELECT author_id,book_type,deleted_at FROM authored_books WHERE id=$1 FOR UPDATE', [id],
   )).rows[0];
   const tombstone = (await db.query<{ owner_id: string; expired: boolean }>(`
-    SELECT owner_id,deleted_at <= now()-interval '15 days' AS expired
+    SELECT owner_id,deleted_at <= now()-($2::int * interval '1 day') AS expired
     FROM writer_book_deletions WHERE book_id=$1 FOR UPDATE
-  `, [id],
+  `, [id, WRITER_BOOK_RETENTION_DAYS],
   )).rows[0];
   if (!tombstone || tombstone.owner_id !== owner) return fail(404, 'Silinen kitap bulunamadı.');
-  if (tombstone.expired) return fail(410, '15 günlük geri yükleme süresi doldu; kitap kalıcı olarak silindi.');
-  if (!row || row.author_id !== owner || !row.deleted_at) return fail(404, 'Silinen kitap bulunamadı.');
+  if (tombstone.expired) return fail(410, '2 günlük geri yükleme süresi doldu; kitap kalıcı olarak silindi.');
+  if (!row || row.author_id !== owner || row.book_type !== 'normal' || !row.deleted_at) return fail(404, 'Silinen kitap bulunamadı.');
   await db.query(`UPDATE authored_books SET deleted_at=NULL,writer_revision=writer_revision+1,writer_updated_at=now() WHERE id=$1`, [id]);
   await db.query('DELETE FROM writer_book_deletions WHERE book_id=$1 AND owner_id=$2', [id, owner]);
   return writerBook(await writerRow(id, db, true));
@@ -322,7 +328,8 @@ export async function authoredCards(owner: string | null): Promise<AuthoredBook[
     ${publicCommentCount()} AS "commentCount",
     EXISTS(SELECT 1 FROM writer_likes WHERE book_id=b.id AND user_id=$1) AS liked
     FROM authored_books b JOIN community_users u ON u.id=b.author_id
-     WHERE CASE WHEN $1::text IS NULL THEN ${publicBook()} ELSE b.author_id=$1 AND b.deleted_at IS NULL END
+      WHERE b.book_type='normal'
+        AND CASE WHEN $1::text IS NULL THEN ${publicBook()} ELSE b.author_id=$1 AND b.deleted_at IS NULL END
     ORDER BY b.published_at DESC NULLS LAST,b.writer_updated_at DESC NULLS LAST,b.id DESC
     LIMIT CASE WHEN $1::text IS NULL THEN 100 ELSE NULL END`, [owner]);
   return rows.rows.map(row => ({ ...row, coverUrl: coverUrl(row.cover) }));

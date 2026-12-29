@@ -122,6 +122,21 @@ async function waitForWriterRecovery(page, owner, id, expectedText, present = tr
     : 'Web writer recovery was not cleared after the server acknowledged the draft.');
 }
 
+async function waitForInitialWriterRecovery(page, owner, id) {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const raw = await readWriterRecovery(page, owner, id);
+    if (typeof raw === 'string') {
+      try {
+        const snapshot = JSON.parse(raw);
+        if (snapshot?.baseRevision === 0 && snapshot.localId && Array.isArray(snapshot.document?.chapters)) return snapshot;
+      } catch { /* wait for a complete initial snapshot */ }
+    }
+    await page.waitForTimeout(100);
+  }
+  throw new Error('New web drafts should be stored on-device before the first server save.');
+}
+
 async function waitForDirtyThenCloudSave(page) {
   await page.locator('[data-testid="writer-save-status"].dirty').waitFor({ state: 'visible', timeout: 10_000 });
   await waitForCloudSave(page);
@@ -217,11 +232,20 @@ async function exerciseWriterFlows(page) {
   await page.getByTestId('writer-home-start').click();
   await waitForPath(page, /\/yazar\/kitap\/[0-9a-f-]+$/i);
   const originalId = new URL(page.url()).pathname.split('/').at(-1);
+  const beforeFirstEdit = await requestWriterBook(originalId);
+  assert.equal(beforeFirstEdit.status, 404, 'opening a blank editor must not create a server-side book');
+  const initialRecovery = await waitForInitialWriterRecovery(page, userId, originalId);
+  assert.equal(initialRecovery.document.title, '', 'the new draft should remain an empty, local-only record');
   const title = 'Gölgelerin Mirası';
   await page.getByTestId('writer-title-input').fill(title);
   await page.getByTestId('writer-more-toggle').click();
   await page.getByTestId('writer-age').selectOption('16');
   await waitForDirtyThenCloudSave(page);
+  const firstCloudSave = await requestWriterBook(originalId);
+  assert.equal(firstCloudSave.status, 200, 'the first meaningful edit should create the server draft');
+  const savedFirstEdit = await firstCloudSave.json();
+  assert.equal(savedFirstEdit.id, originalId, 'the first cloud save must preserve the local draft ID');
+  assert.equal(savedFirstEdit.document.title, title);
 
   await page.getByTestId('writer-editor-bookshelf').click();
   await waitForPath(page, /\/yazar\/kitaplar$/);
@@ -385,7 +409,7 @@ async function exerciseWriterFlows(page) {
   await promotionDialog.getByRole('button', { name: 'Pencereyi kapat' }).click();
   await promotionDialog.waitFor({ state: 'hidden' });
 
-  await page.getByRole('button', { name: 'Yayından kaldır' }).click();
+  await page.getByTestId('writer-publish').click();
   await page.locator('.confirm-card .writer-button.danger').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="writer-save-status"]')?.textContent?.includes('Kitap yayından kaldırıldı'));
   assert.equal(await page.getByTestId('writer-first-publication-share').count(), 0,

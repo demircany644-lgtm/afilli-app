@@ -22,7 +22,7 @@ import { ChapterList } from '@/components/writer/ChapterList';
 import { EditorPanel } from '@/components/writer/EditorPanel';
 import { WriterExtras } from '@/components/writer/WriterExtras';
 import { useCoverUri, useWriterPalette, writerPalette, Toast, Banner, Confirm, Skeleton, FadeIn, type ToastMsg } from '@/components/writer/parts';
-import { newChapter, publishProblems, type Problem } from '@/lib/writer-text';
+import { hasMeaningfulWriterContent, newChapter, publishProblems, type Problem } from '@/lib/writer-text';
 import { isDirty } from '@/lib/writer-store';
 import { createBookShareDetails, createTelegramShareUrl } from '@/lib/book-share';
 
@@ -160,6 +160,11 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
       await api.flushRef.current?.();
       if (!(await api.persistNow())) { toast({ text: 'Bu kitap başka bir sekmede değişti. Metnin ayrı bir kopya olarak kaydedildi.', tone: 'err', at: Date.now() }); return; }
       if (!api.signed) { toast({ text: 'Taslak kaydedildi (yalnızca bu cihazda).', tone: 'ok', at: Date.now() }); return; }
+      const current = api.liveRef.current;
+      if (current?.baseRevision === 0 && !hasMeaningfulWriterContent(current.doc)) {
+        toast({ text: 'Taslak bu cihazda saklandı. Kitap adını veya bölüm metnini ekleyince buluta kaydedilecek.', tone: 'ok', at: Date.now() });
+        return;
+      }
       if (offline) { toast({ text: 'Taslak cihaza kaydedildi. Bağlantı gelince buluta gönderilecek.', tone: 'warn', at: Date.now() }); return; }
       const r = await api.sync();
       const l = api.liveRef.current;
@@ -242,11 +247,11 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
 
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setAreaH(e.nativeEvent.layout.height)}>
-      <View style={ws.status} testID="writer-status" onLayout={(e) => setStatusH(e.nativeEvent.layout.height)}>
+      <View style={[ws.status, focus && ws.focusStatus]} testID="writer-status" onLayout={(e) => setStatusH(e.nativeEvent.layout.height)}>
         <Feather name={vIcon} size={14} color={v.kind === 'saved' ? W.ok : ['error', 'conflict', 'storage'].includes(v.kind) ? W.danger : W.muted} />
-        <Text style={ws.statusText} numberOfLines={1}>{v.text}</Text>
+        {!focus ? <Text style={ws.statusText} numberOfLines={1}>{v.text}</Text> : null}
         <View style={{ flex: 1 }} />
-        <View style={[ws.pubPill, published && { backgroundColor: W.ok }]}><Text style={[ws.pubText, published && { color: W.paper }]}>{published ? 'Yayında' : 'Taslak'}</Text></View>
+        {!focus ? <View style={[ws.pubPill, published && { backgroundColor: W.ok }]}><Text style={[ws.pubText, published && { color: W.paper }]}>{published ? 'Yayında' : 'Taslak'}</Text></View> : null}
         {!focus ? <Pressable testID="writer-open-shelf" accessibilityRole="button" accessibilityLabel="Tüm kitaplarım ve taslaklarım" hitSlop={8} onPress={() => { tap(); router.push({ pathname: '/write', params: { shelf: '1' } }); }} style={ws.shelfBtn}>
           <Feather name="layers" size={14} color={W.ink} /><Text style={ws.pubText}>Kitaplarım</Text>
         </Pressable> : null}
@@ -254,6 +259,13 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
           accessibilityRole="button" accessibilityLabel="Taslağı kaydet" accessibilityState={{ busy: busy === 'save', disabled: !!busy || api.frozen || !!api.localConflict }}
           style={({ pressed }) => [ws.focusBtn, ws.focusSave, { opacity: (busy && busy !== 'save') || api.frozen || api.localConflict ? 0.45 : pressed ? 0.7 : 1 }]}>
           {busy === 'save' ? <ActivityIndicator size="small" color={W.ink} /> : <Feather name="save" size={16} color={W.ink} />}<Text style={ws.focusText}>Kaydet</Text>
+        </Pressable> : null}
+        {focus ? <Pressable testID="writer-focus-publish" onPress={() => { tap(); if (!locked) void publish(); }}
+          disabled={!!locked} accessibilityRole="button" accessibilityLabel={published ? 'Güncellemeyi yayınla' : 'Yayınla'}
+          accessibilityState={{ busy: busy === 'publish', disabled: !!locked }}
+          style={({ pressed }) => [ws.focusBtn, ws.focusPublish, { opacity: locked ? 0.45 : pressed ? 0.7 : 1 }]}>
+          {busy === 'publish' ? <ActivityIndicator size="small" color={W.ink} /> : <Feather name="send" size={15} color={W.ink} />}
+          <Text style={ws.focusText}>{published ? 'Güncelle' : 'Yayınla'}</Text>
         </Pressable> : null}
         {focus ? <Pressable testID="writer-focus-exit" onPress={() => { tap(); setFocus(false); }} accessibilityRole="button" accessibilityLabel="Tam ekrandan çık" hitSlop={4} style={ws.focusBtn}><Feather name="minimize-2" size={18} color={W.ink} /></Pressable> : null}
       </View>
@@ -348,7 +360,7 @@ export function WriterScreen({ owner, id, offline }: { owner: string; id: string
       <Confirm visible={confirm === 'unpublish'} title="Yayından kaldırılsın mı?" confirm="Kaldır" busy={busy === 'unpublish'} onCancel={() => setConfirm(null)} onConfirm={() => void doConfirm()}
         text="Kitap okurlardan gizlenir. Metnin, beğeniler ve yorumlar silinmez; istediğinde yeniden yayınlayabilirsin." />
       <Confirm visible={confirm === 'delete'} title="Emin misin?" confirm="Sil" danger busy={busy === 'delete'} onCancel={() => setConfirm(null)} onConfirm={() => void doConfirm()}
-        text={api.signed ? 'Kitap aktif rafından gizlenir. 15 gün içinde Silinen kitaplar bölümünden geri yükleyebilirsin; süre dolunca metin ve bölümler kalıcı silinir. Bülten gönderileri korunur, kitap bağlantıları kaldırılır. Sunucu silmeyi doğrulamazsa kitap cihazında kalır.' : 'Yalnızca bu cihazdaki misafir taslağı silinir. Bu işlem geri alınamaz.'} />
+        text={api.signed ? 'Kitap aktif rafından gizlenir. 2 gün içinde Silinen kitaplar bölümünden geri yükleyebilirsin; süre dolunca metin ve bölümler kalıcı silinir. Bülten gönderileri korunur, kitap bağlantıları kaldırılır. Sunucu silmeyi doğrulamazsa kitap cihazında kalır.' : 'Yalnızca bu cihazdaki misafir taslağı silinir. Bu işlem geri alınamaz.'} />
       <Sheet visible={!!firstPublicationShare} onClose={closeFirstPublicationShare} title="Kitabını paylaş" testID="writer-first-publication-share">
         {firstPublicationShare ? <>
           <View style={ws.shareBook}>
@@ -386,6 +398,7 @@ const useWsStyles = makeStyles((t) => {
   management: { marginHorizontal: 16, marginTop: 14, padding: 14, gap: 10, backgroundColor: W.paper, borderRadius: 20, borderWidth: 1, borderColor: W.line },
   bookName: { fontFamily: F.body, fontSize: 13, color: W.muted },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: W.cream, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: W.border },
+  focusStatus: { gap: 5, paddingHorizontal: 8 },
   statusText: { fontFamily: F.med, fontSize: 12.5, color: W.ink, flexShrink: 1 },
   shelfBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 26, borderRadius: 8, borderWidth: 1, borderColor: W.line, backgroundColor: W.paper },
   pubPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: W.input },
@@ -413,6 +426,7 @@ const useWsStyles = makeStyles((t) => {
   row: { flexDirection: 'row', gap: 8 },
   focusBtn: { minWidth: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 },
   focusSave: { paddingHorizontal: 12, backgroundColor: W.gold },
+  focusPublish: { paddingHorizontal: 10, backgroundColor: W.gold },
   focusText: { fontFamily: F.semi, fontSize: 13, color: W.ink },
   });
 });

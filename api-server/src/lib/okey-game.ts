@@ -14,9 +14,12 @@ export type OkeyRoundState = {
   discards: OkeyDiscard[];
   hands: Record<string, OkeyTile[]>;
   turnSeat: number | null;
+  turnDeadlineAt: string | null;
   winnerSeat: number | null;
   drawReason: 'wall_empty' | null;
 };
+
+export const OKEY_TURN_DURATION_MS = 60_000;
 
 export class OkeyRuleError extends Error {
   constructor(message: string, public readonly code: 'turn' | 'phase' | 'tile' | 'pile') {
@@ -51,6 +54,7 @@ export function createOkeyRound(
   seats: number[],
   nextIndex: (length: number) => number = secureIndex,
   idFactory: () => string = randomUUID,
+  now = Date.now(),
 ): OkeyRoundState {
   if (seats.length !== OKEY_SEATS || new Set(seats).size !== OKEY_SEATS
     || seats.some((seat) => !Number.isInteger(seat) || seat < 0 || seat >= OKEY_SEATS)) {
@@ -89,6 +93,7 @@ export function createOkeyRound(
     discards: [],
     hands,
     turnSeat: startSeat,
+    turnDeadlineAt: new Date(now + OKEY_TURN_DURATION_MS).toISOString(),
     winnerSeat: null,
     drawReason: null,
   };
@@ -197,6 +202,7 @@ export function drawOkeyTile(state: OkeyRoundState, seat: number, source: 'wall'
     if (!tile) {
       next.phase = 'finished';
       next.turnSeat = null;
+      next.turnDeadlineAt = null;
       next.drawReason = 'wall_empty';
       return next;
     }
@@ -214,6 +220,7 @@ export function discardOkeyTile(
   state: OkeyRoundState,
   seat: number,
   tileId: string,
+  now = Date.now(),
 ): { state: OkeyRoundState; won: boolean } {
   if (state.phase !== 'discard') throw new OkeyRuleError('Önce taş çekmelisin.', 'phase');
   if (state.turnSeat !== seat) throw new OkeyRuleError('Sıra sende değil.', 'turn');
@@ -229,9 +236,26 @@ export function discardOkeyTile(
     discards: [...state.discards, { tile, seat }],
     hands: { ...state.hands, [String(seat)]: nextHand },
     turnSeat: won ? null : (seat + 1) % OKEY_SEATS,
+    turnDeadlineAt: won ? null : new Date(now + OKEY_TURN_DURATION_MS).toISOString(),
     phase: won ? 'finished' : 'draw',
     winnerSeat: won ? seat : null,
     drawReason: null,
   };
   return { state: next, won };
+}
+
+export function autoPlayOkeyTurn(
+  state: OkeyRoundState,
+  nextIndex: (length: number) => number = secureIndex,
+  now = Date.now(),
+): { state: OkeyRoundState; won: boolean } {
+  if (state.turnSeat === null) throw new OkeyRuleError('Sırası gelen oyuncu bulunamadı.', 'turn');
+  const seat = state.turnSeat;
+  const readyToDiscard = state.phase === 'draw' ? drawOkeyTile(state, seat, 'wall') : state;
+  if (readyToDiscard.phase === 'finished') return { state: readyToDiscard, won: false };
+  const hand = readyToDiscard.hands[String(seat)] ?? [];
+  if (hand.length === 0) throw new OkeyRuleError('Otomatik atılacak taş bulunamadı.', 'phase');
+  const tile = hand[nextIndex(hand.length)];
+  if (!tile) throw new OkeyRuleError('Otomatik taş seçilemedi.', 'tile');
+  return discardOkeyTile(readyToDiscard, seat, tile.id, now);
 }

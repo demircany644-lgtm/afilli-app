@@ -241,11 +241,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         pauseNativePush(owner);
         try {
           pushIdentity = await getNativePushLogoutIdentity();
-          if (pushIdentity) await unregisterNativePush(owner, pushIdentity);
-        } catch { /* Logout also carries the device proof for transactional server cleanup. */ }
+        } catch { /* Let the authenticated server decide whether any native cleanup is pending. */ }
+        if (pushIdentity) {
+          try {
+            await unregisterNativePush(owner, pushIdentity);
+          } catch { /* Logout still carries the same device proof for transactional server cleanup. */ }
+        }
       }
       // Never claim that remote sessions were revoked while offline.
-      await logoutAccount(pushIdentity ?? undefined, transport);
+      try {
+        await logoutAccount(pushIdentity ?? undefined, transport);
+      } catch (error) {
+        if (native && owner && !pushIdentity) {
+          throw new Error('Cihaz bildirim kimliği bulunamadı veya okunamadı. Sunucu güvenli temizliği doğrulayamadığı için çıkış tamamlanmadı; yeniden dene.');
+        }
+        throw error;
+      }
       remoteLogoutCompleted = true;
       if (native) await persist(() => SecureStore.deleteItemAsync(storageKey));
        token.current = null; queryClient.clear(); setUser(null); setRestriction(null); setOffline(false); setError(null);

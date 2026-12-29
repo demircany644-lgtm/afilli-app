@@ -4,7 +4,8 @@ import { pool } from '@workspace/db';
 import {
   GetPushNotificationConfigResponse, GetPushNotificationPreferencesResponse,
   GetPushSubscriptionStatusBody, GetPushSubscriptionStatusResponse,
-  RegisterPushSubscriptionBody, RemovePushSubscriptionBody, UpdatePushNotificationPreferencesBody,
+  GetPushSubscriptionsResponse, RegisterPushSubscriptionBody, RemovePushDeviceParams,
+  RemovePushSubscriptionBody, UpdatePushNotificationPreferencesBody,
 } from '@workspace/api-zod';
 import { digest } from '../lib/auth-crypto';
 import { deviceProofMatches, isAllowedWebPushEndpoint } from '../lib/push-notification-security';
@@ -121,6 +122,17 @@ router.post('/push/test', route(async (req, res) => {
   res.status(204).end();
 }));
 
+router.get('/push/subscriptions', route(async (req, res) => {
+  const person = await requirePerson(req);
+  const result = await pool.query(`SELECT device_id AS "deviceId",platform,device_name AS "deviceName",
+      coalesce(device_type,CASE WHEN platform='web' THEN 'browser' ELSE 'mobile' END) AS "deviceType",
+      created_at AS "createdAt",last_seen_at AS "lastSeenAt"
+    FROM push_subscriptions
+    WHERE owner_id=$1 AND notifications_enabled AND revoked_at IS NULL
+    ORDER BY last_seen_at DESC,created_at DESC,device_id`, [person.id]);
+  res.json(GetPushSubscriptionsResponse.parse({ devices: result.rows }));
+}));
+
 router.post('/push/subscriptions', route(async (req, res) => {
   const person = await requirePerson(req);
   if (!canRegister(person.id)) return fail(429, 'Bildirim kaydı için geçici sınır aşıldı. Daha sonra yeniden dene.');
@@ -184,7 +196,9 @@ router.post('/push/subscriptions', route(async (req, res) => {
         SET owner_id=$2,device_id=$3,device_secret_hash=$4,platform=$5,device_name=$6,device_type=$7,
             notifications_enabled=true,expo_push_token=$8,endpoint=$9,p256dh_key=$10,auth_key=$11,
             revoked_at=NULL,updated_at=now(),last_seen_at=now(),
-            created_at=CASE WHEN owner_id<>$2 OR device_id<>$3 THEN now() ELSE created_at END
+            created_at=CASE
+              WHEN owner_id<>$2 OR device_id<>$3 OR revoked_at IS NOT NULL OR NOT notifications_enabled
+              THEN now() ELSE created_at END
         WHERE id=$1`,
       [existing.id, person.id, input.deviceId, deviceSecretHash, input.platform,
         deviceName, deviceType, expoPushToken, endpoint, p256dhKey, authKey]);
@@ -222,6 +236,22 @@ router.delete('/push/subscriptions/:deviceId', route(async (req, res) => {
   await pool.query(`DELETE FROM push_subscriptions
     WHERE device_id=$1 AND owner_id=$2 AND device_secret_hash=$3`,
   [deviceId, person.id, digest(input.deviceSecret)]);
+  res.status(204).end();
+}));
+
+router.delete('/push/devices/:deviceId', route(async (req, res) => {
+  const person = await requirePerson(req);
+  const { deviceId } = RemovePushDeviceParams.parse(req.params);
+  await transaction(async (client) => {
+    const removed = await client.query<{ id: string }>(`UPDATE push_subscriptions
+      SET notifications_enabled=false,revoked_at=coalesce(revoked_at,now()),updated_at=now()
+      WHERE device_id=$1 AND owner_id=$2 RETURNING id`, [deviceId, person.id]);
+    for (const { id } of removed.rows) {
+      await client.query(`UPDATE push_notification_deliveries
+        SET status='expired',lease_until=NULL,last_error='device_removed'
+        WHERE subscription_id=$1 AND status IN ('pending','sending')`, [id]);
+    }
+  });
   res.status(204).end();
 }));
 

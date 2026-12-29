@@ -3,6 +3,7 @@ import { pool, type PoolClient } from '@workspace/db';
 import { digest } from './auth-crypto';
 import { requestToken } from './auth-session';
 import { fail, type Transaction } from './community';
+import { directContactOpenSql } from './direct-contact';
 
 type DirectKind = 'message' | 'read' | 'typing' | 'sync';
 type Event = { threadId: string; kind: DirectKind } | { kind: 'wallet' | 'identity' } | { kind: 'video'; videoId: string; notification: boolean };
@@ -14,8 +15,25 @@ const channel = 'afilli_direct_v1';
 const UUID_RE = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 /** Hints only: actual messages are always fetched through fresh membership/session checks. */
-export async function directEvent(client: Transaction, pair: { user_low: string; user_high: string }, threadId: string, kind: DirectKind) {
+export async function directEvent(
+  client: Transaction,
+  pair: { user_low: string; user_high: string },
+  threadId: string,
+  kind: DirectKind,
+  allowBlocked = false,
+) {
+  if (!allowBlocked) {
+    const access = await client.query(`SELECT NOT EXISTS(SELECT 1 FROM direct_message_blocks b
+      WHERE (b.blocker_id=$1 AND b.blocked_id=$2) OR (b.blocker_id=$2 AND b.blocked_id=$1)) AS open`,
+    [pair.user_low, pair.user_high]);
+    if (!access.rows[0]?.open) return;
+  }
   await client.query('SELECT pg_notify($1,$2)', [channel, JSON.stringify({ users: [pair.user_low, pair.user_high], threadId, kind })]);
+}
+
+/** A content-free account hint used for changes visible only in the owner's transcript. */
+export async function directEventToUser(client: Transaction, userId: string, threadId: string, kind: DirectKind) {
+  await client.query('SELECT pg_notify($1,$2)', [channel, JSON.stringify({ users: [userId], threadId, kind })]);
 }
 
 /** A content-free account hint; authenticated clients refetch their own wallet. */
@@ -29,7 +47,8 @@ export async function identityEvent(client: Transaction, userId: string) {
   const peers = (await client.query<{ peerId: string }>(`SELECT peer_id AS "peerId" FROM (
       SELECT CASE WHEN user_low=$1 THEN user_high ELSE user_low END AS peer_id,updated_at
       FROM conversations WHERE user_low=$1 OR user_high=$1
-    ) recent ORDER BY updated_at DESC,peer_id LIMIT 99`, [userId])).rows.map(row => row.peerId);
+    ) recent WHERE ${directContactOpenSql('$1', 'recent.peer_id')}
+      ORDER BY updated_at DESC,peer_id LIMIT 99`, [userId])).rows.map(row => row.peerId);
   const users = [...new Set([userId, ...peers])];
   for (let offset = 0; offset < users.length; offset += 100) {
     await client.query('SELECT pg_notify($1,$2)', [channel, JSON.stringify({ users: users.slice(offset, offset + 100), kind: 'identity' })]);

@@ -43,11 +43,11 @@ import { route, requirePerson, viewer, parse, uuid, fail, transaction, Community
 import { assertCanCommunicate } from '../lib/account-restrictions';
 import { checkAndRecordProhibitedImage, prohibitedImageFailure } from '../lib/prohibited-images';
 import { PUBLIC_WEB_ORIGIN } from '../lib/writer-publication-share';
+import { assertDirectContactOpen, directContactOpenSql } from '../lib/direct-contact';
 
 const router: IRouter = Router();
 const FREE_CHAPTERS = 15;
 const SCENES_PER_CHAPTER = 8;
-const WORDS_PER_SCENE = 200;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
 const MAX_PAGE = 30;
@@ -86,11 +86,19 @@ function wordCount(value: string) {
   const normalized = value.replace(/\u00a0/g, ' ').trim();
   return normalized ? normalized.split(/\s+/u).length : 0;
 }
-function storyCursor(value: unknown) {
-  if (!value) return { date: null as string | null, id: null as string | null };
-  const [date, id, extra] = String(value).split('|');
-  if (extra || !Number.isFinite(Date.parse(date)) || !/^[0-9a-f-]{36}$/i.test(id ?? '')) return fail(400, 'Geçersiz sayfa.');
-  return { date: new Date(date).toISOString(), id };
+function storyCursor(value: unknown, sort: 'recommended' | 'newest') {
+  if (!value) return { score: null as number | null, date: null as string | null, id: null as string | null };
+  const parts = String(value).split('|');
+  const [scoreText, dateText, id] = sort === 'recommended' ? parts : [null, parts[0], parts[1]];
+  if ((sort === 'recommended' && (parts.length !== 3 || !/^\d+$/.test(scoreText ?? '')))
+    || (sort === 'newest' && parts.length !== 2)
+    || !Number.isFinite(Date.parse(dateText ?? ''))
+    || !/^[0-9a-f-]{36}$/i.test(id ?? '')) return fail(400, 'Geçersiz sayfa.');
+  return {
+    score: sort === 'recommended' ? Number(scoreText) : null,
+    date: new Date(dateText!).toISOString(),
+    id,
+  };
 }
 function validIban(value: string) {
   const normalized = value.replace(/\s+/g, '').toUpperCase();
@@ -181,6 +189,7 @@ async function serializeBook(db: Db, id: string, viewerId: string | null, allowA
   };
 }
 async function chapterJson(db: Db, bookId: string, chapterId: string, viewerId: string | null, allowOwnerDraft = true) {
+  const ownerIdSql = '(SELECT b.owner_id FROM visual_story_chapters c JOIN visual_story_books b ON b.id=c.book_id WHERE c.id=$1)';
   const row = (await db.query<{
     id: string; bookId: string; ownerId: string; bookStatus: string; moderationHidden: boolean;
     chapterNumber: number; title: string; status: 'draft' | 'published'; revision: number;
@@ -196,22 +205,31 @@ async function chapterJson(db: Db, bookId: string, chapterId: string, viewerId: 
     return fail(404, 'Bölüm bulunamadı.');
   }
   const scenes = (await db.query<{
-    id: string; position: number; body: string; mediaId: string | null;
+    id: string; position: number; title: string; description: string; body: string; mediaId: string | null;
     liked: boolean; likeCount: number; commentCount: number;
-  }>(`SELECT s.id,s.position,s.body,s.media_id AS "mediaId",
-      EXISTS(SELECT 1 FROM visual_story_scene_likes l WHERE l.scene_id=s.id AND l.user_id=$2) AS liked,
-      (SELECT count(*)::int FROM visual_story_scene_likes l WHERE l.scene_id=s.id) AS "likeCount",
+  }>(`SELECT s.id,coalesce(s.sort_order,s.position) AS position,s.title,s.description,s.body,s.media_id AS "mediaId",
+      EXISTS(SELECT 1 FROM visual_story_scene_likes l WHERE l.scene_id=s.id AND l.user_id=$2
+        AND ${directContactOpenSql('$2', ownerIdSql)}) AS liked,
+      (SELECT count(*)::int FROM visual_story_scene_likes l WHERE l.scene_id=s.id
+        AND ($2::text IS NULL OR ${directContactOpenSql('$2', ownerIdSql)})
+        AND ($2::text IS NULL OR ${directContactOpenSql('$2', 'l.user_id')})) AS "likeCount",
       (SELECT count(*)::int FROM visual_story_scene_comments c
-        WHERE c.scene_id=s.id AND NOT c.moderation_hidden AND c.deleted_at IS NULL) AS "commentCount"
-    FROM visual_story_scenes s WHERE s.chapter_id=$1 ORDER BY s.position`, [chapterId, viewerId])).rows;
+        WHERE c.scene_id=s.id AND NOT c.moderation_hidden AND c.deleted_at IS NULL
+          AND ($2::text IS NULL OR ${directContactOpenSql('$2', ownerIdSql)})
+          AND ($2::text IS NULL OR ${directContactOpenSql('$2', 'c.author_id')})) AS "commentCount"
+    FROM visual_story_scenes s WHERE s.chapter_id=$1
+    ORDER BY coalesce(s.sort_order,s.position),s.id`, [chapterId, viewerId])).rows;
   const images = await Promise.all(scenes.map(scene => scene.mediaId ? visualStoryMediaAccessUrl(scene.mediaId) : null));
   const uniqueReaders = Number((await db.query<{ count: number }>(
-    'SELECT count(*)::int AS count FROM visual_story_chapter_reads WHERE chapter_id=$1', [chapterId])).rows[0]?.count ?? 0);
+    `SELECT count(*)::int AS count FROM visual_story_chapter_reads
+      WHERE chapter_id=$1 AND ($2::text IS NULL OR ${directContactOpenSql('$2', ownerIdSql)})
+        AND ($2::text IS NULL OR ${directContactOpenSql('$2', 'reader_id')})`, [chapterId, viewerId])).rows[0]?.count ?? 0);
   return {
     id: row.id, bookId: row.bookId, chapterNumber: Number(row.chapterNumber), title: row.title,
     status: row.status, revision: Number(row.revision),
     scenes: scenes.map((scene, index) => ({
-      id: scene.id, position: Number(scene.position), body: scene.body,
+      id: scene.id, position: Number(scene.position), title: scene.title,
+      description: scene.description, body: scene.body,
       mediaId: scene.mediaId, mediaUrl: images[index], wordCount: wordCount(scene.body), liked: !!scene.liked,
       likeCount: Number(scene.likeCount), commentCount: Number(scene.commentCount),
     })),
@@ -222,19 +240,20 @@ async function chapterJson(db: Db, bookId: string, chapterId: string, viewerId: 
   };
 }
 async function validateChapter(db: Db, chapterId: string, requireComplete: boolean) {
-  const scenes = (await db.query<{ position: number; body: string; mediaId: string | null; ready: boolean; purpose: string | null }>(
-    `SELECT s.position,s.body,s.media_id AS "mediaId",m.ready,m.purpose
+  const scenes = (await db.query<{ position: number; title: string; description: string; body: string; mediaId: string | null; ready: boolean; purpose: string | null }>(
+    `SELECT coalesce(s.sort_order,s.position) AS position,s.title,s.description,s.body,s.media_id AS "mediaId",m.ready,m.purpose
       FROM visual_story_scenes s LEFT JOIN visual_story_media m ON m.id=s.media_id
-      WHERE s.chapter_id=$1 ORDER BY s.position`, [chapterId])).rows;
-  if (scenes.length !== SCENES_PER_CHAPTER || scenes.some((scene, i) => Number(scene.position) !== i + 1)) {
-    return fail(409, 'Her bölüm tam olarak 8 sahne içermeli.');
+      WHERE s.chapter_id=$1 ORDER BY coalesce(s.sort_order,s.position),s.id`, [chapterId])).rows;
+  if (scenes.length > SCENES_PER_CHAPTER || scenes.some((scene, i) => Number(scene.position) !== i + 1)) {
+    return fail(409, 'Bölüm sırası geçersiz; en fazla 8 sahne eklenebilir.');
   }
   if (!requireComplete) return scenes;
+  if (!scenes.length) return fail(409, 'Yayınlamak için en az bir sahne ekle.');
   for (const scene of scenes) {
-    if (!scene.mediaId || !scene.ready || scene.purpose !== 'scene') return fail(409, 'Yayınlamadan önce sekiz sahnenin her birine görsel ekle.');
-    if (!scene.body.trim() || wordCount(scene.body) > WORDS_PER_SCENE) {
-      return fail(409, 'Her sahneye metin ekle ve 200 kelime sınırını aşma.');
-    }
+    if (!scene.mediaId || !scene.ready || scene.purpose !== 'scene') return fail(409, 'Yayınlamadan önce her sahneye görsel ekle.');
+    if (!scene.title.trim()) return fail(409, 'Yayınlamadan önce her sahneye başlık ekle.');
+    if (!scene.description.trim()) return fail(409, 'Görsel erişilebilirliği için her sahneye görsel açıklaması ekle.');
+    if (!scene.body.trim()) return fail(409, 'Yayınlamadan önce her sahneye metin ekle.');
   }
   return scenes;
 }
@@ -252,7 +271,8 @@ async function notifyVisualStory(db: PoolClient, recipient: string, actor: strin
   if (recipient === actor && kind !== 'visual_story_payment') return;
   await db.query(`INSERT INTO social_notifications(
       recipient_id,actor_id,kind,event_key,visual_story_book_id,visual_story_chapter_id,notification_body)
-    VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(recipient_id,event_key) DO NOTHING`,
+    SELECT $1,$2,$3,$4,$5,$6,$7 WHERE ${directContactOpenSql('$1', '$2')}
+    ON CONFLICT(recipient_id,event_key) DO NOTHING`,
   [recipient, actor, kind, eventKey, bookId, chapterId, body]);
 }
 async function removeMediaIfUnused(db: Db, id: string) {
@@ -318,19 +338,50 @@ function checkoutJson(result: { payment: PaymentRow; bank: BankDetails }) {
 
 router.get('/visual-stories', route(async (req, res) => {
   const params = parse(GetVisualStoriesQueryParams, req.query), who = viewer(req);
-  const cursor = storyCursor(params.cursor);
+  const sort = params.sort ?? 'newest';
+  const cursor = storyCursor(params.cursor, sort);
   const category = params.category?.trim() || null;
   if (category && (category.length > 40 || /[\u0000-\u001f]/u.test(category))) return fail(400, 'Kategori geçersiz.');
-  const rows = (await pool.query<VisualStoryBookRow>(`SELECT b.id FROM visual_story_books b
-      WHERE b.status='published' AND NOT b.moderation_hidden
-        AND ($1::text IS NULL OR b.categories @> ARRAY[$1]::text[])
-        AND ($2::timestamptz IS NULL OR (b.published_at,b.id)<($2::timestamptz,$3::uuid))
-      ORDER BY b.published_at DESC,b.id DESC LIMIT $4`,
-  [category, cursor.date, cursor.id, MAX_PAGE + 1])).rows;
+  const search = params.search?.trim() || null;
+  const searchPattern = search ? `%${search}%` : null;
+  const rows = sort === 'recommended'
+    ? (await pool.query<{ id: string; publishedAt: Date | string; score: number }>(`WITH ranked AS (
+        SELECT b.id,b.published_at AS "publishedAt",
+          (coalesce((SELECT count(*) FROM visual_story_chapter_reads r
+            JOIN visual_story_chapters c ON c.id=r.chapter_id
+            WHERE c.book_id=b.id AND ${directContactOpenSql('r.reader_id', 'b.owner_id')}),0)
+          + 2*coalesce((SELECT count(*) FROM visual_story_scene_likes l
+            JOIN visual_story_scenes s ON s.id=l.scene_id
+            JOIN visual_story_chapters c ON c.id=s.chapter_id
+            WHERE c.book_id=b.id AND ${directContactOpenSql('l.user_id', 'b.owner_id')}),0)
+          + 2*coalesce((SELECT count(*) FROM visual_story_scene_comments cm
+            JOIN visual_story_scenes s ON s.id=cm.scene_id
+            JOIN visual_story_chapters c ON c.id=s.chapter_id
+            WHERE c.book_id=b.id AND NOT cm.moderation_hidden AND cm.deleted_at IS NULL
+              AND ${directContactOpenSql('cm.author_id', 'b.owner_id')}),0))::int AS score
+        FROM visual_story_books b JOIN community_users u ON u.id=b.owner_id
+        WHERE b.status='published' AND NOT b.moderation_hidden
+          AND ($1::text IS NULL OR b.categories @> ARRAY[$1]::text[])
+          AND ($2::text IS NULL OR b.title ILIKE $2 OR b.description ILIKE $2 OR u.nickname ILIKE $2)
+      )
+      SELECT id,"publishedAt",score FROM ranked
+      WHERE ($3::int IS NULL OR (score,"publishedAt",id)<($3,$4::timestamptz,$5::uuid))
+      ORDER BY score DESC,"publishedAt" DESC,id DESC LIMIT $6`,
+    [category, searchPattern, cursor.score, cursor.date, cursor.id, MAX_PAGE + 1])).rows
+    : (await pool.query<{ id: string; publishedAt: Date | string }>(`SELECT b.id,b.published_at AS "publishedAt"
+        FROM visual_story_books b JOIN community_users u ON u.id=b.owner_id
+        WHERE b.status='published' AND NOT b.moderation_hidden
+          AND ($1::text IS NULL OR b.categories @> ARRAY[$1]::text[])
+          AND ($2::text IS NULL OR b.title ILIKE $2 OR b.description ILIKE $2 OR u.nickname ILIKE $2)
+          AND ($3::timestamptz IS NULL OR (b.published_at,b.id)<($3::timestamptz,$4::uuid))
+        ORDER BY b.published_at DESC,b.id DESC LIMIT $5`,
+    [category, searchPattern, cursor.date, cursor.id, MAX_PAGE + 1])).rows;
   const items = await Promise.all(rows.slice(0, MAX_PAGE).map(row => serializeBook(pool, row.id, who)));
   const last = rows[MAX_PAGE - 1];
   const nextCursor = rows.length > MAX_PAGE && last
-    ? `${(await pool.query<{ date: Date }>('SELECT published_at AS date FROM visual_story_books WHERE id=$1', [last.id])).rows[0].date.toISOString()}|${last.id}`
+    ? sort === 'recommended'
+      ? `${'score' in last ? last.score : 0}|${iso(last.publishedAt)}|${last.id}`
+      : `${iso(last.publishedAt)}|${last.id}`
     : null;
   res.json(GetVisualStoriesResponse.parse({ items: items.filter(Boolean), nextCursor }));
 }));
@@ -376,8 +427,14 @@ router.post('/visual-stories', route(async (req, res) => {
       [input.coverMediaId, owner.id]);
     if (!cover.rowCount) return fail(400, 'Kapak görseli bu hesapta hazır değil.');
   }
-  const id = (await pool.query<{ id: string }>(`INSERT INTO visual_story_books(owner_id,title,description,categories,cover_media_id)
-    VALUES($1,$2,$3,$4,$5) RETURNING id`, [owner.id, title, description, categories, input.coverMediaId])).rows[0].id;
+  const id = randomUUID();
+  await transaction(async db => {
+    await db.query(`INSERT INTO authored_books(id,author_id,local_id,title,body,book_type,created_at)
+      VALUES($1,$2,$3,$4,$5,'visual_story',now())`,
+    [id, owner.id, `visual-story:${id}`, title, description]);
+    await db.query(`INSERT INTO visual_story_books(id,owner_id,title,description,categories,cover_media_id)
+      VALUES($1,$2,$3,$4,$5,$6)`, [id, owner.id, title, description, categories, input.coverMediaId]);
+  });
   res.status(201).json(CreateVisualStoryResponse.parse(await serializeBook(pool, id, owner.id)));
 }));
 
@@ -405,6 +462,13 @@ router.patch('/visual-stories/:id', route(async (req, res) => {
     await db.query(`UPDATE visual_story_books SET title=$2,description=$3,categories=$4,cover_media_id=$5,
       revision=revision+1,updated_at=now() WHERE id=$1`,
     [id, text(input.title, 120, 'Başlık'), text(input.description, 2000, 'Açıklama'), categories, input.coverMediaId]);
+    await db.query(`UPDATE authored_books SET title=$2,body=$3,
+      published_data=CASE WHEN publication='published' THEN jsonb_build_object(
+        'title',$2::text,'description',$3::text,'genres',to_jsonb($4::text[]),
+        'ageRating','all','language','Türkçe','completion','ongoing') ELSE published_data END,
+      writer_revision=writer_revision+1,writer_updated_at=now()
+      WHERE id=$1 AND author_id=$5 AND book_type='visual_story'`,
+    [id, text(input.title, 120, 'Başlık'), text(input.description, 2000, 'Açıklama'), categories, owner.id]);
   });
   if (oldCover && oldCover !== input.coverMediaId) await removeMediaIfUnused(pool, oldCover);
   res.json(UpdateVisualStoryResponse.parse(await serializeBook(pool, id, owner.id)));
@@ -418,6 +482,9 @@ router.delete('/visual-stories/:id', route(async (req, res) => {
     const rows = (await db.query<{ id: string }>(`SELECT media_id AS id FROM visual_story_scenes s
       JOIN visual_story_chapters c ON c.id=s.chapter_id WHERE c.book_id=$1 AND media_id IS NOT NULL
       UNION SELECT cover_media_id AS id FROM visual_story_books WHERE id=$1 AND cover_media_id IS NOT NULL`, [id])).rows;
+    await db.query(`UPDATE authored_books SET deleted_at=coalesce(deleted_at,now()),
+      publication='draft',writer_revision=writer_revision+1,writer_updated_at=now()
+      WHERE id=$1 AND author_id=$2 AND book_type='visual_story'`, [id, owner.id]);
     await db.query('DELETE FROM visual_story_books WHERE id=$1 AND owner_id=$2', [id, owner.id]);
     return rows.map(row => row.id);
   });
@@ -430,11 +497,12 @@ router.post('/visual-stories/:id/publication', route(async (req, res) => {
   await transaction(async db => {
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`visual-story:${id}`]);
     await requireOwnedBook(db, id, owner.id, true);
+    const book = (await db.query<{ title: string; description: string; categories: string[]; coverMediaId: string | null; moderationHidden: boolean }>(
+      `SELECT title,description,categories,cover_media_id AS "coverMediaId",moderation_hidden AS "moderationHidden"
+       FROM visual_story_books WHERE id=$1`, [id])).rows[0];
+    if (!book) return fail(404, 'Görsel hikâye bulunamadı.');
     if (input.status === 'published') {
       if (!await hasCreatorAccess(db, owner.id)) return fail(403, 'Görsel hikâye erişiminin yönetici onayı gerekli.');
-      const book = (await db.query<{ title: string; description: string; categories: string[]; coverMediaId: string | null; moderationHidden: boolean }>(
-        `SELECT title,description,categories,cover_media_id AS "coverMediaId",moderation_hidden AS "moderationHidden"
-         FROM visual_story_books WHERE id=$1`, [id])).rows[0];
       if (!book.title.trim() || !book.categories.length || !book.coverMediaId || book.moderationHidden) {
         return fail(409, 'Yayınlamak için başlık, kapak, kategori seç ve içerik denetimi durumunu kontrol et.');
       }
@@ -445,6 +513,15 @@ router.post('/visual-stories/:id/publication', route(async (req, res) => {
     }
     await db.query(`UPDATE visual_story_books SET status=$2,published_at=CASE WHEN $2='published' THEN coalesce(published_at,now()) ELSE published_at END,
       revision=revision+1,updated_at=now() WHERE id=$1`, [id, input.status]);
+    await db.query(`UPDATE authored_books SET publication=$2,
+      published_at=(SELECT published_at FROM visual_story_books WHERE id=$1),
+      published_data=CASE WHEN $2='published' THEN jsonb_build_object(
+        'title',$3::text,'description',$4::text,'genres',to_jsonb($5::text[]),
+        'ageRating','all','language','Türkçe','completion','ongoing') ELSE published_data END,
+      moderation_hidden=$6,writer_revision=writer_revision+1,writer_updated_at=now()
+      WHERE id=$1 AND author_id=$7 AND book_type='visual_story'`,
+    [id, input.status === 'published' ? 'published' : 'draft', book.title, book.description,
+      book.categories, book.moderationHidden, owner.id]);
   });
   res.json(SetVisualStoryPublicationResponse.parse(await serializeBook(pool, id, owner.id)));
 }));
@@ -472,9 +549,6 @@ router.post('/visual-stories/:id/chapters', route(async (req, res) => {
     const id = randomUUID();
     await db.query('INSERT INTO visual_story_chapters(id,book_id,chapter_number,title) VALUES($1,$2,$3,$4)',
       [id, bookId, number, `Bölüm ${number}`]);
-    for (let position = 1; position <= SCENES_PER_CHAPTER; position++) {
-      await db.query('INSERT INTO visual_story_scenes(chapter_id,position) VALUES($1,$2)', [id, position]);
-    }
     return id;
   });
   res.status(201).json(CreateVisualStoryChapterResponse.parse(await chapterJson(pool, bookId, chapterId, owner.id)));
@@ -489,11 +563,10 @@ router.get('/visual-stories/:id/chapters/:chapterId', route(async (req, res) => 
 router.put('/visual-stories/:id/chapters/:chapterId', route(async (req, res) => {
   const owner = await requirePerson(req), bookId = uuid(req.params.id), chapterId = uuid(req.params.chapterId);
   const input = parse(SaveVisualStoryChapterBody, req.body);
-  if (input.scenes.length !== SCENES_PER_CHAPTER
-    || input.scenes.some((scene, index) => scene.position !== index + 1)) return fail(400, 'Her bölüm tam olarak sekiz sahne içermeli.');
-  if (input.scenes.some(scene => wordCount(scene.body) > WORDS_PER_SCENE)) {
-    return fail(400, 'Her sahne en fazla 200 kelime olabilir.');
-  }
+  if (input.scenes.length > SCENES_PER_CHAPTER
+    || input.scenes.some((scene, index) => scene.position !== index + 1)) return fail(400, 'Sahneler 1’den başlayarak sıralanmalı ve en fazla 8 sahne olmalı.');
+  const explicitIds = input.scenes.flatMap(scene => scene.id ? [scene.id] : []);
+  if (new Set(explicitIds).size !== explicitIds.length) return fail(400, 'Aynı sahne bir kayıtta birden fazla kullanılamaz.');
   const payloadHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
   const oldMedia = await transaction(async db => {
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`visual-story-chapter:${chapterId}`]);
@@ -524,23 +597,63 @@ router.put('/visual-stories/:id/chapters/:chapterId', route(async (req, res) => 
       'SELECT media_id AS "mediaId" FROM visual_story_scenes WHERE chapter_id=$1', [chapterId])).rows
       .flatMap(row => row.mediaId ? [row.mediaId] : []);
     if (chapter.status === 'published') {
-      for (const scene of input.scenes) {
-        if (!scene.mediaId || !scene.body.trim() || wordCount(scene.body) > WORDS_PER_SCENE) {
-          return fail(409, 'Yayındaki bir bölümde her sahne görsel içermeli ve en fazla 200 kelime olmalı.');
-        }
+      if (!input.scenes.length || input.scenes.some(scene =>
+        !scene.title.trim() || !scene.description.trim() || !scene.mediaId || !scene.body.trim())) {
+        return fail(409, 'Yayındaki bölümde her sahnede başlık, görsel açıklaması, metin ve görsel bulunmalı.');
+      }
+    }
+    const existing = (await db.query<{
+      id: string; slotPosition: number; position: number;
+    }>(`SELECT id,position AS "slotPosition",coalesce(sort_order,position) AS position
+      FROM visual_story_scenes WHERE chapter_id=$1 FOR UPDATE`, [chapterId])).rows;
+    const byId = new Map(existing.map(scene => [scene.id, scene]));
+    const byOrder = new Map(existing.map(scene => [Number(scene.position), scene]));
+    const unknownIds = explicitIds.filter(id => !byId.has(id));
+    if (unknownIds.length) {
+      const collisions = await db.query('SELECT id FROM visual_story_scenes WHERE id=ANY($1::uuid[])', [unknownIds]);
+      if (collisions.rowCount) return fail(400, 'Sahne kimliği bu bölüme ait değil.');
+    }
+    const targets = input.scenes.map(scene => {
+      const current = scene.id ? byId.get(scene.id) : byOrder.get(scene.position);
+      return { scene, current, id: current?.id ?? scene.id ?? randomUUID() };
+    });
+    const keepIds = new Set(targets.flatMap(target => target.current ? [target.current.id] : []));
+    const duplicateTargetIds = targets.map(target => target.id);
+    if (new Set(duplicateTargetIds).size !== duplicateTargetIds.length) {
+      return fail(400, 'Aynı sahne bir kayıtta birden fazla kullanılamaz.');
+    }
+    const removedIds = existing.filter(scene => !keepIds.has(scene.id)).map(scene => scene.id);
+    if (removedIds.length) {
+      await db.query('DELETE FROM visual_story_scenes WHERE id=ANY($1::uuid[])', [removedIds]);
+    }
+    const occupiedSlots = new Set(existing.filter(scene => keepIds.has(scene.id)).map(scene => Number(scene.slotPosition)));
+    for (const target of targets) {
+      if (target.scene.body.length > 20000) return fail(400, 'Sahne metni en fazla 20.000 karakter olabilir.');
+      const sceneTitle = text(target.scene.title, 120, 'Sahne başlığı');
+      const sceneDescription = text(target.scene.description, 500, 'Görsel açıklaması');
+      const body = target.scene.body;
+      if (target.current) {
+        await db.query(`UPDATE visual_story_scenes
+          SET sort_order=$2,title=$3,description=$4,body=$5,media_id=$6,updated_at=now()
+          WHERE id=$1 AND chapter_id=$7`,
+        [target.id, target.scene.position, sceneTitle, sceneDescription, body, target.scene.mediaId, chapterId]);
+      } else {
+        const slot = Array.from({ length: SCENES_PER_CHAPTER }, (_, index) => index + 1)
+          .find(position => !occupiedSlots.has(position));
+        if (!slot) return fail(409, 'Bu bölüm en fazla 8 sahne içerebilir.');
+        occupiedSlots.add(slot);
+        await db.query(`INSERT INTO visual_story_scenes(id,chapter_id,position,sort_order,title,description,body,media_id)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [target.id, chapterId, slot, target.scene.position, sceneTitle, sceneDescription, body, target.scene.mediaId]);
       }
     }
     await db.query('UPDATE visual_story_chapters SET title=$2,revision=revision+1,updated_at=now() WHERE id=$1',
       [chapterId, text(input.title, 120, 'Bölüm başlığı')]);
-    for (const scene of input.scenes) {
-      await db.query(`UPDATE visual_story_scenes SET body=$3,media_id=$4,updated_at=now()
-        WHERE chapter_id=$1 AND position=$2`, [chapterId, scene.position, text(scene.body, 4000, 'Sahne metni'), scene.mediaId]);
-    }
     const revision = Number(chapter.revision) + 1;
     await db.query(`INSERT INTO visual_story_chapter_saves(chapter_id,user_id,save_id,payload_hash,revision)
       VALUES($1,$2,$3,$4,$5)`, [chapterId, owner.id, input.saveId, payloadHash, revision]);
     await db.query('UPDATE visual_story_books SET revision=revision+1,updated_at=now() WHERE id=$1', [bookId]);
-    return old;
+    return [...new Set(old)];
   });
   for (const mediaId of oldMedia) await removeMediaIfUnused(pool, mediaId);
   res.json(SaveVisualStoryChapterResponse.parse(await chapterJson(pool, bookId, chapterId, owner.id)));
@@ -945,6 +1058,7 @@ router.put('/visual-story-scenes/:id/like', route(async (req, res) => {
        FROM visual_story_scenes s JOIN visual_story_chapters c ON c.id=s.chapter_id
        JOIN visual_story_books b ON b.id=c.book_id WHERE s.id=$1 AND b.status='published' AND NOT b.moderation_hidden`, [id])).rows[0];
     if (!scene || scene.status !== 'published') return fail(404, 'Sahne bulunamadı.');
+    await assertDirectContactOpen(db, user.id, scene.ownerId);
     await assertCanCommunicate(db, user.id);
     if (input.liked) await db.query('INSERT INTO visual_story_scene_likes(scene_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [id, user.id]);
     else await db.query('DELETE FROM visual_story_scene_likes WHERE scene_id=$1 AND user_id=$2', [id, user.id]);
@@ -955,7 +1069,8 @@ router.put('/visual-story-scenes/:id/like', route(async (req, res) => {
     return {
       liked: input.liked,
       likeCount: Number((await db.query<{ count: number }>(
-        'SELECT count(*)::int AS count FROM visual_story_scene_likes WHERE scene_id=$1', [id])).rows[0].count),
+        `SELECT count(*)::int AS count FROM visual_story_scene_likes WHERE scene_id=$1
+          AND ${directContactOpenSql('$2', 'user_id')}`, [id, user.id])).rows[0].count),
     };
   });
   res.json(SetVisualStorySceneLikeResponse.parse(state));
@@ -972,17 +1087,20 @@ async function readableScene(db: Db, sceneId: string, userId: string) {
   return row;
 }
 async function commentPage(db: Db, sceneId: string, userId: string, parentId: string | null, cursorValue: unknown) {
-  const cursor = storyCursor(cursorValue);
+  const cursor = storyCursor(cursorValue, 'newest');
   const rows = (await db.query(`SELECT c.id,c.scene_id AS "sceneId",c.author_id AS "authorId",
       u.nickname,u.avatar,c.body,c.parent_id AS "parentId",c.deleted_at AS "deletedAt",c.created_at AS "createdAt",
       to_char(c.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorDate",
       (SELECT count(*)::int FROM visual_story_scene_comments replies
-        WHERE replies.parent_id=c.id AND NOT replies.moderation_hidden) AS "replyCount",
+        WHERE replies.parent_id=c.id AND NOT replies.moderation_hidden
+          AND ${directContactOpenSql('$3', 'replies.author_id')}) AS "replyCount",
       coalesce((SELECT json_agg(json_build_object('reaction',r.reaction,'count',r.count,'selected',r.selected) ORDER BY r.reaction)
         FROM (SELECT reaction,count(*)::int AS count,bool_or(user_id=$3) AS selected
-          FROM visual_story_comment_reactions WHERE comment_id=c.id GROUP BY reaction) r), '[]'::json) AS reactions
+          FROM visual_story_comment_reactions WHERE comment_id=c.id
+            AND ${directContactOpenSql('$3', 'user_id')} GROUP BY reaction) r), '[]'::json) AS reactions
     FROM visual_story_scene_comments c JOIN community_users u ON u.id=c.author_id
     WHERE c.scene_id=$1 AND c.parent_id IS NOT DISTINCT FROM $2::uuid AND NOT c.moderation_hidden
+      AND ${directContactOpenSql('$3', 'c.author_id')}
       AND ($4::timestamptz IS NULL OR (c.created_at,c.id)<($4::timestamptz,$5::uuid))
     ORDER BY c.created_at DESC,c.id DESC LIMIT $6`, [sceneId, parentId, userId, cursor.date, cursor.id, MAX_PAGE + 1])).rows;
   const items = rows.slice(0, MAX_PAGE).map(row => ({
@@ -1000,10 +1118,13 @@ router.get('/visual-story-scenes/:id/comments', route(async (req, res) => {
   const query = parse(GetVisualStorySceneCommentsQueryParams, req.query);
   let parentId: string | null = query.parentId ?? null;
   if (parentId) {
-    const parent = await pool.query('SELECT id FROM visual_story_scene_comments WHERE id=$1 AND scene_id=$2 AND NOT moderation_hidden',
+    const parent = await pool.query<{ author_id: string }>('SELECT author_id FROM visual_story_scene_comments WHERE id=$1 AND scene_id=$2 AND NOT moderation_hidden',
       [parentId, sceneId]);
     if (!parent.rowCount) return fail(404, 'Yorum bulunamadı.');
+    await assertDirectContactOpen(pool, user.id, parent.rows[0].author_id);
   }
+  const scene = await readableScene(pool, sceneId, user.id);
+  await assertDirectContactOpen(pool, user.id, scene.ownerId);
   res.json(GetVisualStorySceneCommentsResponse.parse(await commentPage(pool, sceneId, user.id, parentId, query.cursor)));
 }));
 
@@ -1011,11 +1132,12 @@ router.post('/visual-story-scenes/:id/comments', route(async (req, res) => {
   const user = await requirePerson(req), sceneId = uuid(req.params.id), input = parse(AddVisualStorySceneCommentBody, req.body);
   const result = await transaction(async db => {
     const scene = await readableScene(db, sceneId, user.id);
+    await assertDirectContactOpen(db, user.id, scene.ownerId);
     await assertCanCommunicate(db, user.id);
     const body = text(input.body, 1000, 'Yorum');
     if (!body) return fail(400, 'Yorum yaz.');
     const replay = (await db.query<{ id: string; sceneId: string; body: string; parentId: string | null }>(
-      'SELECT id,scene_id AS "sceneId",body,parent_id AS "parentId" FROM visual_story_scene_comments WHERE author_id=$1 AND client_id=$2',
+        'SELECT id,scene_id AS "sceneId",body,parent_id AS "parentId" FROM visual_story_scene_comments WHERE author_id=$1 AND client_id=$2',
       [user.id, input.clientId])).rows[0];
     if (replay) {
       if (replay.sceneId !== sceneId || replay.body !== body || replay.parentId !== input.parentId) return fail(409, 'Bu yorum anahtarı başka bir içerik için kullanılmış.');
@@ -1026,6 +1148,9 @@ router.post('/visual-story-scenes/:id/comments', route(async (req, res) => {
         'SELECT scene_id AS "sceneId",parent_id AS "parentId" FROM visual_story_scene_comments WHERE id=$1 AND NOT moderation_hidden',
         [input.parentId])).rows[0];
       if (!parent || parent.sceneId !== sceneId) return fail(404, 'Yanıtlanacak yorum bulunamadı.');
+      const parentOwner = (await db.query<{ authorId: string }>(
+        'SELECT author_id AS "authorId" FROM visual_story_scene_comments WHERE id=$1', [input.parentId])).rows[0]?.authorId;
+      if (parentOwner) await assertDirectContactOpen(db, user.id, parentOwner);
       let depth = 1, ancestor = parent.parentId;
       while (ancestor) {
         depth++;
@@ -1091,10 +1216,12 @@ router.delete('/visual-story-comments/:id', route(async (req, res) => {
 router.put('/visual-story-comments/:id/reaction', route(async (req, res) => {
   const user = await requirePerson(req), id = uuid(req.params.id), input = parse(SetVisualStoryCommentReactionBody, req.body);
   const row = await transaction(async db => {
-    const comment = (await db.query<{ sceneId: string; deletedAt: Date | null }>(
-      'SELECT scene_id AS "sceneId",deleted_at AS "deletedAt" FROM visual_story_scene_comments WHERE id=$1 AND NOT moderation_hidden', [id])).rows[0];
+    const comment = (await db.query<{ sceneId: string; deletedAt: Date | null; authorId: string }>(
+      'SELECT scene_id AS "sceneId",deleted_at AS "deletedAt",author_id AS "authorId" FROM visual_story_scene_comments WHERE id=$1 AND NOT moderation_hidden', [id])).rows[0];
     if (!comment || comment.deletedAt) return fail(404, 'Yorum bulunamadı.');
-    await readableScene(db, comment.sceneId, user.id);
+    const scene = await readableScene(db, comment.sceneId, user.id);
+    await assertDirectContactOpen(db, user.id, scene.ownerId);
+    await assertDirectContactOpen(db, user.id, comment.authorId);
     await assertCanCommunicate(db, user.id);
     if (input.reaction === null) await db.query('DELETE FROM visual_story_comment_reactions WHERE comment_id=$1 AND user_id=$2', [id, user.id]);
     else {

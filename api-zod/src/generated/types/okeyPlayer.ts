@@ -30,4 +30,5 @@ export interface OkeyPlayer {
   tileCount: number;
   score: number;
   isCurrentUser: boolean;
+  isOnline: boolean;
 }

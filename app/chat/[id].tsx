@@ -73,7 +73,7 @@ function Chat({ id }: { id: string }) {
   const confirmDelete = (m: DirectMessage) => {
     if (m.sender.id !== userId || m.deletedAt) return;
     const remove = () => { void t.deleteMessage(m); };
-    const explanation = 'Mesaj her iki taraftan silinecek. Bu işlem geri alınamaz.';
+    const explanation = 'Mesaj yalnızca senin sohbet görünümünden kaldırılacak. Diğer kişi mesajı ve tepkileri görmeye devam edecek.';
     if (Platform.OS === 'web') { if (window.confirm(explanation)) remove(); }
     else Alert.alert('Mesaj silinsin mi?', explanation, [{ text: 'Vazgeç', style: 'cancel' }, { text: 'Sil', style: 'destructive', onPress: remove }]);
   };
@@ -85,8 +85,8 @@ function Chat({ id }: { id: string }) {
   const setPeerBlock = (blocked: boolean) => {
     if (!conv.data || blockBusy) return;
     const prompt = blocked
-      ? `${peer?.nickname ?? 'Bu kullanıcı'} artık sana özel mesaj gönderemez. İstediğinde engeli kaldırabilirsin.`
-      : `${peer?.nickname ?? 'Bu kullanıcı'} sana yeniden özel mesaj gönderebilsin mi?`;
+      ? `${peer?.nickname ?? 'Bu kullanıcı'} ile karşılıklı özel mesaj erişimi kapanacak. Birbirinizin profillerini, sohbet geçmişini ve etkileşim kayıtlarını göremezsiniz. Engeli Ayarlar'dan kaldırabilirsin.`
+      : `${peer?.nickname ?? 'Bu kullanıcı'} ile karşılıklı özel mesaj engelini kaldırmak istiyor musun?`;
     const apply = () => {
       setBlockBusy(true); setBlockError(null); setActiveMessageId(null);
       void t.setBlocked(blocked).catch(() => setBlockError('Mesaj engeli güncellenemedi. Bağlantını kontrol edip yeniden dene.'))
@@ -230,9 +230,9 @@ function Chat({ id }: { id: string }) {
                     </Pressable>
                   ) : (
                     <Pressable testID={'chat-action-block-' + m.id} accessibilityRole="button" disabled={blockBusy}
-                      onPress={() => setPeerBlock(!conv.data?.blockedByMe)} style={st.messageAction}>
-                      <Feather name={conv.data?.blockedByMe ? 'user-check' : 'user-x'} size={15} color={conv.data?.blockedByMe ? S.foilDeep : P.danger} />
-                      <Text style={st.messageActionText}>{conv.data?.blockedByMe ? 'Engeli kaldır' : 'Mesaj yazmasını engelle'}</Text>
+                      onPress={() => setPeerBlock(true)} style={st.messageAction}>
+                      <Feather name="user-x" size={15} color={P.danger} />
+                      <Text style={st.messageActionText}>Mesajlaşmayı engelle</Text>
                     </Pressable>
                   )}
                 </View> : null}
@@ -246,9 +246,7 @@ function Chat({ id }: { id: string }) {
       {t.outboxErr ? <Notice tone="error" testID="chat-outbox-error" text="Bekleyen gönderimlerin okunamadı; silinmedi." action={{ label: 'Tekrar dene', onPress: t.reloadOutbox }} /> : null}
       {conversationBlocked ? <View testID="chat-blocked-composer" style={st.blockedComposer}>
         <Feather name="slash" size={16} color={P.muted} />
-        <Text style={[st.blockedText, { color: P.muted }]}>{conv.data?.blockedByMe ? 'Bu kullanıcıya mesaj göndermeyi engelledin.' : 'Bu kullanıcı sana mesaj göndermeyi engelledi.'}</Text>
-        {conv.data?.blockedByMe ? <Pressable testID="chat-unblock-peer" accessibilityRole="button" disabled={blockBusy}
-          onPress={() => setPeerBlock(false)}><Text style={[st.unblockText, { color: S.foilDeep }]}>{blockBusy ? 'Güncelleniyor…' : 'Engeli kaldır'}</Text></Pressable> : null}
+        <Text style={[st.blockedText, { color: P.muted }]}>Bu kişiyle mesajlaşma engelli. Engeli Ayarlar'dan yönetebilirsin.</Text>
       </View> : <ChatComposer userId={userId} threadId={id} onQueued={t.deliver} replyTo={replyTo} onCancelReply={() => setReplyTo(null)}
         findMessage={(mid) => byId.get(mid)} peerName={peer?.nickname} bottomInset={bottomPad} />}
     </>

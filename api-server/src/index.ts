@@ -1,5 +1,6 @@
 import app from "./app";
 import { createServer } from 'node:http';
+import { pool } from '@workspace/db';
 import { attachThemeSocketServer } from './lib/theme-realtime';
 import { attachOkeySocketServer } from './lib/okey-realtime';
 import { logger } from "./lib/logger";
@@ -35,6 +36,17 @@ import {
 import { assertCommunityChatMembershipSchema } from './lib/community-chat-membership-schema';
 import { sweepDueCommunityChatMembershipActivationNotices } from './lib/community-chat-membership-notices';
 import { processPushNotificationQueue } from './lib/push-notifications';
+import { processExpiredOkeyTurns } from './lib/okey-service';
+
+const visualStoryIsolatedTestMode = process.env.VISUAL_STORY_TEST_DISABLE_BACKGROUND_WORKERS === '1';
+if (visualStoryIsolatedTestMode && (
+  process.env.NODE_ENV !== 'development' ||
+  process.env.REPLIT_DEPLOYMENT === '1' ||
+  !process.env.VISUAL_STORY_TEST_DATABASE_URL ||
+  process.env.DATABASE_URL !== process.env.VISUAL_STORY_TEST_DATABASE_URL
+)) {
+  throw new Error('Visual Story test worker suppression requires the dedicated development test database.');
+}
 
 // Do not accept production traffic with an incomplete legacy-account transition.
 if (process.env.NODE_ENV !== 'production') await ensureAuthWebSessionBindingSchema();
@@ -66,11 +78,13 @@ if (process.env.NODE_ENV === 'production') {
   await assertCommunityChatRoomWarningSchema();
   await assertVideoSchema();
 }
-setInterval(() => {
-  void purgeExpiredAccountTranslations().catch((error: unknown) => {
-    logger.warn({ errorType: error instanceof Error ? error.name : 'Unknown' }, 'Expired translations could not be removed');
-  });
-}, 24 * 60 * 60_000).unref();
+if (!visualStoryIsolatedTestMode) {
+  setInterval(() => {
+    void purgeExpiredAccountTranslations().catch((error: unknown) => {
+      logger.warn({ errorType: error instanceof Error ? error.name : 'Unknown' }, 'Expired translations could not be removed');
+    });
+  }, 24 * 60 * 60_000).unref();
+}
 if (process.env.NODE_ENV !== 'production') {
   // The dev database can be older than the checked-in schema after a project merge.
   await ensureChatRoomPrivateReadSchema();
@@ -96,18 +110,89 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
+if (visualStoryIsolatedTestMode) {
+  app.get('/api/__test/shutdown-drain', (_req, res) => {
+    res.setHeader('X-Test-Request-State', 'started');
+    res.flushHeaders();
+    const responseTimer = setTimeout(() => {
+      res.end(JSON.stringify({ completed: true }));
+    }, 1500);
+    res.once('close', () => clearTimeout(responseTimer));
+  });
+}
+
 const httpServer = createServer(app);
-attachThemeSocketServer(httpServer);
-attachOkeySocketServer(httpServer);
+const themeSocketServer = attachThemeSocketServer(httpServer);
+const okeySocketServer = attachOkeySocketServer(httpServer);
+let activeHttpRequests = 0;
+let shutdownStarted = false;
+httpServer.on('request', (_req, res) => {
+  activeHttpRequests += 1;
+  let requestFinished = false;
+  const markRequestFinished = () => {
+    if (requestFinished) return;
+    requestFinished = true;
+    activeHttpRequests -= 1;
+    if (shutdownStarted && activeHttpRequests === 0) httpServer.closeAllConnections();
+  };
+  res.once('finish', markRequestFinished);
+  res.once('close', markRequestFinished);
+});
 httpServer.once('error', (err) => {
   logger.error({ err }, "Error listening on port");
   process.exit(1);
 });
 httpServer.listen(port, () => {
   logger.info({ port }, "Server listening");
+  let okeyTurnTimer: NodeJS.Timeout | null = null;
+  let processingOkeyTurns = false;
+  const shutdown = (signal: NodeJS.Signals) => {
+    if (shutdownStarted) return;
+    shutdownStarted = true;
+    if (okeyTurnTimer) clearInterval(okeyTurnTimer);
+    httpServer.close((error) => {
+      if (error) {
+        process.exitCode = 1;
+        logger.error({ err: error }, 'API server could not close cleanly');
+      }
+      void pool.end().then(() => {
+        logger.info('API server shutdown complete');
+      }).catch((poolError: unknown) => {
+        process.exitCode = 1;
+        logger.error({ err: poolError }, 'Database connections could not close cleanly');
+      });
+    });
+    httpServer.closeIdleConnections();
+    if (activeHttpRequests === 0) httpServer.closeAllConnections();
+    themeSocketServer.engine.close();
+    okeySocketServer.engine.close();
+    logger.info({ signal }, 'API server is draining requests and rejecting new connections');
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  if (visualStoryIsolatedTestMode) {
+    logger.info('Background workers disabled for isolated Visual Story test server');
+    return;
+  }
+  logger.info('Starting API background workers');
   void processPushNotificationQueue();
   const pushNotificationTimer = setInterval(() => void processPushNotificationQueue(), 10_000);
   pushNotificationTimer.unref();
+  const processOkeyTimeouts = async () => {
+    if (processingOkeyTurns || shutdownStarted) return;
+    processingOkeyTurns = true;
+    try {
+      const processed = await processExpiredOkeyTurns();
+      if (processed) logger.info({ processed }, 'Expired Okey turns were auto-played');
+    } catch (error) {
+      logger.error({ err: error }, 'Expired Okey turn worker failed');
+    } finally {
+      processingOkeyTurns = false;
+    }
+  };
+  void processOkeyTimeouts();
+  okeyTurnTimer = setInterval(() => void processOkeyTimeouts(), 5_000);
+  okeyTurnTimer.unref();
   let removingScheduledBooks = false;
   const removeScheduledBooks = async () => {
     if (removingScheduledBooks) return;

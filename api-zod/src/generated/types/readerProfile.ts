@@ -7,6 +7,7 @@
  */
 import type { PremiumPreferences } from './premiumPreferences';
 import type { PurchasedWriterBadge } from './purchasedWriterBadge';
+import type { ReaderProfileOkeyLeague } from './readerProfileOkeyLeague';
 import type { ReaderProfilePremiumNameColor } from './readerProfilePremiumNameColor';
 import type { ReaderProfilePremiumNameEffect } from './readerProfilePremiumNameEffect';
 import type { StaffIdentity } from './staffIdentity';
@@ -64,6 +65,11 @@ export interface ReaderProfile {
      * @nullable
      */
   lifetimeReadCount: number | null;
+  /**
+     * Public Okey league standing; null until the player has an Okey score
+     * @nullable
+     */
+  okeyLeague: ReaderProfileOkeyLeague;
   premiumPreferences: PremiumPreferences | null;
   /** @nullable */
   premiumNameColor: ReaderProfilePremiumNameColor;

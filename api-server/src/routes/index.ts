@@ -38,6 +38,8 @@ import adminVisualStoriesRouter from './admin-visual-stories';
 import userThemeRouter from './user-theme';
 import okeyRouter from './okey';
 import writerBookRetentionRouter from './writer-book-retention';
+import feedbackRouter from './feedback';
+import adminFeedbackRouter from './admin-feedback';
 
 const router: IRouter = Router();
 router.use(gifLibraryRouter);
@@ -57,6 +59,8 @@ router.use(adminTreasuryRouter);
 router.use(adminTasksRouter);
 router.use(adminRestrictionsRouter);
 router.use(accountAppealsRouter);
+router.use(feedbackRouter);
+router.use(adminFeedbackRouter);
 router.use(prohibitedImagesRouter);
 router.use(adminCommunityChatRouter);
 router.use(adminCommunityChatMembershipRouter);

@@ -51,6 +51,10 @@ try {
   await api(null, '/writer-books', 'GET', undefined, 401);
   const id = randomUUID(), document = doc();
   await api(b, `/writer-books/${id}`, 'PUT', { document, expectedRevision: 0, saveId: randomUUID() }, 401, { 'X-Afilli-Actor': a.id });
+  const empty = { ...document, title: '', description: '', chapters: [{ ...chapter(''), title: 'Bölüm 1' }] };
+  await save(a, id, empty, 0, randomUUID(), 422);
+  assert.equal((await pool.query('SELECT id FROM authored_books WHERE id=$1', [id])).rowCount, 0,
+    'an empty first save must not create a server-side book row');
     const expectedOrigin = process.argv.includes('--soft-delete-only') ? 'web' : 'app';
     let book = await save(a, id, document, 0, randomUUID(), 200, expectedOrigin);
   assert.equal(book.revision, 1); assert.equal(book.publication, 'draft');

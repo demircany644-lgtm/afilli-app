@@ -6,11 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CommunityPerson } from './communityPerson';
+import type { ProfileBookBookType } from './profileBookBookType';
 
 export interface ProfileBook {
   id: string;
   title: string;
   author: CommunityPerson;
+  bookType: ProfileBookBookType;
   /** @nullable */
   cover: string | null;
   /** @nullable */

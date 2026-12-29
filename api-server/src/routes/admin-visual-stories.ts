@@ -376,6 +376,8 @@ router.post('/admin/visual-stories/:id/moderation', route(async (req, res) => {
     if (!row) return fail(404, 'Görsel hikâye bulunamadı.');
     await db.query('UPDATE visual_story_books SET moderation_hidden=$2,revision=revision+1,updated_at=now() WHERE id=$1',
       [id, input.hidden]);
+    await db.query(`UPDATE authored_books SET moderation_hidden=$2,writer_revision=writer_revision+1,writer_updated_at=now()
+      WHERE id=$1 AND book_type='visual_story'`, [id, input.hidden]);
     await writeEvent(db, actor.id, input.hidden ? 'content_hidden' : 'content_restored',
       'visual_story_book', id, reason, { before: row.hidden, after: input.hidden });
     return true;

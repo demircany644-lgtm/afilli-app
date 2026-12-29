@@ -10,7 +10,7 @@ import { guestClaimOwner, isDirty, newRecord, newStamp, readRecord, recoverLateG
 import { adoptRemote, deleteBook, fetchRemote, publicationAction, pushBook, resolveConflict, type PushResult, type WriterMutationTransport } from '@/lib/writer-sync';
 import { restoreImage, uploadImage } from '@/lib/writer-media';
 import { apiError } from '@/components/bulletins/common';
-import { clockTR } from '@/lib/writer-text';
+import { clockTR, hasMeaningfulWriterContent } from '@/lib/writer-text';
 
 export type SyncView = { kind: 'local' | 'saving' | 'saved' | 'dirty' | 'offline' | 'error' | 'conflict' | 'storage'; text: string };
 /** null = editable; drain = editor read-only but final flush events accepted; lock = no edits accepted. */
@@ -339,6 +339,8 @@ export function useWriterBook(owner: string, id: string, offline: boolean) {
     if (claimedAway) return { kind: 'conflict', text: 'Hesaba aktarıldı' };
     if (localConflict) return { kind: 'conflict', text: 'Başka bir sekmede değişti' };
     if (unsaved) return { kind: 'saving', text: 'Cihaza kaydediliyor…' };
+    if (r.baseRevision === 0 && !r.cloud && !hasMeaningfulWriterContent(r.doc))
+      return { kind: 'local', text: 'Cihazda saklı · başlık veya içerik ekleyince buluta kaydedilecek' };
     if (!signed) return { kind: 'local', text: 'Cihaza kaydedildi · ' + clockTR(r.localSavedAt) };
     if (r.conflict) return { kind: 'conflict', text: 'Sürüm çakışması' };
     if (syncing) return { kind: 'saving', text: 'Kaydediliyor…' };

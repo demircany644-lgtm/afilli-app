@@ -17,6 +17,7 @@ export const authoredBooks = pgTable('authored_books', {
   id: uuid('id').defaultRandom().primaryKey(),
   authorId: text('author_id').notNull().references(() => communityUsers.id),
   localId: text('local_id').notNull(), title: text('title').notNull(), body: text('body').notNull(),
+  bookType: text('book_type').notNull().default('normal'),
   cover: text('cover'), genre: text('genre'), createdAt: timestamp('created_at', { withTimezone: true }),
   sourcePlatform: text('source_platform'),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -33,6 +34,7 @@ export const authoredBooks = pgTable('authored_books', {
   lastSaveId: uuid('last_save_id'), lastSaveHash: text('last_save_hash'),
   moderationHidden: boolean('moderation_hidden').notNull().default(false),
 }, (t) => [uniqueIndex('authored_books_owner_local').on(t.authorId, t.localId),
+  check('authored_books_type', sql`${t.bookType} IN ('normal','visual_story')`),
   index('authored_books_removal_due').on(t.removalScheduledAt)]);
 export const bulletins = pgTable('bulletins', {
   id: uuid('id').defaultRandom().primaryKey(),

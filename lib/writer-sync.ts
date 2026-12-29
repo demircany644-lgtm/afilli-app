@@ -3,6 +3,7 @@ import { saveWriterBook, patchWriterBook, getWriterBook, changeWriterPublication
   type WriterSaveInput, type WriterDeltaInput, type WriterSaveAck, type WriterPublicationInput, type WriterPublicationResult } from '@workspace/api-client-react';
 import { chapterDelta, fingerprintDocument, isDirty, readRecord, removeRecord, updateRecord, newRecord, newStamp, backupAndReplace, WriterDeletedError, type WriterRecord } from '@/lib/writer-store';
 import { apiError, OFFLINE } from '@/components/bulletins/common';
+import { hasMeaningfulWriterContent } from '@/lib/writer-text';
 
 const actor = (owner: string) => ({ headers: { 'X-Afilli-Actor': owner } });
 export type PushResult = 'saved' | 'clean' | 'conflict' | 'offline' | 'error' | 'stale';
@@ -36,6 +37,7 @@ export async function pushBook(owner: string, id: string, live: () => boolean, t
   if (!live()) return 'stale';
   const prepared = await updateRecord(owner, id, async (r) => {
     if (!r || r.conflict || r.pending || !isDirty(r)) return null;
+    if (r.baseRevision === 0 && !hasMeaningfulWriterContent(r.doc)) return null;
     const saveId = randomUUID();
     const delta = r.cloud && r.baseRevision > 0 && r.syncBase?.revision === r.baseRevision
       ? chapterDelta(r.doc, r.syncBase, await fingerprintDocument(r.doc, r.baseRevision), saveId) : undefined;
@@ -137,6 +139,10 @@ export async function publicationAction(owner: string, id: string, action: Write
 export async function deleteBook(owner: string, id: string) {
   if (owner !== 'guest') {
     const r = await readRecord(owner, id);
+    if (r && r.baseRevision === 0 && !r.cloud && !r.pending) {
+      await removeRecord(owner, id);
+      return;
+    }
     let rev: number;
     if (r?.cloud) rev = r.baseRevision;
     else {

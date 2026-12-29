@@ -1,7 +1,7 @@
 import { pool } from '@workspace/db';
 import { transaction } from './community';
 
-export const WRITER_BOOK_RETENTION_DAYS = 15;
+export const WRITER_BOOK_RETENTION_DAYS = 2;
 export const MAX_WRITER_BOOK_PURGE_BATCH = 25;
 
 type DeletedBookCandidate = { book_id: string; owner_id: string };
@@ -29,9 +29,9 @@ async function purgeOne(candidate: DeletedBookCandidate): Promise<boolean> {
     if (!book || book.author_id !== candidate.owner_id || !book.deleted_at) return false;
 
     const tombstone = (await db.query<{ owner_id: string; expired: boolean }>(`
-      SELECT owner_id,deleted_at <= now()-interval '15 days' AS expired
+      SELECT owner_id,deleted_at <= now()-($2::int * interval '1 day') AS expired
       FROM writer_book_deletions WHERE book_id=$1 FOR UPDATE
-    `, [candidate.book_id])).rows[0];
+    `, [candidate.book_id, WRITER_BOOK_RETENTION_DAYS])).rows[0];
     if (!tombstone || tombstone.owner_id !== candidate.owner_id || !tombstone.expired) return false;
 
     const media = (await db.query<{ media_id: string }>(
@@ -82,10 +82,10 @@ export async function purgeExpiredWriterBooks(limit = MAX_WRITER_BOOK_PURGE_BATC
     SELECT d.book_id::text AS book_id,d.owner_id
     FROM writer_book_deletions d
     JOIN authored_books b ON b.id=d.book_id AND b.author_id=d.owner_id
-    WHERE d.deleted_at <= now()-interval '15 days' AND b.deleted_at IS NOT NULL
+    WHERE d.deleted_at <= now()-($2::int * interval '1 day') AND b.deleted_at IS NOT NULL
     ORDER BY d.deleted_at,d.book_id
     LIMIT $1
-  `, [limit])).rows;
+  `, [limit, WRITER_BOOK_RETENTION_DAYS])).rows;
 
   let purged = 0;
   let skipped = 0;

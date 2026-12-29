@@ -1,16 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, Pressable, Switch, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { useCommunity } from '@/context/CommunityContext';
 import {
-  disableNativePush, enableNativePush, registerNativePush, type PushSetupResult,
+  disableNativePush, enableNativePush, getNativePushDeviceId, registerNativePush, type PushSetupResult,
 } from '@/lib/push-notifications';
 import { apiError } from '@/components/bulletins/common';
 import { actorRequest } from '@/components/profile/hooks';
 import {
-  getPushNotificationPreferences, sendPushTestNotification, updatePushNotificationPreferences, type PushNotificationPreferences,
+  getPushNotificationPreferences, getPushSubscriptions, removePushDevice, sendPushTestNotification,
+  updatePushNotificationPreferences, type PushDeviceSummary, type PushNotificationPreferences,
 } from '@workspace/api-client-react';
 
 const PREFERENCE_ROWS: { key: keyof PushNotificationPreferences; label: string }[] = [
@@ -29,13 +30,50 @@ const PREFERENCE_ROWS: { key: keyof PushNotificationPreferences; label: string }
 export function PushNotificationsControl() {
   const c = useColors();
   const { userId } = useCommunity();
+  const deviceOwnerRef = useRef(userId);
+  deviceOwnerRef.current = userId;
   const [result, setResult] = useState<PushSetupResult | 'checking'>('checking');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [devices, setDevices] = useState<PushDeviceSummary[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [removingDeviceId, setRemovingDeviceId] = useState<string | null>(null);
+  const [currentDeviceId, setCurrentDeviceId] = useState<string | null>(null);
+  const [deviceMessage, setDeviceMessage] = useState('');
   const [preferences, setPreferences] = useState<PushNotificationPreferences | null>(null);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [preferencesBusy, setPreferencesBusy] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
+
+  const refreshDevices = useCallback(async () => {
+    if (!userId) return;
+    const ownerId = userId;
+    setDevicesLoading(true);
+    setDeviceMessage('');
+    try {
+      const [response, activeDeviceId] = await Promise.all([
+        getPushSubscriptions({ headers: actorRequest(ownerId).headers }),
+        getNativePushDeviceId(),
+      ]);
+      if (deviceOwnerRef.current !== ownerId) return;
+      setDevices(response.devices);
+      setCurrentDeviceId(activeDeviceId);
+      setDeviceMessage('');
+    } catch (error) {
+      if (deviceOwnerRef.current === ownerId) {
+        setDeviceMessage(apiError(error, 'Bağlı bildirim cihazları alınamadı.'));
+      }
+    } finally {
+      if (deviceOwnerRef.current === ownerId) setDevicesLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    setDevices([]);
+    setCurrentDeviceId(null);
+    setDeviceMessage('');
+    if (userId) void refreshDevices();
+  }, [refreshDevices, userId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -105,8 +143,9 @@ export function PushNotificationsControl() {
         : apiError(error, 'Bildirim kaydı tamamlanamadı. Yeniden dene.'));
     } finally {
       setBusy(false);
+      void refreshDevices();
     }
-  }, [userId]);
+  }, [refreshDevices, userId]);
 
   useEffect(() => {
     if (userId) void refresh(false);
@@ -138,6 +177,29 @@ export function PushNotificationsControl() {
       setMessage(apiError(error, 'Anlık bildirimler kapatılamadı. Yeniden dene.'));
     } finally {
       setBusy(false);
+    }
+  };
+  const removeDevice = async (device: PushDeviceSummary) => {
+    if (!userId || removingDeviceId) return;
+    const ownerId = userId;
+    setRemovingDeviceId(device.deviceId);
+    setDeviceMessage('');
+    try {
+      if (device.deviceId === currentDeviceId) {
+        await disableNativePush(ownerId);
+        if (deviceOwnerRef.current !== ownerId) return;
+        setResult('disabled');
+      } else {
+        await removePushDevice(device.deviceId, { headers: actorRequest(ownerId).headers });
+      }
+      await refreshDevices();
+      if (deviceOwnerRef.current === ownerId) setDeviceMessage('Cihaz kaldırıldı.');
+    } catch (error) {
+      if (deviceOwnerRef.current === ownerId) {
+        setDeviceMessage(apiError(error, 'Cihaz kaldırılamadı. Yeniden dene.'));
+      }
+    } finally {
+      if (deviceOwnerRef.current === ownerId) setRemovingDeviceId(null);
     }
   };
   return (
@@ -238,6 +300,47 @@ export function PushNotificationsControl() {
           ))}
         </View>
       ) : null}
+      <View style={{ marginTop: 12, marginLeft: 26, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
+        <Text style={{ color: c.foreground, fontFamily: 'Inter_600SemiBold', fontSize: 12 }}>Bağlı bildirim cihazları</Text>
+        {devicesLoading && !devices.length ? (
+          <Text style={{ marginTop: 6, color: c.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 11 }}>Cihazlar yükleniyor…</Text>
+        ) : devices.length ? devices.map((device) => {
+          const isCurrent = device.deviceId === currentDeviceId;
+          const platformLabel = device.platform === 'expo' ? 'Afilli mobil uygulaması' : 'Web tarayıcısı';
+          const deviceLabel = device.deviceName || platformLabel;
+          return (
+            <View key={device.deviceId} testID={`push-device-${device.deviceId}`}
+              style={{ marginTop: 8, padding: 9, borderRadius: 10, borderWidth: 1, borderColor: c.border, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: c.foreground, fontFamily: 'Inter_600SemiBold', fontSize: 11 }}>{deviceLabel}</Text>
+                <Text style={{ marginTop: 2, color: c.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 10 }}>
+                  {platformLabel}{isCurrent ? ' · Bu cihaz' : ''}
+                </Text>
+              </View>
+              <Pressable
+                testID={`button-remove-push-device-${device.deviceId}`}
+                accessibilityRole="button"
+                accessibilityLabel={`${deviceLabel} cihazını kaldır`}
+                accessibilityState={{ busy: removingDeviceId === device.deviceId, disabled: removingDeviceId !== null }}
+                disabled={removingDeviceId !== null}
+                onPress={() => void removeDevice(device)}
+                style={({ pressed }) => ({ borderRadius: 999, borderWidth: 1, borderColor: c.border, paddingHorizontal: 10, paddingVertical: 7, opacity: removingDeviceId !== null ? 0.5 : pressed ? 0.7 : 1 })}
+              >
+                <Text style={{ color: c.primary, fontFamily: 'Inter_600SemiBold', fontSize: 10 }}>
+                  {removingDeviceId === device.deviceId ? 'Kaldırılıyor…' : 'Kaldır'}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        }) : (
+          deviceMessage ? null : (
+            <Text style={{ marginTop: 6, color: c.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 11 }}>
+              {devicesLoading ? 'Cihazlar yükleniyor…' : 'Aktif bildirim cihazı yok.'}
+            </Text>
+          )
+        )}
+        {deviceMessage ? <Text accessibilityLiveRegion="polite" style={{ marginTop: 6, color: c.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 10 }}>{deviceMessage}</Text> : null}
+      </View>
     </View>
   );
 }

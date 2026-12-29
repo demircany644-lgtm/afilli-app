@@ -32,8 +32,9 @@ test('each direct-message bubble has a three-dot menu with sender-safe actions',
   assert.match(chat, /testID=\{'chat-action-delete-' \+ m\.id\}/);
   assert.match(chat, /Mesajı sil/);
   assert.match(chat, /testID=\{'chat-action-block-' \+ m\.id\}/);
-  assert.match(chat, /Mesaj yazmasını engelle/);
-  assert.match(chat, /Engeli kaldır/);
+  assert.match(chat, /Mesajlaşmayı engelle/);
+  assert.match(chat, /Diğer kişi mesajı ve tepkileri görmeye devam edecek/);
+  assert.match(chat, /Birbirinizin profillerini, sohbet geçmişini ve etkileşim kayıtlarını/);
   assert.match(chat, /t\.deleteMessage\(m\)/);
 });
 
@@ -59,12 +60,13 @@ test('switching accounts clears private-message caches and remounts identity-bou
   assert.match(thread, /if \(!alive\(\)\) return false;/);
 });
 
-test('blocked conversations hide the composer and provide a clear status', () => {
+test('blocked peers are removed from the transcript and handled through person-scoped controls', () => {
   assert.match(chat, /const conversationBlocked = !!conv\.data\?\.blockedByMe \|\| !!conv\.data\?\.blockedMe/);
-  assert.match(chat, /testID="chat-blocked-composer"/);
-  assert.match(chat, /testID="chat-unblock-peer"/);
-  assert.match(chat, /\{conversationBlocked \? <View testID="chat-blocked-composer"[\s\S]*: <ChatComposer/);
-  assert.match(thread, /setConversationBlock\(id, \{ blocked \}/);
+  assert.match(thread, /setDirectMessagePeerBlock\(conversation\.peer\.id, \{ blocked \}/);
+  assert.match(thread, /denied\.current = true;[\s\S]*setMessages\(\[\]\);[\s\S]*setPending\(\[\]\)/);
+  assert.match(thread, /setError\(\{ status: 403 \}\)/);
+  assert.match(chat, /Engeli Ayarlar'dan kaldırabilirsin/);
+  assert.doesNotMatch(chat, /Mesajı her iki taraftan silinecek/);
 });
 
 test('mobile and web account settings list only the current account’s blocks and remove one direction', () => {

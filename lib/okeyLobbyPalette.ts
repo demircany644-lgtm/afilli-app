@@ -1,0 +1,16 @@
+export const OKEY_LOBBY_PALETTE = {
+  background: '#16373C',
+  backgroundDeep: '#102F34',
+  card: '#1B4146',
+  cardRaised: '#21494E',
+  border: '#3D6064',
+  borderStrong: '#6C827E',
+  cream: '#F1EBDD',
+  muted: '#A9B8B3',
+  gold: '#D7B978',
+  goldLight: '#F4D89A',
+  wine: '#791D3A',
+  winePressed: '#65162F',
+  online: '#7DB58E',
+  shadow: '#0A2529',
+} as const;

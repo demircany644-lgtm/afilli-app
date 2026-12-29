@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { nativeNotificationResponsePath } from '../lib/native-push-routing.ts';
+import { createNativeNotificationResponseHandler, nativeNotificationResponsePath } from '../lib/native-push-routing.ts';
 
 const mobile = new URL('../', import.meta.url);
 const root = new URL('../../', import.meta.url);
@@ -90,6 +90,26 @@ test('cold-start promotion taps restore the exact book target from the initial n
   assert.match(nativeRoot, /currentRouter\.current\.navigate\(path as never\)/);
   assert.match(nativeRoot, /clearLastNotificationResponseAsync\(\)/);
   assert.match(pushBuilder, /mobileTarget = `\/web-purchase\?kind=book_promotion&bookId=\$\{bookId\}`/);
+});
+
+test('Okey VIP reminder taps open the native Okey lobby once', () => {
+  const response = {
+    actionIdentifier: 'expo.modules.notifications.actions.DEFAULT',
+    notification: {
+      request: {
+        identifier: 'okey-vip-reminder-request',
+        content: { data: { notificationId: 'okey-vip-reminder-event', sourceType: 'okey_vip_expiry', mobilePath: '/okey' } },
+      },
+    },
+  };
+  const routes = [];
+  const handleResponse = createNativeNotificationResponseHandler((path) => routes.push(path));
+
+  assert.equal(nativeNotificationResponsePath(response), '/okey');
+  assert.equal(handleResponse(response), true);
+  assert.deepEqual(routes, ['/okey']);
+  assert.equal(handleResponse(response), false, 'a repeated tap response does not navigate twice');
+  assert.match(nativeRoot, /currentRouter\.current\.navigate\(path as never\)/);
 });
 
 test('attached bulletin books render their published cover and keep the book link', () => {

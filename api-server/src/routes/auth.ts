@@ -256,16 +256,31 @@ router.post('/auth/logout', route(async (req, res) => {
     : null;
   const token = requestToken(req);
   if (token) await transaction(async (client) => {
-    if (input) {
-      const session = await client.query<{ userId: string }>(
-        `SELECT user_id AS "userId" FROM afilli_auth_sessions
-         WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now() FOR UPDATE`,
-        [digest(token)],
+    const session = await client.query<{ userId: string }>(
+      `SELECT user_id AS "userId" FROM afilli_auth_sessions
+       WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now() FOR UPDATE`,
+      [digest(token)],
+    );
+    const userId = session.rows[0]?.userId;
+    if (userId && input) {
+      const device = await client.query<{ deviceSecretHash: string }>(
+        `SELECT device_secret_hash AS "deviceSecretHash" FROM push_subscriptions
+         WHERE device_id=$1 AND owner_id=$2 FOR UPDATE`,
+        [input.deviceId, userId],
       );
-      const userId = session.rows[0]?.userId;
-      if (userId) await client.query(`DELETE FROM push_subscriptions
+      if (device.rows[0] && device.rows[0].deviceSecretHash !== digest(input.deviceSecret)) {
+        return fail(409, 'Cihaz bildirim kimliği doğrulanamadı. Güvenli çıkış tamamlanmadı; yeniden dene.');
+      }
+      await client.query(`DELETE FROM push_subscriptions
         WHERE device_id=$1 AND owner_id=$2 AND device_secret_hash=$3`,
       [input.deviceId, userId, digest(input.deviceSecret)]);
+    } else if (userId && req.header('X-Afilli-Client') === 'native') {
+      const sendableNativeDevice = await client.query(`SELECT 1 FROM push_subscriptions
+        WHERE owner_id=$1 AND platform='expo' AND notifications_enabled AND revoked_at IS NULL
+        LIMIT 1 FOR UPDATE`, [userId]);
+      if (sendableNativeDevice.rowCount) {
+        return fail(409, 'Cihaz bildirim kimliği bulunamadı. Güvenli çıkış tamamlanmadı; yeniden dene.');
+      }
     }
     await client.query(
       `UPDATE afilli_auth_sessions SET revoked_at=COALESCE(revoked_at,now())

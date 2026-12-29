@@ -206,10 +206,10 @@ const styles = StyleSheet.create({
   description: { minHeight: 86, textAlignVertical: 'top', paddingTop: 11 },
   categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   category: { borderWidth: 1, borderRadius: 16, paddingVertical: 7, paddingHorizontal: 10 },
-  coverPick: { minHeight: 76, borderWidth: 1, borderStyle: 'dashed', borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 6, overflow: 'hidden' },
-  coverPreview: { width: '100%', height: 170, borderRadius: 12 },
+  coverPick: { minHeight: 125, borderWidth: 1, borderStyle: 'dashed', borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 6, overflow: 'hidden' },
+  coverPreview: { width: '100%', aspectRatio: 16 / 9, borderRadius: 12 },
   create: { minHeight: 46, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   book: { minHeight: 86, borderWidth: 1, borderRadius: 16, padding: 9, flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 9 },
-  bookCover: { width: 48, height: 66, borderRadius: 8 },
+  bookCover: { width: 108, aspectRatio: 16 / 9, borderRadius: 8 },
   coverEmpty: { alignItems: 'center', justifyContent: 'center' },
 });

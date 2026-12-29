@@ -40,7 +40,7 @@ function Diagnostics() {
     <View style={st.sectionHeading}>
       <View style={{ flex: 1 }}>
         <Text style={st.sectionTitle}>Bot çalışma biçimi</Text>
-        <Text style={st.sectionSub}>Özel sohbet ve yapay zekâ yanıtı kapalıdır. Bot yalnızca odaya girenleri karşılar; yasaklı kelimeleri sunucu anında denetler.</Text>
+        <Text style={st.sectionSub}>Bot herkese açık odada karşılar ve yalnızca açıkça etiketlendiğinde yanıt verir. Özel sohbet, yönetim işlemleri ve araç çağrıları kapalıdır; yasaklı kelimeleri sunucu denetler.</Text>
       </View>
     </View>
   </View>;
@@ -115,7 +115,7 @@ function AdminScreen() {
       <View style={[st.configIcon, { backgroundColor: P.input }]}><Feather name="check-circle" size={19} color={P.gold} /></View>
       <View style={{ flex: 1 }}>
         <Text style={st.configTitle}>Oda karşılama ve filtre</Text>
-        <Text style={st.configCopy}>Özel sohbet ve serbest yanıt üretimi kapalı</Text>
+        <Text style={st.configCopy}>Herkese açık odada karşılama ve açık etiketli yanıt; araç çağrısı yok</Text>
       </View>
       <View style={[st.configDot, { backgroundColor: P.gold }]} />
     </View>

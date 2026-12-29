@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { pool } from '@workspace/db';
 import { transaction } from '../src/lib/community.ts';
 import { assertDevelopmentDatabaseTarget } from '../tools/development-db-guard.ts';
-import { purgeExpiredWriterBooks } from '../src/lib/writer-book-retention.ts';
+import { purgeExpiredWriterBooks, WRITER_BOOK_RETENTION_DAYS } from '../src/lib/writer-book-retention.ts';
 import { restoreWriter } from '../src/lib/writer-service.ts';
 
-assertDevelopmentDatabaseTarget('15-day writer-book retention tests');
+assertDevelopmentDatabaseTarget('2-day writer-book retention tests');
+assert.equal(WRITER_BOOK_RETENTION_DAYS, 2);
 
 const schema = `writer_book_retention_${randomUUID().replaceAll('-', '')}`;
 const originalOptions = pool.options.options;
@@ -20,7 +21,7 @@ admin.release();
 
 const owner = `retention-test-${randomUUID()}`;
 const makeId = () => randomUUID();
-const addBook = async ({ id = makeId(), deletedDays = 20, tombstoneDays = deletedDays, deleted = true, tombstone = true } = {}) => {
+const addBook = async ({ id = makeId(), deletedDays = 3, tombstoneDays = deletedDays, deleted = true, tombstone = true } = {}) => {
   await pool.query(`INSERT INTO authored_books(id,author_id,deleted_at)
     VALUES($1,$2,CASE WHEN $3 THEN now()-$4::interval ELSE NULL END)`,
   [id, owner, deleted, `${deletedDays} days`]);
@@ -89,20 +90,26 @@ try {
   await pool.query(`INSERT INTO writer_media_reservations(media_id,reservation_id,released_at)
     VALUES($1,$2,NULL)`, [reservedMedia, makeId()]);
 
-  const recent = await addBook({ deletedDays: 14, tombstoneDays: 14 });
-  const deletedWithoutTombstone = await addBook({ deletedDays: 25, tombstone: false });
-  const activeWithOldTombstone = await addBook({ deleted: false, tombstoneDays: 25 });
+  const expiredBoundary = await addBook({ deletedDays: 2, tombstoneDays: 2 });
+  const recent = await addBook({ deletedDays: 1, tombstoneDays: 1 });
+  const deletedWithoutTombstone = await addBook({ deletedDays: 3, tombstone: false });
+  const activeWithOldTombstone = await addBook({ deleted: false, tombstoneDays: 3 });
 
   await assert.rejects(
     transaction(db => restoreWriter(db, expiredExclusive, owner)),
-    error => error.status === 410 && /15 gün/.test(error.message),
+    error => error.status === 410 && /2 gün/.test(error.message),
     'an expired tombstone cannot be restored before the hourly purge',
+  );
+  await assert.rejects(
+    transaction(db => restoreWriter(db, expiredBoundary, owner)),
+    error => error.status === 410,
+    'the restore window closes at the exact two-day boundary',
   );
 
   const first = await purgeExpiredWriterBooks();
-  assert.deepEqual(first, { scanned: 3, purged: 3, skipped: 0 });
+  assert.deepEqual(first, { scanned: 4, purged: 4, skipped: 0 });
 
-  for (const id of [expiredExclusive, expiredShared, expiredReserved]) {
+  for (const id of [expiredExclusive, expiredShared, expiredReserved, expiredBoundary]) {
     assert.equal((await pool.query('SELECT id FROM authored_books WHERE id=$1', [id])).rowCount, 0);
     assert.equal((await pool.query('SELECT book_id FROM writer_book_deletions WHERE book_id=$1', [id])).rowCount, 1,
       'the tombstone remains after the book content is purged');
@@ -141,7 +148,7 @@ try {
   const repeated = await purgeExpiredWriterBooks();
   assert.deepEqual(repeated, { scanned: 0, purged: 0, skipped: 0 }, 'the cleanup is idempotent');
 
-  const lockCandidate = await addBook({ deletedDays: 30, tombstoneDays: 30 });
+  const lockCandidate = await addBook({ deletedDays: 3, tombstoneDays: 3 });
   const locker = await pool.connect();
   await locker.query('BEGIN');
   try {
@@ -159,7 +166,7 @@ try {
   assert.deepEqual(await purgeExpiredWriterBooks(1), { scanned: 1, purged: 1, skipped: 0 },
     'a later hourly run can retry after the author lock is released');
   assert.equal((await pool.query('SELECT id FROM authored_books WHERE id=$1', [lockCandidate])).rowCount, 0);
-  console.log('PASS 15-day book retention, restore cutoff, safe media handling, bulletin detachment, idempotency, and lock retry');
+  console.log('PASS 2-day book retention, restore cutoff, safe media handling, bulletin detachment, idempotency, and lock retry');
 } finally {
   const cleanup = await pool.connect();
   try {

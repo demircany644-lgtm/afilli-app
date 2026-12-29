@@ -24,7 +24,8 @@ export function decodeEntities(s: string): string {
 
 /** Mirrors the server's TEXT count: br and closing blocks become newlines, tags stripped, entities decoded once, one trailing newline removed. */
 export function htmlToPlain(html: string): string {
-  let s = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|h[1-6]|li|blockquote)\s*>/gi, '\n').replace(/<[^>]*>/g, '');
+  let s = html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|h[1-6]|li|blockquote)\s*>/gi, '\n').replace(/<[^>]*>/g, '');
   s = decodeEntities(s);
   if (s.endsWith('\n')) s = s.slice(0, -1);
   return s;
@@ -39,6 +40,10 @@ export function chapterStats(html: string) {
   const text = htmlToPlain(html);
   const words = countWords(text);
   return { chars: text.length, words, minutes: readMinutes(words), empty: text.trim().length === 0 };
+}
+/** A title, description, or actual chapter text is enough to create a cloud draft. */
+export function hasMeaningfulWriterContent(doc: Pick<WriterDocument, 'title' | 'description' | 'chapters'>): boolean {
+  return !!doc.title.trim() || !!doc.description.trim() || doc.chapters.some(chapter => !chapterStats(chapter.html).empty);
 }
 
 export function escapeHtml(s: string): string {

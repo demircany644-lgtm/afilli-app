@@ -10,7 +10,7 @@ import { useCommunity } from '@/context/CommunityContext';
 import { tap } from '@/components/ui';
 import { mediaUrl } from '@/components/bulletins/common';
 import { FeatherBookMark } from '@/components/home/Marks';
-import { useGetDiscoveryBooks, getGetDiscoveryBooksQueryKey, useGetBookNotifications, getGetBookNotificationsQueryKey, type DiscoveryBookCard } from '@workspace/api-client-react';
+import { useGetDiscoveryBooks, getGetDiscoveryBooksQueryKey, useGetVisualStories, getGetVisualStoriesQueryKey, useGetBookNotifications, getGetBookNotificationsQueryKey, type DiscoveryBookCard } from '@workspace/api-client-react';
 import { useApprovedRecommendations } from '@/hooks/useApprovedRecommendations';
 import { actorRequest, scoped } from '@/components/profile/hooks';
 import { DiscoveryCover, SHELVES, openBook } from '@/components/discovery/parts';
@@ -108,10 +108,11 @@ function ProfileButton({ ink }: { ink: string }) {
 
 function ShelfCover({ b, w, h, testID }: { b: DiscoveryBookCard; w: number; h: number; testID?: string }) {
   const st = useStyles();
+  const coverHeight = b.bookType === 'visual_story' ? Math.max(54, Math.round(w * 9 / 16)) : h;
   return (
     <Pressable testID={testID ?? 'home-book-' + b.id} accessibilityRole="button" accessibilityLabel={b.title + ', ' + b.author.nickname + (b.genres.length ? ', ' + b.genres.join(', ') : '')}
-      onPress={() => { tap(); openBook(b.id); }}
-      style={({ pressed }) => [st.coverWrap, { width: w, height: h, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
+      onPress={() => { tap(); openBook(b.id, b.bookType); }}
+      style={({ pressed }) => [st.coverWrap, { width: w, height: coverHeight, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
       <View style={st.coverClip}><DiscoveryCover card={b} w={w} h={h} /></View>
       <View pointerEvents="none" style={st.sheen} />
     </Pressable>
@@ -269,6 +270,75 @@ function CategoryBookSection({ category, pad, ink, link, coverWidth, coverHeight
   );
 }
 
+function VisualStoryHomeShelf({ pad, ink, link }: { pad: number; ink: string; link: string }) {
+  const st = useStyles();
+  const palette = getHomePalette(useTheme());
+  const { ready, userId } = useCommunity();
+  const { width } = useWindowDimensions();
+  const params = { sort: 'recommended' as const };
+  const stories = useGetVisualStories(params, { query: {
+    enabled: ready,
+    queryKey: scoped(getGetVisualStoriesQueryKey(params), userId),
+    staleTime: 60_000,
+  }, request: actorRequest(userId) });
+  const cardWidth = Math.min(184, Math.max(128, (Math.min(width, 560) - pad * 2 - 24) / 2.25));
+
+  return (
+    <View testID="home-visual-story-section" style={st.section}>
+      <View style={[st.secRow, { paddingHorizontal: pad }]}>
+        <Text accessibilityRole="header" style={[st.categoryHeading, { color: ink }]}>Öne çıkan görsel hikâyeler</Text>
+        <Pressable testID="home-visual-story-all" accessibilityRole="link" accessibilityLabel="Tüm görsel hikâyeleri gör"
+          onPress={() => { tap(); router.push('/visual-stories'); }} style={st.all}>
+          <Text style={[st.allText, { color: link }]}>Tümü</Text>
+          <Feather name="chevron-right" size={17} color={link} />
+        </Pressable>
+      </View>
+      {!ready || stories.isLoading ? (
+        <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: pad }}>
+          {[0, 1, 2].map(index => <View key={index} style={[st.visualStoryCover, {
+            width: cardWidth, aspectRatio: 16 / 9, borderColor: palette.goldDark,
+          }]} />)}
+        </View>
+      ) : stories.isError ? (
+        <Pressable testID="home-visual-story-retry" accessibilityRole="button" onPress={() => void stories.refetch()}
+          style={[st.categoryMessage, { marginHorizontal: pad }]}>
+          <Feather name="refresh-cw" size={17} color={palette.goldLight} />
+          <Text style={[st.categoryMessageText, { color: palette.cream }]}>Görsel hikâyeler yüklenemedi. Tekrar dene.</Text>
+        </Pressable>
+      ) : stories.data?.items.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast"
+          snapToInterval={cardWidth + 10} snapToAlignment="start" testID="home-visual-story-shelf"
+          contentContainerStyle={{ paddingHorizontal: pad, gap: 10, paddingBottom: 14 }}>
+          {stories.data.items.map(story => (
+            <Pressable key={story.id} testID={`home-visual-story-${story.id}`} accessibilityRole="button"
+              accessibilityLabel={`${story.title}, görsel hikâye, ${story.authorNickname}`}
+              onPress={() => { tap(); router.push(`/visual-story/${story.id}` as never); }}
+              style={{ width: cardWidth }}>
+              {story.coverUrl ? <Image source={{ uri: story.coverUrl }} style={[st.visualStoryCover, {
+                width: cardWidth, aspectRatio: 16 / 9, borderColor: palette.goldDark,
+              }]} resizeMode="cover" /> : (
+                <View style={[st.visualStoryCover, {
+                  width: cardWidth, aspectRatio: 16 / 9, borderColor: palette.goldDark,
+                  backgroundColor: palette.wineRaised, alignItems: 'center', justifyContent: 'center',
+                }]}>
+                  <Feather name="image" size={22} color={palette.goldLight} />
+                </View>
+              )}
+              <Text numberOfLines={1} style={[st.visualStoryTitle, { color: ink }]}>{story.title}</Text>
+              <Text numberOfLines={1} style={[st.visualStoryAuthor, { color: palette.creamMuted }]}>{story.authorNickname}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={[st.categoryMessage, { marginHorizontal: pad }]}>
+          <Feather name="image" size={17} color={palette.goldLight} />
+          <Text style={[st.categoryMessageText, { color: palette.cream }]}>Henüz yayımlanmış görsel hikâye yok.</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 export default function Home() {
   const { isLoaded, userId } = useAuth();
   const palette = getHomePalette(useTheme());
@@ -344,6 +414,7 @@ function HomeContent() {
           />
         ))}
         <RecommendationDetails w={coverW} h={coverH} pad={pad} ink={ink} link={link} />
+        <VisualStoryHomeShelf pad={pad} ink={ink} link={link} />
       </Animated.ScrollView>
     </View>
   );
@@ -380,6 +451,9 @@ const useStyles = makeStyles((theme) => {
     shelfNoteText: { flexShrink: 1, fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 20, textAlign: 'center', color: palette.creamMuted },
     categoryMessage: { minHeight: 70, borderWidth: 1, borderColor: palette.goldDark, borderRadius: 16, backgroundColor: palette.card, paddingHorizontal: 14, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
     categoryMessageText: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19, flexShrink: 1 },
+    visualStoryCover: { borderRadius: 10, borderWidth: 1, overflow: 'hidden', backgroundColor: palette.wine },
+    visualStoryTitle: { marginTop: 7, fontFamily: 'Inter_600SemiBold', fontSize: 13 },
+    visualStoryAuthor: { marginTop: 2, fontFamily: 'Inter_400Regular', fontSize: 11 },
     sheen: { position: 'absolute', top: 1, left: 1, right: 1, bottom: 1, borderRadius: 8, borderWidth: 1, borderTopColor: palette.goldGlow, borderLeftColor: palette.goldGlow, borderRightColor: palette.shadow, borderBottomColor: palette.shadow },
   });
 });

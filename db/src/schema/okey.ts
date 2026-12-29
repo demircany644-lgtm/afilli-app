@@ -39,6 +39,17 @@ export const okeyGamePlayers = pgTable('okey_game_players', {
   check('okey_game_players_seat_check', sql`${table.seat} BETWEEN 0 AND 3`),
 ]);
 
+export const okeyLiveConnections = pgTable('okey_live_connections', {
+  socketId: text('socket_id').primaryKey(),
+  userId: text('user_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  sessionHash: text('session_hash').notNull(),
+  scope: text('scope').notNull(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('okey_live_connections_user_seen').on(table.userId, table.lastSeenAt),
+  index('okey_live_connections_scope_seen').on(table.scope, table.lastSeenAt),
+]);
+
 export const okeyPlayerScores = pgTable('okey_player_scores', {
   userId: text('user_id').primaryKey().references(() => communityUsers.id, { onDelete: 'cascade' }),
   points: integer('points').notNull().default(0),
@@ -70,4 +81,40 @@ export const okeyGameRematchResponses = pgTable('okey_game_rematch_responses', {
 }, (table) => [
   primaryKey({ columns: [table.originalGameId, table.userId] }),
   check('okey_game_rematch_responses_decision_check', sql`${table.decision} IN ('pending','accepted','declined')`),
+]);
+
+export const okeyLeagueSettings = pgTable('okey_league_settings', {
+  id: integer('id').primaryKey().default(1),
+  noviceMax: integer('novice_max').notNull().default(499),
+  rookieMax: integer('rookie_max').notNull().default(1499),
+  masterMax: integer('master_max').notNull().default(3499),
+  updatedBy: text('updated_by').references(() => communityUsers.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check('okey_league_settings_singleton_check', sql`${table.id} = 1`),
+  check('okey_league_settings_order_check', sql`${table.noviceMax} >= 0 AND ${table.rookieMax} > ${table.noviceMax} AND ${table.masterMax} > ${table.rookieMax}`),
+]);
+
+export const okeyVipMemberships = pgTable('okey_vip_memberships', {
+  userId: text('user_id').primaryKey().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  source: text('source').notNull().default('admin'),
+  createdBy: text('created_by').references(() => communityUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check('okey_vip_memberships_source_check', sql`${table.source} IN ('admin','payment','migration')`),
+  index('okey_vip_memberships_expiry_idx').on(table.expiresAt),
+]);
+
+export const okeyAdminAudit = pgTable('okey_admin_audit', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  actorId: text('actor_id').notNull(),
+  action: text('action').notNull(),
+  targetUserId: text('target_user_id').references(() => communityUsers.id, { onDelete: 'set null' }),
+  gameId: uuid('game_id').references(() => okeyGames.id, { onDelete: 'set null' }),
+  details: jsonb('details').notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('okey_admin_audit_created_idx').on(table.createdAt),
 ]);

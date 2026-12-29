@@ -6,7 +6,7 @@ import {
   DecideAdminBookPromotionRequestResponse, GetMyBookPromotionResponse, CreateBookPromotionRequestBody,
   CreateBookPromotionRequestResponse, GetPromotedBooksResponse,
 } from '@workspace/api-zod';
-import { route, parse, requirePerson, uuid } from '../lib/community';
+import { route, parse, requirePerson, uuid, viewer } from '../lib/community';
 import { adminActor } from '../lib/admin';
 import { adminBookPromotionRequests, createBookPromotionRequest, decideBookPromotion,
   getBookPromotionSettings, myBookPromotion, updateBookPromotionSettings } from '../lib/book-promotions';
@@ -15,9 +15,9 @@ import { streamBookRecommendations } from '../lib/book-recommendation-events';
 
 const router: IRouter = Router();
 
-router.get('/discovery/promoted-books', route(async (_req, res) => {
+router.get('/discovery/promoted-books', route(async (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-  res.json(GetPromotedBooksResponse.parse(await promotedBooks()));
+  res.json(GetPromotedBooksResponse.parse(await promotedBooks(viewer(req))));
 }));
 router.get('/discovery/promoted-books/events', route(streamBookRecommendations));
 

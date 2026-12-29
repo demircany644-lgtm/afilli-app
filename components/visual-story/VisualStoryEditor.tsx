@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { randomUUID } from 'expo-crypto';
@@ -21,18 +21,20 @@ import { LocalizedTextInput as TextInput } from '@/components/locale/LocalizedTe
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { TopBar } from '@/components/bulletins/TopBar';
 import { useColors } from '@/hooks/useColors';
+import { useCommunity } from '@/context/CommunityContext';
 import { VISUAL_STORY_CATEGORIES } from './VisualStoryDiscovery';
 import { pickVisualStoryImage, uploadVisualStoryImage } from '@/lib/visual-story-media';
 import { restoreImage } from '@/lib/writer-media';
 import type { LocalImage } from '@/lib/writer-store';
 
-type SceneDraft = Pick<VisualStoryScene, 'position' | 'body' | 'mediaId'> & Partial<Pick<VisualStoryScene, 'id' | 'mediaUrl' | 'wordCount' | 'liked' | 'likeCount' | 'commentCount'>>;
+type SceneDraft = Pick<VisualStoryScene, 'position' | 'title' | 'description' | 'body' | 'mediaId'> & Partial<Pick<VisualStoryScene, 'id' | 'mediaUrl' | 'wordCount' | 'liked' | 'likeCount' | 'commentCount'>>;
 type DraftCache = { revision: number; title: string; scenes: SceneDraft[]; localImages: Record<string, LocalImage> };
 
 const wordCount = (value: string) => value.trim() ? value.trim().split(/\s+/u).length : 0;
 
 export function VisualStoryEditor({ id }: { id: string }) {
   const colors = useColors();
+  const { userId } = useCommunity();
   const queryClient = useQueryClient();
   const { chapterId: routeChapterId } = useLocalSearchParams<{ chapterId?: string }>();
   const story = useGetVisualStory(id, { query: { queryKey: getGetVisualStoryQueryKey(id), staleTime: 2_000 } });
@@ -63,6 +65,7 @@ export function VisualStoryEditor({ id }: { id: string }) {
   const [revision, setRevision] = useState<number | null>(null);
   const [draftReady, setDraftReady] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newCategories, setNewCategories] = useState<string[]>([]);
@@ -75,7 +78,8 @@ export function VisualStoryEditor({ id }: { id: string }) {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveLock = useRef(false);
   const editorRef = useRef({ chapterTitle, scenes, localImages, revision, ready: draftReady });
-  const cacheKey = selectedId ? `visual-story-draft:${id}:${selectedId}` : null;
+  const cacheKey = userId && selectedId ? `visual-story-draft:${userId}:${id}:${selectedId}` : null;
+  const legacyCacheKey = selectedId ? `visual-story-draft:${id}:${selectedId}` : null;
   const currentChapter = chapter.data;
   const isBeyondFreeLimit = !!story.data && story.data.chapterCount >= story.data.freeChapterLimit && !story.data.hasUnlimitedAccess;
   const ownRequests = useMemo(() => (requests.data ?? []).filter((item) => item.bookId === id), [requests.data, id]);
@@ -96,19 +100,30 @@ export function VisualStoryEditor({ id }: { id: string }) {
     void (async () => {
       let title = currentChapter.title;
       let nextScenes: SceneDraft[] = currentChapter.scenes.map((scene) => ({
-        id: scene.id, position: scene.position, body: scene.body, mediaId: scene.mediaId,
+        id: scene.id, position: scene.position, title: scene.title, description: scene.description,
+        body: scene.body, mediaId: scene.mediaId,
         mediaUrl: scene.mediaUrl, wordCount: scene.wordCount, liked: scene.liked,
         likeCount: scene.likeCount, commentCount: scene.commentCount,
       }));
       let pendingImages: Record<string, LocalImage> = {};
       try {
-        const serialized = await AsyncStorage.getItem(cacheKey);
+        let serialized = await AsyncStorage.getItem(cacheKey);
+        if (!serialized && legacyCacheKey) {
+          serialized = await AsyncStorage.getItem(legacyCacheKey);
+          if (serialized) await AsyncStorage.setItem(cacheKey, serialized);
+        }
         const cached = serialized ? JSON.parse(serialized) as DraftCache : null;
-        if (cached?.revision === currentChapter.revision && Array.isArray(cached.scenes) && cached.scenes.length === 8) {
+        if (cached?.revision === currentChapter.revision && Array.isArray(cached.scenes) && cached.scenes.length <= 8) {
           title = cached.title;
-          nextScenes = cached.scenes;
-          const restored = await Promise.all(Object.entries(cached.localImages ?? {}).map(async ([position, image]) => {
-            try { return [position, await restoreImage(image)] as const; } catch { return null; }
+          nextScenes = cached.scenes.map((scene, index) => ({
+            ...scene, id: scene.id ?? randomUUID(), position: index + 1,
+            title: scene.title ?? '', description: scene.description ?? '',
+          }));
+          const restored = await Promise.all(Object.entries(cached.localImages ?? {}).map(async ([key, image]) => {
+            const owner = nextScenes.find(scene => scene.id === key)
+              ?? nextScenes.find(scene => String(scene.position) === key);
+            if (!owner?.id) return null;
+            try { return [owner.id, await restoreImage(image)] as const; } catch { return null; }
           }));
           pendingImages = Object.fromEntries(restored.filter((entry): entry is readonly [string, LocalImage] => !!entry));
         } else if (serialized) {
@@ -123,12 +138,11 @@ export function VisualStoryEditor({ id }: { id: string }) {
       setDraftReady(true);
     })();
     return () => { cancelled = true; };
-  }, [currentChapter?.id, currentChapter?.revision, cacheKey]);
+  }, [currentChapter?.id, currentChapter?.revision, cacheKey, legacyCacheKey]);
 
   const flushSave = useCallback(async () => {
     if (!selectedId || !cacheKey || !editorRef.current.ready || editorRef.current.revision == null || saveLock.current) return;
     const snapshot = editorRef.current;
-    if (!snapshot.scenes.length) return;
     const expectedRevision = snapshot.revision;
     if (expectedRevision === null) return;
     saveLock.current = true;
@@ -139,7 +153,10 @@ export function VisualStoryEditor({ id }: { id: string }) {
       expectedRevision,
       saveId,
       scenes: snapshot.scenes.map((scene, index) => ({
+        id: scene.id,
         position: index + 1,
+        title: scene.title,
+        description: scene.description,
         body: scene.body,
         mediaId: scene.mediaId,
       })),
@@ -171,7 +188,7 @@ export function VisualStoryEditor({ id }: { id: string }) {
   }, [id, selectedId, cacheKey, queryClient, saveChapter]);
 
   useEffect(() => {
-    if (!draftReady || !cacheKey || !scenes.length || revision == null) return;
+    if (!draftReady || !cacheKey || revision == null) return;
     const cache: DraftCache = { revision, title: chapterTitle, scenes, localImages };
     void AsyncStorage.setItem(cacheKey, JSON.stringify(cache)).catch(() => {});
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -213,49 +230,91 @@ export function VisualStoryEditor({ id }: { id: string }) {
     }
   };
 
-  const updateScene = (position: number, body: string) => {
-    const current = scenes.find((scene) => scene.position === position);
-    if (wordCount(body) > 200 && wordCount(body) >= wordCount(current?.body ?? '')) {
-      setNotice('Bir sahne en fazla 200 kelime olabilir.');
-      return;
-    }
-    setScenes((current) => current.map((scene) => scene.position === position ? { ...scene, body, wordCount: wordCount(body) } : scene));
+  const updateScene = (sceneId: string, field: 'title' | 'description' | 'body', value: string) => {
+    setScenes((current) => current.map((scene) => {
+      if (scene.id !== sceneId) return scene;
+      return field === 'body'
+        ? { ...scene, body: value, wordCount: wordCount(value) }
+        : { ...scene, [field]: value };
+    }));
     setNotice(null);
   };
-  const chooseSceneImage = async (position: number) => {
+  const chooseSceneImage = async (sceneId: string) => {
     const result = await pickVisualStoryImage();
     if ('cancelled' in result) return;
     if ('error' in result) { setNotice(result.error); return; }
-    setLocalImages((current) => ({ ...current, [position]: result.image }));
-    setScenes((current) => current.map((scene) => scene.position === position
+    setLocalImages((current) => ({ ...current, [sceneId]: result.image }));
+    setScenes((current) => current.map((scene) => scene.id === sceneId
       ? { ...scene, mediaId: null, mediaUrl: null } : scene));
     setNotice(null);
     try {
       const uploaded = await uploadVisualStoryImage(result.image, 'scene', requestUpload.mutateAsync, completeUpload.mutateAsync);
-      setScenes((current) => current.map((scene) => scene.position === position
+      setScenes((current) => current.map((scene) => scene.id === sceneId
         ? { ...scene, mediaId: uploaded.id, mediaUrl: uploaded.url } : scene));
-      setLocalImages((current) => { const next = { ...current }; delete next[position]; return next; });
+      setLocalImages((current) => { const next = { ...current }; delete next[sceneId]; return next; });
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Görsel cihazda saklandı; bağlantı gelince yeniden yükle.');
     }
   };
-  const uploadPendingScene = async (position: number) => {
-    const image = localImages[position];
+  const uploadPendingScene = async (sceneId: string) => {
+    const image = localImages[sceneId];
     if (!image) return;
     try {
       const uploaded = await uploadVisualStoryImage(image, 'scene', requestUpload.mutateAsync, completeUpload.mutateAsync);
-      setScenes((current) => current.map((scene) => scene.position === position
+      setScenes((current) => current.map((scene) => scene.id === sceneId
         ? { ...scene, mediaId: uploaded.id, mediaUrl: uploaded.url } : scene));
-      setLocalImages((current) => { const next = { ...current }; delete next[position]; return next; });
+      setLocalImages((current) => { const next = { ...current }; delete next[sceneId]; return next; });
       setNotice(null);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Görsel yüklenemedi.');
     }
   };
+  const addScene = () => {
+    if (scenes.length >= 8) return;
+    setScenes((current) => [...current, {
+      id: randomUUID(), position: current.length + 1, title: '', description: '', body: '', mediaId: null,
+    }]);
+    setNotice(null);
+  };
+  const moveScene = (sceneId: string, offset: -1 | 1) => {
+    setScenes((current) => {
+      const from = current.findIndex((scene) => scene.id === sceneId);
+      const to = from + offset;
+      if (from < 0 || to < 0 || to >= current.length) return current;
+      const next = [...current];
+      [next[from], next[to]] = [next[to], next[from]];
+      return next.map((scene, index) => ({ ...scene, position: index + 1 }));
+    });
+  };
+  const removeScene = (scene: SceneDraft) => {
+    const remove = () => {
+      setScenes((current) => current.filter((item) => item.id !== scene.id)
+        .map((item, index) => ({ ...item, position: index + 1 })));
+      if (scene.id) setLocalImages((current) => {
+        const next = { ...current };
+        delete next[scene.id!];
+        return next;
+      });
+    };
+    Alert.alert(
+      'Sahne silinsin mi?',
+      'Bu sahneyle birlikte ona ait beğeni ve yorumlar da kaldırılır.',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Sahneyi sil', style: 'destructive', onPress: remove },
+      ],
+    );
+  };
+  const removeSceneImage = (sceneId: string) => {
+    setScenes((current) => current.map((scene) => scene.id === sceneId
+      ? { ...scene, mediaId: null, mediaUrl: null } : scene));
+    setLocalImages((current) => { const next = { ...current }; delete next[sceneId]; return next; });
+  };
   const publishCurrentChapter = async () => {
     if (!selectedId) return;
-    if (scenes.length !== 8 || scenes.some((scene) => !scene.body.trim() || wordCount(scene.body) > 200 || !scene.mediaId)) {
-      setNotice('Yayınlamak için 8 sahnenin tamamına görsel ekle ve her metni 200 kelimeyi aşmayacak şekilde doldur.');
+    if (!scenes.length || scenes.length > 8 || scenes.some((scene) =>
+      !scene.title.trim() || !scene.description.trim() || !scene.body.trim() || !scene.mediaId)) {
+      setNotice('Yayınlamak için her sahneye başlık, görsel açıklaması, metin ve görsel ekle.');
       return;
     }
     try {
@@ -368,7 +427,8 @@ export function VisualStoryEditor({ id }: { id: string }) {
               </Pressable>;
             })}
           </View>
-          {newCover ? <Image source={{ uri: newCover.uri }} style={styles.bookCover} resizeMode="cover" /> : null}
+          {newCover ? <Image source={{ uri: newCover.uri }} style={styles.bookCover} resizeMode="cover" />
+            : story.data.coverUrl ? <Image source={{ uri: story.data.coverUrl }} style={styles.bookCover} resizeMode="cover" /> : null}
           <Pressable testID="visual-story-edit-cover" onPress={async () => {
             const image = await pickVisualStoryImage();
             if ('error' in image) setNotice(image.error);
@@ -396,7 +456,7 @@ export function VisualStoryEditor({ id }: { id: string }) {
             </Pressable>
           </View>
           <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 18 }}>
-            Her bölüm tam 8 sahneden oluşur. Her sahne 200 kelimeyi aşamaz; yayın için her sahneye görsel gerekir.
+            Bölüm başına en fazla 8 sahne ekleyebilirsin. Her sahne 20.000 karaktere kadar metin alır; yayın için başlık, görsel açıklaması, metin ve görsel gerekir.
           </Text>
           {chapters.data?.map((item) => (
             <Pressable key={item.id} testID={`visual-story-editor-chapter-${item.chapterNumber}`}
@@ -457,39 +517,95 @@ export function VisualStoryEditor({ id }: { id: string }) {
               placeholder="Bölüm başlığı" placeholderTextColor={colors.mutedForeground} maxLength={120}
               style={[styles.input, { borderColor: colors.border, color: colors.foreground }]} />
             {scenes.map((scene) => {
-              const image = localImages[scene.position];
+              const sceneId = scene.id ?? `scene-${scene.position}`;
+              const image = localImages[sceneId];
               const imageUri = image?.uri ?? scene.mediaUrl;
               const words = wordCount(scene.body);
               return (
-                <View key={scene.position} testID={`visual-story-editor-scene-${scene.position}`}
+                <View key={sceneId} testID={`visual-story-editor-scene-${scene.position}`}
                   style={[styles.scene, { borderColor: colors.border, backgroundColor: colors.background }]}>
                   <View style={styles.titleRow}>
                     <Text style={{ color: colors.gold, fontWeight: '700' }}>SAHNE {scene.position} / 8</Text>
-                    <Text accessibilityLiveRegion="polite" style={{ color: words > 200 ? colors.destructive : colors.mutedForeground, fontSize: 12 }}>{words}/200 kelime</Text>
+                    <Text accessibilityLiveRegion="polite" style={{ color: colors.mutedForeground, fontSize: 12 }}>{words} kelime · {scene.body.length}/20000 karakter</Text>
                   </View>
-                  {imageUri ? <Image source={{ uri: imageUri }} style={styles.sceneImage} resizeMode="cover" /> : (
+                  {imageUri ? <Image source={{ uri: imageUri }} style={styles.sceneImage} resizeMode="cover"
+                    accessibilityLabel={scene.description || scene.title || `Sahne ${scene.position}`} /> : (
                     <View style={[styles.sceneImage, styles.blankImage, { backgroundColor: colors.secondary }]}>
                       <Feather name="image" size={24} color={colors.gold} />
                       <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>16:9 sahne görseli</Text>
                     </View>
                   )}
                   <View style={styles.actionRow}>
-                    <Pressable testID={`visual-story-scene-image-${scene.position}`} onPress={() => void chooseSceneImage(scene.position)}
+                    <Pressable testID={`visual-story-scene-image-${scene.position}`} onPress={() => void chooseSceneImage(sceneId)}
                       style={[styles.outlineButton, { borderColor: colors.border, flex: 1 }]}>
                       <Feather name="image" size={15} color={colors.gold} /><Text style={{ color: colors.primary, fontSize: 12 }}>Görsel seç / değiştir</Text>
                     </Pressable>
-                    {image ? <Pressable testID={`visual-story-scene-upload-${scene.position}`} onPress={() => void uploadPendingScene(scene.position)}
+                    {image ? <Pressable testID={`visual-story-scene-upload-${scene.position}`} onPress={() => void uploadPendingScene(sceneId)}
                       style={[styles.outlineButton, { borderColor: colors.gold }]}>
                       <Text style={{ color: colors.primary, fontSize: 12 }}>Yükle</Text>
                     </Pressable> : null}
                   </View>
+                  {scene.mediaId ? <Pressable testID={`visual-story-scene-remove-image-${scene.position}`}
+                    onPress={() => removeSceneImage(sceneId)} style={styles.inlineAction}>
+                    <Text style={{ color: colors.destructive, fontSize: 12 }}>Görseli kaldır</Text>
+                  </Pressable> : null}
+                  <TextInput testID={`visual-story-scene-title-${scene.position}`} value={scene.title}
+                    onChangeText={(value) => updateScene(sceneId, 'title', value)} maxLength={120}
+                    placeholder="Sahne başlığı" placeholderTextColor={colors.mutedForeground}
+                    style={[styles.input, { borderColor: colors.border, color: colors.foreground }]} />
+                  <TextInput testID={`visual-story-scene-description-${scene.position}`} value={scene.description}
+                    onChangeText={(value) => updateScene(sceneId, 'description', value)} multiline maxLength={500}
+                    placeholder="Görseli anlatan kısa açıklama" placeholderTextColor={colors.mutedForeground}
+                    style={[styles.input, styles.description, { borderColor: colors.border, color: colors.foreground }]} />
                   <TextInput testID={`visual-story-scene-text-${scene.position}`} value={scene.body}
-                    onChangeText={(value) => updateScene(scene.position, value)} multiline maxLength={4000}
+                    onChangeText={(value) => updateScene(sceneId, 'body', value)} multiline maxLength={20000}
                     placeholder={`Sahne ${scene.position} metni`} placeholderTextColor={colors.mutedForeground}
                     style={[styles.input, styles.sceneText, { borderColor: colors.border, color: colors.foreground }]} />
+                  <View style={styles.actionRow}>
+                    <Pressable testID={`visual-story-scene-up-${scene.position}`} disabled={scene.position <= 1}
+                      onPress={() => moveScene(sceneId, -1)} style={[styles.outlineButton, { borderColor: colors.border, opacity: scene.position <= 1 ? 0.45 : 1 }]}>
+                      <Feather name="arrow-up" size={14} color={colors.gold} /><Text style={{ color: colors.primary, fontSize: 12 }}>Yukarı taşı</Text>
+                    </Pressable>
+                    <Pressable testID={`visual-story-scene-down-${scene.position}`} disabled={scene.position >= scenes.length}
+                      onPress={() => moveScene(sceneId, 1)} style={[styles.outlineButton, { borderColor: colors.border, opacity: scene.position >= scenes.length ? 0.45 : 1 }]}>
+                      <Feather name="arrow-down" size={14} color={colors.gold} /><Text style={{ color: colors.primary, fontSize: 12 }}>Aşağı taşı</Text>
+                    </Pressable>
+                    <Pressable testID={`visual-story-scene-remove-${scene.position}`} onPress={() => removeScene(scene)}
+                      style={[styles.outlineButton, { borderColor: colors.destructive }]}>
+                      <Feather name="trash-2" size={14} color={colors.destructive} /><Text style={{ color: colors.destructive, fontSize: 12 }}>Sahneyi sil</Text>
+                    </Pressable>
+                  </View>
                 </View>
               );
             })}
+            <Pressable testID="visual-story-preview" accessibilityRole="button"
+              accessibilityState={{ expanded: previewOpen }} onPress={() => setPreviewOpen((open) => !open)}
+              style={[styles.outlineButton, { borderColor: colors.gold }]}>
+              <Feather name="eye" size={15} color={colors.gold} />
+              <Text style={{ color: colors.primary }}>{previewOpen ? 'Önizlemeyi kapat' : 'Bölümü önizle'}</Text>
+            </Pressable>
+            {previewOpen ? (
+              <View testID="visual-story-live-preview" style={[styles.preview, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={{ color: colors.gold, fontSize: 10, fontWeight: '700' }}>OKUR ÖNİZLEMESİ</Text>
+                <Text style={{ color: colors.foreground, fontSize: 20, fontWeight: '700' }}>{chapterTitle || 'Bölüm başlığı'}</Text>
+                {scenes.map((scene) => {
+                  const sceneId = scene.id ?? `scene-${scene.position}`;
+                  const uri = localImages[sceneId]?.uri ?? scene.mediaUrl;
+                  return <View key={sceneId} style={styles.previewScene}>
+                    {uri ? <Image source={{ uri }} style={styles.sceneImage} resizeMode="cover"
+                      accessibilityLabel={scene.description || scene.title || `Sahne ${scene.position}`} /> : null}
+                    <Text style={{ color: colors.gold, fontSize: 10, fontWeight: '700' }}>SAHNE {scene.position}</Text>
+                    {scene.title ? <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: '700' }}>{scene.title}</Text> : null}
+                    <Text style={{ color: colors.foreground, fontSize: 14, lineHeight: 21 }}>{scene.body}</Text>
+                  </View>;
+                })}
+              </View>
+            ) : null}
+            <Pressable testID="visual-story-scene-add" accessibilityRole="button" disabled={scenes.length >= 8}
+              onPress={addScene} style={[styles.outlineButton, { borderColor: colors.gold, opacity: scenes.length >= 8 ? 0.45 : 1 }]}>
+              <Feather name="plus" size={16} color={colors.gold} />
+              <Text style={{ color: colors.primary, fontWeight: '700' }}>{scenes.length >= 8 ? 'En fazla 8 sahne' : 'Sahne ekle'}</Text>
+            </Pressable>
             <View style={styles.actionRow}>
               <Pressable testID="visual-story-save-now" disabled={saving} onPress={() => void flushSave()}
                 style={[styles.outlineButton, { borderColor: colors.border, flex: 1 }]}>
@@ -532,8 +648,11 @@ const styles = StyleSheet.create({
   chapterRow: { minHeight: 54, borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center' },
   requestBox: { borderWidth: 1, borderRadius: 14, padding: 11, gap: 8 },
   scene: { borderWidth: 1, borderRadius: 15, padding: 10, gap: 9 },
+  preview: { borderWidth: 1, borderRadius: 15, padding: 12, gap: 10 },
+  previewScene: { gap: 7, paddingBottom: 12 },
+  inlineAction: { alignSelf: 'flex-end', paddingVertical: 3, paddingHorizontal: 4 },
   sceneImage: { width: '100%', aspectRatio: 16 / 9, borderRadius: 12 },
   blankImage: { alignItems: 'center', justifyContent: 'center', gap: 7 },
   sceneText: { minHeight: 130, textAlignVertical: 'top', paddingTop: 10 },
-  bookCover: { width: '100%', height: 160, borderRadius: 12 },
+  bookCover: { width: '100%', aspectRatio: 16 / 9, borderRadius: 12 },
 });

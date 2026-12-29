@@ -71,11 +71,12 @@ async function raceApiAt(endpoint, path, token, body) {
   return { status: response.status, body: JSON.parse(text) };
 }
 
-function connect(token, endpoint = base) {
+function connect(token, endpoint = base, cookieOnly = false) {
   return new Promise((resolve, reject) => {
     const socket = io(new URL(endpoint).origin, {
       path: '/api/okey-socket.io',
-      auth: { token },
+      auth: cookieOnly ? {} : { token },
+      ...(cookieOnly ? { extraHeaders: { Cookie: `afilli_session=${encodeURIComponent(token)}` } } : {}),
       transports: ['websocket'],
       reconnection: false,
       timeout: 7000,
@@ -154,10 +155,11 @@ function socketAck(socket, event, payload) {
 }
 
 function waitForEvent(socket, eventName, predicate = () => true, timeoutMs = 7000) {
+  const callSite = new Error().stack?.split('\n').slice(2, 6).join('\n') ?? 'call site unavailable';
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       socket.off(eventName, onEvent);
-      reject(new Error(`Did not receive ${eventName}.`));
+      reject(new Error(`Did not receive ${eventName}.\nListener created at:\n${callSite}`));
     }, timeoutMs);
     const onEvent = (event) => {
       if (!predicate(event)) return;
@@ -186,6 +188,17 @@ async function assertNoEvent(socket, eventName, message, timeoutMs = 300) {
   checks += 1;
 }
 
+async function waitForOnlinePresence(token, userId, expected) {
+  let lastResponse;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    lastResponse = await api('/okey/online-players', token);
+    const isOnline = lastResponse.items.some((player) => player.userId === userId);
+    if (isOnline === expected) return lastResponse;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.fail(`Okey online presence for ${userId} did not become ${expected ? 'active' : 'inactive'}.`);
+}
+
 async function prepareWinningHand(tableId, winnerToken, winnerSeat, endpoint = base) {
   const game = await pool.query('SELECT state FROM okey_games WHERE id=$1', [tableId]);
   assert.ok(game.rows[0]?.state, 'a started game has a server-owned round state');
@@ -200,6 +213,7 @@ async function prepareWinningHand(tableId, winnerToken, winnerSeat, endpoint = b
   const discardTile = tile('yellow', 12);
   state.phase = 'discard';
   state.turnSeat = winnerSeat;
+  state.turnDeadlineAt = new Date(Date.now() + 5 * 60_000).toISOString();
   state.winnerSeat = null;
   state.drawReason = null;
   state.okeyFace = { color: 'yellow', number: 13 };
@@ -403,8 +417,9 @@ try {
   }
   const schema = await pool.query(`SELECT to_regclass('public.okey_games') AS games,
       to_regclass('public.okey_game_players') AS players,
-      to_regclass('public.okey_player_scores') AS scores`);
-  if (!schema.rows[0]?.games || !schema.rows[0]?.players || !schema.rows[0]?.scores) {
+      to_regclass('public.okey_player_scores') AS scores,
+      to_regclass('public.okey_live_connections') AS live_connections`);
+  if (!schema.rows[0]?.games || !schema.rows[0]?.players || !schema.rows[0]?.scores || !schema.rows[0]?.live_connections) {
     throw new Error('Development Okey tables are missing; apply the additive development schema before running this test.');
   }
   cleanupSchemaReady = true;
@@ -420,9 +435,34 @@ try {
   const [ownerToken, inviteeToken, playerTokenA, playerTokenB, outsiderToken] = tokens;
 
   await api('/okey/tables', null, 'GET', undefined, 401);
+  await api('/okey/online-players', null, 'GET', undefined, 401);
   const initialScores = await api('/okey/scores', ownerToken);
   assert.equal(initialScores.mine, null);
   checks += 1;
+
+  const lobbyOwnerSocket = await connect(ownerToken);
+  const lobbyDuplicateSocket = await connect(ownerToken);
+  const lobbyGuestSocket = await connect(tokens[5], base, true);
+  assert.equal((await socketAck(lobbyOwnerSocket, 'okey:lobby:join', {})).ok, true);
+  assert.equal((await socketAck(lobbyDuplicateSocket, 'okey:lobby:join', {})).ok, true);
+  assert.equal((await socketAck(lobbyGuestSocket, 'okey:lobby:join', {})).ok, true);
+  const duplicateOnline = await api('/okey/online-players', ownerToken);
+  assert.equal(duplicateOnline.items.filter((player) => player.userId === userIds[0]).length, 1,
+    'multiple active sockets for one account must produce one online player');
+  assert.equal(duplicateOnline.items.filter((player) => player.userId === userIds[5]).length, 1);
+  assert.equal(duplicateOnline.items.find((player) => player.userId === userIds[0]).nickname,
+    `OkeyTest0${tag.slice(0, 5)}`);
+  checks += 4;
+  lobbyOwnerSocket.disconnect();
+  await waitForOnlinePresence(ownerToken, userIds[0], true);
+  lobbyDuplicateSocket.disconnect();
+  await waitForOnlinePresence(ownerToken, userIds[0], false);
+  const lobbyReconnectSocket = await connect(ownerToken);
+  assert.equal((await socketAck(lobbyReconnectSocket, 'okey:lobby:join', {})).ok, true);
+  const restoredLobby = await waitForOnlinePresence(ownerToken, userIds[0], true);
+  assert.equal(restoredLobby.items.filter((player) => player.userId === userIds[0]).length, 1,
+    'a reconnected account is restored once in the live roster');
+  checks += 2;
 
   const privateTable = await api('/okey/tables', ownerToken, 'POST', {
     mode: 'single', visibility: 'invite',
@@ -441,17 +481,38 @@ try {
   checks += 4;
 
   const privateHostSocket = await connect(ownerToken);
-  const privateInviteSocket = await connect(inviteeToken);
+  const privateInviteSocket = await connect(inviteeToken, base, true);
+  const privateInviteDuplicateSocket = await connect(inviteeToken);
   assert.equal((await socketAck(privateHostSocket, 'okey:join', { gameId: privateId })).ok, true);
-  assert.equal((await socketAck(privateInviteSocket, 'okey:join', { gameId: privateId })).ok, true);
+  const privatePlayerOnline = waitForEvent(privateHostSocket, 'okey:chat',
+    (event) => event.kind === 'system' && event.userId === userIds[1] && event.text.includes('çevrimiçi oldu'));
+  let privateOnlineNoticeCount = 0;
+  const countPrivateOnlineNotice = (event) => {
+    if (event.kind === 'system' && event.userId === userIds[1] && event.text.includes('çevrimiçi oldu')) {
+      privateOnlineNoticeCount += 1;
+    }
+  };
+  privateHostSocket.on('okey:chat', countPrivateOnlineNotice);
+  const privateInviteAcks = await Promise.all([
+    socketAck(privateInviteSocket, 'okey:join', { gameId: privateId }),
+    socketAck(privateInviteDuplicateSocket, 'okey:join', { gameId: privateId }),
+  ]);
+  assert.ok(privateInviteAcks.every((result) => result.ok));
+  assert.equal((await privatePlayerOnline).kind, 'system', 'a real offline-to-online transition is announced in table chat');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  privateHostSocket.off('okey:chat', countPrivateOnlineNotice);
+  assert.equal(privateOnlineNoticeCount, 1, 'simultaneous account sockets announce one online transition');
   const privateChat = waitForEvent(privateHostSocket, 'okey:chat', (event) => event.text === `Private ${tag}`);
   assert.equal((await socketAck(privateInviteSocket, 'okey:chat:send', {
     gameId: privateId, text: `Private ${tag}`,
   })).ok, true);
   assert.equal((await privateChat).userId, userIds[1]);
   const privateCleared = waitForEvent(privateHostSocket, 'okey:chat:clear', (event) => event.gameId === privateId);
+  const privatePlayerLeft = waitForEvent(privateHostSocket, 'okey:chat',
+    (event) => event.kind === 'system' && event.userId === userIds[1] && event.text.includes('masadan ayrıldı'));
   await api(`/okey/tables/${privateId}/leave`, inviteeToken, 'POST');
   await privateCleared;
+  assert.equal((await privatePlayerLeft).kind, 'system', 'table departures are also announced in table chat');
   assert.equal((await socketAck(privateInviteSocket, 'okey:chat:send', {
     gameId: privateId, text: 'should not arrive',
   })).ok, false);
@@ -462,19 +523,52 @@ try {
   }, 409);
   checks += 5;
 
+  const publicCreatedNotice = waitForEvent(lobbyReconnectSocket, 'okey:lobby:changed');
   const publicTable = await api('/okey/tables', tokens[5], 'POST', {
     mode: 'single', visibility: 'public',
   }, 201);
+  await publicCreatedNotice;
   const publicId = publicTable.state.id;
   const preview = await api(`/okey/tables/${publicId}`, outsiderToken);
   assert.equal(preview.status, 'waiting');
   assert.deepEqual(preview.myHand, []);
   assert.ok(preview.players.every((player) => player.isCurrentUser === false));
+  const publicSummary = (await api('/okey/tables', ownerToken)).items.find((item) => item.id === publicId);
+  assert.equal(publicSummary.mode, 'single');
+  assert.equal(publicSummary.playerCount, 1);
+  assert.equal(publicSummary.players.length, 1);
+  assert.deepEqual(
+    { userId: publicSummary.players[0].userId, seat: publicSummary.players[0].seat, isOnline: publicSummary.players[0].isOnline },
+    { userId: userIds[5], seat: 0, isOnline: true },
+    'open table cards include the real seated player and live status',
+  );
+  assert.equal(publicSummary.players[0].nickname, `OkeyTest5${tag.slice(0, 5)}`);
+  const pairedLobbyTable = await api('/okey/tables', ownerToken, 'POST', {
+    mode: 'pairs', visibility: 'public',
+  }, 201);
+  const modeSeparatedTables = (await api('/okey/tables', ownerToken)).items;
+  assert.ok(modeSeparatedTables.some((item) => item.id === publicId && item.mode === 'single'));
+  assert.ok(modeSeparatedTables.some((item) => item.id === pairedLobbyTable.state.id && item.mode === 'pairs'));
   const publicJoin = await api(`/okey/tables/${publicId}/join`, outsiderToken, 'POST', {});
   assert.equal(publicJoin.players.find((player) => player.isCurrentUser).userId, userIds[4]);
+  const publicHostSocket = await connect(tokens[5]);
+  const publicJoinSocket = await connect(outsiderToken);
+  assert.equal((await socketAck(publicHostSocket, 'okey:join', { gameId: publicId })).ok, true);
+  assert.equal((await socketAck(publicJoinSocket, 'okey:join', { gameId: publicId })).ok, true);
+  const playerLeftNotice = waitForEvent(publicHostSocket, 'okey:playerLeft',
+    (event) => event.gameId === publicId && event.userId === userIds[4]);
+  const lobbyAfterPlayerLeft = waitForEvent(lobbyReconnectSocket, 'okey:lobby:changed');
   await api(`/okey/tables/${publicId}/leave`, outsiderToken, 'POST');
+  await playerLeftNotice;
+  await lobbyAfterPlayerLeft;
+  await waitForOnlinePresence(outsiderToken, userIds[4], false);
+  assert.equal((await api(`/okey/tables/${publicId}`, ownerToken)).players.length, 1);
+  const lobbyAfterCancel = waitForEvent(lobbyReconnectSocket, 'okey:lobby:changed');
   assert.equal((await api(`/okey/tables/${publicId}/leave`, tokens[5], 'POST')).status, 'cancelled');
-  checks += 6;
+  await lobbyAfterCancel;
+  assert.equal((await api('/okey/tables', ownerToken)).items.some((item) => item.id === publicId), false);
+  assert.equal((await api(`/okey/tables/${pairedLobbyTable.state.id}/leave`, ownerToken, 'POST')).status, 'cancelled');
+  checks += 12;
 
   const concurrentJoins = await Promise.all([
     api('/okey/tables/quick-join', ownerToken, 'POST', { mode: 'pairs' }),
@@ -514,6 +608,10 @@ try {
   })).ok, true);
   assert.equal((await chatEventMain).userId, userIds[0]);
   assert.equal((await chatEventSecondSession).userId, userIds[0]);
+  const playerOfflineNotice = waitForEvent(socketsForGame[1], 'okey:chat',
+    (event) => event.kind === 'system' && event.userId === userIds[2] && event.text.includes('çevrimdışı oldu'));
+  socketsForGame[2].disconnect();
+  assert.equal((await playerOfflineNotice).kind, 'system', 'last active table disconnect is announced in table chat');
   const chatTable = await pool.query(`SELECT to_regclass('public.okey_chat_messages') AS table_name`);
   assert.equal(chatTable.rows[0].table_name, null, 'ephemeral chat must not have a database message table');
   checks += 3;
@@ -765,11 +863,52 @@ try {
     raceTurn = beforeRestart[0];
     checks += 3;
   }
+  const persistedRestartState = await pool.query('SELECT state FROM okey_games WHERE id=$1', [restartTableId]);
+  const extendedRestartRound = typeof persistedRestartState.rows[0].state === 'string'
+    ? JSON.parse(persistedRestartState.rows[0].state) : persistedRestartState.rows[0].state;
+  extendedRestartRound.turnDeadlineAt = new Date(Date.now() + 5 * 60_000).toISOString();
+  await pool.query('UPDATE okey_games SET state=$2::jsonb WHERE id=$1',
+    [restartTableId, JSON.stringify(extendedRestartRound)]);
+  beforeRestart = await Promise.all(tokens.slice(0, 4).map((token) =>
+    apiAt(firstProcessBase, `/okey/tables/${restartTableId}`, token)));
+  raceTurn = beforeRestart[0];
   const competingOkeyProcess = startOkeyRestartServer();
   restartProcesses.push(competingOkeyProcess);
   const competingProcessBase = await competingOkeyProcess.ready;
   assert.notEqual(firstOkeyProcess.child.pid, competingOkeyProcess.child.pid,
     'the competing requests must reach distinct API operating-system processes');
+  const timeoutTableId = await createFilledInviteTable(firstProcessBase, tokens, 'single');
+  const timeoutTurnPlayer = await apiAt(firstProcessBase, `/okey/tables/${timeoutTableId}`, tokens[0]);
+  const timeoutTurn = timeoutTurnPlayer.players.find((player) => player.seat === timeoutTurnPlayer.turnSeat);
+  assert.ok(timeoutTurn, 'the timed turn belongs to a seated player');
+  const timeoutTurnToken = tokens[userIds.indexOf(timeoutTurn.userId)];
+  const timeoutTurnBefore = await apiAt(firstProcessBase, `/okey/tables/${timeoutTableId}`, timeoutTurnToken);
+  assert.equal(timeoutTurnBefore.phase, 'discard');
+  assert.equal(timeoutTurnBefore.myHand.length, 15);
+  assert.ok(Date.parse(timeoutTurnBefore.turnDeadlineAt) > Date.now(),
+    'a new turn exposes its persisted server deadline');
+  await apiAt(firstProcessBase, `/okey/tables/${timeoutTableId}/auto-play`, timeoutTurnToken, 'POST', {}, 409);
+  const savedTimeoutState = await pool.query('SELECT state FROM okey_games WHERE id=$1', [timeoutTableId]);
+  const expiredRound = typeof savedTimeoutState.rows[0].state === 'string'
+    ? JSON.parse(savedTimeoutState.rows[0].state) : savedTimeoutState.rows[0].state;
+  expiredRound.turnDeadlineAt = new Date(Date.now() - 1000).toISOString();
+  await pool.query('UPDATE okey_games SET state=$2::jsonb WHERE id=$1', [timeoutTableId, JSON.stringify(expiredRound)]);
+  const timedOutRaces = await Promise.all([
+    raceApiAt(firstProcessBase, `/okey/tables/${timeoutTableId}/auto-play`, timeoutTurnToken, {}),
+    raceApiAt(competingProcessBase, `/okey/tables/${timeoutTableId}/auto-play`, timeoutTurnToken, {}),
+  ]);
+  assert.deepEqual(timedOutRaces.map((result) => result.status).sort((a, b) => a - b), [200, 409],
+    'two API processes cannot auto-play the same expired turn twice');
+  const timeoutTurnAfter = await apiAt(firstProcessBase, `/okey/tables/${timeoutTableId}`, timeoutTurnToken);
+  assert.equal(timeoutTurnAfter.version, timeoutTurnBefore.version + 1);
+  assert.equal(timeoutTurnAfter.myHand.length, 14);
+  assert.equal(timeoutTurnAfter.discards.length, timeoutTurnBefore.discards.length + 1);
+  assert.ok(timeoutTurnAfter.status === 'finished' || timeoutTurnAfter.turnSeat !== timeoutTurn.seat,
+    'the timed-out player loses the turn after the automatic discard');
+  assert.equal(timeoutTurnAfter.status === 'playing'
+    ? Date.parse(timeoutTurnAfter.turnDeadlineAt) > Date.now()
+    : timeoutTurnAfter.turnDeadlineAt === null, true);
+  checks += 9;
   const crossProcessScoreTableId = await createFilledInviteTable(firstProcessBase, tokens, 'single');
   const crossProcessScoreState = await apiAt(firstProcessBase,
     `/okey/tables/${crossProcessScoreTableId}`, tokens[0]);
@@ -866,6 +1005,7 @@ try {
     discards: state.discards,
     drawCount: state.drawCount,
     turnSeat: state.turnSeat,
+    turnDeadlineAt: state.turnDeadlineAt,
     winnerUserId: state.winnerUserId,
     scores: state.scores,
     createdAt: state.createdAt,
@@ -1030,6 +1170,7 @@ try {
   });
   await pool.query(`DELETE FROM okey_games WHERE owner_id=ANY($1::text[])
     OR id IN (SELECT game_id FROM okey_game_players WHERE user_id=ANY($1::text[]))`, [userIds]).catch(() => {});
+  await pool.query('DELETE FROM okey_live_connections WHERE user_id=ANY($1::text[])', [userIds]).catch(() => {});
   await pool.query('DELETE FROM okey_player_scores WHERE user_id=ANY($1::text[])', [userIds]).catch(() => {});
   await pool.query('DELETE FROM afilli_auth_sessions WHERE user_id=ANY($1::text[])', [userIds]).catch(() => {});
   await pool.query('DELETE FROM afilli_auth_accounts WHERE user_id=ANY($1::text[])', [userIds]).catch(() => {});
@@ -1039,12 +1180,13 @@ try {
       const leftovers = await pool.query(`SELECT
         (SELECT count(*)::int FROM okey_games WHERE owner_id=ANY($1::text[])
           OR id IN (SELECT game_id FROM okey_game_players WHERE user_id=ANY($1::text[]))) AS games,
+        (SELECT count(*)::int FROM okey_live_connections WHERE user_id=ANY($1::text[])) AS live_connections,
         (SELECT count(*)::int FROM okey_player_scores WHERE user_id=ANY($1::text[])) AS scores,
         (SELECT count(*)::int FROM afilli_auth_sessions WHERE user_id=ANY($1::text[])) AS sessions,
         (SELECT count(*)::int FROM afilli_auth_accounts WHERE user_id=ANY($1::text[])) AS accounts,
         (SELECT count(*)::int FROM community_users WHERE id=ANY($1::text[])) AS users`, [userIds]);
-      assert.deepEqual(leftovers.rows[0], { games: 0, scores: 0, sessions: 0, accounts: 0, users: 0 },
-        'synthetic games, scores, sessions, accounts, and users must be removed after the test');
+      assert.deepEqual(leftovers.rows[0], { games: 0, live_connections: 0, scores: 0, sessions: 0, accounts: 0, users: 0 },
+        'synthetic games, presence, scores, sessions, accounts, and users must be removed after the test');
       checks += 1;
     }
   } finally {

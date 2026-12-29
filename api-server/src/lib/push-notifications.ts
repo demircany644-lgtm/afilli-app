@@ -22,6 +22,7 @@ type DeliveryRow = {
 
 const MAX_ATTEMPTS = 8;
 const EVENT_RETENTION_DAYS = 7;
+const OKEY_VIP_EXPIRY_REMINDER_DAYS = 3;
 let processing = false;
 let vapidConfigured = false;
 let cachedVapidConfig: { publicKey: string; privateKey: string; subject: string } | null = null;
@@ -48,6 +49,9 @@ export function buildSocialPushNotification(row: SocialEventRow) {
   } else if (row.kind === 'follow' && validUserId(row.actorId)) {
     mobileTarget = `/people/${validUserId(row.actorId)}`;
     webTarget = `/profil/${validUserId(row.actorId)}`;
+  } else if (row.kind === 'feedback_reply') {
+    mobileTarget = '/feedback';
+    webTarget = '/profil/ayarlar';
   } else if (row.kind.startsWith('visual_story_')) {
     const storyId = validId(row.visualStoryBookId);
     const chapter = validId(row.visualStoryChapterId);
@@ -112,6 +116,7 @@ export function buildSocialPushNotification(row: SocialEventRow) {
     case 'book_comment': body = `${name}, kitabına yorum yaptı.`; break;
     case 'comment_reply': body = `${name}, yorumuna yanıt verdi.`; break;
     case 'follow': body = `${name} seni takip etmeye başladı.`; break;
+    case 'feedback_reply': body = row.notificationBody ?? 'Geri bildirimin için yeni bir yanıt var.'; break;
     case 'video_like': body = `${name}, videonu beğendi.`; break;
     case 'video_comment': body = `${name}, videona yorum yaptı.`; break;
     case 'admin_publication': body = 'Afilli’de yeni bir yönetici paylaşımı var.'; break;
@@ -151,7 +156,34 @@ export function buildDirectMessagePushNotification(row: DirectMessageEventRow) {
   };
 }
 
-async function enqueueSocialEvents() {
+export async function scheduleOkeyVipExpiryReminders() {
+  const result = await pool.query(`INSERT INTO push_notification_events
+    (recipient_id,event_key,title,body,data,is_eligible,created_at,expires_at)
+    SELECT v.user_id,
+      'okey-vip-expiry:'||to_char(v.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+      'Okey VIP süren bitiyor',
+      'Okey VIP üyeliğin '||
+        to_char(v.expires_at AT TIME ZONE 'Europe/Istanbul','DD.MM.YYYY')||
+        ' tarihinde sona erecek. Tüm lig erişiminin devam etmesi için üyeliğini yenileyebilirsin.',
+      jsonb_build_object(
+        'sourceType','okey_vip_expiry',
+        'vipExpiresAt',to_char(v.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+        'channelId',CASE WHEN coalesce(p.sound_enabled,false) THEN 'system-sound' ELSE 'system' END,
+        'pushSound',CASE WHEN coalesce(p.sound_enabled,false) THEN 'enabled' ELSE 'disabled' END,
+        'mobilePath','/okey',
+        'webPath','/okey?tab=scores'
+      ),
+      true,now(),v.expires_at
+    FROM okey_vip_memberships v
+    LEFT JOIN push_notification_preferences p ON p.user_id=v.user_id
+    WHERE v.starts_at<=now() AND v.expires_at>now()
+      AND v.expires_at<=now()+($1::int*interval '1 day')
+    ON CONFLICT(recipient_id,event_key) DO NOTHING
+    RETURNING id`, [OKEY_VIP_EXPIRY_REMINDER_DAYS]);
+  return result.rowCount ?? 0;
+}
+
+async function enqueueSocialEvents(recipientId: string | null = null) {
   const result = await pool.query<SocialEventRow>(`SELECT n.id,n.recipient_id AS "recipientId",
       n.actor_id AS "actorId",coalesce(u.nickname,'') AS "actorName",n.kind,n.event_key AS "eventKey",
       n.thread_id AS "threadId",n.book_id AS "bookId",n.video_id AS "videoId",
@@ -177,14 +209,15 @@ async function enqueueSocialEvents() {
           AND s.revoked_at IS NULL AND s.created_at<=n.created_at)
       AND NOT EXISTS (SELECT 1 FROM push_notification_events e
         WHERE e.recipient_id=n.recipient_id AND e.event_key='social:'||n.event_key)
-    ORDER BY n.created_at,n.id LIMIT 250`);
+      AND ($1::text IS NULL OR n.recipient_id=$1)
+    ORDER BY n.created_at,n.id LIMIT 250`, [recipientId]);
   for (let i = 0; i < result.rows.length; i += 10) {
     await Promise.all(result.rows.slice(i, i + 10).map(async (row) => {
       const eligible = row.categoryEnabled === true && await isBookNotificationPushEligible(row.recipientId, row.id);
       const notice = buildSocialPushNotification(row);
       await pool.query(`INSERT INTO push_notification_events
         (recipient_id,event_key,title,body,data,is_eligible,created_at,expires_at)
-        VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$7+interval '${EVENT_RETENTION_DAYS} days')
+        VALUES($1,$2,$3,$4,$5::jsonb,$6,$7::timestamptz,$7::timestamptz+interval '${EVENT_RETENTION_DAYS} days')
         ON CONFLICT(recipient_id,event_key) DO NOTHING`,
       [row.recipientId, `social:${row.eventKey}`, notice.title, notice.body, JSON.stringify(notice.data), eligible, row.createdAt]);
     }));
@@ -275,19 +308,29 @@ async function enqueueAdminNotificationBroadcastBatch() {
   }
 }
 
-async function fanOutEvents() {
+async function fanOutEvents(recipientId: string | null = null) {
   await pool.query(`INSERT INTO push_notification_deliveries(event_id,subscription_id)
     SELECT e.id,s.id FROM push_notification_events e
     JOIN push_subscriptions s ON s.owner_id=e.recipient_id AND s.notifications_enabled AND s.revoked_at IS NULL
       AND s.created_at<=e.created_at
+    LEFT JOIN push_notification_preferences p ON p.user_id=e.recipient_id
     WHERE e.expires_at>now() AND e.is_eligible
-    ON CONFLICT(event_id,subscription_id) DO NOTHING`);
+      AND (e.data->>'sourceType' IS DISTINCT FROM 'okey_vip_expiry' OR (
+        coalesce(p.all_push_enabled,true) AND coalesce(p.system_enabled,true)
+        AND EXISTS (SELECT 1 FROM okey_vip_memberships v
+          WHERE v.user_id=e.recipient_id AND v.starts_at<=now() AND v.expires_at>now()
+            AND to_char(v.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+              =e.data->>'vipExpiresAt')
+      ))
+      AND ($1::text IS NULL OR e.recipient_id=$1)
+    ON CONFLICT(event_id,subscription_id) DO NOTHING`, [recipientId]);
   await pool.query(`UPDATE push_notification_deliveries d SET status='expired',lease_until=NULL
     FROM push_notification_events e
-    WHERE d.event_id=e.id AND e.expires_at<=now() AND d.status IN ('pending','sending')`);
+    WHERE d.event_id=e.id AND e.expires_at<=now() AND d.status IN ('pending','sending')
+      AND ($1::text IS NULL OR e.recipient_id=$1)`, [recipientId]);
 }
 
-async function claimDeliveries(limit: number) {
+async function claimDeliveries(limit: number, recipientId: string | null = null) {
   const result = await pool.query<DeliveryRow>(`WITH next AS (
       SELECT d.id FROM push_notification_deliveries d
       JOIN push_notification_events e ON e.id=d.event_id
@@ -295,6 +338,7 @@ async function claimDeliveries(limit: number) {
       WHERE d.status IN ('pending','sending') AND d.next_attempt_at<=now()
         AND (d.lease_until IS NULL OR d.lease_until<now()) AND e.expires_at>now()
         AND s.notifications_enabled AND s.revoked_at IS NULL AND s.owner_id=e.recipient_id
+        AND ($2::text IS NULL OR e.recipient_id=$2)
       ORDER BY d.next_attempt_at,d.created_at
       LIMIT $1 FOR UPDATE OF d SKIP LOCKED
     )
@@ -304,7 +348,7 @@ async function claimDeliveries(limit: number) {
     WHERE d.id=next.id AND e.id=d.event_id AND s.id=d.subscription_id
     RETURNING d.id,d.attempts,s.platform,s.endpoint,s.p256dh_key AS "p256dhKey",
       s.auth_key AS "authKey",s.expo_push_token AS "expoPushToken",
-      e.title,e.body,e.data,e.expires_at AS "expiresAt",e.recipient_id AS "recipientId"`, [limit]);
+      e.title,e.body,e.data,e.expires_at AS "expiresAt",e.recipient_id AS "recipientId"`, [limit, recipientId]);
   return result.rows;
 }
 
@@ -374,12 +418,12 @@ export async function sendExpo(delivery: DeliveryRow) {
   throw Object.assign(new Error('Expo rejected push'), { statusCode: 503 });
 }
 
-async function sendWeb(delivery: DeliveryRow) {
-  await configureVapid();
+async function sendWeb(delivery: DeliveryRow, webPushSender?: typeof sendNotification) {
+  if (!webPushSender) await configureVapid();
   if (!delivery.endpoint || !delivery.p256dhKey || !delivery.authKey) {
     throw Object.assign(new Error('Web push keys are missing'), { statusCode: 410 });
   }
-  await sendNotification({
+  await (webPushSender ?? sendNotification)({
     endpoint: delivery.endpoint,
     keys: { p256dh: delivery.p256dhKey, auth: delivery.authKey },
   }, JSON.stringify({
@@ -391,7 +435,7 @@ async function sendWeb(delivery: DeliveryRow) {
   }), { TTL: Math.max(60, Math.floor((delivery.expiresAt.getTime() - Date.now()) / 1000)) });
 }
 
-async function sendDelivery(delivery: DeliveryRow) {
+async function sendDelivery(delivery: DeliveryRow, webPushSender?: typeof sendNotification) {
   const subscription = await pool.query(`SELECT 1 FROM push_notification_deliveries d
     JOIN push_subscriptions s ON s.id=d.subscription_id
     WHERE d.id=$1 AND d.status='sending' AND d.lease_until>now()
@@ -400,6 +444,23 @@ async function sendDelivery(delivery: DeliveryRow) {
     await pool.query(`UPDATE push_notification_deliveries
       SET status='delivered',sent_at=now(),lease_until=NULL,last_error=NULL WHERE id=$1 AND status='sending'`, [delivery.id]);
     return;
+  }
+  if (delivery.data.sourceType === 'okey_vip_expiry') {
+    const current = await pool.query<{ allowed: boolean }>(`SELECT
+        coalesce(p.all_push_enabled,true) AND coalesce(p.system_enabled,true)
+        AND EXISTS (SELECT 1 FROM okey_vip_memberships v
+          WHERE v.user_id=$1 AND v.starts_at<=now() AND v.expires_at>now()
+            AND to_char(v.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')=$2)
+        AS allowed
+      FROM community_users u
+      LEFT JOIN push_notification_preferences p ON p.user_id=u.id
+      WHERE u.id=$1`, [delivery.recipientId, delivery.data.vipExpiresAt]);
+    if (!current.rows[0]?.allowed) {
+      await pool.query(`UPDATE push_notification_deliveries
+        SET status='expired',lease_until=NULL,last_error='okey_vip_expiry_not_eligible'
+        WHERE id=$1 AND status='sending'`, [delivery.id]);
+      return;
+    }
   }
   if (delivery.data.sourceType === 'social_notification') {
     const current = await pool.query<{ allowed: boolean; read: boolean }>(`SELECT n.read,
@@ -445,7 +506,7 @@ async function sendDelivery(delivery: DeliveryRow) {
   }
   try {
     if (delivery.platform === 'expo') await sendExpo(delivery);
-    else await sendWeb(delivery);
+    else await sendWeb(delivery, webPushSender);
     await pool.query(`UPDATE push_notification_deliveries
       SET status='delivered',sent_at=now(),lease_until=NULL,last_error=NULL WHERE id=$1`, [delivery.id]);
   } catch (error) {
@@ -472,18 +533,25 @@ async function sendDelivery(delivery: DeliveryRow) {
   }
 }
 
-export async function processPushNotificationQueue() {
+export async function processPushNotificationQueue(options: {
+  recipientId?: string;
+  webPushSender?: typeof sendNotification;
+} = {}) {
   if (processing) return;
+  const recipientId = options.recipientId ?? null;
   processing = true;
   try {
-    await enqueueAdminNotificationBroadcastBatch();
-    await enqueueSocialEvents();
-    await enqueueDirectMessageEvents();
-    await fanOutEvents();
-    const deliveries = await claimDeliveries(30);
-    await Promise.all(deliveries.map(sendDelivery));
-    await pool.query(`DELETE FROM push_notification_events
-      WHERE expires_at < now()-interval '30 days'`);
+    if (!recipientId) await scheduleOkeyVipExpiryReminders();
+    if (!recipientId) await enqueueAdminNotificationBroadcastBatch();
+    await enqueueSocialEvents(recipientId);
+    if (!recipientId) await enqueueDirectMessageEvents();
+    await fanOutEvents(recipientId);
+    const deliveries = await claimDeliveries(30, recipientId);
+    await Promise.all(deliveries.map((delivery) => sendDelivery(delivery, options.webPushSender)));
+    if (!recipientId) {
+      await pool.query(`DELETE FROM push_notification_events
+        WHERE expires_at < now()-interval '30 days'`);
+    }
   } catch (error) {
     logger.error({ errorType: error instanceof Error ? error.name : 'Unknown' },
       'Push notification queue processing failed');

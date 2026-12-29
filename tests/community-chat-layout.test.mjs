@@ -25,6 +25,7 @@ test('the home quick-action row omits the Messages shortcut', () => {
   assert.doesNotMatch(homeSource, /\{ key: 'cht', label: 'Mesajlar', href: '\/messages' \}/);
   assert.doesNotMatch(homeSource, /router\.navigate\('\/messages'\)|p\.key === 'cht'/);
   assert.match(homeSource, /const PILLS = \[/);
+  assert.doesNotMatch(homeSource, /key: 'okey'|pill-okey/);
   assert.match(source, /const COMMUNITY_CHAT_CONTENT_VISIBLE = true;/);
   assert.match(homeSource, /testID=\{'pill-' \+ p\.key\}/);
   assert.match(source, /if \(!COMMUNITY_CHAT_CONTENT_VISIBLE\) \{\s*return <View style=\{\{ flex: 1, backgroundColor: magazine\.background \}\} \/>;/);
@@ -262,7 +263,7 @@ test('all CHT messages show the sender and the three-dot interaction menu', () =
 
 test('message names and legacy staff colors receive readable contrast fallbacks', () => {
   assert.match(contrastSource, /export function readableForeground\(/);
-  assert.match(source, /readableForeground\(item\.sender\.staff\?\.color \?\? item\.sender\.usernameColor/);
+  assert.match(source, /readableForeground\(item\.sender\.staff\?\.color \?\? item\.sender\.staffStyle\?\.nameColor \?\? item\.sender\.usernameColor/);
   assert.match(source, /readableForeground\(item\.sender\.staffStyle\?\.textColor, messageBubbleColor, messageDefaultTextColor\)/);
   assert.match(source, /nicknameColorOverride=\{senderColor\}/);
   assert.match(source, /nicknameColorOverride=\{readableForeground\(item\.replyTo\.sender\.staff\?\.color/);

@@ -111,6 +111,16 @@ export const directMessages = pgTable('direct_messages', {
   index('message_quote_target').on(t.replyToId),
   uniqueIndex('message_photo_once').on(t.photoId),
   check('message_nonempty_limit_v2', sql`length(trim(${t.body})) <= 4000 AND (length(trim(${t.body})) > 0 OR ${t.gif} IS NOT NULL OR ${t.photoId} IS NOT NULL OR ${t.sharedVideoId} IS NOT NULL OR ${t.deletedAt} IS NOT NULL OR ${t.mediaExpiredAt} IS NOT NULL)`)]);
+export const directMessageUserDeletions = pgTable('direct_message_user_deletions', {
+  messageId: uuid('message_id').notNull().references(() => directMessages.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => communityUsers.id, { onDelete: 'cascade' }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  changeSequence: bigint('change_sequence', { mode: 'bigint' }).notNull().default(sql`nextval('direct_message_change_seq')`),
+}, (t) => [
+  primaryKey({ columns: [t.messageId, t.userId] }),
+  index('direct_message_user_deletions_user_change').on(t.userId, t.changeSequence),
+  index('direct_message_user_deletions_message').on(t.messageId, t.userId),
+]);
 export const directMessageVoiceUploads = pgTable('direct_message_voice_uploads', {
   id: uuid('id').primaryKey().defaultRandom(),
   threadId: uuid('thread_id').references(() => conversations.id, { onDelete: 'set null' }),

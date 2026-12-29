@@ -6,15 +6,19 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CommunityPerson } from './communityPerson';
+import type { DiscoveryBookCardBookType } from './discoveryBookCardBookType';
 
 export interface DiscoveryBookCard {
   id: string;
   title: string;
   description: string;
   author: CommunityPerson;
+  bookType: DiscoveryBookCardBookType;
   /** @nullable */
   coverUrl?: string | null;
   genres: string[];
+  /** @minimum 0 */
+  chapterCount: number;
   readCount: number;
   likeCount: number;
   commentCount: number;

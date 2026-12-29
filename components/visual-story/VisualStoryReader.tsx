@@ -83,7 +83,7 @@ export function VisualStoryReader({ id }: { id: string }) {
     <ScrollView testID="visual-story-reader" contentContainerStyle={[styles.page, { backgroundColor: colors.background }]} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
         {story.data.coverUrl ? <Image source={{ uri: story.data.coverUrl }} style={styles.hero} resizeMode="cover" /> : null}
-        <Text style={[styles.eyebrow, { color: colors.gold }]}>{story.data.categories.join(' · ')}</Text>
+        <Text style={[styles.eyebrow, { color: colors.gold }]}>GÖRSEL HİKÂYE · {story.data.categories.join(' · ')}</Text>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>{story.data.title}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>Yazan {story.data.authorNickname}</Text>
         <Text style={{ color: colors.foreground, lineHeight: 21, marginTop: 10 }}>{story.data.description}</Text>
@@ -122,11 +122,13 @@ export function VisualStoryReader({ id }: { id: string }) {
             {chapter.data.scenes.map((scene) => (
               <View key={scene.id} testID={`visual-story-scene-${scene.position}`}
                 style={[styles.scene, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                {scene.mediaUrl ? <Image source={{ uri: scene.mediaUrl }} style={styles.sceneImage} resizeMode="cover" />
+                {scene.mediaUrl ? <Image source={{ uri: scene.mediaUrl }} style={styles.sceneImage} resizeMode="cover"
+                  accessibilityLabel={scene.description || scene.title || `Sahne ${scene.position}`} />
                   : <View style={[styles.sceneImage, styles.sceneBlank, { backgroundColor: colors.secondary }]}>
                     <Feather name="image" size={27} color={colors.gold} />
                   </View>}
                 <Text style={[styles.sceneNumber, { color: colors.gold }]}>SAHNE {scene.position}</Text>
+                {scene.title ? <Text style={[styles.chapterTitle, { color: colors.foreground }]}>{scene.title}</Text> : null}
                 <Text style={[styles.sceneText, { color: colors.foreground }]}>{scene.body}</Text>
                 <View style={styles.sceneActions}>
                   <Pressable testID={`visual-story-like-${scene.id}`} accessibilityRole="button"
