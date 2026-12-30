@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "com.afilli.app",
-      "versionCode": 26
+      "versionCode": 27
     },
     "web": {
       "favicon": "./assets/images/icon.png",
