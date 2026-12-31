@@ -31,6 +31,7 @@ async function load(file, dependencies) {
   return module.exports;
 }
 const dependencies = { '@/lib/writer-storage': storage, 'expo-crypto': crypto };
+const writerText = await load('lib/writer-text.ts', { 'expo-crypto': crypto });
 const a = await load('lib/writer-store.ts', dependencies), b = await load('lib/writer-store.ts', dependencies);
 const key = (owner, id) => `afilli:writer:v1:book:${owner}:${id}`;
 const document = (html = '<p>Kaybolmayacak yazı.</p>') => ({ title: 'Yazı', description: '', cover: null, genres: ['Roman'], ageRating: 'all', language: 'Türkçe', completion: 'ongoing', chapters: [{ id: randomUUID(), title: 'Bölüm', html, status: 'draft' }] });
@@ -105,7 +106,7 @@ const api = {
   async changeWriterPublication() { return server; },
   async deleteWriterBook() { if (!online) throw new TypeError('Network failed'); },
 };
-const sync = await load('lib/writer-sync.ts', { 'expo-crypto': crypto, '@workspace/api-client-react': api, '@/lib/writer-store': a, '@/components/bulletins/common': { apiError: (e, fallback) => e.message ?? fallback, OFFLINE: 'Bağlantı yok.' } });
+const sync = await load('lib/writer-sync.ts', { 'expo-crypto': crypto, '@workspace/api-client-react': api, '@/lib/writer-store': a, '@/components/bulletins/common': { apiError: (e, fallback) => e.message ?? fallback, OFFLINE: 'Bağlantı yok.' }, '@/lib/writer-text': writerText });
 const syncId = await create('A');
 assert.equal(await sync.pushBook('A', syncId, () => true), 'offline');
 const pendingId = (await a.readRecord('A', syncId)).pending.saveId;
@@ -123,6 +124,7 @@ const restartedSync = await load('lib/writer-sync.ts', {
   '@workspace/api-client-react': api,
   '@/lib/writer-store': b,
   '@/components/bulletins/common': { apiError: (e, fallback) => e.message ?? fallback, OFFLINE: 'Bağlantı yok.' },
+  '@/lib/writer-text': writerText,
 });
 online = true;
 assert.equal(await restartedSync.pushBook('A', syncId, () => true), 'saved');
@@ -141,11 +143,11 @@ const copy = await sync.resolveConflict('A', syncId);
 assert.equal((await a.readRecord('A', copy)).doc.title.length, 100);
 assert.equal((await a.readRecord('A', syncId)).cloud, true);
 online = false;
-await assert.rejects(sync.deleteBook('A', copy), /Network/);
-assert.ok(await a.readRecord('A', copy));
+await assert.rejects(sync.deleteBook('A', syncId), /Network/);
+assert.ok(await a.readRecord('A', syncId));
 online = true;
-await sync.deleteBook('A', copy);
-assert.equal(await a.readRecord('A', copy), null);
+await sync.deleteBook('A', syncId);
+assert.equal(await a.readRecord('A', syncId), null);
 console.log('PASS lost-response replay, newer-text preservation, live-owner guard, full conflict backup and honest uncertain deletion');
 
 // Real sync/store code, durable restart and adversarial request timing; transport only is simulated.
@@ -171,7 +173,7 @@ const deltaApi = { ...api, async patchWriterBook(id, input, request) {
   return { id, saveId: input.saveId, revision, updatedAt: remote.updatedAt };
 } };
 const loadSync = () => load('lib/writer-sync.ts', { 'expo-crypto': crypto, '@workspace/api-client-react': deltaApi,
-  '@/lib/writer-store': a, '@/components/bulletins/common': { apiError: (e, fallback) => e.message ?? fallback, OFFLINE: 'Bağlantı yok.' } });
+  '@/lib/writer-store': a, '@/components/bulletins/common': { apiError: (e, fallback) => e.message ?? fallback, OFFLINE: 'Bağlantı yok.' }, '@/lib/writer-text': writerText });
 let ds = await loadSync();
 const editLarge = fn => a.updateRecord('A', deltaId, r => ({ ...r, doc: fn(r.doc), version: r.version + 1, editStamp: a.newStamp() }));
 await editLarge(d => ({ ...d, chapters: d.chapters.map((c, i) => i === 51 ? { ...c, html: c.html.replace('</p>', 'yeni</p>') } : c) }));
@@ -238,7 +240,7 @@ const conflictApi = { ...api, async patchWriterBook(_id, input) {
   throw new Error('The stale-revision fixture unexpectedly accepted a write.');
 } };
 const cs = await load('lib/writer-sync.ts', { 'expo-crypto': crypto, '@workspace/api-client-react': conflictApi,
-  '@/lib/writer-store': a, '@/components/bulletins/common': { apiError: () => 'hata', OFFLINE: 'Bağlantı yok.' } });
+  '@/lib/writer-store': a, '@/components/bulletins/common': { apiError: () => 'hata', OFFLINE: 'Bağlantı yok.' }, '@/lib/writer-text': writerText });
 assert.equal(await cs.pushBook('A', conflictId, () => true), 'conflict');
 const clashed = await a.readRecord('A', conflictId);
 assert.ok(clashed.pending && clashed.conflict && a.isDirty(clashed));
@@ -256,7 +258,7 @@ const normalizedApi = { ...api, async saveWriterBook(id, input, request) {
   return { ...book, document: { ...book.document, chapters: book.document.chapters.map(c => ({ ...c, html: '<p>Ham metin</p>' })) } };
 } };
 const ns = await load('lib/writer-sync.ts', { 'expo-crypto': crypto, '@workspace/api-client-react': normalizedApi,
-  '@/lib/writer-store': a, '@/components/bulletins/common': { apiError: () => 'hata', OFFLINE: 'Bağlantı yok.' } });
+  '@/lib/writer-store': a, '@/components/bulletins/common': { apiError: () => 'hata', OFFLINE: 'Bağlantı yok.' }, '@/lib/writer-text': writerText });
 const rawId = await create('A', rawDoc);
 await ns.pushBook('A', rawId, () => true);
 const normalizedRecord = await a.readRecord('A', rawId);

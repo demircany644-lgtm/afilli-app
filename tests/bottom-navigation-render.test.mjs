@@ -324,7 +324,7 @@ test('private-message events and read receipts refresh the server-backed convers
   assert.match(thread, /readConversation\(id, \{ throughSequence: newest\.sequence \}, run\.request\)\.then\(\(\) => \{[\s\S]*?void refreshList\(\);/);
 });
 
-test('the supplied green active state is consistent across Android appearance themes', async () => {
+test('the agreed dock colors stay fixed across Android appearance themes', async () => {
   for (const id of ['classic', 'lava', 'matSiyah', 'koyuLila', 'acikBordo', 'natural', 'kirikBeyaz']) {
     theme = getThemeTokens(id);
     pathname = '/library';
@@ -332,7 +332,10 @@ test('the supplied green active state is consistent across Android appearance th
     await act(async () => { renderer = TestRenderer.create(React.createElement(BottomNavigation)); });
     try {
       const barStyles = styleObjects(renderer.root.findByProps({ testID: 'bottom-navigation-bar' }).props.style);
-      assert.ok(barStyles.some((style) => style.borderColor === 'rgba(255,255,255,0.14)'), `${id} uses the supplied glass outline`);
+      assert.ok(barStyles.some((style) => style.backgroundColor === '#ffffff'), `${id} keeps the white dock`);
+      assert.ok(barStyles.some((style) => style.borderColor === 'rgba(255,255,255,0.14)'), `${id} keeps the white outline`);
+      const writeStyles = styleObjects(renderer.root.findByProps({ testID: 'bottom-navigation-write-circle' }).props.style);
+      assert.ok(writeStyles.some((style) => style.backgroundColor === '#1A1A1A'), `${id} keeps the black writing control`);
       const selected = renderer.root.findByProps({ testID: 'tab-library' });
       assert.equal(selected.props.accessibilityState.selected, true);
       const labelStyles = styleObjects(renderer.root.findByProps({ testID: 'tab-label-library' }).props.style);

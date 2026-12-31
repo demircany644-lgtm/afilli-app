@@ -40,6 +40,7 @@ import okeyRouter from './okey';
 import writerBookRetentionRouter from './writer-book-retention';
 import feedbackRouter from './feedback';
 import adminFeedbackRouter from './admin-feedback';
+import seoRouter from './seo';
 
 const router: IRouter = Router();
 router.use(gifLibraryRouter);
@@ -75,6 +76,7 @@ router.use(videoRouter);
 router.use(profileRouter);
 router.use(messageRouter);
 router.use(writerRouter);
+router.use(seoRouter);
 router.use(discoveryRouter);
 router.use(bookCommunityRouter);
 router.use(visualStoriesRouter);

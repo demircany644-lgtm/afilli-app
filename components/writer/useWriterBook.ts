@@ -198,13 +198,15 @@ export function useWriterBook(owner: string, id: string, offline: boolean) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schedule, isLive]);
 
-  const setCoverLocal = useCallback((img: LocalImage | null, clearCover = false) => {
-    if (!accepting()) return;
+  const setCoverLocal = useCallback(async (img: LocalImage | null, clearCover = false): Promise<boolean> => {
+    if (!accepting()) return false;
     const l = live.current;
-    if (!l) return;
+    if (!l) return false;
     setCoverError(null);
     touch({ ...l, coverLocal: img, doc: clearCover ? { ...l.doc, cover: null } : l.doc });
-    void persistNow().catch(() => undefined);
+    const saved = await persistNow();
+    if (!saved) throw new Error('Kapak cihaz kaydına eklenemedi. Çakışmayı çöz ve tekrar dene.');
+    return true;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [persistNow, isLive]);
 

@@ -343,6 +343,146 @@ export interface DiscoveryBookPage {
   nextCursor: string | null;
 }
 
+export interface PublicSeoSitemapBook {
+  id: string;
+  /** @nullable */
+  publishedAt: string | null;
+  chapterIds: string[];
+}
+
+export type PublicSeoSitemapEnabledLocalesItem = typeof PublicSeoSitemapEnabledLocalesItem[keyof typeof PublicSeoSitemapEnabledLocalesItem];
+
+
+export const PublicSeoSitemapEnabledLocalesItem = {
+  en: 'en',
+  de: 'de',
+  ar: 'ar',
+  fr: 'fr',
+  es: 'es',
+} as const;
+
+export interface PublicSeoSitemap {
+  books: PublicSeoSitemapBook[];
+  /**
+     * @items.minLength 3
+     * @items.maxLength 128
+     */
+  authors: string[];
+  enabledLocales: PublicSeoSitemapEnabledLocalesItem[];
+}
+
+export type PublicSeoLocalesEnabledLocalesItem = typeof PublicSeoLocalesEnabledLocalesItem[keyof typeof PublicSeoLocalesEnabledLocalesItem];
+
+
+export const PublicSeoLocalesEnabledLocalesItem = {
+  en: 'en',
+  de: 'de',
+  ar: 'ar',
+  fr: 'fr',
+  es: 'es',
+} as const;
+
+export interface PublicSeoLocales {
+  enabledLocales: PublicSeoLocalesEnabledLocalesItem[];
+}
+
+export type AdminPublicSeoLocaleLanguage = typeof AdminPublicSeoLocaleLanguage[keyof typeof AdminPublicSeoLocaleLanguage];
+
+
+export const AdminPublicSeoLocaleLanguage = {
+  en: 'en',
+  de: 'de',
+  ar: 'ar',
+  fr: 'fr',
+  es: 'es',
+} as const;
+
+export interface AdminPublicSeoLocale {
+  language: AdminPublicSeoLocaleLanguage;
+  enabled: boolean;
+}
+
+export interface AdminPublicSeoLocales {
+  /**
+     * @minItems 5
+     * @maxItems 5
+     */
+  locales: AdminPublicSeoLocale[];
+}
+
+export type AdminPublicSeoLocaleHealthItemLanguage = typeof AdminPublicSeoLocaleHealthItemLanguage[keyof typeof AdminPublicSeoLocaleHealthItemLanguage];
+
+
+export const AdminPublicSeoLocaleHealthItemLanguage = {
+  en: 'en',
+  de: 'de',
+  ar: 'ar',
+  fr: 'fr',
+  es: 'es',
+} as const;
+
+export interface AdminPublicSeoLocaleHealthItem {
+  language: AdminPublicSeoLocaleHealthItemLanguage;
+  /** @minimum 0 */
+  successCount7d: number;
+  /** @minimum 0 */
+  failureCount7d: number;
+  /** True when at least three public SEO translation requests failed in the latest 24 hourly buckets. This is an administrator warning only and does not pause the locale. */
+  repeatedFailureWarning: boolean;
+  /** @nullable */
+  lastSuccessAt: string | null;
+  /** @nullable */
+  lastFailureAt: string | null;
+}
+
+export interface AdminPublicSeoLocaleHealth {
+  /**
+     * @minItems 5
+     * @maxItems 5
+     */
+  locales: AdminPublicSeoLocaleHealthItem[];
+}
+
+export interface AdminPublicSeoLocalesInput {
+  /**
+     * @minItems 5
+     * @maxItems 5
+     */
+  locales: AdminPublicSeoLocale[];
+}
+
+export interface PublicSeoBookChapter {
+  id: string;
+  title: string;
+  body: string;
+}
+
+export interface PublicSeoBookChapterLink {
+  id: string;
+  title: string;
+}
+
+export interface PublicSeoBookContent {
+  bookId: string;
+  /** @maxLength 240 */
+  title: string;
+  /** @maxLength 1200 */
+  description: string;
+  /** @maxLength 200 */
+  authorName: string;
+  /** @nullable */
+  coverUrl: string | null;
+  /** @items.maxLength 120 */
+  genres: string[];
+  /** @nullable */
+  publishedAt: string | null;
+  /** @maxLength 40 */
+  sourceLanguage: string;
+  chapter: PublicSeoBookChapter | null;
+  /** @maxItems 50 */
+  chapters: PublicSeoBookChapterLink[];
+}
+
 export type BookPromotionPaidPriceDurationDays = typeof BookPromotionPaidPriceDurationDays[keyof typeof BookPromotionPaidPriceDurationDays];
 
 
@@ -8619,6 +8759,23 @@ export const GetDiscoveryBooksCategory = {
   'polisiye-gerilim': 'polisiye-gerilim',
   mafya: 'mafya',
   'psikolojik-iliskiler': 'psikolojik-iliskiler',
+} as const;
+
+export type GetPublicSeoBookContentParams = {
+language: GetPublicSeoBookContentLanguage;
+chapterId?: string;
+};
+
+export type GetPublicSeoBookContentLanguage = typeof GetPublicSeoBookContentLanguage[keyof typeof GetPublicSeoBookContentLanguage];
+
+
+export const GetPublicSeoBookContentLanguage = {
+  tr: 'tr',
+  en: 'en',
+  de: 'de',
+  ar: 'ar',
+  fr: 'fr',
+  es: 'es',
 } as const;
 
 export type GetBookCardsParams = {

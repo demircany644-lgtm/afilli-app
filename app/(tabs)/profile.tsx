@@ -108,7 +108,7 @@ function Profile() {
           </>} />
         <MembershipStatus role={accountRole} membership={activeMembership} scheduled={scheduledMembership}
           payment={pendingMembership} loading={chatMembership.isLoading} error={chatMembership.isError && !chatMembership.data}
-          onRetry={() => { void chatMembership.refetch(); }} onManage={() => go('/premium')} />
+          onRetry={() => { void chatMembership.refetch(); }} onManage={() => go('/web-purchase?kind=premium')} />
         {p.isAdmin ? <OnlineVisibility profile={p} /> : null}
         <View onLayout={(e) => { tabsY.current = e.nativeEvent.layout.y; }}>
           <ProfileTabs profileId={p.id} isMe tab={tab} onTab={setTab} onRules={() => go('/afilli-rules')} />

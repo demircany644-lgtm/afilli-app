@@ -89,6 +89,9 @@ import type {
   AdminPremiumFeatureRequestPage,
   AdminProhibitedImageAttemptPage,
   AdminProhibitedImageCollection,
+  AdminPublicSeoLocaleHealth,
+  AdminPublicSeoLocales,
+  AdminPublicSeoLocalesInput,
   AdminQuoteCardAnalytics,
   AdminRetiredStoreAccessPage,
   AdminStoreOrderDecisionInput,
@@ -294,6 +297,7 @@ import type {
   GetPeopleParams,
   GetProfileConnectionsParams,
   GetProfileContentParams,
+  GetPublicSeoBookContentParams,
   GetReaderReportsParams,
   GetSavedVideosParams,
   GetVideoCommentsParams,
@@ -365,6 +369,9 @@ import type {
   ProhibitedImageUpload,
   ProhibitedImageUploadInput,
   ProhibitedImageUploadStatus,
+  PublicSeoBookContent,
+  PublicSeoLocales,
+  PublicSeoSitemap,
   PushNotificationConfig,
   PushNotificationPreferences,
   PushSubscriptionInput,
@@ -10333,6 +10340,578 @@ export function useGetDiscoveryBooks<TData = Awaited<ReturnType<typeof getDiscov
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetDiscoveryBooksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPublicSeoSitemapContentUrl = () => {
+
+
+
+
+  return `/api/seo/public-sitemap`
+}
+
+export const getPublicSeoSitemapContent = async ( options?: Parameters<typeof customFetch>[1]): Promise<PublicSeoSitemap> => {
+
+  return customFetch<PublicSeoSitemap>(getGetPublicSeoSitemapContentUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublicSeoSitemapContentQueryKey = () => {
+    return [
+    `/api/seo/public-sitemap`
+    ] as const;
+    }
+
+
+export const getGetPublicSeoSitemapContentQueryOptions = <TData = Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublicSeoSitemapContentQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublicSeoSitemapContent>>> = ({ signal }) => getPublicSeoSitemapContent({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPublicSeoSitemapContentQueryResult = NonNullable<Awaited<ReturnType<typeof getPublicSeoSitemapContent>>>
+export type GetPublicSeoSitemapContentQueryError = ErrorType<unknown>
+
+
+export function useGetPublicSeoSitemapContent<TData = Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPublicSeoSitemapContent>>,
+          TError,
+          Awaited<ReturnType<typeof getPublicSeoSitemapContent>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPublicSeoSitemapContent<TData = Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPublicSeoSitemapContent>>,
+          TError,
+          Awaited<ReturnType<typeof getPublicSeoSitemapContent>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPublicSeoSitemapContent<TData = Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPublicSeoSitemapContent<TData = Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoSitemapContent>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPublicSeoSitemapContentQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPublicSeoLocalesUrl = () => {
+
+
+
+
+  return `/api/seo/public-locales`
+}
+
+export const getPublicSeoLocales = async ( options?: Parameters<typeof customFetch>[1]): Promise<PublicSeoLocales> => {
+
+  return customFetch<PublicSeoLocales>(getGetPublicSeoLocalesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublicSeoLocalesQueryKey = () => {
+    return [
+    `/api/seo/public-locales`
+    ] as const;
+    }
+
+
+export const getGetPublicSeoLocalesQueryOptions = <TData = Awaited<ReturnType<typeof getPublicSeoLocales>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoLocales>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublicSeoLocalesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublicSeoLocales>>> = ({ signal }) => getPublicSeoLocales({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoLocales>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPublicSeoLocalesQueryResult = NonNullable<Awaited<ReturnType<typeof getPublicSeoLocales>>>
+export type GetPublicSeoLocalesQueryError = ErrorType<unknown>
+
+
+export function useGetPublicSeoLocales<TData = Awaited<ReturnType<typeof getPublicSeoLocales>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoLocales>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPublicSeoLocales>>,
+          TError,
+          Awaited<ReturnType<typeof getPublicSeoLocales>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPublicSeoLocales<TData = Awaited<ReturnType<typeof getPublicSeoLocales>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoLocales>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPublicSeoLocales>>,
+          TError,
+          Awaited<ReturnType<typeof getPublicSeoLocales>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPublicSeoLocales<TData = Awaited<ReturnType<typeof getPublicSeoLocales>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoLocales>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPublicSeoLocales<TData = Awaited<ReturnType<typeof getPublicSeoLocales>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoLocales>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPublicSeoLocalesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminPublicSeoLocalesUrl = () => {
+
+
+
+
+  return `/api/admin/seo/public-locales`
+}
+
+export const getAdminPublicSeoLocales = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminPublicSeoLocales> => {
+
+  return customFetch<AdminPublicSeoLocales>(getGetAdminPublicSeoLocalesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPublicSeoLocalesQueryKey = () => {
+    return [
+    `/api/admin/seo/public-locales`
+    ] as const;
+    }
+
+
+export const getGetAdminPublicSeoLocalesQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPublicSeoLocalesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPublicSeoLocales>>> = ({ signal }) => getAdminPublicSeoLocales({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminPublicSeoLocalesQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPublicSeoLocales>>>
+export type GetAdminPublicSeoLocalesQueryError = ErrorType<void>
+
+
+export function useGetAdminPublicSeoLocales<TData = Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPublicSeoLocales>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPublicSeoLocales>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminPublicSeoLocales<TData = Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPublicSeoLocales>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPublicSeoLocales>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminPublicSeoLocales<TData = Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminPublicSeoLocales<TData = Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocales>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminPublicSeoLocalesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminPublicSeoLocalesUrl = () => {
+
+
+
+
+  return `/api/admin/seo/public-locales`
+}
+
+export const updateAdminPublicSeoLocales = async (adminPublicSeoLocalesInput: AdminPublicSeoLocalesInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminPublicSeoLocales> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminPublicSeoLocales>(getUpdateAdminPublicSeoLocalesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminPublicSeoLocalesInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminPublicSeoLocalesMutationKey = () => ['updateAdminPublicSeoLocales'] as const;
+
+export const getUpdateAdminPublicSeoLocalesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminPublicSeoLocales>>, TError,UpdateAdminPublicSeoLocalesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminPublicSeoLocales>>, TError,UpdateAdminPublicSeoLocalesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminPublicSeoLocalesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminPublicSeoLocales>>, UpdateAdminPublicSeoLocalesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminPublicSeoLocales(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminPublicSeoLocalesMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminPublicSeoLocales>>>
+    export type UpdateAdminPublicSeoLocalesMutationBody = BodyType<AdminPublicSeoLocalesInput>
+    export type UpdateAdminPublicSeoLocalesMutationError = ErrorType<void>
+    export type UpdateAdminPublicSeoLocalesMutationVariables = {data: BodyType<AdminPublicSeoLocalesInput>}
+
+    export const useUpdateAdminPublicSeoLocales = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminPublicSeoLocales>>, TError,UpdateAdminPublicSeoLocalesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminPublicSeoLocales>>,
+        TError,
+        UpdateAdminPublicSeoLocalesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminPublicSeoLocalesMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminPublicSeoLocaleHealthUrl = () => {
+
+
+
+
+  return `/api/admin/seo/public-locales/health`
+}
+
+export const getAdminPublicSeoLocaleHealth = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminPublicSeoLocaleHealth> => {
+
+  return customFetch<AdminPublicSeoLocaleHealth>(getGetAdminPublicSeoLocaleHealthUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPublicSeoLocaleHealthQueryKey = () => {
+    return [
+    `/api/admin/seo/public-locales/health`
+    ] as const;
+    }
+
+
+export const getGetAdminPublicSeoLocaleHealthQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPublicSeoLocaleHealthQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>> = ({ signal }) => getAdminPublicSeoLocaleHealth({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminPublicSeoLocaleHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>>
+export type GetAdminPublicSeoLocaleHealthQueryError = ErrorType<void>
+
+
+export function useGetAdminPublicSeoLocaleHealth<TData = Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminPublicSeoLocaleHealth<TData = Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminPublicSeoLocaleHealth<TData = Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAdminPublicSeoLocaleHealth<TData = Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminPublicSeoLocaleHealth>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminPublicSeoLocaleHealthQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPublicSeoBookContentUrl = (id: string,
+    params: GetPublicSeoBookContentParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/seo/public-books/${id}?${stringifiedParams}` : `/api/seo/public-books/${id}`
+}
+
+export const getPublicSeoBookContent = async (id: string,
+    params: GetPublicSeoBookContentParams, options?: Parameters<typeof customFetch>[1]): Promise<PublicSeoBookContent> => {
+
+  return customFetch<PublicSeoBookContent>(getGetPublicSeoBookContentUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublicSeoBookContentQueryKey = (id: string,
+    params?: GetPublicSeoBookContentParams,) => {
+    return [
+    `/api/seo/public-books/${id}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetPublicSeoBookContentQueryOptions = <TData = Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError = ErrorType<void>>(id: string,
+    params: GetPublicSeoBookContentParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublicSeoBookContentQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublicSeoBookContent>>> = ({ signal }) => getPublicSeoBookContent(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPublicSeoBookContentQueryResult = NonNullable<Awaited<ReturnType<typeof getPublicSeoBookContent>>>
+export type GetPublicSeoBookContentQueryError = ErrorType<void>
+
+
+export function useGetPublicSeoBookContent<TData = Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError = ErrorType<void>>(
+ id: string,
+    params: GetPublicSeoBookContentParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPublicSeoBookContent>>,
+          TError,
+          Awaited<ReturnType<typeof getPublicSeoBookContent>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPublicSeoBookContent<TData = Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError = ErrorType<void>>(
+ id: string,
+    params: GetPublicSeoBookContentParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPublicSeoBookContent>>,
+          TError,
+          Awaited<ReturnType<typeof getPublicSeoBookContent>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPublicSeoBookContent<TData = Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError = ErrorType<void>>(
+ id: string,
+    params: GetPublicSeoBookContentParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPublicSeoBookContent<TData = Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError = ErrorType<void>>(
+ id: string,
+    params: GetPublicSeoBookContentParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPublicSeoBookContent>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPublicSeoBookContentQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

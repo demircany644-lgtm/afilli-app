@@ -23,7 +23,7 @@ import {
 } from './lib/community-chat-read';
 import { ensureStaffRoleAppearanceSchema, ensureStaffRoleSchema } from './lib/staff-role-schema';
 import { ensureLocaleSchema } from './lib/locale-schema';
-import { purgeExpiredAccountTranslations } from './lib/content-translation';
+import { purgeExpiredAccountTranslations, purgeExpiredPublicSeoTranslations } from './lib/content-translation';
 import { sweepCommunityChatMedia } from './lib/community-chat-media';
 import { sweepExpiredCommunityChatRooms, sweepExpiringCommunityChatRoomWarnings, assertCommunityChatRoomWarningSchema } from './lib/community-chat-room-expiry';
 import { assertVideoSchema, sweepVideoMedia } from './lib/video-cleanup';
@@ -59,6 +59,9 @@ await ensureStaffRoleAppearanceSchema();
 await ensureLocaleSchema();
 await purgeExpiredAccountTranslations().catch((error: unknown) => {
   logger.warn({ errorType: error instanceof Error ? error.name : 'Unknown' }, 'Expired translations could not be removed during startup');
+});
+await purgeExpiredPublicSeoTranslations().catch((error: unknown) => {
+  logger.warn({ errorType: error instanceof Error ? error.name : 'Unknown' }, 'Expired public SEO translations could not be removed during startup');
 });
 await bootstrapAdministrator().catch((error: unknown) => {
   logger.error({ errorType: error instanceof Error ? error.name : 'Unknown' },

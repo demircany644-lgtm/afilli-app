@@ -111,7 +111,8 @@ test('changing themes rerenders role previews without rehydrating or discarding 
   assert.doesNotMatch(hydrateEffect[0], /theme|palette|P\./i);
   assert.match(staffAdminSource, /setDraft\(\(items\) => items\.map\(\(item\) =>/);
   assert.match(themeSource, /const theme = appearance\?\.theme \?\? 'classic'/);
-  assert.match(themeSource, /return getThemeTokens\(theme\)/);
+  assert.match(themeSource, /const tokens = getThemeTokens\(theme, mode\)/);
+  assert.match(themeSource, /return appearance\?\.colors \? applyThemeColors\(tokens, appearance\.colors\) : tokens/);
   assert.match(staffAdminSource, /setDraft\(saved\.items\)/);
 });
 

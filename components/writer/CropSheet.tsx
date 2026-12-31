@@ -13,7 +13,7 @@ export type CropSource = { uri: string; width: number; height: number };
 const FW = 200, FH = 300;
 
 /** Real crop/rotate: the preview math is the same rectangle ImageManipulator renders. */
-export function CropSheet({ source, rotation0 = 0, onCancel, onDone }: { source: CropSource | null; rotation0?: CropSpec['rotation']; onCancel: () => void; onDone: (img: LocalImage) => void }) {
+export function CropSheet({ source, rotation0 = 0, onCancel, onDone }: { source: CropSource | null; rotation0?: CropSpec['rotation']; onCancel: () => void; onDone: (img: LocalImage) => void | Promise<void> }) {
   const W = useWriterPalette();
   const cs = useCsStyles();
   const [spec, setSpec] = useState<CropSpec>({ rotation: rotation0, zoom: 1, dx: 0, dy: 0 });
@@ -30,7 +30,7 @@ export function CropSheet({ source, rotation0 = 0, onCancel, onDone }: { source:
   const rot = (d: 90 | -90) => set({ rotation: (((spec.rotation + d) % 360 + 360) % 360) as CropSpec['rotation'], dx: 0, dy: 0 });
   const apply = async () => {
     setBusy(true); setErr(null);
-    try { onDone(await renderCover(source.uri, source.width, source.height, spec)); }
+    try { await onDone(await renderCover(source.uri, source.width, source.height, spec)); }
     catch (e) { setErr((e as Error)?.message || 'Fotoğraf işlenemedi.'); }
     finally { setBusy(false); }
   };

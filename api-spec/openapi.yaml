@@ -881,6 +881,48 @@ paths:
         - { name: cursor, in: query, schema: { type: string, maxLength: 2048 } }
       responses:
         "200": { description: Visible released book cards in stable ranked pages, content: { application/json: { schema: { $ref: "#/components/schemas/DiscoveryBookPage" } } } }
+  /seo/public-sitemap:
+    get:
+      operationId: getPublicSeoSitemapContent
+      responses:
+        "200": { description: "Public books, published chapter IDs, authors, and enabled SEO locales", content: { application/json: { schema: { $ref: "#/components/schemas/PublicSeoSitemap" } } } }
+  /seo/public-locales:
+    get:
+      operationId: getPublicSeoLocales
+      responses:
+        "200": { description: Enabled public SEO translation languages, content: { application/json: { schema: { $ref: "#/components/schemas/PublicSeoLocales" } } } }
+  /admin/seo/public-locales:
+    get:
+      operationId: getAdminPublicSeoLocales
+      responses:
+        "200": { description: Public SEO translation languages for administrators, content: { application/json: { schema: { $ref: "#/components/schemas/AdminPublicSeoLocales" } } } }
+        "403": { description: Administrator access required }
+    put:
+      operationId: updateAdminPublicSeoLocales
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AdminPublicSeoLocalesInput" } } }
+      responses:
+        "200": { description: Updated public SEO translation languages, content: { application/json: { schema: { $ref: "#/components/schemas/AdminPublicSeoLocales" } } } }
+        "400": { description: Each supported language must appear exactly once }
+        "403": { description: Administrator access required }
+  /admin/seo/public-locales/health:
+    get:
+      operationId: getAdminPublicSeoLocaleHealth
+      responses:
+        "200": { description: "Recent aggregate success and failure signals for public SEO translations, grouped by locale", content: { application/json: { schema: { $ref: "#/components/schemas/AdminPublicSeoLocaleHealth" } } } }
+        "403": { description: Administrator access required }
+  /seo/public-books/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getPublicSeoBookContent
+      parameters:
+        - { name: language, in: query, required: true, schema: { type: string, enum: [tr, en, de, ar, fr, es] } }
+        - { name: chapterId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "AI-translated public book metadata and, when requested, a published chapter", content: { application/json: { schema: { $ref: "#/components/schemas/PublicSeoBookContent" } } } }
+        "404": { description: The book or requested published chapter is not public }
+        "429": { description: Translation retry limit reached for this public page }
   /discovery/promoted-books:
     get:
       operationId: getPromotedBooks
@@ -3585,6 +3627,83 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/DiscoveryBookCard" } }
         nextCursor: { type: [string, "null"] }
+    PublicSeoSitemapBook:
+      type: object
+      required: [id, publishedAt, chapterIds]
+      properties:
+        id: { type: string, format: uuid }
+        publishedAt: { type: ["string", "null"], format: date-time }
+        chapterIds: { type: array, items: { type: string, format: uuid } }
+    PublicSeoSitemap:
+      type: object
+      required: [books, authors, enabledLocales]
+      properties:
+        books: { type: array, items: { $ref: "#/components/schemas/PublicSeoSitemapBook" } }
+        authors: { type: array, items: { type: string, minLength: 3, maxLength: 128 } }
+        enabledLocales: { type: array, items: { type: string, enum: [en, de, ar, fr, es] } }
+    PublicSeoLocales:
+      type: object
+      required: [enabledLocales]
+      properties:
+        enabledLocales: { type: array, items: { type: string, enum: [en, de, ar, fr, es] } }
+    AdminPublicSeoLocale:
+      type: object
+      required: [language, enabled]
+      properties:
+        language: { type: string, enum: [en, de, ar, fr, es] }
+        enabled: { type: boolean }
+    AdminPublicSeoLocales:
+      type: object
+      required: [locales]
+      properties:
+        locales: { type: array, items: { $ref: "#/components/schemas/AdminPublicSeoLocale" }, minItems: 5, maxItems: 5 }
+    AdminPublicSeoLocaleHealthItem:
+      type: object
+      required: [language, successCount7d, failureCount7d, repeatedFailureWarning, lastSuccessAt, lastFailureAt]
+      properties:
+        language: { type: string, enum: [en, de, ar, fr, es] }
+        successCount7d: { type: integer, minimum: 0 }
+        failureCount7d: { type: integer, minimum: 0 }
+        repeatedFailureWarning: { type: boolean, description: "True when at least three public SEO translation requests failed in the latest 24 hourly buckets. This is an administrator warning only and does not pause the locale." }
+        lastSuccessAt: { type: ["string", "null"], format: date-time }
+        lastFailureAt: { type: ["string", "null"], format: date-time }
+    AdminPublicSeoLocaleHealth:
+      type: object
+      required: [locales]
+      properties:
+        locales: { type: array, items: { $ref: "#/components/schemas/AdminPublicSeoLocaleHealthItem" }, minItems: 5, maxItems: 5 }
+    AdminPublicSeoLocalesInput:
+      type: object
+      required: [locales]
+      properties:
+        locales: { type: array, items: { $ref: "#/components/schemas/AdminPublicSeoLocale" }, minItems: 5, maxItems: 5 }
+    PublicSeoBookChapter:
+      type: object
+      required: [id, title, body]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+    PublicSeoBookChapterLink:
+      type: object
+      required: [id, title]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+    PublicSeoBookContent:
+      type: object
+      required: [bookId, title, description, authorName, coverUrl, genres, publishedAt, sourceLanguage, chapter, chapters]
+      properties:
+        bookId: { type: string, format: uuid }
+        title: { type: string, maxLength: 240 }
+        description: { type: string, maxLength: 1200 }
+        authorName: { type: string, maxLength: 200 }
+        coverUrl: { type: ["string", "null"] }
+        genres: { type: array, items: { type: string, maxLength: 120 } }
+        publishedAt: { type: ["string", "null"], format: date-time }
+        sourceLanguage: { type: string, maxLength: 40 }
+        chapter: { oneOf: [{ $ref: "#/components/schemas/PublicSeoBookChapter" }, { type: "null" }] }
+        chapters: { type: array, items: { $ref: "#/components/schemas/PublicSeoBookChapterLink" }, maxItems: 50 }
     BookPromotionPaidPrice:
       type: object
       required: [durationDays, priceKurus]

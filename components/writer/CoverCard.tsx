@@ -70,7 +70,7 @@ export function CoverCard({ api, author, offline, toast }: { api: WriterBookApi;
             {rec.coverLocal && !api.coverBusy && api.signed && !offline ? <Btn label="Yüklemeyi dene" icon="upload-cloud" onPress={() => void api.uploadCover()} testID="cover-retry" style={cc.small} /> : null}
           </View>
           <Pressable testID="cover-remove" accessibilityRole="button" accessibilityLabel="Kapağı kaldır" hitSlop={10} disabled={api.coverBusy}
-            onPress={() => { tap(); api.setCoverLocal(null, true); toast({ text: 'Kapak kaldırıldı.', tone: 'ok', at: Date.now() }); }} style={cc.x}>
+            onPress={() => { tap(); void api.setCoverLocal(null, true).catch(() => undefined); toast({ text: 'Kapak kaldırıldı.', tone: 'ok', at: Date.now() }); }} style={cc.x}>
             <Feather name="x" size={18} color={W.paper} />
           </Pressable>
         </View>
@@ -90,7 +90,7 @@ export function CoverCard({ api, author, offline, toast }: { api: WriterBookApi;
           <View style={cc.grid}>
             {(presets.data ?? []).map((p) => (
               <Pressable key={p.id} testID={'preset-' + p.id} accessibilityRole="button" accessibilityLabel={p.title + ' hazır kapağı'}
-                onPress={() => { tap(); api.setCoverLocal(null); api.edit((d) => ({ ...d, cover: p.cover })); setPresetsOpen(false); toast({ text: p.title + ' kapağı seçildi.', tone: 'ok', at: Date.now() }); }}
+                onPress={() => { tap(); void api.setCoverLocal(null).catch(() => undefined); api.edit((d) => ({ ...d, cover: p.cover })); setPresetsOpen(false); toast({ text: p.title + ' kapağı seçildi.', tone: 'ok', at: Date.now() }); }}
                 style={({ pressed }) => [cc.preset, doc.cover === p.cover && cc.presetOn, pressed && { opacity: 0.7 }]}>
                 <Image source={{ uri: mediaUrl(p.url) }} style={cc.presetImg} />
                 <Text style={cc.presetText} numberOfLines={1}>{p.title}</Text>
@@ -100,7 +100,11 @@ export function CoverCard({ api, author, offline, toast }: { api: WriterBookApi;
         )}
       </Sheet>
       <CropSheet source={crop?.src ?? null} rotation0={crop?.rot ?? 0} onCancel={() => setCrop(null)}
-        onDone={(img) => { setCrop(null); api.setCoverLocal(img); toast({ text: 'Kapak hazır. Önizleme güncellendi.', tone: 'ok', at: Date.now() }); }} />
+        onDone={async (img) => {
+          if (!(await api.setCoverLocal(img))) throw new Error('Kapak cihaz kaydına eklenemedi. Tekrar dene.');
+          setCrop(null);
+          toast({ text: 'Kapak hazır. Önizleme güncellendi.', tone: 'ok', at: Date.now() });
+        }} />
     </View>
   );
 }

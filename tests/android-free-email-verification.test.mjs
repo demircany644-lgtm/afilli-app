@@ -45,11 +45,10 @@ test('Android account settings can request, resend, and verify email after signu
 
 test('Android and iOS purchase choices open the in-app Web IBAN flow without store billing', () => {
   assert.doesNotMatch(home, /android-web-premium/);
-  assert.match(androidWebPremium, /<Redirect href="\/premium" \/>/);
+  assert.match(androidWebPremium, /<Redirect href="\/web-purchase\?kind=premium" \/>/);
   assert.match(premium, /testID="premium-web-purchase"/);
-  assert.match(premium, /pathname: '\/web-purchase', params: \{ kind: 'profile_product', product: 'afilli_premium' \}/);
-  assert.match(premium, /testID="premium-web-chat-plans"/);
   assert.match(premium, /pathname: '\/web-purchase', params: \{ kind: 'premium' \}/);
+  assert.doesNotMatch(premium, /profile_product|premium-web-chat-plans/);
   assert.match(webPurchase, /useCreateAccountWebHandoff/);
   assert.match(webPurchase, /<NativeWebView/);
   assert.match(webPurchase, /sharedCookiesEnabled=\{false\}/);

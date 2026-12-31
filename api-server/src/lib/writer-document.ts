@@ -135,6 +135,17 @@ function legacyId(id: string, index: number) {
   const hex = createHash('sha256').update(`${id}:legacy:${index}`).digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
+export function legacyChapterIds(id: string, body: string) {
+  const ids: string[] = [];
+  for (let start = 0; start < body.length;) {
+    let end = Math.min(start + 50_000, body.length);
+    if (end < body.length && /[\uD800-\uDBFF]/.test(body[end - 1])) end--;
+    ids.push(legacyId(id, ids.length));
+    start = end;
+  }
+  if (!ids.length) ids.push(legacyId(id, 0));
+  return ids;
+}
 export function legacyDocument(row: WriterRow): WriterDocument {
   const parts: string[] = [];
   for (let start = 0; start < row.body.length;) {

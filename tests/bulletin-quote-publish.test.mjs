@@ -82,6 +82,7 @@ function fixture(replies) {
     '@/components/bulletins/common': {
       Avatar: host('Avatar'),
       BookCover: host('BookCover'),
+      Sheet: ({ visible, children, ...props }) => visible ? React.createElement('Sheet', props, children) : null,
       Btn: ({ label, ...props }) => React.createElement('Pressable', props, label),
       apiError: (_error, fallback) => fallback,
       goSignIn: () => {},
@@ -133,6 +134,7 @@ async function press(tree, testID) {
   });
 }
 async function composeQuote(tree) {
+  await press(tree, 'bulletin-composer-mode-menu');
   await press(tree, 'mode-quote');
   await press(tree, 'fixture-book-select');
   const quoteInput = nodeByTestId(tree, 'quote-card-text');

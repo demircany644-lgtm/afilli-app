@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
-const [mobileWriter, webWriter, mobileEditor, webStories, nativeDiscovery, webCards, webHome, webCss] = await Promise.all([
+const [mobileWriter, webWriter, mobileEditor, webStories, nativeDiscovery, webCards, webHome, webCss, visualStoryApi, bulletinApi] = await Promise.all([
   read('../../components/writer/WriterStart.tsx'),
   read('../../afilli-web/src/pages/writer.tsx'),
   read('../../components/visual-story/VisualStoryEditor.tsx'),
@@ -12,6 +12,8 @@ const [mobileWriter, webWriter, mobileEditor, webStories, nativeDiscovery, webCa
   read('../../afilli-web/src/lib/afilli.tsx'),
   read('../../afilli-web/src/pages/home.tsx'),
   read('../../afilli-web/src/index.css'),
+  read('../src/routes/visual-stories.ts'),
+  read('../src/routes/bulletins.ts'),
 ]);
 
 test('Android and web offer both persisted book types from the writer entry', () => {
@@ -45,4 +47,15 @@ test('discovery cards route Visual Stories to their dedicated readers and preser
   assert.match(webHome, /aspect-\[16\/9\]/);
   assert.match(webCss, /\.vs-button\s*\{[^}]*min-height:48px/);
   assert.match(webCss, /\.vs-scene-order button\s*\{[^}]*min-height:48px/);
+});
+
+test('public visual-story and bulletin JSON endpoints do not enter search results', () => {
+  for (const source of [visualStoryApi, bulletinApi]) {
+    assert.match(source, /router\.use\(\(req, res, next\) => \{\s*if \(req\.method === 'GET'\) res\.setHeader\('X-Robots-Tag', 'noindex, nofollow'\);/);
+  }
+});
+
+test('anonymous discovery filters visual stories and bulletins to published, visible records', () => {
+  assert.match(visualStoryApi, /WHERE b\.status='published' AND NOT b\.moderation_hidden/);
+  assert.match(bulletinApi, /FROM bulletins WHERE NOT moderation_hidden/);
 });

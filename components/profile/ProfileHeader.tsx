@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { LocalizedText as Text } from '@/components/locale/LocalizedText';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { makeStyles, useTheme } from '@/hooks/useTheme';
@@ -156,108 +156,29 @@ function ProfilePurchaseOptions({ profile, purchaseInfo, loading, failed }: {
   failed: boolean;
 }) {
   const { magazine: P } = useTheme();
-  const { width: viewportWidth, fontScale } = useWindowDimensions();
-  const vipPlan = purchaseInfo?.plans.find((plan) => plan.enabled && plan.tier === 'vip');
   const vipMembership = purchaseInfo?.membership ?? null;
-  const price = (amount: number | undefined) => amount && amount > 0
-    ? new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 }).format(amount)
-    : 'Fiyat bekleniyor';
-  const items = [
-    {
-      key: 'afilli-premium',
-      title: 'Afilli Premium Üyelik',
-      icon: 'award' as const,
-      owned: profile.premium,
-      manage: true,
-      status: profile.premium ? 'Hesabında etkin' : '30 günlük üyelik',
-      price: purchaseInfo?.profilePrices.afilliPremiumTry,
-    },
-    {
-      key: 'vip-membership',
-      title: 'VIP Üyelik',
-      icon: 'shield' as const,
-      owned: !!vipMembership,
-      manage: true,
-      status: vipMembership ? `Sohbet ${vipMembership.tier.toUpperCase()} etkin`
-        : vipPlan ? `${vipPlan.durationDays} günlük sohbet üyeliği` : 'Paket bekleniyor',
-      price: vipPlan?.priceTry,
-    },
-    {
-      key: 'writer-badge',
-      title: 'Yazar Rozeti',
-      icon: 'edit-3' as const,
-      owned: (profile.purchasedWriterBadges ?? []).includes('writer'),
-      manage: false,
-      status: (profile.purchasedWriterBadges ?? []).includes('writer') ? 'Hesabında var' : 'Kalıcı profil rozeti',
-      price: purchaseInfo?.profilePrices.writerBadgeTry,
-    },
-    {
-      key: 'master-writer-badge',
-      title: 'Usta Yazar Rozeti',
-      icon: 'star' as const,
-      owned: (profile.purchasedWriterBadges ?? []).includes('master'),
-      manage: false,
-      status: (profile.purchasedWriterBadges ?? []).includes('master') ? 'Hesabında var' : 'Kalıcı profil rozeti',
-      price: purchaseInfo?.profilePrices.masterWriterBadgeTry,
-    },
-  ];
-  const priceInfo = failed ? 'Fiyat bilgisi alınamadı' : loading ? 'Fiyat bilgisi yükleniyor' : undefined;
-  const availableRowWidth = Math.max(0, viewportWidth - 78);
-  const minimumCardWidth = 120 + Math.min(Math.max(fontScale - 1, 0), 1) * 35;
-  const columnCount = Math.max(1, Math.min(4, Math.floor((availableRowWidth + 6) / (minimumCardWidth + 6))));
-  const cardBasis = columnCount === 1 ? '100%' : columnCount === 2 ? '48%' : columnCount === 3 ? '31%' : '23%';
+  const status = loading ? 'Üyelik bilgileri yükleniyor'
+    : failed ? 'Üyelik durumu alınamadı'
+      : profile.premium ? 'Afilli Premium hesabında etkin'
+        : vipMembership ? `Sohbet ${vipMembership.tier.toUpperCase()} üyeliği etkin`
+          : 'Aktif abonelik bulunmuyor';
   return (
     <View style={purchaseStyles.section} testID="profile-purchase-options">
       <View style={[purchaseStyles.frame, { backgroundColor: P.background, borderColor: P.gold }]}>
-        <Text accessibilityRole="header" style={[purchaseStyles.heading, { color: P.gold }]}>Üyelikler ve yazar rozetleri</Text>
-        <View style={purchaseStyles.row}>
-        {items.map((item) => (
-          <Pressable
-            key={item.key}
-            accessible
-            accessibilityRole="button"
-            accessibilityLanguage="tr-TR"
-            accessibilityLabel={item.owned
-              ? `${item.title}. ${item.status}. ${priceInfo ?? `Fiyat: ${price(item.price)}`}. ${item.manage ? 'Yönet.' : 'Etkin.'}`
-              : `${item.title}. ${item.status}. ${priceInfo ?? `Fiyat: ${price(item.price)}`}. IBAN ve dekontla Web ödeme sayfasından satın al.`}
-            testID={`profile-purchase-${item.key}`}
-            onPress={() => {
-              if (item.owned) {
-                if (item.manage) router.push('/premium');
-                else Alert.alert(item.title, 'Bu hak hesabında etkin.');
-                return;
-              }
-              const product = item.key === 'afilli-premium' ? 'afilli_premium'
-                : item.key === 'vip-membership' ? 'vip_membership'
-                  : item.key === 'writer-badge' ? 'writer_badge_writer'
-                    : 'writer_badge_master';
-              router.push({ pathname: '/web-purchase', params: { kind: 'profile_product', product } });
-            }}
-            style={({ pressed }) => [
-              purchaseStyles.card,
-              { borderColor: P.gold, opacity: pressed ? 0.78 : 1, flexBasis: cardBasis },
-            ]}
-          >
-            <LinearGradient colors={[P.card, P.background]} style={purchaseStyles.cardFill}>
-              <View style={[purchaseStyles.icon, { borderColor: P.gold }]}>
-                <Feather name={item.icon} size={18} color={P.gold} />
-              </View>
-              <Text allowFontScaling style={[purchaseStyles.title, { color: P.text }]}>{item.title}</Text>
-              <Text allowFontScaling style={[purchaseStyles.status, { color: item.owned ? P.gold : P.muted }]}>
-                {item.status}
-              </Text>
-              <Text allowFontScaling style={[purchaseStyles.price, { color: P.text }]}>
-                {priceInfo ?? `Fiyat: ${price(item.price)}`}
-              </Text>
-              <View style={[purchaseStyles.buy, { backgroundColor: item.owned ? P.input : P.gold }]}>
-                <Text allowFontScaling style={[purchaseStyles.buyText, { color: item.owned ? P.text : P.background }]}>
-                  {item.owned ? (item.manage ? 'Yönet' : 'Etkin') : 'Satın Al'}
-                </Text>
-              </View>
-            </LinearGradient>
-          </Pressable>
-        ))}
-        </View>
+        <Text accessibilityRole="header" style={[purchaseStyles.heading, { color: P.gold }]}>Abonelikler ve üyelikler</Text>
+        <Text testID="profile-subscription-status" style={[purchaseStyles.status, { color: P.muted }]}>{status}</Text>
+        <Pressable
+          testID="profile-open-web-subscriptions"
+          accessible
+          accessibilityRole="link"
+          accessibilityLanguage="tr-TR"
+          accessibilityLabel="Abonelik ve satın alma seçeneklerini Web sitesinde görüntüle"
+          onPress={() => router.push({ pathname: '/web-purchase', params: { kind: 'premium' } })}
+          style={({ pressed }) => [purchaseStyles.webLink, { backgroundColor: P.gold, opacity: pressed ? 0.78 : 1 }]}
+        >
+          <Feather name="external-link" size={16} color={P.background} />
+          <Text allowFontScaling style={[purchaseStyles.webLinkText, { color: P.background }]}>Web seçeneklerini aç</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -265,17 +186,11 @@ function ProfilePurchaseOptions({ profile, purchaseInfo, loading, failed }: {
 
 const purchaseStyles = StyleSheet.create({
   section: { width: '100%', marginTop: 15 },
-  frame: { borderWidth: 1, borderRadius: 20, padding: 7, gap: 7 },
+  frame: { borderWidth: 1, borderRadius: 20, padding: 12, gap: 8 },
   heading: { fontFamily: F.semi, fontSize: 12, lineHeight: 16, letterSpacing: 1.1, textTransform: 'uppercase', textAlign: 'center' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  card: { flexGrow: 0, flexShrink: 0, minWidth: 0, minHeight: 176, borderWidth: 1, borderRadius: 15 },
-  cardFill: { flex: 1, minHeight: 174, alignItems: 'center', justifyContent: 'flex-start', gap: 7, paddingHorizontal: 7, paddingVertical: 10 },
-  icon: { width: 31, height: 31, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.18)' },
-  title: { width: '100%', fontFamily: F.serifBold, fontSize: 13, lineHeight: 18, textAlign: 'center' },
-  status: { width: '100%', fontFamily: F.med, fontSize: 11, lineHeight: 15, textAlign: 'center' },
-  price: { width: '100%', fontFamily: F.semi, fontSize: 12, lineHeight: 16, textAlign: 'center' },
-  buy: { minHeight: 32, width: '100%', justifyContent: 'center', borderRadius: 12, paddingHorizontal: 5, paddingVertical: 4, marginTop: 'auto' },
-  buyText: { fontFamily: F.semi, fontSize: 11, lineHeight: 15, textAlign: 'center' },
+  status: { fontFamily: F.med, fontSize: 12, lineHeight: 17, textAlign: 'center' },
+  webLink: { minHeight: 38, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 19 },
+  webLinkText: { fontFamily: F.semi, fontSize: 12 },
 });
 
 function ProfileMetric({ icon, value, label, onPress, testID }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; value: string; label: string; onPress: () => void; testID: string }) {

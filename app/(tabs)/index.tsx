@@ -24,7 +24,7 @@ import { getHomePalette } from '@/lib/homeLuxuryPalette';
 
 const PILLS = [
   { key: 'store', label: 'Mağazam', href: '/store' },
-  { key: 'premium', label: 'Abonelikler', href: '/premium' },
+  { key: 'premium', label: 'Abonelikler', href: '/web-purchase?kind=premium' },
   { key: 'visual-stories', label: 'Görsel Hikâyeler', href: '/visual-stories' },
   { key: 'bulten', label: 'Bültenler', href: '/bultenler' },
 ] as const;

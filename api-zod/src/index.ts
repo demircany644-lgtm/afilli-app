@@ -18,4 +18,5 @@ export type {
   GetVideoCommentsParams,
   GetVisualStorySceneCommentsParams,
   GetVisualStorySharePreviewParams,
+  GetPublicSeoBookContentParams,
 } from './generated/types';

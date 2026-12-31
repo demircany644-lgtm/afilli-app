@@ -32,7 +32,7 @@ export function BottomNavigation() {
   const pathname = usePathname();
   const { width, fontScale } = useWindowDimensions();
   const theme = useTheme();
-  const navColors = getBottomNavigationColors(theme);
+  const navColors = getBottomNavigationColors();
   const activeTab = getBottomNavigationTab(pathname);
   const { conversations } = useDirectMessages();
   const unreadMessages = conversations.reduce((sum, conversation) => sum + conversation.unreadCount, 0);

@@ -26,3 +26,11 @@ test('author access price and availability refresh at most five seconds after an
   assert.match(webRoutes, /getGetVisualStoryAccessQueryKey\(\), enabled: !!user, staleTime: 0,[\s\S]*?refetchInterval: 5_000/);
   assert.match(webAdmin, /qc\.invalidateQueries\(\{queryKey:getGetVisualStoryAccessQueryKey\(\)\}\)/);
 });
+
+test('mobile visual story access shows no purchase price and opens the Web options', async () => {
+  const source = await read('../components/visual-story/VisualStoryLibrary.tsx');
+  assert.match(source, /Web sayfasında görüntülenir/);
+  assert.match(source, /testID="visual-story-start-access-payment"/);
+  assert.match(source, /openCheckout\(\)/);
+  assert.doesNotMatch(source, /access\.data\.priceTry\?\.toLocaleString/);
+});

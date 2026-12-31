@@ -59,6 +59,7 @@ const keyboard = {
 const nativeMocks = {
   react: React,
   '@/components/locale/LocalizedText': { LocalizedText: host('Text') },
+  '@/hooks/useTheme': { useTheme: () => ({ mode: 'dark' }) },
   'react-native': {
     View: host('View'),
     Pressable: host('Pressable'),
@@ -119,6 +120,7 @@ const webMocks = {
   },
   '@/lib/afilli': { useSession: () => ({ user: { id: 'synthetic-signed-in-user' }, isLoading: false }) },
   '@/components/install-prompt': { InstallBanner: () => null },
+  '@/components/language-picker': { LanguagePicker: () => null },
   '@/pages/auth': { RegisterPage: () => null },
   '@/lib/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
   '@/lib/navigation': { isShellTabActive },
@@ -176,9 +178,13 @@ test('synthetic signed-in web and native menus match on phone and tablet widths'
 
   assert.match(webShellSource, /useSession\(\)/);
   assert.equal(webMocks['@/lib/afilli'].useSession().user.id, 'synthetic-signed-in-user');
-  assert.match(webStyles, /width:calc\(100% - 36px\)/);
-  assert.match(webStyles, /max-width:344px/);
-  assert.match(webStyles, /@media\(min-width:681px\)\s*\{\s*\.app-bottom-nav,\.writer-bottom-nav \{ max-width:980px; \}/);
+  assert.match(webStyles, /--bottom-dock-side-inset:36px/);
+  assert.match(webStyles, /--bottom-dock-max-width:344px/);
+  assert.match(webStyles, /bottom:calc\(var\(--bottom-dock-bottom-offset\) \+ env\(safe-area-inset-bottom,0px\)\)/);
+  assert.match(webStyles, /width:calc\(100% - var\(--bottom-dock-side-inset\)\)/);
+  assert.match(webStyles, /max-width:var\(--bottom-dock-max-width\)/);
+  assert.match(webStyles, /--bottom-dock-wide-max-width:980px/);
+  assert.match(webStyles, /@media\(min-width:681px\)\s*\{\s*\.app-bottom-nav,\.writer-bottom-nav \{ max-width:var\(--bottom-dock-wide-max-width\); \}/);
 
   for (const width of widths) {
     nativeWidth = width;

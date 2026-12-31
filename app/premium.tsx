@@ -190,10 +190,7 @@ function PremiumScreen() {
         <View style={{ paddingHorizontal: 20, marginBottom: 8, gap: 8 }}>
           <Notice text="Uygulamadaki satın almalar Web sayfasında IBAN, dekont ve yönetici onayıyla tamamlanır. Uygulama mağazası ödemesi ve geri yükleme kullanılmaz." />
           <Notice text="Daha önce başlatılmış Google Play veya App Store aboneliğin varsa otomatik yenilemeyi mağaza hesabından iptal et. Uygulama bunu senin adına iptal edemez; bu işlem iade sağlamaz." />
-          {userId ? <FoilButton label="Web IBAN seçeneklerini aç" icon="external-link" testID="premium-web-purchase"
-            onPress={() => router.push({ pathname: '/web-purchase', params: { kind: 'profile_product', product: 'afilli_premium' } })}
-            style={{ flex: 0 }} /> : null}
-          {userId ? <FoilButton label="Sohbet VIP / Premium paketleri" icon="message-circle" testID="premium-web-chat-plans"
+          {userId ? <FoilButton label="Abonelik ve satın alma seçeneklerini Web'de aç" icon="external-link" testID="premium-web-purchase"
             onPress={() => router.push({ pathname: '/web-purchase', params: { kind: 'premium' } })}
             style={{ flex: 0 }} /> : null}
         </View>

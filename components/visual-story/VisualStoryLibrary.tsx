@@ -113,7 +113,7 @@ export function VisualStoryLibrary() {
                 <Text style={{ color: colors.foreground, fontWeight: '700' }}>Görsel hikâye yazar erişimi</Text>
                 <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 18, marginTop: 3 }}>
                   {access.data?.checkoutAvailable
-                    ? `Yönetici tarafından belirlenen tek seferlik erişim ücreti: ${access.data.priceTry?.toLocaleString('tr-TR')} TL. Web IBAN sayfasında dekont gönderilir; erişim yönetici onayından sonra açılır.`
+                    ? 'Yazar erişim seçenekleri, fiyat ve dekont adımları Web sayfasında görüntülenir.'
                     : 'Erişim ve ücret yönetici tarafından açıldığında başvuru yapılabilir.'}
                 </Text>
                 {sharedPayments.data?.find((payment) => payment.purpose === 'visual_story_creator_access') ? (
@@ -125,7 +125,7 @@ export function VisualStoryLibrary() {
               {access.data?.checkoutAvailable ? (
                 <Pressable testID="visual-story-start-access-payment" accessibilityRole="button"
                   onPress={() => void openCheckout()} style={[styles.smallButton, { backgroundColor: colors.primary }]}>
-                  <Text style={{ color: colors.primaryForeground, fontSize: 12, fontWeight: '700' }}>Web IBAN sayfası</Text>
+                  <Text style={{ color: colors.primaryForeground, fontSize: 12, fontWeight: '700' }}>Web seçeneklerini aç</Text>
                 </Pressable>
               ) : null}
             </View>

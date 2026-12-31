@@ -40,6 +40,11 @@ import {
 
 const router: IRouter = Router();
 
+router.use((req, res, next) => {
+  if (req.method === 'GET') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  next();
+});
+
 router.post('/community-profile', route(async (req, res) => {
   const person = await requirePerson(req);
   const input = parse(SaveCommunityProfileBody, req.body);

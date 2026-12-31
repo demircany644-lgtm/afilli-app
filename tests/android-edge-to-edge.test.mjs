@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const read = (relativePath) => readFileSync(path.join(appRoot, relativePath), 'utf8');
 const appConfig = JSON.parse(read('app.json'));
 const appPackage = JSON.parse(read('package.json'));
+const androidEdgeToEdgePlugin = require('../plugins/with-android-edge-to-edge.js');
 
 function dependencyRange(name) {
   return appPackage.dependencies?.[name] ?? appPackage.devDependencies?.[name];
@@ -49,6 +50,38 @@ function sourceFiles(directory) {
 test('Android config keeps platform identity and does not disable edge-to-edge', () => {
   assert.equal(appConfig.expo.android.package, 'com.afilli.app');
   assert.notEqual(appConfig.expo.android.edgeToEdgeEnabled, false);
+  assert.ok(appConfig.expo.plugins.includes('./plugins/with-android-edge-to-edge'));
+  assert.equal(
+    appConfig.expo.plugins.filter(
+      (plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === 'expo-build-properties',
+    ).length,
+    1,
+  );
+});
+
+test('the Android edge-to-edge Gradle flag is explicitly enabled without duplicates', () => {
+  const properties = [
+    { type: 'property', key: 'edgeToEdgeEnabled', value: 'false' },
+    { type: 'property', key: 'unrelatedProperty', value: 'kept' },
+  ];
+  const result = androidEdgeToEdgePlugin.ensureEdgeToEdgeEnabled(properties);
+
+  assert.deepEqual(result, [
+    { type: 'property', key: 'edgeToEdgeEnabled', value: 'true' },
+    { type: 'property', key: 'unrelatedProperty', value: 'kept' },
+  ]);
+
+  androidEdgeToEdgePlugin.ensureEdgeToEdgeEnabled(result);
+  assert.equal(result.filter((property) => property.key === 'edgeToEdgeEnabled').length, 1);
+});
+
+test('Android release enables R8 and unused-resource shrinking', () => {
+  const buildProperties = appConfig.expo.plugins.find(
+    (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-build-properties',
+  )?.[1]?.android;
+
+  assert.equal(buildProperties?.enableMinifyInReleaseBuilds, true);
+  assert.equal(buildProperties?.enableShrinkResourcesInReleaseBuilds, true);
 });
 
 test('the root provides safe-area measurements and configures status-bar icons only', () => {
@@ -88,7 +121,7 @@ test('Afilli-owned Android-facing source does not call deprecated Window APIs', 
   assert.deepEqual(violations, []);
 });
 
-test('image-picker and inset packages match the installed Expo SDK matrix', () => {
+test('native build and inset packages match the installed Expo SDK matrix', () => {
   const expoPackagePath = require.resolve('expo/package.json', { paths: [appRoot] });
   const bundledModules = JSON.parse(readFileSync(
     path.join(path.dirname(expoPackagePath), 'bundledNativeModules.json'),
@@ -96,6 +129,7 @@ test('image-picker and inset packages match the installed Expo SDK matrix', () =
   ));
 
   for (const name of [
+    'expo-build-properties',
     'expo-image-picker',
     'expo-status-bar',
     'react-native-safe-area-context',

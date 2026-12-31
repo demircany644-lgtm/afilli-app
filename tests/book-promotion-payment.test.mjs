@@ -19,16 +19,19 @@ test('published books show the paid-promotion action beneath copy in the native 
 });
 
 test('an uncertain payment-request retry reuses its client ID and refreshes the request state', async () => {
-  const [payment, route] = await Promise.all([
+  const [payment, route, retry] = await Promise.all([
     read('../components/writer/BookPromotionPayment.tsx'),
     read('../../api-server/src/routes/community-chat-membership.ts'),
+    read('../../api-server/src/lib/community-chat-payment-retry.ts'),
   ]);
   assert.match(payment, /const createClientId = React\.useRef<string \| null>\(null\)/);
   assert.match(payment, /clientId: createClientId\.current \?\? \(createClientId\.current = randomUUID\(\)\)/);
   assert.match(payment, /if \(duration !== price\.durationDays\) createClientId\.current = null/);
   assert.match(payment, /Tanıtım ödeme talebi oluşturulamadı\.[\s\S]*await refresh\(\)\.catch\(\(\) => undefined\)/);
   assert.match(route, /community-chat-payment-create:\$\{actor\.id\}:\$\{input\.purpose\}:\$\{input\.clientId\}/);
-  assert.match(route, /const openRequest =[\s\S]*status IN \('awaiting_payment','awaiting_receipt','under_review'\)/);
+  assert.match(route, /getReapplicationStatus\(\s*actor\.id,\s*input\.purpose,\s*db/);
+  assert.match(retry, /ORDER BY created_at DESC,id DESC\s*LIMIT 1/);
+  assert.match(retry, /\['awaiting_payment', 'awaiting_receipt', 'under_review'\]\.includes\(latest\.status\)/);
 });
 
 test('native admin can edit all three prices and review paid receipts', async () => {

@@ -108,7 +108,7 @@ test('native WebView retry requests a newly issued one-time code', () => {
   assert.match(nativeRoute, /mutateAsync\(\{ data: \{\} \}\)/);
   assert.match(nativeRoute, /key=\{handoffUrl\}/);
   assert.match(nativeRoute, /setHandoffUrl\(buildNativeChatHandoffUrl\(CHAT_ORIGIN, code, from\)\)/);
-  assert.match(nativeRoute, /\[isLoaded, userId, attempt, mutateAsync, from\]/);
+  assert.match(nativeRoute, /\[isLoaded, userId, attempt, mutateAsync, from, openSignIn\]/);
   assert.match(webHandoff, /setCode\(value\)[\s\S]*?void exchange\(value\)/);
   assert.match(webHandoff, /window\.history\.replaceState/);
 });
@@ -129,10 +129,11 @@ test('Android purchase choices keep checkout in-app and use the Web IBAN handoff
   const premium = readFileSync(new URL('../app/premium.tsx', import.meta.url), 'utf8');
   const webPurchase = readFileSync(new URL('../app/web-purchase.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(home, /router\.push\('\/android-web-premium'\)/);
-  assert.match(route, /<Redirect href="\/premium" \/>/);
+  assert.match(route, /<Redirect href="\/web-purchase\?kind=premium" \/>/);
   assert.doesNotMatch(route, /from ['"]react-native-webview['"]|useCreateAccountWebHandoff/);
   assert.match(premium, /testID="premium-web-purchase"/);
-  assert.match(premium, /testID="premium-web-chat-plans"/);
+  assert.match(premium, /params: \{ kind: 'premium' \}/);
+  assert.doesNotMatch(premium, /profile_product|profilePrices|testID="premium-web-chat-plans"/);
   assert.match(webPurchase, /useCreateAccountWebHandoff/);
   assert.match(webPurchase, /<NativeWebView/);
   assert.match(webPurchase, /sharedCookiesEnabled=\{false\}/);

@@ -2632,6 +2632,130 @@ export const GetDiscoveryBooksResponse = zod.object({
 })
 
 
+export const getPublicSeoSitemapContentResponseAuthorsItemMin = 3;
+export const getPublicSeoSitemapContentResponseAuthorsItemMax = 128;
+
+
+
+export const GetPublicSeoSitemapContentResponse = zod.object({
+  "books": zod.array(zod.object({
+  "id": zod.uuid(),
+  "publishedAt": zod.coerce.date().nullable(),
+  "chapterIds": zod.array(zod.uuid())
+})),
+  "authors": zod.array(zod.string().min(getPublicSeoSitemapContentResponseAuthorsItemMin).max(getPublicSeoSitemapContentResponseAuthorsItemMax)),
+  "enabledLocales": zod.array(zod.enum(['en', 'de', 'ar', 'fr', 'es']))
+})
+
+
+export const GetPublicSeoLocalesResponse = zod.object({
+  "enabledLocales": zod.array(zod.enum(['en', 'de', 'ar', 'fr', 'es']))
+})
+
+
+export const getAdminPublicSeoLocalesResponseLocalesMin = 5;
+export const getAdminPublicSeoLocalesResponseLocalesMax = 5;
+
+
+
+export const GetAdminPublicSeoLocalesResponse = zod.object({
+  "locales": zod.array(zod.object({
+  "language": zod.enum(['en', 'de', 'ar', 'fr', 'es']),
+  "enabled": zod.boolean()
+})).min(getAdminPublicSeoLocalesResponseLocalesMin).max(getAdminPublicSeoLocalesResponseLocalesMax)
+})
+
+
+export const updateAdminPublicSeoLocalesBodyLocalesMin = 5;
+export const updateAdminPublicSeoLocalesBodyLocalesMax = 5;
+
+
+
+export const UpdateAdminPublicSeoLocalesBody = zod.object({
+  "locales": zod.array(zod.object({
+  "language": zod.enum(['en', 'de', 'ar', 'fr', 'es']),
+  "enabled": zod.boolean()
+})).min(updateAdminPublicSeoLocalesBodyLocalesMin).max(updateAdminPublicSeoLocalesBodyLocalesMax)
+})
+
+export const updateAdminPublicSeoLocalesResponseLocalesMin = 5;
+export const updateAdminPublicSeoLocalesResponseLocalesMax = 5;
+
+
+
+export const UpdateAdminPublicSeoLocalesResponse = zod.object({
+  "locales": zod.array(zod.object({
+  "language": zod.enum(['en', 'de', 'ar', 'fr', 'es']),
+  "enabled": zod.boolean()
+})).min(updateAdminPublicSeoLocalesResponseLocalesMin).max(updateAdminPublicSeoLocalesResponseLocalesMax)
+})
+
+
+export const getAdminPublicSeoLocaleHealthResponseLocalesItemSuccessCount7dMin = 0;
+
+export const getAdminPublicSeoLocaleHealthResponseLocalesItemFailureCount7dMin = 0;
+
+export const getAdminPublicSeoLocaleHealthResponseLocalesMin = 5;
+export const getAdminPublicSeoLocaleHealthResponseLocalesMax = 5;
+
+
+
+export const GetAdminPublicSeoLocaleHealthResponse = zod.object({
+  "locales": zod.array(zod.object({
+  "language": zod.enum(['en', 'de', 'ar', 'fr', 'es']),
+  "successCount7d": zod.int().min(getAdminPublicSeoLocaleHealthResponseLocalesItemSuccessCount7dMin),
+  "failureCount7d": zod.int().min(getAdminPublicSeoLocaleHealthResponseLocalesItemFailureCount7dMin),
+  "repeatedFailureWarning": zod.boolean().describe('True when at least three public SEO translation requests failed in the latest 24 hourly buckets. This is an administrator warning only and does not pause the locale.'),
+  "lastSuccessAt": zod.coerce.date().nullable(),
+  "lastFailureAt": zod.coerce.date().nullable()
+})).min(getAdminPublicSeoLocaleHealthResponseLocalesMin).max(getAdminPublicSeoLocaleHealthResponseLocalesMax)
+})
+
+
+export const GetPublicSeoBookContentParams = zod.object({
+  "id": zod.string()
+})
+
+export const GetPublicSeoBookContentQueryParams = zod.object({
+  "language": zod.enum(['tr', 'en', 'de', 'ar', 'fr', 'es']),
+  "chapterId": zod.uuid().optional()
+})
+
+export const getPublicSeoBookContentResponseTitleMax = 240;
+
+export const getPublicSeoBookContentResponseDescriptionMax = 1200;
+
+export const getPublicSeoBookContentResponseAuthorNameMax = 200;
+
+export const getPublicSeoBookContentResponseGenresItemMax = 120;
+
+export const getPublicSeoBookContentResponseSourceLanguageMax = 40;
+
+export const getPublicSeoBookContentResponseChaptersMax = 50;
+
+
+
+export const GetPublicSeoBookContentResponse = zod.object({
+  "bookId": zod.uuid(),
+  "title": zod.string().max(getPublicSeoBookContentResponseTitleMax),
+  "description": zod.string().max(getPublicSeoBookContentResponseDescriptionMax),
+  "authorName": zod.string().max(getPublicSeoBookContentResponseAuthorNameMax),
+  "coverUrl": zod.string().nullable(),
+  "genres": zod.array(zod.string().max(getPublicSeoBookContentResponseGenresItemMax)),
+  "publishedAt": zod.coerce.date().nullable(),
+  "sourceLanguage": zod.string().max(getPublicSeoBookContentResponseSourceLanguageMax),
+  "chapter": zod.union([zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "body": zod.string()
+}),zod.null()]),
+  "chapters": zod.array(zod.object({
+  "id": zod.uuid(),
+  "title": zod.string()
+})).max(getPublicSeoBookContentResponseChaptersMax)
+})
+
+
 /**
  * Only administrator-approved, unexpired recommendations of publicly visible books. Never falls back to the general catalog.
  */

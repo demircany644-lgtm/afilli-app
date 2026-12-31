@@ -13,7 +13,7 @@ import { F, tap } from '@/components/ui';
 import { useApp } from '@/context/AppContext';
 import { useCommunity } from '@/context/CommunityContext';
 import { restoreBulletinPhotos, uploadBulletinPhoto, type LocalBulletinPhoto } from '@/lib/bulletin-photos';
-import { Avatar, BookCover, Btn, apiError, goSignIn } from '@/components/bulletins/common';
+import { Avatar, BookCover, Btn, Sheet, apiError, goSignIn } from '@/components/bulletins/common';
 import { PhotoSourceSheet, PhotoPreview, MAX_PHOTOS } from '@/components/bulletins/PhotoTools';
 import { BookPicker } from '@/components/bulletins/BookPicker';
 import { BulletinQuoteCard } from '@/components/bulletins/QuoteCard';
@@ -52,6 +52,7 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
   const [storeErr, setStoreErr] = useState<string | null>(null);
   const [uploading, setUploading] = useState<Record<string, 'up' | 'fail'>>({});
   const [busy, setBusy] = useState(false);
+  const [modeSheet, setModeSheet] = useState(false);
   const [photoSheet, setPhotoSheet] = useState(false);
   const [bookSheet, setBookSheet] = useState(false);
   const busyRef = useRef(false);
@@ -179,20 +180,25 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
   const locked = busy || !loaded;
   return (
     <View style={st.card} testID={editing ? 'bulletin-editor' : 'bulletin-composer'}>
-      <View style={st.top}>
-        <View style={st.who}>
+      <View style={st.composerHeader}>
+        <View style={st.author}>
           <Avatar person={display} size={46} />
-          <StyledNickname style={st.nick} numberOfLines={2} color={display.premiumNameColor} effect={display.premiumNameEffect}
+          <StyledNickname style={st.nick} numberOfLines={1} color={display.premiumNameColor} effect={display.premiumNameEffect}
             staff={display.staff} usernameColor={display.usernameColor}>{display.nickname}</StyledNickname>
         </View>
-        <View style={{ flex: 1 }}>
-          <TextInput testID="composer-input" value={d.body} editable={!busy && loaded} maxLength={LIMIT} multiline
-            onFocus={() => { if (!userId) goSignIn(); }}
-            onChangeText={(t) => patch({ body: t.slice(0, LIMIT) })}
-            placeholder="Bültenini paylaş..." placeholderTextColor={b.muted} style={st.input} accessibilityLabel="Bülten yazısı" />
-          <Text style={[st.counter, d.body.length >= LIMIT && { color: b.danger }]} accessibilityLabel={d.body.length + ' / 1000 karakter'}>{d.body.length} / {LIMIT}</Text>
-        </View>
+        <Pressable testID="bulletin-composer-mode-menu" accessibilityRole="button"
+          accessibilityLabel={`Paylaşım türünü seç. Şu an: ${MODES.find((mode) => mode.key === d.mode)?.label ?? 'Yazı Paylaş'}`}
+          accessibilityState={{ expanded: modeSheet }} aria-expanded={modeSheet} disabled={locked}
+          onPress={() => { tap(); setModeSheet(true); }}
+          style={({ pressed }) => [st.modeMenuButton, { opacity: locked ? 0.45 : pressed ? 0.7 : 1 }]}>
+          <Feather name="edit-3" size={17} color={b.gold} />
+        </Pressable>
       </View>
+      <TextInput testID="composer-input" value={d.body} editable={!busy && loaded} maxLength={LIMIT} multiline
+        onFocus={() => { if (!userId) goSignIn(); }}
+        onChangeText={(t) => patch({ body: t.slice(0, LIMIT) })}
+        placeholder="Bültenini paylaş..." placeholderTextColor={b.muted} style={st.input} accessibilityLabel="Bülten yazısı" />
+      <Text style={[st.counter, d.body.length >= LIMIT && { color: b.danger }]} accessibilityLabel={d.body.length + ' / 1000 karakter'}>{d.body.length} / {LIMIT}</Text>
       {d.mode === 'photo' ? (
         <>
           <PhotoPreview photos={d.photos} uploading={uploading} locked={locked} onRemove={(id) => patch({ photos: d.photos.filter((p) => p.id !== id) })} />
@@ -273,19 +279,6 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
           )}
         </View>
       ) : null}
-      <View style={st.modes}>
-        {MODES.map((x) => {
-          const on = d.mode === x.key;
-          return (
-            <Pressable key={x.key} testID={'mode-' + x.key} disabled={locked} aria-disabled={locked} aria-checked={on} accessibilityRole="radio"
-              accessibilityState={{ checked: on, disabled: locked }} accessibilityLabel={x.label} onPress={() => { tap(); setMode(x.key); }}
-              style={({ pressed }) => [st.mode, on && st.modeOn, { opacity: locked ? 0.5 : pressed ? 0.7 : 1 }]}>
-              <Feather name={x.icon} size={16} color={on ? b.card : b.text} />
-              <Text style={[st.modeText, on && { color: b.card }]} numberOfLines={2}>{x.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
       {msg ? <Text style={[st.msg, msg.tone === 'error' && { color: b.danger }]} accessibilityLiveRegion="polite" testID="composer-message">{msg.text}</Text> : null}
       {storeErr ? <Text style={[st.msg, { color: b.danger }]}>{storeErr}</Text> : null}
       {storeErr && !loaded ? <Btn label="Taslağı yeniden aç" ghost onPress={() => setLoadAttempt((value) => value + 1)} /> : null}
@@ -305,6 +298,22 @@ export function Composer({ editing, onCreated, onDone }: { editing?: Bulletin; o
           patch({ book, mode: 'quote', quoteCard: first ? { chapterId: first.id, chapterTitle: first.title, quote: '' } : null });
         } else patch({ book, mode: 'book' });
       }} />
+      <Sheet visible={modeSheet} onClose={() => setModeSheet(false)} title="Paylaşım türü" testID="bulletin-mode-sheet">
+        {MODES.map((item) => {
+          const selected = d.mode === item.key;
+          return (
+            <Pressable key={item.key} testID={'mode-' + item.key} accessibilityRole="radio"
+              accessibilityLabel={item.label} accessibilityState={{ checked: selected, disabled: locked }}
+              aria-checked={selected} disabled={locked}
+              onPress={() => { setModeSheet(false); tap(); setMode(item.key); }}
+              style={({ pressed }) => [st.modeRow, { opacity: locked ? 0.45 : pressed ? 0.65 : 1 }]}>
+              <Feather name={item.icon} size={18} color={selected ? b.gold : b.text} />
+              <Text style={[st.modeRowText, selected && { color: b.gold }]}>{item.label}</Text>
+              {selected ? <Feather name="check" size={17} color={b.gold} /> : null}
+            </Pressable>
+          );
+        })}
+      </Sheet>
     </View>
   );
 }
@@ -313,15 +322,14 @@ const useStStyles = makeStyles((t) => {
   const { magazine: b } = t;
   return StyleSheet.create({
   card: { backgroundColor: b.card, borderRadius: 20, padding: 14, borderWidth: 1.5, borderColor: b.gold, marginBottom: 18 },
-  top: { flexDirection: 'row', gap: 10 },
-  who: { width: 64, alignItems: 'center', gap: 5 },
-  nick: { fontFamily: F.semi, fontSize: 11, color: b.text, textAlign: 'center' },
+  composerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  author: { minWidth: 0, flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  nick: { flexShrink: 1, fontFamily: F.semi, fontSize: 13, color: b.text },
+  modeMenuButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1.5, borderColor: b.gold, backgroundColor: b.background },
   input: { minHeight: 92, maxHeight: 220, backgroundColor: b.background, borderRadius: 14, padding: 12, fontFamily: F.body, fontSize: 15, lineHeight: 21, color: b.text, textAlignVertical: 'top', borderWidth: 1, borderColor: b.border },
   counter: { alignSelf: 'flex-end', fontFamily: F.med, fontSize: 11, color: b.muted, marginTop: 4 },
-  modes: { flexDirection: 'row', gap: 6, marginTop: 12 },
-  mode: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4, borderRadius: 12, borderWidth: 1, borderColor: b.border, backgroundColor: b.background },
-  modeOn: { backgroundColor: b.text, borderColor: b.text },
-  modeText: { fontFamily: F.semi, fontSize: 11, color: b.text, textAlign: 'center', flexShrink: 1 },
+  modeRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: b.border },
+  modeRowText: { flex: 1, fontFamily: F.semi, fontSize: 14, color: b.text },
   msg: { fontFamily: F.med, fontSize: 13, color: b.text, marginTop: 10 },
   foot: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
   status: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },

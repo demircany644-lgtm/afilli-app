@@ -8,7 +8,7 @@ import {
   getBottomNavigationLabel,
   getBottomNavigationLayout,
 } from '../lib/bottom-navigation.ts';
-import { makeThemeSettings, resolveThemeTokens } from '@workspace/afilli-theme';
+import { makeThemeSettings } from '@workspace/afilli-theme';
 
 function readFinalDockVariables(stylesheet) {
   const variables = {};
@@ -95,15 +95,18 @@ test('the visual layout keeps the raised center button and system safe-area spac
   assert.match(source, /item\.tab === 'messages' && hasUnreadMessages/);
 });
 
-test('native navigation colors follow the active account theme without changing unread alerts', () => {
+test('native navigation keeps the shared dock colors regardless of account theme', () => {
   const settings = makeThemeSettings('natural', 'dark');
   settings.colors.tabActive = '#E0B85A';
   settings.colors.tabInactive = '#D0C4B4';
-  const navigation = getBottomNavigationColors(resolveThemeTokens(settings));
-  assert.equal(navigation.active, '#E0B85A');
-  assert.equal(navigation.inactive, '#D0C4B4');
-  assert.equal(navigation.writeButton, settings.colors.primary);
-  assert.equal(navigation.white, resolveThemeTokens(settings).light.primaryForeground);
+  const navigation = getBottomNavigationColors();
+  assert.equal(navigation.active, BOTTOM_NAV_COLORS.active);
+  assert.equal(navigation.inactive, BOTTOM_NAV_COLORS.inactive);
+  assert.equal(navigation.glassBackground, '#ffffff');
+  assert.equal(navigation.glassBorder, BOTTOM_NAV_COLORS.glassBorder);
+  assert.equal(navigation.writeButton, BOTTOM_NAV_COLORS.writeButton);
+  assert.equal(navigation.writeLabel, BOTTOM_NAV_COLORS.writeLabel);
+  assert.equal(navigation.white, BOTTOM_NAV_COLORS.white);
   assert.equal(navigation.unread, BOTTOM_NAV_COLORS.unread);
 });
 
@@ -155,21 +158,21 @@ test('the native menu matches the web dock sizing, icons, and spacing', () => {
   assert.equal(css['--bottom-dock-write-label-font-size'], `${BOTTOM_NAV_DIMENSIONS.writeLabelFontSize}px`);
   assert.match(webStyles, /--bottom-dock-write-icon-size:18px/);
   assert.match(webStyles, /--bottom-dock-write-size:40px/);
-  assert.match(css['--bottom-dock-background'], /--afilli-theme-card/);
-  assert.match(css['--bottom-dock-border'], /--afilli-theme-border/);
-  assert.match(css['--bottom-dock-inactive'], /--afilli-theme-tab-inactive/);
-  assert.match(css['--bottom-dock-active'], /--afilli-theme-tab-active/);
-  assert.match(css['--bottom-dock-active-background'], /--afilli-theme-tab-active/);
-  assert.match(css['--bottom-dock-write-background'], /--afilli-theme-primary/);
-  assert.match(css['--bottom-dock-write-border'], /--afilli-theme-background/);
-  assert.match(css['--bottom-dock-write-label'], /--afilli-theme-tab-active/);
-  assert.match(css['--bottom-dock-write-shadow'], /--afilli-theme-primary/);
+  assert.equal(css['--bottom-dock-background'], '#ffffff');
+  assert.equal(css['--bottom-dock-border'], BOTTOM_NAV_COLORS.glassBorder);
+  assert.equal(css['--bottom-dock-inactive'], BOTTOM_NAV_COLORS.inactive);
+  assert.equal(css['--bottom-dock-active'], BOTTOM_NAV_COLORS.active);
+  assert.equal(css['--bottom-dock-active-background'], BOTTOM_NAV_COLORS.activeBackground);
+  assert.equal(css['--bottom-dock-write-background'], BOTTOM_NAV_COLORS.writeButton);
+  assert.equal(css['--bottom-dock-write-border'], BOTTOM_NAV_COLORS.writeBorder);
+  assert.equal(css['--bottom-dock-write-label'], BOTTOM_NAV_COLORS.writeLabel);
+  assert.equal(css['--bottom-dock-write-shadow'], '0 6px 16px rgba(22,163,74,0.48)');
   assert.equal(css['--bottom-dock-unread'], BOTTOM_NAV_COLORS.unread);
-  assert.match(css['--bottom-dock-unread-border'], /--afilli-theme-card/);
-  assert.match(css['--bottom-dock-foreground'], /--afilli-theme-text/);
+  assert.equal(css['--bottom-dock-unread-border'], BOTTOM_NAV_COLORS.unreadBorder);
+  assert.equal(css['--bottom-dock-foreground'], BOTTOM_NAV_COLORS.white);
   assert.equal(
     css['--bottom-dock-radius'],
     `${BOTTOM_NAV_DIMENSIONS.barTopRadius}px ${BOTTOM_NAV_DIMENSIONS.barTopRadius}px 0 0`,
   );
-  assert.match(css['--bottom-dock-shadow'], /--afilli-theme-text/);
+  assert.equal(css['--bottom-dock-shadow'], '0 -5px 22px rgba(79,81,48,0.52)');
 });

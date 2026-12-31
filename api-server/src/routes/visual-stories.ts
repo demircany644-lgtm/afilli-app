@@ -46,6 +46,10 @@ import { PUBLIC_WEB_ORIGIN } from '../lib/writer-publication-share';
 import { assertDirectContactOpen, directContactOpenSql } from '../lib/direct-contact';
 
 const router: IRouter = Router();
+router.use((req, res, next) => {
+  if (req.method === 'GET') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  next();
+});
 const FREE_CHAPTERS = 15;
 const SCENES_PER_CHAPTER = 8;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
